@@ -422,7 +422,7 @@ The preset now defines a local plugin, `designPlugin`, between `// BEGIN:design-
 
 **Allowed** (never reported): an element passed as a primitive's `render` or any other prop, or the child of
 an `asChild` primitive (Radix base); an `<a>` whose className calls `*Variants(…)` (`buttonVariants` for a
-download, `tel:`, `mailto:`); `<input type="file">` and `<input type="hidden">`; a `<table className="sr-only">`;
+download, `tel:`, `mailto:`); `<input type="file">` and `<input type="hidden">`; a `<table className="sr-only">`; a plain `<table>` inside `Typeset`/`Prose` or a `prose`/`typeset` class;
 a file importing `next/og`, `@vercel/og`, `satori`, `@react-email/*`, `@react-pdf/*`, `@formepdf/*`,
 `react-native`, `@react-three/fiber` (no DOM to compose primitives into); and a file listed in the
 **recorded exceptions** block —

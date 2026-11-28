@@ -538,6 +538,8 @@ class HandmadeUi(unittest.TestCase):
         "alert soft token": 'export const X = () => <div className="bg-warning-soft/60 px-4 py-2">!</div>',
         "alert banner role status": 'export const X = () => <div role="status" className="border-b bg-warning-soft">!</div>',
         "separator": 'export const X = () => <div className="h-px w-full bg-border" />',
+        "table beside a prose block": 'export const X = () => <><Typeset><p /></Typeset><table /></>',
+        "hr inside a prose block": 'export const X = () => <Typeset><hr /></Typeset>',
     }
     ALLOWED = {
         "primitive": 'import { Button } from "@/components/ui/button"\nexport const X = () => <Button>Go</Button>',
@@ -547,6 +549,8 @@ class HandmadeUi(unittest.TestCase):
         "file input": 'export const X = () => <input type="file" className="sr-only" />',
         "hidden input": 'export const X = () => <input type="hidden" name="id" value="1" />',
         "sr-only table": 'export const X = () => <table className="sr-only"><tbody /></table>',
+        "table inside Typeset": 'export const X = () => <Typeset preset="chat"><div><table><tbody /></table></div></Typeset>',
+        "table inside a prose class": 'export const X = () => <article className="prose lg:prose-lg"><table /></article>',
         "next/og file": 'import { ImageResponse } from "next/og"\nexport const X = () => <img src="/a.png" />',
         "react-email file": 'import { Html } from "@react-email/components"\nexport const X = () => <hr />',
         "icon medallion": 'export const X = () => <div className="flex size-16 rounded-full bg-success-soft" />',

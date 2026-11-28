@@ -607,8 +607,10 @@ const cardInCard = {
 // renders the board pixel by pixel — the board is never corrected, the look is never rebuilt with classes at
 // the call site. A missing variant is added, DESIGN.md first; it never licenses an element by hand.
 // Allowed: an element passed as a primitive's `render` (or the child of an `asChild`), an <a> styled by
-// buttonVariants (downloads, tel:, mailto:), a hidden or file input, an sr-only data table, a file that
-// renders no DOM (next/og, react-email, react-pdf), and an exception recorded below with its reason.
+// buttonVariants (downloads, tel:, mailto:), a hidden or file input, an sr-only data table, a plain <table>
+// inside a prose block (the library's Typeset/Prose, or a `prose`/`typeset` class: it styles the plain HTML a
+// Markdown text or an agent's answer brings), a file that renders no DOM (next/og, react-email, react-pdf),
+// and an exception recorded below with its reason.
 // A tinted box counts as an alert only with padding or role status/alert: a size-16 icon medallion on
 // bg-success-soft, or a swipe action's uncovered strip, is not one.
 const RAW = __RAW__
@@ -621,6 +623,15 @@ function isComposed(node) {
   for (let p = parent; p; p = p.parent) {
     if (p.type === "JSXAttribute") return true
     if (p.type === "JSXElement" || p.type === "JSXFragment") return false
+  }
+  return false
+}
+/** Inside a prose block: the library's Typeset/Prose, or an element with a `prose` or `typeset` class. */
+function inProse(node) {
+  for (let p = node.parent; p; p = p.parent) {
+    if (p.type !== "JSXElement") continue
+    if (/^(Typeset|Prose)$/.test(nameOf(p))) return true
+    if (/^[a-z]/.test(nameOf(p)) && staticClass(p).split(/\s+/).some((c) => /^(prose|typeset)$/.test(c))) return true
   }
   return false
 }
@@ -658,7 +669,7 @@ const handmade = {
         if (RAW[el]) {
           if (el === "a" && callsVariants(node)) return
           if (el === "input" && ["file", "hidden"].includes(literalAttr(node, "type"))) return
-          if (el === "table" && /\bsr-only\b/.test(staticClass(node))) return
+          if (el === "table" && (/\bsr-only\b/.test(staticClass(node)) || inProse(node))) return
           context.report({ node: node.openingElement, messageId: "raw", data: { el, use: RAW[el] } })
           return
         }
