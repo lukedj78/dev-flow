@@ -1,15 +1,16 @@
-// The write-time guard's lint on Oxlint (primitives-guard.mjs, units with "engine": "oxlint"): only the two
-// design rules, loaded as an Oxlint JS plugin from the project's rules module, so it answers in well under a
-// second on every file an agent writes. The same interface as eslint.guard.mjs — `lintText(text, { filePath })`
+// The write-time guard's lint on Oxlint (primitives-guard.mjs, units with "engine": "oxlint"): only the unit's
+// rules — the design rules from the project's rules module and, when the unit lists them, @shadcn/lint's — so it
+// answers in about a second on every file an agent writes. The same interface as eslint.guard.mjs — `lintText(text, { filePath })`
 // resolving to `[{ messages: [{ ruleId, message, line }] }]` — so the guard itself does not change.
 //
-// Oxlint reads no stdin: the text is written to a temporary file with the same name and linted there, outside
-// the project. Path-based policy is applied here instead: the unit's ignores, and the overrides in
-// .oxlintrc.json that turn a design rule off for some files (Oxlint's form of a recorded exception).
+// Oxlint reads no stdin: the text is written to a copy at the same relative path under the unit's
+// node_modules/.cache/primitives-guard/ and linted there. Inside the project, because @shadcn/lint finds the theme
+// from the file's place (outside it, every theme class reads as unknown); under node_modules, so no dev server or
+// git sees it. Path-based policy is applied here instead: the unit's ignores, and the overrides in .oxlintrc.json
+// that turn one of the unit's rules off for some files (Oxlint's form of a recorded exception).
 // Copied by design-md-to-app/scripts/setup_primitives_guard.py — do not edit here; re-run the script.
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import os from "node:os"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
 /** A glob as a RegExp: `**` crosses folders, `*` does not, `{a,b}` is a choice. Enough for lint globs. */
@@ -41,19 +42,22 @@ function oxlintBin(root, unit) {
   throw new Error("primitives guard: cannot find node_modules/.bin/oxlint in the project — is oxlint installed?")
 }
 
-/** Files .oxlintrc.json exempts from a design rule: overrides that turn it off. */
-function exemptions(root, unit) {
+function projectConfig(root, unit) {
   try {
-    const cfg = JSON.parse(readFileSync(path.join(root, unit.config ?? ".oxlintrc.json"), "utf8"))
-    const off = (v) => v === "off" || v === 0 || (Array.isArray(v) && (v[0] === "off" || v[0] === 0))
-    const out = {}
-    for (const o of cfg.overrides ?? [])
-      for (const [rule, value] of Object.entries(o.rules ?? {}))
-        if (rule.startsWith("design/") && off(value)) (out[rule] ??= []).push(...(o.files ?? []))
-    return out
+    return JSON.parse(readFileSync(path.join(root, unit.config ?? ".oxlintrc.json"), "utf8"))
   } catch {
     return {}
   }
+}
+
+/** Files .oxlintrc.json exempts from one of the unit's rules: overrides that turn it off. */
+function exemptions(cfg, unit) {
+  const off = (v) => v === "off" || v === 0 || (Array.isArray(v) && (v[0] === "off" || v[0] === 0))
+  const out = {}
+  for (const o of cfg.overrides ?? [])
+    for (const [rule, value] of Object.entries(o.rules ?? {}))
+      if (rule in (unit.rules ?? {}) && off(value)) (out[rule] ??= []).push(...(o.files ?? []))
+  return out
 }
 
 export async function guardLinter(root, unit) {
@@ -61,30 +65,37 @@ export async function guardLinter(root, unit) {
   const plugin = path.join(root, unit.preset)
   if (!readFileSync(plugin, "utf8").includes("designPlugin"))
     throw new Error(`primitives guard: ${unit.preset} does not export designPlugin — re-run setup_design_lint.py`)
-  const work = mkdtempSync(path.join(os.tmpdir(), "primitives-guard-"))
+  const unitRoot = path.join(root, unit.dir)
+  const work = path.join(unitRoot, "node_modules", ".cache", "primitives-guard", String(process.pid))
+  mkdirSync(work, { recursive: true })
   process.on("exit", () => rmSync(work, { recursive: true, force: true }))
+  const cfg = projectConfig(root, unit)
   const config = path.join(work, "oxlintrc.json")
-  // only the design rules: every other category off, so a project's own rules never block a write here
+  // only the unit's rules: every other category off, so a project's own other rules never block a write here
   writeFileSync(config, JSON.stringify({
     plugins: [],
-    jsPlugins: [plugin],
+    jsPlugins: [plugin, ...(unit.jsPlugins ?? [])],
+    settings: cfg.settings ?? {},
     categories: { correctness: "off", suspicious: "off", pedantic: "off", perf: "off", style: "off",
                   restriction: "off", nursery: "off" },
     rules: unit.rules,
   }))
-  const exempt = exemptions(root, unit)
+  const exempt = exemptions(cfg, unit)
   return {
     async lintText(text, { filePath }) {
       const rel = path.relative(path.join(root, unit.dir), filePath).split(path.sep).join("/")
       if (matches(rel, unit.ignores)) return [{ messages: [] }]
-      const file = path.join(work, path.basename(filePath))
+      const file = path.join(work, rel)
+      mkdirSync(path.dirname(file), { recursive: true })
       writeFileSync(file, text)
       let out
       try {
-        out = execFileSync(bin, ["-c", config, "--format", "json", file], { cwd: work, encoding: "utf8",
+        out = execFileSync(bin, ["-c", config, "--format", "json", file], { cwd: unitRoot, encoding: "utf8",
                                                                             stdio: ["ignore", "pipe", "pipe"] })
       } catch (e) {
         out = e.stdout // exit 1 when a rule at "error" fires: the report is still on stdout
+      } finally {
+        rmSync(file, { force: true })
       }
       let rows = []
       try {

@@ -97,6 +97,18 @@ passes both.
 # Units
 # ---------------------------------------------------------------------------------------
 
+def oxlint_shadcn_rules(config: Path) -> list[str]:
+    """The @shadcn/lint rules .oxlintrc.json turns on, when it loads the plugin."""
+    try:
+        cfg = json.loads(config.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if "@shadcn/lint" not in (cfg.get("jsPlugins") or []):
+        return []
+    on = lambda v: (v[0] if isinstance(v, list) and v else v) not in ("off", 0)  # noqa: E731
+    return sorted(r for r, v in (cfg.get("rules") or {}).items() if r.startswith("shadcn/") and on(v))
+
+
 def guard_units(root: Path, units: list[dict]) -> list[dict]:
     """One entry per UI package the lint is spread into, with paths relative to the project root."""
     out = []
@@ -116,9 +128,15 @@ def guard_units(root: Path, units: list[dict]) -> list[dict]:
                 "rules": rules,
             }
             if topo["kind"] == "oxlint":
-                # Oxlint: the rules module is a JS plugin, the exemptions live in .oxlintrc.json's overrides
+                # Oxlint: the rules module is a JS plugin, the exemptions live in .oxlintrc.json's overrides.
+                # @shadcn/lint's rules join the guard too: a write may not add a restyle, an off-scale value,
+                # an unknown class or a raw colour, whatever the file already carries (only additions count).
                 unit["engine"] = "oxlint"
                 unit["config"] = topo["config"].relative_to(root).as_posix()
+                shadcn = oxlint_shadcn_rules(topo["config"])
+                if shadcn:
+                    unit["rules"] = {**rules, **{r: "error" for r in shadcn}}
+                    unit["jsPlugins"] = ["@shadcn/lint"]
             out.append(unit)
     return out
 

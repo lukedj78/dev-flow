@@ -786,6 +786,22 @@ class Oxlint(unittest.TestCase):
             write(root, "package.json", {"name": "kit", "scripts": {"lint": "oxlint"}})
             self.assertEqual(sdl.detect(root), [])
 
+    def test_changed_policy_replaces_the_cap(self) -> None:
+        chain = "oxlint --max-warnings 7 && node scripts/check-theme-tokens.mjs"
+        self.assertEqual(sdl.changed_policy(chain),
+                         "oxlint --quiet && node scripts/lint-changed.mjs && node scripts/check-theme-tokens.mjs")
+        self.assertEqual(sdl.changed_policy(sdl.changed_policy(chain)), sdl.changed_policy(chain), "idempotent")
+        self.assertEqual(sdl.changed_policy("tsc --noEmit"), "oxlint --quiet && node scripts/lint-changed.mjs && tsc --noEmit")
+        self.assertEqual(sdl.changed_policy(""), "oxlint --quiet && node scripts/lint-changed.mjs")
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write(root, "package.json", {"name": "x", "scripts": {"lint": chain, "dev": "next"}})
+            sdl.set_changed_policy(root)
+            scripts = json.loads((root / "package.json").read_text())["scripts"]
+            self.assertEqual(scripts["lint"], sdl.changed_policy(chain))
+            self.assertEqual(scripts["lint:debt"], "node scripts/lint-debt.mjs")
+            self.assertTrue((root / "scripts/lint-changed.mjs").exists())
+
     def test_cap_goes_on_the_linter_command_of_a_chain(self) -> None:
         chain = "oxlint && node scripts/check-theme-tokens.mjs && node scripts/check-motion-tokens.mjs"
         self.assertEqual(sdl.capped(chain, 7, "oxlint"),
@@ -849,6 +865,8 @@ class Oxlint(unittest.TestCase):
             unit["preset"].write_text(sdl.stamp(sdl.oxlint_preset_source(unit)))
             sdl.wire_oxlint(unit, "warn", True)
             sdl.set_lint_script(root, 0, "oxlint")
+            self.assertTrue(any("--max-warnings" in p for p in sdl.oxlint_problems(root, unit)), "a cap is refused")
+            sdl.set_changed_policy(root)
             self.assertEqual(sdl.oxlint_problems(root, unit), [])
             ok, lines = sdl.check(root)
             self.assertFalse(ok, "the write-time guard is still missing")
@@ -870,7 +888,8 @@ class Oxlint(unittest.TestCase):
                 rc = sdl.setup(root)
             self.assertEqual(rc, 0, out.getvalue())
             lint = json.loads((root / "package.json").read_text())["scripts"]["lint"]
-            self.assertRegex(lint, r"^oxlint --max-warnings [1-9]\d*$", "the page's arbitrary value is a warning")
+            self.assertEqual(lint, "oxlint --quiet && node scripts/lint-changed.mjs", "no cap: errors anywhere, warnings in a changed file")
+            self.assertTrue((root / "scripts/lint-changed.mjs").exists() and (root / "scripts/lint-debt.mjs").exists())
             self.assertTrue(sdl.check(root)[0], sdl.check(root)[1])
             self.assertEqual(json.loads((root / ".workflow/meta.json").read_text())["stack"]["lint"], "oxlint")
             event = {"tool_name": "Write", "tool_input": {"file_path": str(root / "app/new.tsx"),
@@ -886,3 +905,11 @@ class Oxlint(unittest.TestCase):
                                input=json.dumps(event), capture_output=True, text=True,
                                env={**os.environ, "CLAUDE_PROJECT_DIR": str(root)}, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
+            # the guard carries @shadcn/lint's rules too: a write that adds an off-scale value is refused
+            event["tool_input"]["content"] = 'import { Button } from "@/components/ui/button"\n' \
+                                             'export default function N() { return <Button className="p-[13px]">Go</Button> }\n'
+            r = subprocess.run(["node", str(root / "scripts/guard/primitives-guard.mjs"), "pre"],
+                               input=json.dumps(event), capture_output=True, text=True,
+                               env={**os.environ, "CLAUDE_PROJECT_DIR": str(root)}, check=False)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn("p-[13px]", r.stderr)
