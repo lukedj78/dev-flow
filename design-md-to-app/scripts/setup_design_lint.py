@@ -1064,21 +1064,35 @@ LINT_ASSETS = Path(__file__).resolve().parent.parent / "assets" / "lint"
 CHANGED_GATE = "node scripts/lint-changed.mjs"
 
 
-def changed_policy(script: str) -> str:
-    """The lint script with no cap: `oxlint --quiet` (errors, the whole tree) then lint-changed.mjs (no warning in a
-    file the branch changes). A `--max-warnings` left by an earlier run is dropped: a cap makes warnings look normal."""
+ZERO_RULES = "design/no-handmade-ui"
+
+
+def gate_command(tool: str) -> str:
+    """`node scripts/lint-changed.mjs <tool>`; on ESLint with `--zero`, since eslint-plugin-only-warn turns the hand-made
+    UI rule into a warning and only this keeps it at zero across the tree."""
+    return f"{CHANGED_GATE} {tool}" + (f" --zero {ZERO_RULES}" if tool == "eslint" else "")
+
+
+def changed_policy(script: str, tool: str = "oxlint") -> str:
+    """The lint script with no cap: the linter command becomes lint-changed.mjs, which runs the linter once and fails on
+    an error anywhere and on any warning in a file the branch changes. A `--max-warnings` left by an earlier run is
+    dropped: a cap makes warnings look normal. Idempotent; an older `oxlint --quiet && lint-changed.mjs` is folded in."""
+    gate = gate_command(tool)
     script = re.sub(r"\s*--max-warnings[ =]\d+", "", script).strip()
-    if CHANGED_GATE in script:
+    script = re.sub(r"(?:npx\s+)?oxlint\s+--quiet\s*&&\s*(?=" + re.escape(CHANGED_GATE) + ")", "", script)
+    script = re.sub(re.escape(CHANGED_GATE) + r"(?:\s+(?:oxlint|eslint))?(?:\s+--zero\s+\S+)?", gate, script)
+    if gate in script:
         return script
+    linter = r"(?:npx\s+|pnpm\s+(?:exec\s+)?|bunx\s+|yarn\s+)?(?:oxlint|eslint|next\s+lint)(?:\s|$)"
     parts = re.split(r"(\s*(?:&&|\|\||;)\s*)", script) if script else [""]
     for i in range(0, len(parts), 2):
-        if re.match(r"(?:npx\s+|pnpm\s+(?:exec\s+)?|bunx\s+|yarn\s+)?oxlint(?:\s|$)", parts[i].strip()):
-            parts[i] = f"oxlint --quiet && {CHANGED_GATE}"
+        if re.match(linter, parts[i].strip()):
+            parts[i] = gate
             return "".join(parts)
-    return f"oxlint --quiet && {CHANGED_GATE}" + (f" && {script}" if script else "")
+    return gate + (f" && {script}" if script else "")
 
 
-def set_changed_policy(pkg: Path) -> None:
+def set_changed_policy(pkg: Path, tool: str = "oxlint") -> None:
     """Copy lint-changed.mjs and lint-debt.mjs into scripts/, and point `lint` and `lint:debt` at them."""
     (pkg / "scripts").mkdir(exist_ok=True)
     for name in ("lint-changed.mjs", "lint-debt.mjs"):
@@ -1089,19 +1103,24 @@ def set_changed_policy(pkg: Path) -> None:
     p = pkg / "package.json"
     text = p.read_text()
     d = json.loads(text)
-    scripts = d.setdefault("scripts", {})
+    scripts = d.get("scripts", {})
     cur = scripts.get("lint", "")
-    new = changed_policy(cur)
+    new = changed_policy(cur, tool)
+    debt = f"node scripts/lint-debt.mjs {tool}"
     if cur != new and f'"lint": {json.dumps(cur)}' in text:
+        # edit the one value in place so the file keeps its formatting
         text = text.replace(f'"lint": {json.dumps(cur)}', f'"lint": {json.dumps(new)}', 1)
-        if '"lint:debt"' not in text:
-            text = text.replace(f'"lint": {json.dumps(new)},', f'"lint": {json.dumps(new)},\n    "lint:debt": "node scripts/lint-debt.mjs",', 1)
-        p.write_text(text)
-        d = json.loads(text)
-    if d.get("scripts", {}).get("lint") != new or "lint:debt" not in d.get("scripts", {}):
-        d["scripts"]["lint"] = new
-        d["scripts"].setdefault("lint:debt", "node scripts/lint-debt.mjs")
-        p.write_text(json.dumps(d, indent=2) + "\n")
+    old_debt = json.loads(text).get("scripts", {}).get("lint:debt")
+    if old_debt is None:
+        text = text.replace(f'"lint": {json.dumps(new)}', f'"lint": {json.dumps(new)},\n    "lint:debt": {json.dumps(debt)}', 1)
+    elif old_debt != debt:
+        text = text.replace(f'"lint:debt": {json.dumps(old_debt)}', f'"lint:debt": {json.dumps(debt)}', 1)
+    d = json.loads(text)
+    if d.get("scripts", {}).get("lint") != new or d["scripts"].get("lint:debt") != debt:
+        d.setdefault("scripts", {})["lint"] = new
+        d["scripts"]["lint:debt"] = debt
+        text = json.dumps(d, indent=2) + "\n"
+    p.write_text(text)
 
 
 def write_agents(root: Path, gate: str) -> None:
@@ -1262,9 +1281,16 @@ def check(root: Path) -> tuple[bool, list[str]]:
                 if "designSystemConfig" not in cfg.read_text():
                     problems.append(f"{cfg.relative_to(root)} does not spread designSystemConfig")
                 lint = json.loads((t / "package.json").read_text()).get("scripts", {}).get("lint", "")
-                if only_warn(root, topo) and "--max-warnings" not in lint:
-                    problems.append(f"{(t / 'package.json').relative_to(root)}: eslint-plugin-only-warn is on, so "
-                                    "the lint script needs --max-warnings to gate anything")
+                where_pkg = (t / "package.json").relative_to(root)
+                if CHANGED_GATE not in lint or not (t / "scripts" / "lint-changed.mjs").exists():
+                    problems.append(f"{where_pkg}: the lint script does not run {CHANGED_GATE} (no warning in a "
+                                    "changed file) — re-run setup_design_lint.py")
+                elif only_warn(root, topo) and ZERO_RULES not in lint:
+                    problems.append(f"{where_pkg}: eslint-plugin-only-warn is on, so the lint script needs "
+                                    f"`--zero {ZERO_RULES}` to keep hand-made UI at zero — re-run setup_design_lint.py")
+                if "--max-warnings" in lint:
+                    problems.append(f"{where_pkg}: the lint script still carries --max-warnings: a cap makes "
+                                    "warnings look normal — re-run setup_design_lint.py")
         # golden rule 3's other half: a raw element imports nothing, so without this rule a green lint says
         # nothing about primitives (smart-travel, 238 hand-made elements behind a green lint)
         if topo["preset"].exists() and not handmade_enforced(topo):
@@ -1303,14 +1329,11 @@ def setup(root: Path) -> int:
         print("  not recorded — fix the above and re-run (the script is idempotent)", file=sys.stderr)
         return 1
 
-    oxlint_gate = ("No cap. `npm run lint` fails on any error in the tree and on any warning in a file this branch "
-                   "changes (`scripts/lint-changed.mjs`): a file you touch, you leave clean. `npm run lint:debt` counts "
-                   "the warnings left elsewhere; the number only goes down, and a pull request says where it stands.")
-    gate = oxlint_gate if all(u["kind"] == "oxlint" for u in units) else ("Every rule in this repo reports as a warning (eslint-plugin-only-warn), so the gate is the "
-            "`--max-warnings` cap in each UI package's lint script. Never raise it to make a change "
-            "pass; lower it when findings are fixed." if any_warn_only else
-            "The lint script carries a `--max-warnings` cap. Never raise it to make a change pass; "
-            "lower it when findings are fixed.")
+    gate = ("No cap. `npm run lint` fails on any error in the tree and on any warning in a file this branch changes "
+            "(`scripts/lint-changed.mjs`): a file you touch, you leave clean. `npm run lint:debt` counts the warnings "
+            "left elsewhere; the number only goes down, and a pull request says where it stands." +
+            (" Every rule here reports as a warning (eslint-plugin-only-warn), so the hand-made UI rule is kept at zero "
+             "by name (`--zero`)." if any_warn_only else ""))
     write_agents(root, gate)
     record(root, "oxlint" if any(u["kind"] == "oxlint" for u in units) else None)
     print("  AGENTS.md updated · meta.json stack.design_lint = shadcn-lint")
@@ -1454,7 +1477,7 @@ def setup_unit(root: Path, topo: dict, fresh: bool) -> tuple[int, bool]:
         cap = len([m for m in msgs if m.get("severity") == 1])
         # the cap only ever goes down: a re-run that measures more warnings than the cap allows
         # reports them and keeps the cap — raising it here would hide a regression
-        previous = None if oxlint else existing_cap(t)
+        previous = None  # no cap any more: the measured number is reported as debt, never written as a limit
         if previous is not None and cap > previous:
             name_ = t.relative_to(root).as_posix() or "."
             print(f"  {name_}: {cap} warning(s) measured, cap stays at {previous} — the lint fails until "
@@ -1484,15 +1507,12 @@ def setup_unit(root: Path, topo: dict, fresh: bool) -> tuple[int, bool]:
             print(f"  {name}: note — {len(errors)} error(s) already present and not the design lint's "
                   "(the lint was failing before this ran):")
             print("\n".join(lines))
-        if oxlint:
-            # no cap: errors fail everywhere, a warning fails in any file the branch changes, the rest is debt
-            set_changed_policy(t)
-            print(f"  {name}: {len(design)} design-lint finding(s) — no cap: the lint fails on an error anywhere and "
-                  "on any warning in a file the branch changes (scripts/lint-changed.mjs); `lint:debt` counts the "
-                  "rest, which only goes down")
-        else:
-            set_lint_script(t, cap, "eslint")
-            print(f"  {name}: {len(design)} design-lint finding(s), lint capped at --max-warnings {cap}")
+        # no cap: errors fail everywhere (and the hand-made UI rule, even as a warning), a warning fails in any file
+        # the branch changes, the rest is debt that only goes down
+        set_changed_policy(t, "oxlint" if oxlint else "eslint")
+        print(f"  {name}: {len(design)} design-lint finding(s), {cap} warning(s) of debt — no cap: the lint fails on "
+              "an error anywhere and on any warning in a file the branch changes (scripts/lint-changed.mjs); "
+              "`lint:debt` counts the rest, which only goes down")
     return (1 if failed else 0), warn_only
 
 

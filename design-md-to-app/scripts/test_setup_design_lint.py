@@ -424,13 +424,13 @@ class Check(unittest.TestCase):
             meta(root, "design_extracted", framework="next", ui="mui")
             self.assertTrue(sdl.check(root)[0])
 
-    def test_only_warn_needs_a_cap(self) -> None:
+    def test_only_warn_needs_the_gate_with_zero(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             root = Path(d); shadcn_monorepo(root)
             meta(root, "scaffolded", framework="monorepo", design_lint="shadcn-lint")
             ok, problems = sdl.check(root)
             self.assertFalse(ok)
-            self.assertTrue(any("--max-warnings" in p for p in problems))
+            self.assertTrue(any("lint-changed.mjs" in p for p in problems), problems)
 
 
 class HandWrittenAgentsSection(unittest.TestCase):
@@ -493,17 +493,15 @@ class Rerun(unittest.TestCase):
             self.assertEqual(self.run_unit(root, warnings=0, fresh=False), 0)
             self.assertEqual(sdl.existing_severity(u["preset"]), "error")
 
-    def test_cap_never_rises_on_a_rerun(self) -> None:
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d); self.app(root, cap=3)
-            self.run_unit(root, warnings=5)
-            self.assertEqual(sdl.existing_cap(root), 3, "5 measured > cap 3: the cap stays")
-            self.run_unit(root, warnings=2)
-            self.assertEqual(sdl.existing_cap(root), 2, "fewer warnings lower it")
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d); self.app(root, cap=None)
-            self.run_unit(root, warnings=4)
-            self.assertEqual(sdl.existing_cap(root), 4, "no previous cap: measured")
+    def test_a_rerun_writes_the_gate_never_a_cap(self) -> None:
+        for cap in (3, None):
+            with tempfile.TemporaryDirectory() as d:
+                root = Path(d); self.app(root, cap=cap)
+                self.run_unit(root, warnings=5)
+                scripts = json.loads((root / "package.json").read_text())["scripts"]
+                self.assertIsNone(sdl.existing_cap(root), "the cap is gone, whatever was there")
+                self.assertEqual(scripts["lint"], "node scripts/lint-changed.mjs eslint --zero design/no-handmade-ui")
+                self.assertEqual(scripts["lint:debt"], "node scripts/lint-debt.mjs eslint")
 
 
 @unittest.skipUnless(node_project(), "needs node + an eslint install (DESIGN_LINT_NODE_PROJECT)")
@@ -788,18 +786,23 @@ class Oxlint(unittest.TestCase):
 
     def test_changed_policy_replaces_the_cap(self) -> None:
         chain = "oxlint --max-warnings 7 && node scripts/check-theme-tokens.mjs"
-        self.assertEqual(sdl.changed_policy(chain),
-                         "oxlint --quiet && node scripts/lint-changed.mjs && node scripts/check-theme-tokens.mjs")
+        self.assertEqual(sdl.changed_policy(chain), "node scripts/lint-changed.mjs oxlint && node scripts/check-theme-tokens.mjs")
         self.assertEqual(sdl.changed_policy(sdl.changed_policy(chain)), sdl.changed_policy(chain), "idempotent")
-        self.assertEqual(sdl.changed_policy("tsc --noEmit"), "oxlint --quiet && node scripts/lint-changed.mjs && tsc --noEmit")
-        self.assertEqual(sdl.changed_policy(""), "oxlint --quiet && node scripts/lint-changed.mjs")
+        self.assertEqual(sdl.changed_policy("oxlint --quiet && node scripts/lint-changed.mjs && tsc"),
+                         "node scripts/lint-changed.mjs oxlint && tsc", "the first version of the gate is folded in")
+        self.assertEqual(sdl.changed_policy("tsc --noEmit"), "node scripts/lint-changed.mjs oxlint && tsc --noEmit")
+        self.assertEqual(sdl.changed_policy(""), "node scripts/lint-changed.mjs oxlint")
+        zero = "node scripts/lint-changed.mjs eslint --zero design/no-handmade-ui"
+        self.assertEqual(sdl.changed_policy("eslint --max-warnings 9", "eslint"), zero)
+        self.assertEqual(sdl.changed_policy("next lint --max-warnings 2", "eslint"), zero)
+        self.assertEqual(sdl.changed_policy("tsc --noEmit && eslint . --max-warnings 4", "eslint"), f"tsc --noEmit && {zero}")
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             write(root, "package.json", {"name": "x", "scripts": {"lint": chain, "dev": "next"}})
             sdl.set_changed_policy(root)
             scripts = json.loads((root / "package.json").read_text())["scripts"]
             self.assertEqual(scripts["lint"], sdl.changed_policy(chain))
-            self.assertEqual(scripts["lint:debt"], "node scripts/lint-debt.mjs")
+            self.assertEqual(scripts["lint:debt"], "node scripts/lint-debt.mjs oxlint")
             self.assertTrue((root / "scripts/lint-changed.mjs").exists())
 
     def test_cap_goes_on_the_linter_command_of_a_chain(self) -> None:
@@ -888,7 +891,7 @@ class Oxlint(unittest.TestCase):
                 rc = sdl.setup(root)
             self.assertEqual(rc, 0, out.getvalue())
             lint = json.loads((root / "package.json").read_text())["scripts"]["lint"]
-            self.assertEqual(lint, "oxlint --quiet && node scripts/lint-changed.mjs", "no cap: errors anywhere, warnings in a changed file")
+            self.assertEqual(lint, "node scripts/lint-changed.mjs oxlint", "no cap: errors anywhere, warnings in a changed file")
             self.assertTrue((root / "scripts/lint-changed.mjs").exists() and (root / "scripts/lint-debt.mjs").exists())
             self.assertTrue(sdl.check(root)[0], sdl.check(root)[1])
             self.assertEqual(json.loads((root / ".workflow/meta.json").read_text())["stack"]["lint"], "oxlint")

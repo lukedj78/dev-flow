@@ -191,7 +191,7 @@ What the script does when the root has `.oxlintrc.json` and `oxlint` in `package
 | the components | `components.json` when there is one; otherwise `settings.shadcn.ui` from the tsconfig `@/*` path (`@/components/ui`) |
 | the theme | `components.json`'s stylesheet, or the one that imports Tailwind — what `@shadcn/lint` itself looks for |
 | declared shadows | listed by exact name in `shadcn/no-raw-colors` (JSON cannot read the theme at load time; re-run after adding one) |
-| the gate — no cap | copied from `assets/lint/lint-changed.mjs` and `assets/lint/lint-debt.mjs` into the project's `scripts/`; `lint` runs `oxlint --quiet` (an error anywhere fails) then `lint-changed.mjs` (a warning in any file the branch changes fails); `lint:debt` (`lint-debt.mjs`) counts the warnings left elsewhere, a number that only goes down. A `--max-warnings` left by an earlier run is removed, and `--check` refuses one. |
+| the gate — no cap | copied from `assets/lint/lint-changed.mjs` and `assets/lint/lint-debt.mjs` into the project's `scripts/`; `lint` runs `lint-changed.mjs oxlint`, one Oxlint pass that fails on an error anywhere and on a warning in any file the branch changes; `lint:debt` (`lint-debt.mjs`) counts the warnings left elsewhere, a number that only goes down. A `--max-warnings` left by an earlier run is removed, and `--check` refuses one. |
 | the write-time guard | the same hooks; the unit says `"engine": "oxlint"` and `oxlint.guard.mjs` lints the proposed text from a copy under `node_modules/.cache/primitives-guard/` (Oxlint reads no stdin, and `@shadcn/lint` finds the theme only from inside the project). The unit carries **every `shadcn/*` rule `.oxlintrc.json` turns on**, at `error`: a write may add no restyle, off-scale value, unknown class or raw colour either. Only additions count, per file by rule and message, so editing a file that still has old findings is never blocked. |
 
 **An exception on Oxlint** is an override in `.oxlintrc.json` that turns a design rule off for its files,
@@ -208,8 +208,9 @@ allowed with `"allow": ["c-*"]`.
 are restyles that undo a component (`p-0 [background:none] shadow-none` on a carousel item), classes that draw
 nothing (`bg-muted` where the theme declares no `muted`, `text-xs` in a theme that resets the scale) and React
 mistakes. The changed-files gate keeps the rest of the work moving while every file touched comes out clean, the
-guard stops new ones at write time, and the debt is worked off by component until it is zero. ESLint projects keep
-the cap for now (with `eslint-plugin-only-warn` every rule is a warning, so the cap is their only gate).
+guard stops new ones at write time, and the debt is worked off by component until it is zero. ESLint projects get the same gate:
+`node scripts/lint-changed.mjs eslint --zero design/no-handmade-ui` — with `eslint-plugin-only-warn` every rule is a warning, so
+the hand-made UI rule is kept at zero across the tree by name.
 
 **Not verified:** how stable Oxlint's JS plugin API is across minor versions — re-run
 `setup_design_lint.py --check` after upgrading Oxlint. A monorepo on Oxlint is not detected yet: one root
