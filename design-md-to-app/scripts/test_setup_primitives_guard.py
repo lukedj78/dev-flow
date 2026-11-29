@@ -152,6 +152,41 @@ class Install(unittest.TestCase):
             ui = next(x for x in units if x["dir"] == "packages/ui")
             self.assertIn("src/components/**", ui["ignores"])
 
+    def test_oxlint_unit_names_its_engine_and_config(self) -> None:
+        from test_setup_design_lint import oxlint_app
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); oxlint_app(root)
+            meta(root, "page_generated", framework="next", ui="ui-sdk", design_lint="shadcn-lint")
+            (u,) = sdl.detect(root)
+            u["preset"].write_text(sdl.stamp(sdl.oxlint_preset_source(u)))
+            (unit,) = spg.guard_units(root, [u])
+            self.assertEqual((unit["engine"], unit["config"], unit["preset"]),
+                             ("oxlint", ".oxlintrc.json", sdl.OXLINT_PRESET))
+            quiet(spg.install, root, [u])
+            self.assertTrue((root / "scripts/guard/oxlint.guard.mjs").exists())
+            guard = json.loads((root / "scripts/guard/guard.json").read_text())["units"][0]
+            self.assertEqual(guard["engine"], "oxlint")
+            self.assertTrue(spg.check(root)[0], spg.check(root)[1])
+
+    def test_oxlint_unit_carries_the_shadcn_rules_the_config_turns_on(self) -> None:
+        from test_setup_design_lint import oxlint_app
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); oxlint_app(root)
+            meta(root, "page_generated", framework="next", ui="ui-sdk", design_lint="shadcn-lint")
+            (u,) = sdl.detect(root)
+            u["preset"].write_text(sdl.stamp(sdl.oxlint_preset_source(u)))
+            (unit,) = spg.guard_units(root, [u])
+            self.assertNotIn("jsPlugins", unit, "no @shadcn/lint in .oxlintrc.json yet: the design rules only")
+            sdl.wire_oxlint(u, "warn", True)
+            cfg = json.loads((root / ".oxlintrc.json").read_text())
+            cfg["rules"]["shadcn/no-inline-styles"] = "off"
+            (root / ".oxlintrc.json").write_text(json.dumps(cfg))
+            (unit,) = spg.guard_units(root, [u])
+            self.assertEqual(unit["jsPlugins"], ["@shadcn/lint"])
+            self.assertEqual(unit["rules"]["shadcn/no-restyle"], "error", "a warning in the lint, refused when added")
+            self.assertEqual(unit["rules"]["design/no-handmade-ui"], "error")
+            self.assertNotIn("shadcn/no-inline-styles", unit["rules"], "a rule the project turns off stays off")
+
 
 class ConfinedWrites(unittest.TestCase):
     """Every write the guard's setup makes lands inside the project once symlinks are followed (as registry-intake's)."""

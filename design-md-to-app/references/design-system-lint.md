@@ -165,6 +165,56 @@ function declaredShadows() {
 Adding a shadow to the theme then never produces a lint finding nobody understands. Reported
 `shadow-float` count on annotix after the change: 0.
 
+### Oxlint: the same rules where ESLint cannot parse the project
+
+`@shadcn/lint` is not tied to ESLint: its README says *"Available for both ESLint and Oxlint"*, and its
+`package.json` (0.2.5) declares `eslint` and `@typescript-eslint/parser` as **optional** peers. On Oxlint
+1.80 or later it loads as a JS plugin (`"jsPlugins": ["@shadcn/lint"]` in `.oxlintrc.json`), and so do the
+design rules of this file, from a module the script writes.
+
+**Why this topology exists — TypeScript 7.** TypeScript 7 (the native port) ships no JavaScript compiler
+API: `require("typescript").createSourceFile` is `undefined` (verified on 7.0.2, 2026-11-28).
+`@typescript-eslint/parser` 8.74 declares `typescript >=4.8.4 <6.1.0` and calls that API, so ESLint cannot
+read a `.ts`/`.tsx` file there, and neither can the write-time guard's `eslint.guard.mjs`. Its
+`typescript-estree` already lists an optional `@typescript/native` peer, for TypeScript 7.1 dev and beta
+builds only — until that lands, a TypeScript 7 project lints its design system on Oxlint, which parses
+TypeScript itself.
+
+What the script does when the root has `.oxlintrc.json` and `oxlint` in `package.json`, and no
+`eslint.config.*` (ESLint keeps the lint wherever it is configured):
+
+| Piece | Where |
+|---|---|
+| the design rules (R90, R38) as an Oxlint plugin named `design` | `oxlint.design-system.mjs` at the root |
+| `@shadcn/lint` and that module | `jsPlugins` in `.oxlintrc.json` |
+| severities, the component-directory override, chart, showcase, tests and stories | `rules` and `overrides` in `.oxlintrc.json` — the project's own rules, plugins and severities are kept; only `design/no-handmade-ui` is forced to `error` |
+| the components | `components.json` when there is one; otherwise `settings.shadcn.ui` from the tsconfig `@/*` path (`@/components/ui`) |
+| the theme | `components.json`'s stylesheet, or the one that imports Tailwind — what `@shadcn/lint` itself looks for |
+| declared shadows | listed by exact name in `shadcn/no-raw-colors` (JSON cannot read the theme at load time; re-run after adding one) |
+| the gate — no cap | copied from `assets/lint/lint-changed.mjs` and `assets/lint/lint-debt.mjs` into the project's `scripts/`; `lint` runs `oxlint --quiet` (an error anywhere fails) then `lint-changed.mjs` (a warning in any file the branch changes fails); `lint:debt` (`lint-debt.mjs`) counts the warnings left elsewhere, a number that only goes down. A `--max-warnings` left by an earlier run is removed, and `--check` refuses one. |
+| the write-time guard | the same hooks; the unit says `"engine": "oxlint"` and `oxlint.guard.mjs` lints the proposed text from a copy under `node_modules/.cache/primitives-guard/` (Oxlint reads no stdin, and `@shadcn/lint` finds the theme only from inside the project). The unit carries **every `shadcn/*` rule `.oxlintrc.json` turns on**, at `error`: a write may add no restyle, off-scale value, unknown class or raw colour either. Only additions count, per file by rule and message, so editing a file that still has old findings is never blocked. |
+
+**An exception on Oxlint** is an override in `.oxlintrc.json` that turns a design rule off for its files,
+with the reason in the commit and in the PR; the guard reads the same overrides. The `designExceptions`
+block of the module is ESLint's shape and Oxlint does not read it.
+
+Measured on the ui-agent kit (TypeScript 7.0.2, Oxlint 1.94, 2026-11-28): all six `@shadcn/lint` rules
+and both design rules run; 5,309 warnings and 286 `design/no-handmade-ui` findings in 159 files, against 719
+warnings before. `no-unknown-classes` found real defects on the way — `text-xs` 70 times in a theme that
+resets `--text-*`, and layout classes with no CSS anywhere — once the kit's style-less hook classes were
+allowed with `"allow": ["c-*"]`.
+
+**Why no cap (the kit's owner, 2026-11-29).** A cap of 5,389 warnings reads as *5,389 is normal*. It is not: they
+are restyles that undo a component (`p-0 [background:none] shadow-none` on a carousel item), classes that draw
+nothing (`bg-muted` where the theme declares no `muted`, `text-xs` in a theme that resets the scale) and React
+mistakes. The changed-files gate keeps the rest of the work moving while every file touched comes out clean, the
+guard stops new ones at write time, and the debt is worked off by component until it is zero. ESLint projects keep
+the cap for now (with `eslint-plugin-only-warn` every rule is a warning, so the cap is their only gate).
+
+**Not verified:** how stable Oxlint's JS plugin API is across minor versions — re-run
+`setup_design_lint.py --check` after upgrading Oxlint. A monorepo on Oxlint is not detected yet: one root
+`.oxlintrc.json` covering `apps/*` and `packages/ui` would work, but no project has been measured.
+
 ### ⚠️ `eslint-plugin-only-warn` makes every rule a warning
 
 The shadcn monorepo template's `packages/eslint-config/base.js` loads `eslint-plugin-only-warn`.
@@ -379,7 +429,7 @@ The preset now defines a local plugin, `designPlugin`, between `// BEGIN:design-
 
 **Allowed** (never reported): an element passed as a primitive's `render` or any other prop, or the child of
 an `asChild` primitive (Radix base); an `<a>` whose className calls `*Variants(…)` (`buttonVariants` for a
-download, `tel:`, `mailto:`); `<input type="file">` and `<input type="hidden">`; a `<table className="sr-only">`;
+download, `tel:`, `mailto:`); `<input type="file">` and `<input type="hidden">`; a `<table className="sr-only">`; a plain `<table>` inside `Typeset`/`Prose` or a `prose`/`typeset` class;
 a file importing `next/og`, `@vercel/og`, `satori`, `@react-email/*`, `@react-pdf/*`, `@formepdf/*`,
 `react-native`, `@react-three/fiber` (no DOM to compose primitives into); and a file listed in the
 **recorded exceptions** block —
