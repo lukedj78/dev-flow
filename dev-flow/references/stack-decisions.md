@@ -57,6 +57,7 @@ When an agent is in scope, **three shapes are possible and the project decides w
 **Don't fossilise the choice** — it follows the product, not a habit. Two directions matter:
 - A single app **can become** a monorepo later: that is `monorepo-bootstrap`'s job, and moving `agent/` into `apps/agent/` is a directory move, not a rewrite. Starting at 1 does not cost you 2.
 - Choosing 2 up front costs workspace overhead on every command for a second app that may never ship. Ask what the *second* consumer is; if there is no answer, it is 1.
+- **A component registry is not a second consumer.** A UI SDK design-system registry (`stack.ui_registry`) installs into a single app as it does into `packages/ui` — both measured, `design-md-to-app/references/ui-sdk-registry.md` — so it never moves a project from 1 to 1b or 2.
 
 Say the shape out loud when you propose the stack — "single Next.js app with the agent inside it" is a different project from "monorepo with two deploys", and the user should be agreeing to one of them, not discovering it at scaffold time.
 

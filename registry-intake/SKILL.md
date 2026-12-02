@@ -171,8 +171,8 @@ the project chose**, which is the project's component library rather than third-
 
 - `stack.ui = "coss"` → `@coss`, owned by `coss-ui`;
 - `stack.ui = "ui-sdk"` with `stack.ui_registry.namespace` → that namespace: the project's own design
-  system registry (G1; `@ui-agent` on Agentic Factory), installed into `packages/ui` by
-  `design-md-to-app/references/ui-sdk-registry-monorepo.md`.
+  system registry (G1; `@ui-agent` on Agentic Factory), installed into a single app's `components/ui/` or a
+  monorepo's `packages/ui` by `design-md-to-app/references/ui-sdk-registry.md`.
 
 `setup` records that one registry as `trust: "live"` and the hook lets installs from that namespace through.
 `allow --trust live` is refused for any other namespace — a second registry in a UI SDK project still goes
