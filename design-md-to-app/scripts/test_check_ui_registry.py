@@ -1,10 +1,12 @@
-"""Tests for check_ui_registry.py: each rule against the shape that broke the 2026-11-26 install, and its fix."""
+"""Tests for check_ui_registry.py: each rule against the shape that broke a measured install (2026-11-26, 2026-12-02), and its fix."""
 from __future__ import annotations
 
+import io
 import json
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -23,8 +25,14 @@ def ui_file(path, content="export const x = 1\n", type_="registry:ui"):
 
 
 class Items(unittest.TestCase):
-    def run_items(self, served, names, version=V):
-        return c.check_items(BASE, names, version, get=lambda url: served[url.rsplit("/", 1)[1].removesuffix(".json")])
+    def run_items(self, served, names, version=V, shape="monorepo"):
+        def get(url):
+            name = url.rsplit("/", 1)[1].removesuffix(".json")
+            if name not in served:
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO())
+            return served[name]
+
+        return c.check_items(BASE, names, version, get=get, shape=shape)
 
     def codes(self, findings):
         return sorted({f["code"] for f in findings})
@@ -60,6 +68,18 @@ class Items(unittest.TestCase):
         found = self.run_items(served, ["login"])
         self.assertEqual(self.codes(found), ["U5", "U6"])
         self.assertEqual(len([f for f in found if f["code"] == "U6"]), 1, "one finding per local origin")
+
+    def test_a_block_copied_as_is_resolves_in_a_single_app(self):
+        block = ui_file("blocks/login/form.tsx", "'use client'\nimport { Card } from '@/components/ui/card'\n", "registry:file")
+        served = {"login": item("login", files=[block], type_="registry:block")}
+        self.assertEqual(self.run_items(served, ["login"], shape="single"), [])
+
+    def test_stops_on_an_item_the_registry_lists_but_does_not_serve(self):
+        # measured 2026-12-02: shop-01 is in registry.json and answers 404; a traceback told nobody which one
+        served = {"page": item("page", reg=[f"{BASE}shop-01.json"])}
+        found = self.run_items(served, ["page", "missing"])
+        self.assertEqual(self.codes(found), ["U8"])
+        self.assertEqual(sorted(f["where"].rsplit("/", 1)[1] for f in found), ["missing.json", "shop-01.json"])
 
     def test_warns_on_handlers_without_use_client(self):
         served = {"f": item("f", files=[ui_file("f.tsx", "export function F() { return <form onSubmit={() => {}} /> }\n")])}
@@ -126,6 +146,84 @@ class Project(unittest.TestCase):
     def test_an_alias_import_left_unrewritten(self):
         self.w("apps/web/components/blocks/login.tsx", "import { Card } from '@/components/ui/card'\n")
         self.assertEqual(self.codes(), ["P5"])
+
+    def test_the_template_behaviour_library_left_in_packages_ui(self):
+        # measured 2026-12-02: shadcn 4.23.1's monorepo template ships @base-ui/react and a Base UI button
+        self.w("packages/ui/package.json", {"name": "@workspace/ui", "dependencies": {"@ui-sdk/react": V, "@base-ui/react": "1.9.0"}})
+        self.assertEqual(self.codes(), ["P6"])
+        self.assertEqual(c.check_project(self.root, allow=("@base-ui/react",)), [], "a recorded exception is passed by name")
+
+    def test_the_template_tsconfig_through_a_workspace_package(self):
+        # the template's packages/typescript-config/base.json: NodeNext (262 errors) and lib es2022 (Intl useGrouping)
+        base = {"compilerOptions": {"module": "NodeNext", "moduleResolution": "NodeNext", "lib": ["es2022", "DOM"], "strict": True}}
+        nextjs = {"extends": "./base.json", "compilerOptions": {"module": "ESNext", "moduleResolution": "Bundler"}}
+        for d in ("node_modules/@workspace/typescript-config", "apps/web/node_modules/@workspace/typescript-config"):
+            self.w(f"{d}/base.json", base)
+            self.w(f"{d}/nextjs.json", nextjs)
+        self.w("packages/ui/node_modules/@workspace/typescript-config/base.json", base)
+        self.w("packages/ui/tsconfig.json", '{\n  // the template\n  "extends": "@workspace/typescript-config/base.json",\n  "compilerOptions": { "paths": { "@workspace/ui/*": ["./src/*"] } },\n  "include": ["**/*.ts",],\n}\n')
+        self.w("apps/web/tsconfig.json", {"extends": "@workspace/typescript-config/nextjs.json", "compilerOptions": {"paths": {"@/*": ["./*"]}}})
+        found = [(f["where"], f["what"].split()[0]) for f in c.check_project(self.root)]
+        self.assertEqual(sorted(found), [("apps/web/tsconfig.json", "lib"), ("packages/ui/tsconfig.json", "lib"), ("packages/ui/tsconfig.json", "moduleResolution")])
+        base["compilerOptions"].update(module="ESNext", moduleResolution="Bundler", lib=["ES2023", "DOM"])
+        for d in ("node_modules", "apps/web/node_modules", "packages/ui/node_modules"):
+            self.w(f"{d}/@workspace/typescript-config/base.json", base)
+        self.assertEqual(self.codes(), [])
+
+
+class SingleApp(unittest.TestCase):
+    """A create-next-app@16 root with the registry installed as measured on 2026-12-02 (`@/` aliases, one package.json)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+        def w(rel, data):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_text(data if isinstance(data, str) else json.dumps(data))
+
+        self.w = w
+        w("package.json", {"name": "dealhunter", "dependencies": {"next": "16.5.0", "react": "19.3.1", "@ui-sdk/core": V, "@ui-sdk/react": V, "cn": "0.5.2"}})
+        w("components.json", {"tailwind": {"css": "app/globals.css"}, "aliases": {"lib": "@/lib", "ui": "@/components/ui"}, "registries": {"@ui-agent": "https://ds.example/r/{name}.json"}})
+        w("tsconfig.json", {"compilerOptions": {"lib": ["dom", "dom.iterable", "esnext"], "moduleResolution": "bundler", "paths": {"@/*": ["./*"]}}, "include": ["**/*.ts"]})
+        w("app/globals.css", f'{c.LAYER_ORDER}\n@import "tailwindcss";\n\n:root {{\n  --page: #f5f5f5;\n}}\n\n@layer base {{\n  body {{ background: var(--page); }}\n}}\n')
+        w("app/page.tsx", "import { Block } from '@/components/blocks/login-01/block'\nimport Link from 'next/link'\n")
+        w("components/ui/button.tsx", "'use client'\nimport { cn } from '@/lib/cn'\nimport { createButton } from '@ui-sdk/react/button'\n")
+        w("lib/cn.ts", "import { createCn } from 'cn/config'\n")
+        w("components/agent/bridge.ts", "import { createAgent } from '@ui-sdk/react/agent'\n")
+        w("node_modules/left-pad/index.ts", "import x from 'not-a-dep'\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def codes(self, **kw):
+        return sorted({f["code"] for f in c.check_project(self.root, **kw)})
+
+    def test_the_measured_install_is_clean_and_read_as_a_single_app(self):
+        # the monorepo rules would have given 188 false P5 here: `@/components/ui/…` is the app's own path
+        self.assertEqual(self.codes(), [])
+        self.assertEqual(self.codes(shape="single"), [])
+
+    def test_the_template_globals_left_under_the_tokens(self):
+        self.w("app/globals.css", f'{c.LAYER_ORDER}\n@import "tailwindcss";\n\n@media (prefers-color-scheme: dark) {{\n  :root {{ --background: #0a0a0a; }}\n}}\n\nbody {{\n  font-family: Arial, Helvetica, sans-serif;\n}}\n\n@layer base {{ body {{ color: red; }} }}\n')
+        found = c.check_project(self.root)
+        self.assertEqual([f["code"] for f in found], ["P8", "P8"], "two template rules; the one inside @layer base is the design system's")
+
+    def test_shadcn_init_with_the_base_style(self):
+        # measured: `shadcn init <origin>/r/base.json` adds radix-ui (base has no `extends: "none"`) and no layer line
+        self.w("package.json", {"name": "dealhunter", "dependencies": {"next": "16.5.0", "@ui-sdk/react": V, "cn": "0.5.2", "radix-ui": "1.8.1"}})
+        self.w("app/globals.css", '@import "tailwindcss";\n@import "tw-animate-css";\n@layer ui-sdk {}\n')
+        self.assertEqual(self.codes(), ["P2", "P6"])
+
+    def test_an_import_no_item_declared(self):
+        self.w("components/ui/chart.tsx", "import { scaleLinear } from 'd3-scale'\n")
+        found = [f for f in c.check_project(self.root) if f["code"] == "P4"]
+        self.assertEqual(len(found), 1)
+        self.assertIn("did not declare it", found[0]["what"])
+
+    def test_an_old_lib(self):
+        self.w("tsconfig.json", {"compilerOptions": {"target": "ES2017", "moduleResolution": "bundler"}})
+        self.assertEqual(self.codes(), ["P7"])
 
 
 if __name__ == "__main__":

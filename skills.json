@@ -476,7 +476,7 @@
         "skeleton-audit.md",
         "spec.md",
         "ui-sdk-mapping.md",
-        "ui-sdk-registry-monorepo.md"
+        "ui-sdk-registry.md"
       ],
       "scripts": [
         "build_registry.py",

@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Checks for a UI SDK design-system registry installed into a monorepo's packages/ui (G1).
+"""Checks for a UI SDK design-system registry installed into a project: a single Next.js app, or a monorepo's packages/ui.
 
-Every rule here was a failure measured on 2026-11-26, installing ui-agent's registry (981 items, UI SDK
-0.1.0-beta.17) into a shadcn monorepo on pnpm with `moduleResolution: Bundler`
-(`references/ui-sdk-registry-monorepo.md` has the account).
+Every rule here was a failure measured on a real install of ui-agent's registry (UI SDK 0.1.0-beta.17):
+into a shadcn monorepo on 2026-11-26, and on 2026-12-02 into a fresh create-next-app@16 and the shadcn 4.23.1
+monorepo template (`references/ui-sdk-registry.md` has the account).
 
-  check_ui_registry.py items   <base-url> <name>... --version 0.1.0-beta.17 [--json]
+  check_ui_registry.py items   <base-url> <name>... --version 0.1.0-beta.17 [--shape single|monorepo] [--json]
       Before installing: the items and everything they pull in, read from the registry. Exit 1 on a stop,
       3 when only warnings need a person, 0 clean.
-  check_ui_registry.py project <root> [--ui-package packages/ui] [--app apps/web] [--json]
-      After installing: what the install left in the monorepo. Same exit codes.
+  check_ui_registry.py project <root> [--shape single|monorepo] [--ui-package packages/ui] [--app apps/web]
+                               [--allow <package>]... [--json]
+      After installing: what the install left in the project. The shape is read from the root when not given:
+      packages/ui/package.json makes it a monorepo, a components.json at the root a single app. Same exit codes.
 
 Standard library only; `items` fetches over HTTP(S), `project` reads files.
 """
@@ -19,6 +21,7 @@ import argparse
 import json
 import re
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -47,7 +50,7 @@ def item_url(base: str, name: str) -> str:
     return name if "://" in name else urljoin(base.rstrip("/") + "/", f"{name}.json")
 
 
-def check_items(base: str, names: list[str], version: str, get=fetch) -> list[dict]:
+def check_items(base: str, names: list[str], version: str, get=fetch, shape: str = "monorepo") -> list[dict]:
     """The items and their registryDependencies, transitively, each read once."""
     out: list[dict] = []
     seen: set[str] = set()
@@ -58,7 +61,14 @@ def check_items(base: str, names: list[str], version: str, get=fetch) -> list[di
         if url in seen:
             continue
         seen.add(url)
-        item = get(url)
+        try:
+            item = get(url)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            if isinstance(e, urllib.error.HTTPError):
+                e.close()
+            # Measured 2026-12-02: 86 of the 1160 items ui-agent's registry.json lists answered 404 (shop-01 among them).
+            out.append(finding("U8", "stop", url, f"not served ({e}): the registry lists or requires an item it does not publish — rebuild and redeploy it, or pick another item"))
+            continue
         name = item.get("name", url)
         for dep in item.get("registryDependencies", []):
             host = urlparse(dep).hostname if "://" in dep else None
@@ -80,7 +90,8 @@ def check_items(base: str, names: list[str], version: str, get=fetch) -> list[di
             path, ftype, content = f.get("path", ""), f.get("type", ""), f.get("content", "")
             if path.endswith(".css") and item.get("type") != "registry:theme":
                 out.append(finding("U3", "warn", name, f"{path}: CSS outside a theme item — tokens belong in globals.css"))
-            if ftype == "registry:file" and ALIAS_IMPORT.search(content):
+            # In a single app `@/components/ui/…` and `@/lib/…` exist, so a file copied as is still resolves.
+            if shape == "monorepo" and ftype == "registry:file" and ALIAS_IMPORT.search(content):
                 alias = ALIAS_IMPORT.search(content).group(1)
                 out.append(finding("U5", "stop", name, f"{path} is registry:file, copied as is: its import {alias} is not rewritten and does not exist in a monorepo — type it registry:component"))
             if path.endswith(".tsx") and CLIENT_SIGNS.search(content) and not re.match(r"""\s*['"]use client['"]""", content):
@@ -113,38 +124,141 @@ def package_of(spec: str) -> str | None:
     return "/".join(parts[:2]) if spec.startswith("@") else parts[0]
 
 
-def check_project(root: Path, ui_pkg: str = "packages/ui", app: str = "apps/web") -> list[dict]:
+BEHAVIOUR_PKG = re.compile(r"^(radix-ui|@radix-ui/.+|@base-ui/react|@shadcn/react)$")
+# create-next-app's globals.css, kept under the merged tokens: outside any @layer it beats every layered rule.
+TEMPLATE_RULE = re.compile(r"^(?:html|body)\b|^@media\s*\(\s*prefers-color-scheme")
+
+
+def top_level_preludes(css: str) -> list[str]:
+    """The selector or at-rule before each `{` at depth 0: what is not inside any block, @layer included."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    out, depth, start = [], 0, 0
+    for i, ch in enumerate(css):
+        if ch == "{":
+            if depth == 0:
+                out.append(css[start:i].strip().split(";")[-1].strip())
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                start = i + 1
+        elif ch == ";" and depth == 0:
+            start = i + 1
+    return out
+
+
+JSONC_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/|,(?=\s*[}\]])', re.S)
+
+
+def read_jsonc(path: Path) -> dict:
+    """tsconfig is JSON with comments and trailing commas; strings (`"@/*"`, `"**/*.ts"`) are kept whole."""
+    text = path.read_text()
+    return json.loads(JSONC_TOKEN.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "", text))
+
+
+def resolve_extends(spec: str, from_dir: Path) -> Path | None:
+    if spec.startswith("."):
+        p = (from_dir / spec).resolve()
+        return p if p.suffix == ".json" else p.with_suffix(".json") if p.with_suffix(".json").exists() else p
+    for d in (from_dir, *from_dir.parents):
+        p = d / "node_modules" / spec
+        if p.exists():
+            return p if p.is_file() else p / "tsconfig.json"
+    return None
+
+
+def compiler_options(tsconfig: Path, depth: int = 0) -> dict:
+    """compilerOptions after following `extends` (relative or a package), nearest wins."""
+    if depth > 8 or not tsconfig or not tsconfig.is_file():
+        return {}
+    cfg = read_jsonc(tsconfig)
+    merged: dict = {}
+    ext = cfg.get("extends")
+    for spec in ([ext] if isinstance(ext, str) else ext or []):
+        parent = resolve_extends(spec, tsconfig.parent)
+        if parent:
+            merged.update(compiler_options(parent, depth + 1))
+    merged.update(cfg.get("compilerOptions", {}))
+    return merged
+
+
+def es_year(name: str) -> int:
+    n = name.lower()
+    if n == "esnext":
+        return 9999
+    m = re.match(r"es(\d{4})$", n)
+    return int(m.group(1)) if m else {"es5": 2009, "es6": 2015}.get(n, 0)
+
+
+def check_tsconfig(tsconfig: Path, root: Path) -> list[dict]:
+    """P7: what the registry's code needs from the compiler, measured on the shadcn monorepo template."""
+    opts = compiler_options(tsconfig)
+    where = str(tsconfig.relative_to(root))
+    out = []
+    res = str(opts.get("moduleResolution", "")).lower()
+    if res in ("node16", "nodenext"):
+        out.append(finding("P7", "stop", where, f'moduleResolution is {opts["moduleResolution"]}: re-exports without an extension do not resolve (262 errors measured) — set "Bundler" (and "module": "ESNext")'))
+    libs = opts.get("lib")
+    years = [es_year(x.split(".")[0]) for x in libs] if libs else [es_year(str(opts.get("target", "")))]
+    if years and max(years) and max(years) < 2023:
+        out.append(finding("P7", "stop", where, f"lib {libs or opts.get('target')} is older than ES2023: the registry's code uses ES2023 APIs (Intl.NumberFormat useGrouping: 'always', measured) — add \"ES2023\" or \"ESNext\""))
+    return out
+
+
+def check_project(root: Path, ui_pkg: str = "packages/ui", app: str = "apps/web", shape: str | None = None, allow: tuple[str, ...] = ()) -> list[dict]:
+    root = root.resolve()
+    shape = shape or ("monorepo" if (root / ui_pkg / "package.json").exists() else "single")
+    if shape == "single":
+        ui_pkg = app = "."
     out: list[dict] = []
-    ui_dir, app_dir = root / ui_pkg, root / app
-    ui_name = json.loads((ui_dir / "package.json").read_text())["name"]
-    cj = json.loads((app_dir / "components.json").read_text())
-    lib = cj.get("aliases", {}).get("lib")
-    if lib != f"{ui_name}/lib":
-        out.append(finding("P1", "stop", f"{app}/components.json", f'aliases.lib is {lib!r}: registry:lib items land in the app while packages/ui imports them from {ui_name}/lib — set it to "{ui_name}/lib"'))
+    ui_dir, app_dir = (root / ui_pkg).resolve(), (root / app).resolve()
+    ui_name = json.loads((ui_dir / "package.json").read_text()).get("name", "")
+    if shape == "monorepo":
+        cj = json.loads((app_dir / "components.json").read_text())
+        lib = cj.get("aliases", {}).get("lib")
+        if lib != f"{ui_name}/lib":
+            out.append(finding("P1", "stop", f"{app}/components.json", f'aliases.lib is {lib!r}: registry:lib items land in the app while packages/ui imports them from {ui_name}/lib — set it to "{ui_name}/lib"'))
     css_path = ui_dir / json.loads((ui_dir / "components.json").read_text())["tailwind"]["css"]
-    css = css_path.read_text()
+    css_rel = str(css_path.resolve().relative_to(root)) if css_path.exists() else str(css_path)
+    css = css_path.read_text() if css_path.exists() else ""
     imp = re.search(r"""@import\s+['"]tailwindcss['"]""", css)
     order = css.find(LAYER_ORDER)
     if imp and (order == -1 or order > imp.start()):
-        out.append(finding("P2", "stop", str(css_path.relative_to(root)), f"`{LAYER_ORDER}` must come before @import \"tailwindcss\": without it ui-sdk's layer lands after utilities, and a utility cannot override a component"))
+        out.append(finding("P2", "stop", css_rel, f"`{LAYER_ORDER}` must come before @import \"tailwindcss\": without it ui-sdk's layer lands after utilities, and a utility cannot override a component"))
+    for prelude in top_level_preludes(css):
+        if TEMPLATE_RULE.match(prelude):
+            out.append(finding("P8", "stop", css_rel, f"`{prelude}` sits outside any @layer, so it beats the design system's layered rules: the template's `body {{ font-family: Arial }}` and dark `:root` left every page in Arial and dark on a dark OS while the components stayed light (measured) — delete it"))
     lock = root / "pnpm-lock.yaml"
     if lock.exists():
         versions = set(re.findall(r"^\s{2}'?@ui-sdk/core@([^:'(\s]+)", lock.read_text(), re.M))
         if len(versions) > 1:
             out.append(finding("P3", "stop", "pnpm-lock.yaml", f"@ui-sdk/core at {sorted(versions)}: one copy only (pnpm.overrides)"))
+    pkg_jsons = sorted({root / "package.json", app_dir / "package.json", ui_dir / "package.json"})
+    for pj in pkg_jsons:
+        if not pj.exists():
+            continue
+        for dep in sorted(deps_of(pj)):
+            if BEHAVIOUR_PKG.match(dep) and dep not in allow:
+                out.append(finding("P6", "stop", str(pj.relative_to(root)), f"depends on {dep}: a second behaviour library beside UI SDK (golden rule 3) — `shadcn init` and the shadcn monorepo template add one (measured). Remove it, or pass --allow {dep} only for an exception the user recorded"))
+    tsconfigs = [app_dir / "tsconfig.json"] + ([ui_dir / "tsconfig.json"] if shape == "monorepo" else [])
+    for ts in tsconfigs:
+        if ts.exists():
+            out.extend(check_tsconfig(ts, root))
     # With pnpm a package sees only its own dependencies (and the workspace root's): packages/ui's are not the app's.
     app_deps = deps_of(app_dir / "package.json") | deps_of(root / "package.json") | {ui_name}
+    skip = {"node_modules", ".next", ".git", ".turbo", ".workflow"}
     for f in sorted(app_dir.rglob("*.ts*")):
-        if "node_modules" in f.parts or ".next" in f.parts:
+        if skip & set(f.relative_to(app_dir).parts) or f.suffix not in (".ts", ".tsx"):
             continue
         text = f.read_text(errors="ignore")
         for spec in import_specs(text):
-            m = ALIAS_IMPORT.search(f"from '{spec}'")
-            if m:
+            # In a single app `@/components/ui/…` and `@/lib/…` are the project's own paths: P5 is a monorepo rule.
+            if shape == "monorepo" and ALIAS_IMPORT.search(f"from '{spec}'"):
                 out.append(finding("P5", "stop", str(f.relative_to(root)), f"imports {spec}: it does not exist in the monorepo — the item was copied without rewriting (U5)"))
             pkg = package_of(spec)
             if pkg and pkg not in app_deps:
-                out.append(finding("P4", "stop", str(f.relative_to(root)), f"imports {pkg}, which is not a dependency of {app}: with pnpm the app cannot see packages/ui's dependencies — add it to {app}/package.json"))
+                why = "with pnpm the app cannot see packages/ui's dependencies" if shape == "monorepo" else "the registry item did not declare it"
+                out.append(finding("P4", "stop", str(f.relative_to(root)), f"imports {pkg}, which is not a dependency of {app}: {why} — add it to {app}/package.json"))
     return out
 
 
@@ -167,16 +281,19 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("base")
     a.add_argument("names", nargs="+")
     a.add_argument("--version", required=True)
+    a.add_argument("--shape", choices=("single", "monorepo"), default="monorepo", help="U5 is a monorepo rule (default: monorepo)")
     a.add_argument("--json", action="store_true")
     b = sub.add_parser("project")
     b.add_argument("root", type=Path)
     b.add_argument("--ui-package", default="packages/ui")
     b.add_argument("--app", default="apps/web")
+    b.add_argument("--shape", choices=("single", "monorepo"), help="read from the root when omitted")
+    b.add_argument("--allow", action="append", default=[], help="a behaviour library the user recorded an exception for (P6)")
     b.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     if args.cmd == "items":
-        return report(check_items(args.base, args.names, args.version), args.json)
-    return report(check_project(args.root.resolve(), args.ui_package, args.app), args.json)
+        return report(check_items(args.base, args.names, args.version, shape=args.shape), args.json)
+    return report(check_project(args.root.resolve(), args.ui_package, args.app, args.shape, tuple(args.allow)), args.json)
 
 
 if __name__ == "__main__":
