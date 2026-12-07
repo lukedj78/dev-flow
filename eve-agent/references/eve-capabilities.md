@@ -451,7 +451,8 @@ return something concrete or `null`.
 ```ts
 import { defineSchedule } from "eve/schedules";
 export default defineSchedule({
-  cron: "0 9 * * 1-5",                  // 5-field, minute granularity, UTC
+  cron: "0 9 * * 1-5",                  // 5-field, minute granularity; UTC unless `timezone` is set
+  timezone: "Europe/Rome",              // optional IANA zone (1.0.0) — Vercel and self-hosted Node only; other Nitro presets reject it
   markdown: "Post the morning standup summary.",   // OR a run() handler — exactly one
 });
 ```
@@ -462,33 +463,41 @@ change it afterwards with the existing enable and disable operations — so code
 schedule disabled must now create it and disable it. And **subscriptions default to Vercel Schedules
 in production and process-local storage under `eve dev`**, so an explicit `provider` is no longer
 required; pass one to override the backend, or `vercelScheduleProvider` from
-`eve/experimental/schedules/vercel` to customise the Vercel endpoint. For the *dynamic*,
-tenant-created case there is now an experimental first-party primitive — `defineDynamicSchedules`,
-see `eve-patterns.md` §4, which weighs it against the hand-rolled dispatcher.
+`eve/schedules/vercel` to customise the Vercel endpoint (`eve/experimental/schedules/vercel` before
+1.6.0, still exported). For the *dynamic*, tenant-created case there is a first-party primitive —
+`defineDynamicSchedules`, **promoted from `eve/experimental/schedules` to `eve/schedules` in 1.6.0**
+(the old path still resolves) — see `eve-patterns.md` §4, which weighs it against the hand-rolled
+dispatcher.
 
 `eve dev` does **not** fire schedules on cadence; trigger manually in dev via
 `POST /eve/v1/dev/schedules/<name>`. Self-hosted needs the Nitro task runner under `eve start` — a
 process manager or preset that only serves HTTP builds the schedules and never fires them.
 
-🔴 **A static `defineSchedule` becomes a Vercel *Cron Job*, and that is the legacy primitive.**
-eve 0.91.0's own docs: *"Hosted Vercel builds turn every schedule into a Vercel Cron Job entry in
-`.vercel/output/config.json`"*, and under `withEve()` each agent's schedules are added to the
-project's cron entries — confirm them under **Settings → Cron Jobs**, history under
-**Observability → Cron Jobs**. Vercel meanwhile calls Cron Jobs *"a legacy feature [that] will be
-migrated to Schedules"*, and the Build Output API now accepts a `schedules` object as well (read
-2026-11-07). So an eve agent's static schedules inherit the **legacy** plan limits — on Hobby **once
-per day, ±59 minutes of precision**, not Schedules' every-15-minutes with a named timezone.
-`module-add/references/module-deploy.md` has both tables. Re-check on the next eve upgrade: this is
-exactly the kind of thing that moves in a minor.
+**A static `defineSchedule` runs on Vercel *Schedules*, not Cron Jobs, since eve 1.0.0** (#6087;
+re-read in 1.9.0's `docs/schedules.mdx`). ~~Until 0.91.0 every schedule became a legacy Cron Job
+entry with Hobby's once-a-day limit~~ — this file said so through 1.0.1 and 1.4.0, because those
+passes measured paths and identifiers, not behaviour. Now: each schedule is its own Vercel schedule
+in `.vercel/output/config.json`, invoking a **private function with no public route** (no
+`CRON_SECRET`), one invocation per schedule, **failed invocations not retried**. Named `eve.` + its
+path with `/` → `.` (`agent/schedules/billing/sweep.ts` → `eve.billing.sweep`; `withEve` adds the
+agent name), so **renaming the file creates a new schedule**. Run it by hand with
+`vercel schedules invoke eve.billing.sweep`, history with `vercel schedules executions list <name>`.
+Vercel Schedules is **beta**, with a jitter window; on Hobby at most every 15 minutes. A local
+`vercel build` of a `withEve` project needs **Vercel CLI ≥ 65.14.0** — older releases fail the
+build, and before 62.7.0 they drop the schedules **silently**. `module-add/references/module-deploy.md`
+has the plan tables.
 
-🔴 **The dynamic half is not ours to switch on.** `defineDynamicSchedules` does run on Vercel
-Schedules — occurrences delivered through **Vercel Queues** — but its own page opens with *"Dynamic
-schedules on Vercel are gated by an organization-level feature flag. Contact your Vercel
-representative to have the feature enabled for your organization."* It is **production-only** too:
-the default provider rejects preview deployments (*"Vercel Schedules currently supports production
-deployments only. Deploy with `vercel --prod`."*). So on our accounts it is not an option to weigh
-against the hand-rolled dispatcher — it is unavailable until somebody enables it, and the recipe in
-`eve-patterns.md` §4 is what runs today.
+**The dynamic half: the gate we recorded is gone from eve, and was never eve's to lift.**
+`defineDynamicSchedules` runs on Vercel Schedules with occurrences delivered through **Vercel
+Queues**. At 0.91.0 its page opened with *"gated by an organization-level feature flag"* and the
+default provider rejected preview deployments. **Preview and custom environments are allowed since
+1.0.0** (#5946 — preview schedules are separate from production's, on the deployment's own OIDC
+credentials), and the `production deployments only` error is absent from the 1.4.0 and 1.9.0 `dist`.
+**The feature-flag sentence left the docs between 0.91.0 and 1.4.0 with no changelog entry** — and the
+flag is Vercel's, on the platform, so an eve artefact can show only that eve stopped saying it.
+`[VERIFY]` on the first real project by creating one schedule on a preview deployment; until then
+treat it as available-but-unproven, and the recipe in `eve-patterns.md` §4 as the fallback that owes
+nothing to the platform.
 
 Handler-form gotchas (`run({ receive, waitUntil, appAuth })`), learned the hard way:
 
@@ -860,15 +869,26 @@ beats or loses to anything. It is the vendor's own harness on the vendor's own d
 per attempt, crash or timeout counted as failure. Useful as a floor; not a reason to choose.
 
 **② Self-modification — already mounted, and only locally.** `eve dev` mounts the bundled
-self-modification extension **by default**: ask the agent to change its instructions, tools, skills
-or anything under `agent/`, and it delegates the source work to a `self-modification__agent`
-subagent. It is **not included in production builds**, and `eve remote connect --url <url>` does
-*not* add it to that server. `eve dev --no-default-extensions` disables the whole bundled default set
-for that server (it removes no files and does not touch extensions you mounted yourself). To change
-the model it uses, ask in words — the first request writes
-`agent/extensions/self-modification/extension.ts` with `model` and `reasoning`, and later ones edit
-that file. This is the successor to the `getLocalDevCapability()` / `eve/local-dev` that 0.64.0
-removed from the docs.
+self-modification extension **by default**, mounted under **`self`**: ask the agent to change its
+instructions, tools, skills or anything under `agent/`, and it delegates the source work to the
+**`self__modify`** subagent (renamed in **1.6.0** from `agent` — so `self-modification__agent` in
+older notes; the remote mount's is `self-modification-remote__modify`). It is **not included in
+production builds**, and `eve remote connect --url <url>` does *not* add it to that server.
+`eve dev --no-default-extensions` disables the whole bundled default set for that server (it removes
+no files and does not touch extensions you mounted yourself). To change the model it uses, ask in
+words — the first request writes **`agent/extensions/self/extension.ts`** (`model`, `reasoning`,
+`local.enabled`), and later ones edit that file. This is the successor to the
+`getLocalDevCapability()` / `eve/local-dev` that 0.64.0 removed from the docs.
+
+🔴 **Since 1.6.0 the local subagent works on your real machine, not in a sandbox.** It runs on
+`HostSandbox` (`eve/sandbox/host`, *no container or VM isolation*) directly in the project directory,
+with eve's `edit_file` — before, a `just-bash` mountable filesystem — and so needs a POSIX host
+(Linux, macOS, WSL2). It is offered only to sessions authenticated by `localDev()` or the dev TUI's
+Vercel token. The consequence eve's own page spells out: **a tunnel or reverse proxy in front of
+`eve dev` forwards callers that `localDev()` accepts as you, with host shell and filesystem access**,
+and putting another authenticator *before* `localDev()` does not help, because whoever it skips falls
+through. Before exposing `eve dev` (ngrok, a webhook tunnel for Slack), require auth at the tunnel or
+take `localDev()` out of that channel's chain — or run `--no-default-extensions`.
 
 ⚠️ **Split in 0.73.0.** The mount is now two — on eve 1.4.0 **`eve/extensions/self-modification/local`** and
 **`eve/extensions/self-modification/remote`** (the bare `eve/self-modification` alias no longer exists), so `eve dev` no longer loads the deployed sandbox dependencies it

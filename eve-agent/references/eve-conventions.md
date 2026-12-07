@@ -142,6 +142,14 @@ Markdown schedules dispatch turns as the app principal (`authenticator: "app"`,
 approval for automated turns while still prompting humans (then pair with idempotency keys,
 since skipped approval means a replayed step can re-fire the side effect).
 
+🔴 **Approval floor: eve ≥ 1.7.0 for any tool that needs both a connection sign-in and a person's
+approval.** Before 1.7.0 a call that paused for a connection sign-in **resumed without asking for
+approval** even when its policy now required a person (#7022, a Bug Fixes line, not flagged as
+security). Same release: accepted-but-unstarted approvals survive step retries instead of being
+asked again (#7152), and `clientContext` sent with an approval answer no longer queues extra model
+steps (#7155). A project pinned below 1.7.0 with an `always()` tool behind a sign-in is a
+`compliance-audit` finding, not a drift item.
+
 HITL surfaces as `input.requested` / `authorization.required` stream events; the run parks
 durably at `session.waiting` and resumes when the client answers via `respond(inputResponses, …)` (a separate call from `send` since 0.31.0) keyed
 by `requestId`. The built-in `ask_question` tool (`{ prompt, options?, allowFreeform? }`)
@@ -541,7 +549,7 @@ a *request*: a World that does not recognise the value keeps the data. The compl
 ⚠️ **This was undocumented for four minors, and now it is not.** `tracePolicy` appeared **zero
 times** in `docs/guides/instrumentation.md` at 0.47.6, so this section was written from the shipped
 `.d.ts` (`eve/instrumentation`, `TraceCapturePolicy` in `dist/src/shared/trace-policy.d.ts`). At
-**0.54.3** the page has been replaced by `docs/guides/instrumentation-providers.md` (on eve 1.4.0: `docs/guides/instrumentation/instrumentation.mdx`), which mentions
+**0.54.3** the page has been replaced by `docs/guides/instrumentation-providers.md` (on eve 1.9.0: `docs/observability/instrumentation.mdx`; `guides/instrumentation/` at 1.4.0), which mentions
 `tracePolicy` six times and adds sections this file should be read against: *Add a provider*,
 *Control inputs and outputs*, *Redact fields in a custom provider*, *Add an OpenTelemetry
 destination*, *Redact managed OpenTelemetry destinations*, *Built-in slots*, *Lifecycle events*.
@@ -596,7 +604,7 @@ destination are collected in declaration order.
   **removed** (passing them now throws), replaced by `exportPolicy: { span: (span) => ({ emit, redact,
   inputs, outputs }) }` — an array of policies composes the way `composeSpanExportPolicies` used to.
   `otel({ functionId, tracePolicy, traceChannelRequests })` is the process-wide equivalent for the
-  lifecycle side. `[VERIFY]` the exact mapping against `node_modules/eve/docs/guides/instrumentation/otel.mdx` (eve 1.4.0;
+  lifecycle side. `[VERIFY]` the exact mapping against `node_modules/eve/docs/observability/otel.mdx` (eve 1.9.0; under `guides/instrumentation/` at 1.4.0;
   the migration page is gone) before writing a destination file — this skill has not re-verified every
   field, only that the old shapes throw.
 
