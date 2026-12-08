@@ -1,12 +1,13 @@
 {
   "schema_version": "1.0",
   "generated_by": "scripts/build_skills_registry.py",
-  "skill_count": 57,
+  "skill_count": 58,
   "families": {
     "core": [
       "app-security",
       "app-verification",
       "compliance-audit",
+      "copywriting-italiano",
       "dev-flow",
       "founder-intelligence",
       "prd-from-idea",
@@ -132,6 +133,17 @@
       ],
       "skill_md_lines": 128,
       "bundle": "dist/compliance-audit.skill"
+    },
+    {
+      "name": "copywriting-italiano",
+      "family": "core",
+      "role": "knowledge",
+      "description": "Write, rewrite or review copy in Italian for any channel — website and landing pages, social posts, email and newsletters, ads, product pages, and official project documentation. Generic by design: company, audience, register (tu / Lei / voi / impersonal) and tone are inferred each time from the mat...",
+      "skill_file": "copywriting-italiano/SKILL.md",
+      "references": [],
+      "scripts": [],
+      "skill_md_lines": 160,
+      "bundle": "dist/copywriting-italiano.skill"
     },
     {
       "name": "dev-flow",
