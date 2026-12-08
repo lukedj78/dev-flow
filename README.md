@@ -7,7 +7,7 @@
 <sub>The poster above is the interactive map (dark/light): [`docs/dev-flow-skill-map.html`](./docs/dev-flow-skill-map.html)</sub>
 
 > **A filesystem contract for agent-driven SDLC.**
-> One folder (`.workflow/`), one state file (`meta.json`), and **57 skills (14 core + 19 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
+> One folder (`.workflow/`), one state file (`meta.json`), and **58 skills (15 core + 19 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
 >
 > **v1.0.0** — install as a Claude Code plugin: `/plugin marketplace add lukedj78/dev-flow` then `/plugin install dev-flow@dev-flow`. Other runtimes (Codex · Copilot · Gemini · Cursor) use [`install.sh`](#1-install-the-skills). See the [CHANGELOG](./CHANGELOG.md).
 >
@@ -151,7 +151,7 @@ The `dist/` folder contains packaged `.skill` archives. Drag them into your Clau
 
 ```bash
 ls ~/.claude/skills/ | wc -l
-# Should print 57. Restart Claude Code if you don't see them in /skills.
+# Should print 58. Restart Claude Code if you don't see them in /skills.
 ```
 
 The **core happy-path** skills (the web flow most projects start with):
@@ -983,6 +983,14 @@ Four barriers, each mechanical: an **allowlist** (a new registry is the user's d
 **The risk level is a floor, not a score.** `scripts/risk.py` matches a fixed signal table against the diff (migrations and destructive SQL judged *per statement* and only on added lines, auth, payments, schema, routes, platform config, size bands) and against `security.findings.open`, `debt_audit.bands.before_release` and `spec_review.level` — then returns the highest. The agent may **raise** it with a reason; nothing lowers it. Everything the scan could not see is printed under `NOT CHECKED` and copied into the manifest, because a release graded `low` because nothing could be read is the one failure mode that matters.
 
 **Optional means invisible.** A project with no `release` block behaves exactly as it did before this skill existed — no gate, no proposal, no changed behaviour, and `release_gate.py`'s first test is that all three of absent, `null` and disabled pass without reading anything else. Once enabled, `set-phase deployed` refuses without a manifest covering production, and refuses a `high`/`critical` release nobody approved. 89 tests, no network, in CI.
+
+### `copywriting-italiano` — copy in Italian, for every channel
+
+**Input**: what the text is for (channel, goal) + whatever context exists — `.workflow/PROJECT.md`, `PRD.md`, `DESIGN.md`, the page arguments from `wireframe-canvas`, attached documents, the author's existing copy.
+
+**Output**: copy ready to use — website and landing pages, social posts, email and newsletters, ads, product pages, official project documentation — with 2–3 variants for headlines, subject lines and ads, and two or three lines of notes (register and tone chosen, missing facts, claims to verify).
+
+**Why**: generic copy guidance is written for English and breaks in Italian: Title Case headings, plural anglicisms ("i files"), calques ("realizzare" for "rendersi conto"), bureaucratese, and the tu / Lei choice nobody makes on purpose. The skill is deliberately generic — no company, audience or tone is baked in; it infers them from the project files each time, picks the register per channel (with a default table when nothing says otherwise), never invents data, testimonials or urgency (missing facts become a visible `[DA COMPLETARE: …]`), and ends every text with the same review checklist. The body of the skill is written in Italian, because that is the language it governs.
 
 ### `compliance-audit` — GDPR + EU AI Act audit & remediation
 

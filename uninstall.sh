@@ -61,6 +61,7 @@ SKILLS=(
   product-to-agent-skill
   registry-intake
   release-intelligence
+  copywriting-italiano
 
   # Web stack
   figma-to-design-md

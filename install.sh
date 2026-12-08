@@ -162,6 +162,7 @@ SKILLS=(
   product-to-agent-skill
   registry-intake
   release-intelligence
+  copywriting-italiano
 
   # Web stack (Next.js 16 App Router + shadcn / Base UI / MUI)
   figma-to-design-md
