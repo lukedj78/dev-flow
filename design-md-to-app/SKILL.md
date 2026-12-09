@@ -407,6 +407,10 @@ The stub:
 way: a second icon dependency is a second visual voice. But every set has holes, and the honest
 answer so far has been "draw it" or "break the rule".
 
+With `stack.ui_registry` (ui-agent), any icon the library has needs nothing more than an import: `<Icon
+name={Building06Icon} />`, never a list of names (`references/ui-sdk-registry.md` §Icons). What follows is for an
+icon the library does not have.
+
 **[Icônes](https://icones.js.org)** (antfu-collective, MIT, 7.5k★) is a browser over **Iconify** —
 measured 2026-10-17: **243 sets, 413,781 icons**, with our whole enum inside it (`lucide` 1,891 ·
 ISC, `tabler` 6,238 · `hugeicons` 6,065 · `ph` 9,072 · `radix-icons` 332 · `heroicons` 1,288, all
