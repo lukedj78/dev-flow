@@ -202,6 +202,22 @@ animations start at opacity 0, so an early screenshot shows empty cards.
 **Done when** the build passes and the blocks render with the design system's type, spacing and colour in both
 schemes.
 
+## Icons: `<Icon name>`, with no list of names to keep
+
+The registry's `Icon` draws any icon of `stack.icon_library`, with no name list in the project
+(lukedj78/ui-agent#235). Its `name` takes either:
+
+- **a kit name** (`<Icon name="chevron-down" />`): the registry's blocks use these, because they redraw when a
+  design switches library;
+- **any icon imported from the project's library** (`<Icon name={Building06Icon} />`, from
+  `@hugeicons/core-free-icons`; `Building2` from `lucide-react`; `Buildings` from `@phosphor-icons/react`): sized
+  and stroked like a named one, from the design's tokens.
+
+So a page never imports the library's own React wrapper (`@hugeicons/react`, a raw `<HugeiconsIcon>`), and never
+keeps a list of "extra" names or a gap component for icons the kit's names lack: it imports the icon and passes it.
+A lint can allow the library's icon data package and refuse its wrapper. Icônes (SKILL.md) is only for an icon the
+library itself does not have.
+
 ## Two settings the registry and the project disagree on
 
 - **`noUncheckedIndexedAccess`**: on 11-26 a project with it on rejected registry code written without it (six
