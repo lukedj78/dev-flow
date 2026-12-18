@@ -7,7 +7,7 @@
 <sub>The poster above is the interactive map (dark/light): [`docs/dev-flow-skill-map.html`](./docs/dev-flow-skill-map.html)</sub>
 
 > **A filesystem contract for agent-driven SDLC.**
-> One folder (`.workflow/`), one state file (`meta.json`), and **58 skills (15 core + 19 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
+> One folder (`.workflow/`), one state file (`meta.json`), and **59 skills (15 core + 20 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
 >
 > **v1.0.0** — install as a Claude Code plugin: `/plugin marketplace add lukedj78/dev-flow` then `/plugin install dev-flow@dev-flow`. Other runtimes (Codex · Copilot · Gemini · Cursor) use [`install.sh`](#1-install-the-skills). See the [CHANGELOG](./CHANGELOG.md).
 >
@@ -28,7 +28,7 @@
               │                                   │
               ▼ stack.framework="next"            ▼ stack.framework="expo-rn"
               │                                   │
-              │   WEB FAMILY (19 skills)           MOBILE FAMILY (16 skills)
+              │   WEB FAMILY (20 skills)           MOBILE FAMILY (16 skills)
               │                                   │
    ┌──────────┼──────────┐               ┌────────┼─────────┐
    │          │          │               │        │         │
@@ -151,7 +151,7 @@ The `dist/` folder contains packaged `.skill` archives. Drag them into your Clau
 
 ```bash
 ls ~/.claude/skills/ | wc -l
-# Should print 58. Restart Claude Code if you don't see them in /skills.
+# Should print 59. Restart Claude Code if you don't see them in /skills.
 ```
 
 The **core happy-path** skills (the web flow most projects start with):
@@ -1329,6 +1329,13 @@ This is one of the **five pre-deploy gates** (with `launch-audit` and `app-secur
 **How it works**: [`vgpu`](https://vgpu.sh) is Vercel Labs' WebGPU library (MIT), and it ships a **first-party skill generated from its own source docs** — 258 symbols, stamped with `vgpuVersion` + `gitSha`. So this skill **deliberately does not restate the API**: it installs alongside theirs (`npx skills add vercel-labs/vgpu`) and owns the half nobody generates. That half is: vgpu is `transitions`' **Tier 4**, above Motion — a GPU device, a compile step, a render loop and a battery — so don't skip rungs; and vgpu's docs never mention `prefers-reduced-motion`, which this repo requires of *every* transition. The fix is theirs, unconnected: `advance(0)` freezes the clock while frames still render, so reduced motion is **hold the first frame**, not hide the canvas. Plus the CI trap worth knowing before you trust a green build — headless Chrome captures a WebGPU canvas as **black**, so `agent-browser --webgpu --headed` is not optional.
 
 It also covers the uses that are **not** a hero, because WebGPU is a compute API of which rendering is one case: `compute()` + storage ping-pong for simulation (the GPU wins on parallel arithmetic and loses on transfer — a dashboard aggregation belongs in a Web Worker); **`pixelDiff`** as a visual-regression primitive, with `maxByte <= 2` documented as driver noise; **`gpuFrameTime`** as a CI performance gate; headless image generation from data; and `vgpu/scene` for a configurator. Two gaps it names rather than papers over: the compute docs' examples import from `vgpu/mock`, and the landing page advertises MP4 while the shipped docs mention video **nowhere**.
+
+### `babylon-3d` — does this page need a 3D engine, and which rung of it?
+
+**Input**: "Babylon" / "3D model viewer" / "glTF" / "GLB" / "product configurator" / "configuratore 3D" / "modello 3D" / "digital twin" / "Node Material Editor".
+**Output**: a grounded *decision* first; then the lowest rung that does the job — the `<babylon-viewer>` web component to show a model, or `@babylonjs/core` with deep imports for an engine-shaped scene — wired into a `"use client"` component with WebGPU-first/WebGL fallback, a reduced-motion path, an accessible name, `NullEngine` tests, and `meta.json#stack.engine3d`.
+
+**How it works**: [Babylon.js](https://www.babylonjs.com) (Microsoft, Apache-2.0) publishes an agent-friendly docs index (`doc.babylonjs.com/llms.txt`, every page as `.md`) and ships full typings, so this skill **does not restate the API**. It owns what nobody upstream writes for a Next.js app, **measured on Next 16.5.3 + `@babylonjs/*` 9.40.0**: the same scene is **1,736 KB gzipped from the `@babylonjs/core` barrel and 368 KB with deep imports**, and the deep imports then need their side effects by hand (the default material, the loader, physics, node-material blocks). Neither `@babylonjs/core` nor `@babylonjs/viewer` reads `prefers-reduced-motion`, and `<babylon-viewer>` ships no JSX typings. It also wires `@babylonjs/mcp-servers` — seven MCP servers, one per Babylon node editor — as an **authoring** tool, with the rule that a graph ships as committed JSON parsed at runtime, never as a snippet ID on Babylon's server. Three.js / React Three Fiber is named as the alternative when the team wants a React-shaped scene, and not wired here.
 
 ### `iframe-canvas` — how many live previews can this canvas actually afford?
 

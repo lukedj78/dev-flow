@@ -125,7 +125,8 @@ is yours (`sharp`, `pngjs`).
 
 **5 · `vgpu/scene` — a small scene graph.** `perspectiveCamera`, `orbitControls`, `box`/`sphere`/
 `torus`/`icosphere`, `directionalLight`, `lambertMaterial`, `mesh`, `group`. A product configurator or
-a navigable room, which is a different job from an animated background.
+a navigable room, which is a different job from an animated background. When that scene needs loaded
+models, physics, XR or a picker over real parts, it has outgrown `vgpu/scene`: that is `babylon-3d`.
 
 ⚠️ **Two honest gaps, both checked 2026-08-26** (<https://vgpu.sh> still answers 200 on 2026-11-05; the gaps themselves were **not** re-tested, because confirming them means running `vgpu docs cat compute` against an installed CLI rather than fetching a URL — so treat both as unverified-since rather than re-confirmed).** The compute API's examples in the generated docs all
 import from **`vgpu/mock`** (the deterministic test entry), not from `vgpu` — good news for testability,

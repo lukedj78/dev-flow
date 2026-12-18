@@ -83,6 +83,7 @@ TAXONOMY: dict[str, tuple[str, str]] = {
     "shadscan":                     ("web", "operative"),
     "vercel-deploy":                ("web", "operative"),
     "vgpu-shaders":                 ("web", "operative"),
+    "babylon-3d":                   ("web", "operative"),
     "iframe-canvas":                ("web", "knowledge"),
     "launch-audit":                 ("web", "operative"),
     # --- agent (2): the eve engine ------------------------------------------
