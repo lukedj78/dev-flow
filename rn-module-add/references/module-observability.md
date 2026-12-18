@@ -8,7 +8,7 @@ module wires the crash reporter, with the same rules as the web module (`module-
 - every event carries its release;
 - there is a proof before any account exists.
 
-Versions were checked on 2026-10-18: `@sentry/react-native` 8.31.0 (MIT, peer `expo >=49`).
+Versions were checked on 2026-10-18: `@sentry/react-native` 8.31.0 (MIT, peer `expo >=49`). **Re-checked 2026-12-18:** npm `latest` is `8.40.1`, but `expo@58.1.4`'s `bundledNativeModules.json` pins **`~8.28.1`** — so `npx expo install` gives you 8.28.x, a few minors *below* what this note first named. Take the SDK's pin. At 8.28.1 everything used below is there: the `@sentry/react-native/expo` plugin, `getSentryExpoConfig` from `@sentry/react-native/metro`, `init` and `wrap` (`dist/js/sdk.d.ts`).
 
 ## Before anything
 
