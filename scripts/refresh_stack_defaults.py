@@ -78,7 +78,40 @@ def expo_bundled(expo_version: str) -> dict[str, str]:
             return json.load(r)
     except Exception as e:  # network, 404 on a bad version, malformed JSON
         sys.stderr.write(f"! could not read {url}: {e}\n")
-        return {}
+    # unpkg is a CDN in front of npm, and some networks allow the registry but not the CDN
+    # (measured 2026-12-18: a proxy refused unpkg.com, so every package fell back to npm
+    # `latest` and the dry run reported 12 false drifts). The same file is inside the tarball.
+    return expo_bundled_from_tarball(expo_version)
+
+
+def expo_bundled_from_tarball(expo_version: str) -> dict[str, str]:
+    """Read bundledNativeModules.json out of `npm pack expo@<version>` — registry only."""
+    import json
+    import tarfile
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            result = subprocess.run(
+                ["npm", "pack", f"expo@{expo_version}", "--silent", "--pack-destination", tmp],
+                capture_output=True, text=True, timeout=120,
+            )
+        except (subprocess.TimeoutExpired, FileNotFoundError) as e:
+            sys.stderr.write(f"! npm pack expo@{expo_version} failed: {e}\n")
+            return {}
+        tgz = result.stdout.strip().splitlines()[-1].strip() if result.stdout.strip() else ""
+        if result.returncode != 0 or not tgz:
+            sys.stderr.write(f"! npm pack expo@{expo_version} failed: {result.stderr.strip()[:200]}\n")
+            return {}
+        try:
+            with tarfile.open(Path(tmp) / tgz) as tar:
+                member = tar.extractfile("package/bundledNativeModules.json")
+                if member is None:
+                    return {}
+                sys.stderr.write(f"  read bundledNativeModules.json from the npm tarball of expo@{expo_version}\n")
+                return json.load(member)
+        except (KeyError, tarfile.TarError, ValueError) as e:
+            sys.stderr.write(f"! no bundledNativeModules.json in expo@{expo_version}: {e}\n")
+            return {}
 
 TARGETS = [
     "rn-fundamentals/references/stack-defaults.md",
