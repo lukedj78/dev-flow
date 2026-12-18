@@ -970,7 +970,22 @@ def registry_problems(root: Path, lock: dict) -> list[str]:
     hash, nothing in vendor/ outside the lock. Cheap enough to run before and after every shell command."""
     problems = []
     allowed = lock.get("registries") or {}
-    for ns, (url, p) in registries_in_components(root).items():
+    # Every file, not `registries_in_components`, which keeps one file per namespace: a wrong URL in
+    # packages/ui was hidden by a right one in apps/web. This is also what catches, right after the
+    # command, a components.json rewritten between the hook's live-pass check and the CLI reading it.
+    declared = []
+    for p in components_jsons(root):
+        try:
+            regs = json.loads(p.read_text()).get("registries") or {}
+        except (OSError, ValueError, AttributeError):
+            problems.append(f"{p.relative_to(root)} cannot be read as JSON")
+            continue
+        if not isinstance(regs, dict):
+            problems.append(f"{p.relative_to(root)} has `registries` that is not an object")
+            continue
+        for ns, spec in regs.items():
+            declared.append((ns, spec if isinstance(spec, str) else (spec or {}).get("url", "") if isinstance(spec, dict) else "", p))
+    for ns, url, p in declared:
         if ns not in allowed:
             problems.append(f"{p.relative_to(root)} declares {ns} ({url}), which is not allowlisted")
         elif allowed[ns]["url"] != url:
@@ -2192,7 +2207,7 @@ def cmd_hook_approve(args) -> int:
                               "stays on the report at review."))
         approved[approval_key(rel, event, command)] = {
             "command": command, "event": event, "file": rel, "why": why,
-            "by": args.by, "at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+            "by": args.by, "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "scripts": digests}
     save_lock(root, lock)
     print(f"\n✓ {len(targets)} hook command(s) recorded as read by {args.by}. Any edit to the text, "
@@ -3400,7 +3415,7 @@ def cmd_setup(args) -> int:
     for ns, (url, p) in registries_in_components(root).items():
         # the registry of the UI system the project chose (stack.ui = coss → @coss) installs live;
         # anything else found in components.json is allowlisted but still goes through snapshots
-        live = ui is not None and ns == f"@{ui}" and ns in LIVE_UI_REGISTRIES
+        live = ns == live_ui_registry(root)
         lock["registries"].setdefault(ns, {
             "url": url, "trust": "live" if live else "snapshot",
             "reason": f"stack.ui = {ui}: the project's component system" if live
@@ -3476,6 +3491,25 @@ def stack_ui(root: Path) -> str | None:
     return stack.get("ui") or ((stack.get("monorepo") or {}).get("web") or {}).get("ui")
 
 
+def live_ui_registry(root: Path) -> str | None:
+    """The one registry this project may install live: its chosen UI system's own.
+
+    `stack.ui = "coss"` → `@coss`. `stack.ui = "ui-sdk"` with `stack.ui_registry.namespace` → that namespace: a UI SDK
+    project takes its components from its design system's registry (G1; `ui-agent` on Agentic Factory), which is the
+    project's component library the way `@coss` is a Coss project's. Anything else goes through snapshots.
+    """
+    ui = stack_ui(root)
+    if ui and f"@{ui}" in LIVE_UI_REGISTRIES:
+        return f"@{ui}"
+    if ui == "ui-sdk":
+        meta = root / ".workflow" / "meta.json"
+        reg = (json.loads(meta.read_text()).get("stack") or {}).get("ui_registry") or {}
+        ns = reg.get("namespace") if isinstance(reg, dict) else None
+        if isinstance(ns, str) and re.fullmatch(r"@[a-z0-9][a-z0-9-]*", ns):
+            return ns
+    return None
+
+
 def record(root: Path, value: str) -> None:
     """Record `stack.registry_intake`, and **write nothing when it already says that**.
 
@@ -3528,9 +3562,10 @@ def cmd_allow(args) -> int:
     if not args.ns.startswith("@") or "{name}" not in args.url or not args.url.startswith("https://"):
         print("usage: allow <root> @ns https://host/r/{name}.json --reason ...", file=sys.stderr)
         return 1
-    if args.trust == "live" and args.ns not in LIVE_UI_REGISTRIES:
-        print(f"refused: only a chosen UI system's registry ({', '.join(sorted(LIVE_UI_REGISTRIES))}) can install live; "
-              f"{args.ns} goes through snapshots", file=sys.stderr)
+    if args.trust == "live" and args.ns != live_ui_registry(root):
+        print(f"refused: only the registry of the UI system the project chose (stack.ui = coss → @coss; "
+              f"stack.ui = ui-sdk → stack.ui_registry.namespace) can install live; {args.ns} goes through snapshots",
+              file=sys.stderr)
         return 1
     lock["registries"][args.ns] = {"url": args.url, "trust": args.trust, "reason": args.reason,
                                    "allowed_by": args.by, "allowed_at": now()}
@@ -3809,6 +3844,18 @@ def governed_adds(command: str) -> list[Add]:
                 out.append(Add(tool, [], unknown=f"the subcommand `{verb}` of {tool} is computed by the shell"))
                 continue
             if verb not in GOVERNED_VERBS[tool]:
+                # `shadcn -c <dir> add @x/y`: the option's value was read as the subcommand and the
+                # install was not seen at all — for every namespace (found re-probing the live-URL
+                # fix, 2026-11-26). An option before a governed verb is not parsed, so it is unreadable.
+                if any(x != "--" for x in seg[i + 1:j]) and any(w in GOVERNED_VERBS[tool] for w in seg[j + 1:]):
+                    out.append(Add(tool, [], unknown=f"options before the subcommand of {tool} "
+                                                     "(put them after it)"))
+                continue
+            if any(x != "--" for x in seg[i + 1:j]):
+                # `shadcn --cwd=<dir> add …`: the option names the directory the CLI reads, and the
+                # cwd parser below only looks after the verb
+                out.append(Add(tool, [], unknown=f"options before the subcommand of {tool} "
+                                                 "(put them after it)"))
                 continue
             rest = seg[j + 1:]
             a = Add(tool, [], moved=moved or any(x in _CWD_FLAGS or x.startswith(("--dir=", "--prefix=", "--chdir="))
@@ -3905,6 +3952,88 @@ def mcp_installs(command: str) -> list[str]:
                 out.append(" ".join(toks[i:i + 4]))
                 break
     return out
+
+
+_LIVE_FLAGS = {"-y", "--yes", "-o", "--overwrite", "-a", "--all", "-s", "--silent",
+               "--src-dir", "--no-src-dir", "--css-variables", "--no-css-variables"}
+_LIVE_FLAGS_WITH_VALUE = {"-c", "--cwd", "-p", "--path"}
+_LIVE_LAUNCHER_WORDS = {"npx", "pnpm", "dlx", "exec", "bunx", "yarn", "npm", "-y", "--yes"}
+
+
+def live_pass_refused(command: str, a: "Add", ns: str, lock: dict, root: Path | None, where: Path) -> str | None:
+    """None when a live namespace may install without a snapshot, else why not.
+
+    The lock says the namespace is trusted; it does not say where shadcn fetches it from. shadcn
+    reads that from `components.json`, which no rule protected: an edit there pointed `@ui-agent`
+    at another server and the install still passed (security review, Agentic Factory, 2026-11-26).
+    So the URL every `components.json` gives the namespace must be the one the person allowlisted.
+    The file is read now, before the command runs, so the pass is for a command that is the install
+    and nothing else: a step before it could rewrite the file between this check and shadcn."""
+    want = ((lock.get("registries") or {}).get(ns) or {}).get("url")
+    if a.tool != "shadcn":
+        return "only the shadcn CLI resolves it through components.json, which is what is checked"
+    try:
+        segs = shell_segments(command)
+    except Unparsable:
+        segs = []
+    if len(segs) != 1 or a.moved:
+        return "the pass covers the install run alone, with no other command or `cd` around it — run it on its own"
+    seg = segs[0]
+    if any(re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) for w in seg[:program_index(seg) + 1]):
+        return "the command sets environment variables, which can change what the CLI resolves"
+    if root is None or not where.is_relative_to(root.resolve()):
+        return "the command runs outside the project, whose components.json is the one checked"
+    tool_at = next((i for i, w in enumerate(seg) if tool_of(w) == "shadcn"), None)
+    # Before the program, only a plain launcher: `pnpm -C <dir> dlx shadcn …` or `npx --prefix …`
+    # move the directory the CLI runs in, in forms `moved` does not catch (attached, `=`).
+    # Allowlisted, not parsed (security review, 2026-11-26).
+    if tool_at is not None and any(w not in _LIVE_LAUNCHER_WORDS for w in seg[:tool_at]):
+        return ("the pass covers a plain launcher only (`npx`, `pnpm dlx`, `bunx`, `yarn dlx`, `npm exec`) "
+                "— write it with no options before shadcn")
+    verb_at = tool_at + 2 if tool_at is not None and seg[tool_at + 1:tool_at + 2] == ["--"] else (tool_at or 0) + 1
+    if tool_at is None or verb_at >= len(seg) or seg[verb_at] not in GOVERNED_VERBS["shadcn"]:
+        # `shadcn -c <dir> add …`: an option before the verb is skipped by the parser above, so the
+        # directory it names was never the one read here (found re-probing this fix, 2026-11-26)
+        return "options before the subcommand are not read by the hook — put them after `add`"
+    # Only options whose meaning the hook reads the way commander does. `-c=x` is the value `=x` to
+    # commander, `-cx` is `x`, `-yc x` is `-y -c x`: each names a directory the parser above never
+    # took, so an option outside this list is refused rather than guessed at (security review).
+    after = seg[verb_at + 1:]
+    k = 0
+    while k < len(after):
+        w = after[k]
+        if w == "--":
+            break
+        if w.startswith("-") and w != "-":
+            if w in _LIVE_FLAGS_WITH_VALUE:
+                k += 2
+                continue
+            if w not in _LIVE_FLAGS and not w.startswith(("--cwd=", "--path=")):
+                return (f"the option `{w}` is not one the hook reads the way the CLI does — "
+                        "write options apart and in full (`--cwd <dir>`, `--yes`)")
+        k += 1
+    files =[where / "components.json"] + (components_jsons(root) if root else [])
+    if not files[0].exists():
+        return f"there is no components.json in {where}, so the CLI would not resolve it from the lock"
+    seen: set[Path] = set()
+    for p in files:
+        if not p.exists() or p.resolve() in seen:
+            continue
+        seen.add(p.resolve())
+        try:
+            regs = json.loads(p.read_text()).get("registries") or {}
+        except (OSError, ValueError, AttributeError):
+            return f"{p} cannot be read as JSON"
+        if not isinstance(regs, dict):
+            return f"{p} has `registries` that is not an object"
+        if ns not in regs and p != files[0]:
+            continue
+        spec = regs.get(ns)
+        url = spec if isinstance(spec, str) else (spec or {}).get("url") if isinstance(spec, dict) else None
+        if url != want:
+            return (f"{p} gives it {url!r}, not the URL in {LOCK} ({want!r}). A changed registry URL in "
+                    "components.json is a new registry: allowlist it again with `registry_intake.py allow`")
+    return None
 
 
 def written_path(tool_input: dict) -> str:
@@ -4040,6 +4169,9 @@ def hook_decision(payload: dict) -> str | None:
             ns = ns_of(it)
             if parts and safe_name(parts[1]) and lock and \
                     ((lock.get("registries") or {}).get(ns) or {}).get("trust") == "live":
+                why = live_pass_refused(command, a, ns, lock, root, where)
+                if why:
+                    return f"`{tool} add {it}`: {ns} is trusted live, but {why}. {how}"
                 continue  # the project's own UI system, allowlisted as live with its reason
             if lock is None:
                 return (f"`{tool} add {it}` installs third-party source and this project has no {LOCK}. "
@@ -4407,9 +4539,19 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("caps"); s.add_argument("root", type=Path); s.add_argument("--reason", required=True)
     sub.add_parser("hook")
     sub.add_parser("hook-post")
+    # What follows `--` goes to shadcn untouched. Split it off before argparse: on Python 3.9 — macOS's own, the
+    # floor these scripts target — argparse refuses a `--` after positionals ("unrecognized arguments: -- --yes"),
+    # so the order SKILL.md documents failed there while 3.10+ accepted it (measured 2026-11-26).
+    argv = list(sys.argv[1:] if argv is None else argv)
+    passthrough: list[str] = []
+    if argv[:1] == ["install"] and "--" in argv:
+        cut = argv.index("--")
+        argv, passthrough = argv[:cut], argv[cut + 1:]
     args = ap.parse_args(argv)
     if getattr(args, "shadcn_args", None) and args.shadcn_args[:1] == ["--"]:
         args.shadcn_args = args.shadcn_args[1:]
+    if passthrough:
+        args.shadcn_args = list(getattr(args, "shadcn_args", None) or []) + passthrough
 
     if args.cmd == "review":
         root = args.root.resolve()

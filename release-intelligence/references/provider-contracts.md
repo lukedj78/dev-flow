@@ -11,12 +11,12 @@ All versions below read from npm on **2026-11-06**.
 
 | Package | Version | Licence | Role |
 |---|---|---|---|
-| `flags` | **4.4.0** | MIT | the declaration layer and the `Adapter` contract |
-| **`@flags-sdk/vercel`** | **1.6.0** | MIT | **Vercel Flags — the default for our stack** (+ `@vercel/flags-core@1.11.0`) |
+| `flags` | **4.7.0** (was 4.4.0) | MIT | the declaration layer and the `Adapter` contract |
+| **`@flags-sdk/vercel`** | **1.6.4** | MIT | **Vercel Flags — the default for our stack** (+ `@vercel/flags-core@1.12.2`) |
 | `@flags-sdk/launchdarkly` | 1.1.1 | MIT | LaunchDarkly |
 | `@flags-sdk/openfeature` | 0.1.3 | MIT | **anything OpenFeature speaks** — the escape hatch |
 | `@flags-sdk/edge-config` | 0.2.0 | MIT | Vercel Edge Config, no third party at all |
-| `@flags-sdk/posthog` | 1.1.0 | MIT | PostHog (and PostHog EU, which `module-add analytics` may already have) |
+| `@flags-sdk/posthog` | 1.1.1 | MIT | PostHog (and PostHog EU, which `module-add analytics` may already have) |
 | `@flags-sdk/statsig` | 0.3.1 | MIT | Statsig |
 | `@flags-sdk/growthbook` | 0.3.1 | MIT | GrowthBook (self-hostable) |
 | `@flags-sdk/hypertune` | 0.3.5 | MIT | Hypertune |
@@ -25,7 +25,11 @@ All versions below read from npm on **2026-11-06**.
 
 `flags@4.4.0` has **two runtime dependencies** (`@edge-runtime/cookies`, `jose`) and peers on
 `next`, `react`, `react-dom` and `@opentelemetry/api`. Its exports, read from the shipped
-`package.json`: `.`, `./next`, `./react`, `./analytics`, `./sveltekit`.
+`package.json`: `.`, `./next`, `./react`, `./analytics`, `./sveltekit`. **Re-read 2026-12-18 at
+`flags@4.7.0`**: same exports, same dependencies, the `Adapter` interface byte-identical in
+`dist/types-*.d.ts`; the peers tightened to **`next >=15.0.0`** and added
+**`@opentelemetry/api-logs >=0.203.0 <0.300.0`**. Every adapter version in the table was re-read from
+npm the same day; `@vercel/flags-core@1.12.2` reads the same environment variables as `1.11.0`.
 
 ⚠️ **v4 ships no adapters itself.** Every provider is a separate package, which is what makes the
 dependency honest: a project on Vercel Flags never installs a LaunchDarkly SDK.

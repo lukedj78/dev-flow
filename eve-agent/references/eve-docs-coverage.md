@@ -2,6 +2,72 @@
 
 Every page of <https://eve.dev/docs> mapped to where this skill covers it. Purpose: prove and *maintain* full coverage — when eve adds a docs page, add a row and point it at a reference. The golden rule still holds: this skill encodes the **workflow + conventions**, not a frozen copy — always `[VERIFY]` against `node_modules/eve/docs/` — the published package ships its full docs **and a CHANGELOG**, which is the only place the breaking-change history exists (eve.dev has no changelog page). `npm pack eve@<version>` is enough; you do not need to install it.
 
+> **Verification pass 2026-12-18 against eve@1.20.0 — eleven minors, one access rule that changes who can answer an approval.**
+> Full-suite update on request (not the weekly task). `npm pack` of **1.9.0** and **1.20.0**; cumulative `CHANGELOG.md` from `vercel/eve` `main` (5,079 lines), sliced 1.10.0 → 1.20.0. Releases: **1.10.0 → 1.20.0, 11 minors in 11 days**. **122 files differ in `docs/`**, 7 new (`guides/deployment/data-storage-and-residency.md`, `guides/portable-bundles.md`, `evals/ci.mdx`, `patterns/software-factory.mdx`, three `channels/_parts/board/*`), none removed. `exports` 114 → 118 (`./client/errors`, `./bundle`, `./internal/compiled/*`, `./internal/compiled-artifacts-override`), **none removed**.
+>
+> **Behaviour that changes code we tell people to write (each checked in 1.20.0's `.d.ts`):**
+> 1. **1.10.0 — session routes admit only the session's members.** Approvals answered by a teammate, shared sessions and `eve eval --url` against schedule-started sessions are refused unless `eveChannel({ sessionAccess })` admits the caller; 1.19.0 passes `channelAddress` (`EveSessionAccessContext`, `dist/src/eve-channel/types.d.ts`). → `SKILL.md` step 5.
+> 2. **1.10.0 — `eve dev --resume` removed**; durable local recovery is `eve build` + `eve start` + `eve remote connect --url <url> --session <id>`. Our restart test already uses a production build. `localDev()` behind the `withEve`/Vite/Nuxt/TanStack/SvelteKit dev proxies now refuses callers from other machines.
+> 3. **1.11.0 — `eve add channel/web` always deploys as Vercel services.** → `eve-web-integration.md`.
+> 4. **1.12.0 — Workflow 5.10.1, speculative decisions on by default**; self-hosted Postgres needs `world-postgres` 5.6.3 + `bootstrap` (migrations 0035/0036) and `WORKFLOW_ALLOW_SPECULATIVE_DECISIONS=0` during a rolling deploy; unversioned local run IDs changed. → `eve-concepts.md` §Self-hosting. Compiled `agent-entry.mjs` no longer has a default `agentEntry` export (we import none).
+> 5. **1.11.0 — a schedule-started session may now wait for approval or input after a person messages it**; only the turn a dynamic schedule occurrence starts is unattended. `eve-patterns.md` §b ("deny, don't park" for unattended runs) still holds for that turn.
+> 6. **1.19.0 — `modelOptions.promptCache.experimentalCacheAwareWaits` (added 1.16.0) moved to `modelOptions.experimentalCacheAwareWaits`**; the nested spelling is gone. We never documented it.
+>
+> **Privacy, for `compliance-audit`:** 1.14.0 suppresses AI Gateway transcripts whenever `tracePolicy` declines content; the new data-storage page states that no call deletes one person's sessions on demand. → `gdpr-ai-act-checklist.md` R4.
+>
+> **Only new — registered, not written up:** `eve/bundle` portable bundles (1.12.0), multi-agent deployments via `compiled-artifacts-override` (1.12.0), `ctx.emitData()` / `data.emitted` custom data events and `Session.reply()` (1.11.0), `agent({ models: "*" })` (1.11.0), `modelOptions.gatewayAgentTag` (1.11.0), `nativeCompaction()` / `referenceCompaction()` (1.13.0), `responseModelId` on `model.settled` (1.13.0), `experimental.eagerToolExecution` (1.12.0), `getCurrentAuth()` from `eve/context` (1.12.0), Slack native Stop button + `onStop` (1.16.0), `eve/nuxt` `remote` (1.17.0), `credentials` on `Client`/`useEveAgent` (1.17.0), `surfaceEvents({ omitReply })` and `web_search` stubs in evals (1.19.0), `preserveAuthAttributes` (1.20.0), ~20 new `eve add connection/*` registry items (Jira, GitLab, Cloudflare, Resend, Attio, Exa…). `read_file`/`edit_file` stop at 20 MiB (1.12.0).
+>
+> The baseline for the next weekly run is **1.20.0** — this note keeps the *Verification pass* title so the sweep's grep finds it.
+
+> **Verification pass 2026-12-07 against eve@1.9.0 — thirteen releases, and two of our claims had been false since 1.0.0.**
+> Scheduled weekly sweep. `npm pack` of **1.4.0** (the real baseline — see the last paragraph) and **1.9.0**. The package now ships **only its own release's changelog**, so the cumulative `CHANGELOG.md` came from `vercel/eve` at tag `eve@1.9.0` (4,706 lines). Releases: 1.0.1 and 1.0.2 already counted, then **1.1.0 → 1.9.0, 13 stable in 14 days** from the 1.4.0 pin (1.5.0, 1.6.0, 1.6.1, 1.7.0, 1.8.0, 1.9.0 after it). **102 entries differ in `docs/`**: 6 new pages, 4 directories moved to where their site URL already pointed (`observability/`, `guides/dynamic-capabilities/`, `human-in-the-loop.md`, `dynamic-schedules.mdx`), and `_parts/` includes everywhere. `exports` 106 → 114, **none removed**. Same three surfaces as 11-24, measured on both versions: **5 doc paths** went dead between them (all moves); **0 subpaths**.
+>
+> **Wrong in our files — not stale, wrong — and missed by the 1.0.1 and 1.4.0 passes because those measured paths and identifiers, not behaviour:**
+> 1. **Static schedules run on Vercel *Schedules*, not Cron Jobs — since 1.0.0** (#6087). We said every `defineSchedule` became a legacy Cron Job with Hobby's once-a-day limit. Corrected in `eve-capabilities.md` §Schedule from 1.9.0's `docs/schedules.mdx`: private function, `eve.<path>` names, renaming a file makes a new schedule, no retry, Vercel CLI ≥ 65.14.0 for `withEve` builds (before 62.7.0 schedules drop silently).
+> 2. **Dynamic schedules: both reasons we gave for "you cannot turn it on" are gone from eve.** Preview and custom environments allowed **since 1.0.0** (#5946); the `production deployments only` error is absent from the 1.4.0 and 1.9.0 `dist`. ⚠️ **The changelog and the `dist` disagree by silence**: the *"gated by an organization-level feature flag"* sentence left the docs between 0.91.0 and 1.4.0 with **no changelog entry at all**. Since the flag is Vercel's, the artefact proves only that eve stopped saying it — written as `[VERIFY]` on a preview deployment, not as lifted. **1.6.0** promoted the API to `eve/schedules` (`eve/experimental/schedules` still exported — both checked in `exports`). Landed in `eve-capabilities.md` §Schedule and `eve-patterns.md` §4 (the primitive is now evaluated first, the recipe is the fallback and its invariants the checklist).
+> 3. **"Upgrading eve strands every session, on Postgres alike"** — no longer a law. eve 1.7 + `world-postgres` 5.5.2 have **deployment routing** (`WORKFLOW_POSTGRES_DEPLOYMENT_ID` per build; new page `guides/deployment/postgres-multi-deployment.md`). `eve-concepts.md` §Self-hosting owns it; `eve-scaffold.md`'s world table and its 🔴 now point there instead of contradicting it.
+>
+> **Breaking, by the release that introduced it (read from the `CHANGELOG`, each checked in 1.9.0's `.d.ts`/`dist`):**
+> 1. **1.5.0** — `routeAuth` honours only `HttpError` instances (`eve/channels/auth`; `ForbiddenError`/`UnauthenticatedError` now extend it, `TooManyRequestsError` new). A custom error carrying a `Response` no longer reaches the client. → `eve-scaffold.md` auth bullet.
+> 2. **1.5.0** — eve reserves `/eve/v1/` at compile time; `@eve/board`'s wake route moved to `POST /eve/v1/board/wake` (old one served for one release). None of our examples route there — recorded only. Also Workflow 5.8 (spec 10; `world-postgres` 5.5.0 needs migration 0033 via `bootstrap`). → `eve-concepts.md` §Self-hosting.
+> 3. **1.6.0** — **MCP `experimental.events`**: `eve__subscription_get`, the per-connection `events_get_subscription`/`events_unsubscribe` and the hashed `events_subscribe_<hash>` tools are removed; events are found with `eve__search` and subscribed with one `eve__subscribe { source, event, input, ttlMs }`; `tools.allow` lists that name other tools now offer **no** events. Our references never documented those tools (the 2026-10-16 watch row stands as history) — recorded only.
+> 4. **1.6.0** — self-modification subagent `agent` → **`modify`** (`self__modify`, mount `self`, config `agent/extensions/self/extension.ts`), and the local one now runs on **`HostSandbox` — the real host shell and filesystem**, POSIX only. → `eve-capabilities.md` §Extension ②, with eve's own tunnel warning: a proxy in front of `eve dev` hands host access to whoever `localDev()` accepts.
+> 5. **1.6.0** — a Vercel build **fails when agents in one deployment resolve to different eve versions** (`CORRUPTED_EVENT_LOG` otherwise — string confirmed in `dist`). → `eve-scaffold.md` §2.
+> 6. **1.7.0** — OpenAI Responses models compact **on OpenAI**, keeping the **encrypted record** as history. → `eve-concepts.md` `compaction`. Not an EU-sovereignty change (same provider the turn already goes to), so `eu-data-sovereignty.md` §4.10 untouched; it is a readability/DSAR fact.
+> 7. **1.8.0** — Workflow 5.9 (`world-postgres` 5.5.3, migration 0034 for pre-5.0 databases); `withEve` writes `.vercel/output/config.json` only during `next build`. First → `eve-concepts.md`; second recorded only.
+>
+> **A security floor, from a Bug Fixes line: eve ≥ 1.7.0.** Before it, a tool call that paused for a connection sign-in **resumed without the approval its policy required** (#7022). → `eve-conventions.md` §approval (the rule), and `compliance-audit/references/gdpr-ai-act-checklist.md`, whose *credit where due* line counted eve approvals as satisfied Art. 14 oversight with no version condition — now credited only at ≥ 1.7.0 when a gated tool needs a sign-in.
+>
+> **Only new — registered, not written up:** `tools/code-mode` (1.5.0), `sandbox/host` (1.6.0), `experimental/compaction` (1.7.0), `extensions/video`, `API-INDEX.md` — rows below, ⏳/↪. Also new and not covered: channel `experimental.subscriptions` and GitHub webhook subscriptions (1.6.0), `TurnFailedError`/`SessionFailedError` on `eve/client`, `t.session({ history })` in evals, `getStepMetadata()`, `createEveHandle()` for SvelteKit, `credentials: { npm: true }` on Vercel Sandbox, Slack `onView` modals, `supersede: "append"` on memory slots. All identifiers above present in 1.9.0's `.d.ts`.
+>
+> **Doc paths fixed:** `eve-concepts.md:3`, `eve-conventions.md` (two instrumentation paths → `observability/`), `eve-patterns.md` (`human-in-the-loop.md`), and the table row for `dynamic-schedules`.
+>
+> **The baseline the sweep's own instruction finds is wrong.** `grep 'Verification pass … against eve@'` returns **0.91.0**, because the 11-17 and 11-24 notes were titled *Coverage pass* and the pin moved to 1.4.0 in commit `e94cbac`. This note uses the *Verification pass* title again so the next run's grep lands on **1.9.0**. The scaffold pin itself is untouched: it lives in each project's `meta.json#stack_config.eve_version`, and moving a project is that project's decision.
+
+> **Coverage pass 2026-11-24 against `eve@1.4.0` — scripted from the skill's own text, same three surfaces as the 1.0.1 measurement.**
+> Installed package (`docs/`, `dist/**/*.d.ts`, `package.json#exports`: 106 entries). Scope: `SKILL.md` + every `references/*.md` except `contracts.md`/`ai-elements.md` (they cite dev-flow and shadcn docs, not eve's). A `/docs/…` URL counts as live if a file **or** a page's frontmatter `url:` matches — 1.4.0 keeps the old site URLs for moved pages (`/human-in-the-loop`, `/guides/dynamic-capabilities`, `/observability/{instrumentation,otel,agent-runs}`), so the website link survives where the file path does not.
+>
+> | | measured |
+> |---|---|
+> | cited eve doc paths | **19 of 107 dead** — 4 only in history (`guides/acp`, `guides/instrumentation.md`, `prepare-for-1-0`, `introduction`); **15 needed action**: 7 in other files (below), the rest table rows fixed here |
+> | imported eve subpaths | **9 of 66 missing** — 5 are recorded as removed in the text; **4 live** |
+> | named identifiers | **8 of 85 not declared** in `dist` — 6 are recorded as removed/non-existent; **2 live** |
+>
+> **Live problems in other files (not fixed here — for the maintainer):**
+> - `eve-concepts.md:3` — `/docs/guides/state` → `concepts/state.md`; `/docs/guides/dynamic-workflows` has no page (the `workflow` tool is in `concepts/built-in-tools.md`).
+> - `eve-concepts.md:9` — "the bundled `docs/guides/evaluate.md` is the source" → `docs/guides/decide.md`.
+> - `eve-conventions.md:303` — `/docs/installation` → `getting-started.mdx` (model credentials).
+> - `eve-conventions.md:544` — `docs/guides/instrumentation-providers.md` → `guides/instrumentation/instrumentation.mdx` (where `tracePolicy` is now).
+> - `eve-conventions.md:590` — `docs/observability/instrumentation-migration.md`: gone, no successor.
+> - `eve-conventions.md:599` — `node_modules/eve/docs/observability/otel.mdx` → `docs/guides/instrumentation/otel.mdx`.
+> - `eve-capabilities.md:883-885` — `eve/self-modification/local`, `/remote` and the bare `eve/self-modification` alias are **not exported**; 1.4.0 has `eve/extensions/self-modification/{local,remote}` and no bare alias.
+> - `eve-capabilities.md:826` — `eve/extensions/code/tools` (the deprecated `gh`) is **gone**; `eve/extensions/code/sandbox` is still exported.
+> - `eve-conventions.md:18` — the per-tool subpath list still includes `/todo` (removed 0.65.0, as `eve-concepts.md:69` says) and omits `/edit_file`.
+> - `eve-capabilities.md:367` — the code block still does `import { parseInputResponses } from "eve/client"`. The name is also absent from 1.4.0, so the warning at :352 holds and the example should go.
+>
+> **Fixed in this file's table:** `connections/overview`, `client/overview`, `frontend/overview`, `deployment/overview` and `evals/overview` became `index`. `guides/evaluate` became `guides/decide`, `guides/instrumentation-providers` became `guides/instrumentation/instrumentation`, and `patterns/dynamic-scheduling` became `experimental/dynamic-schedules`. `tools/tasks-upgrade`, `observability/instrumentation-migration` and `tutorial/*` are struck through as gone. The `microsandbox` sandbox page was dropped, and the Workflow row's `experimental_workflow()` became `workflow()`.
+> **Not done:** about 20 pages in 1.4.0 have no row yet: `channels/{a2a,board,recall}`, `concepts/{project-structure,session-views-and-selectors}`, `experimental/custom-skills`, `extensions/self-improvement`, `patterns/ambient-listening`, `reference/agent-files`, `sandbox/{custom-providers,troubleshooting}`, `guides/frontend/{vite,use-eve-agent,use-eve-agent-solid}`, the new **`guides/upgrade/*`** set (7 pages), and `use-cases`. Runtime behaviour is still not measured by this pass.
+
 > **Coverage pass 2026-11-05 (second session) against eve@0.91.0 — nine pages read, and 1.0 is still an RC.**
 > The session was asked for "the eve 1.0 migration". **1.0.0 stable does not exist**: npm `latest` is
 > `1.0.0-rc.5` (published 2026-11-05) and the newest stable is `0.91.0`, so migrating *to 1.0* would mean
@@ -50,7 +116,23 @@ Every page of <https://eve.dev/docs> mapped to where this skill covers it. Purpo
 > **Still open, and still deliberately**: the 1.0 docs reorganisation (`overview.mdx` → `index.mdx`, channels
 > as directories, `tutorial/` deleted, `guides/evaluate` → `guides/decide.md`, `observability/*` under
 > `guides/instrumentation/`) is **RC-only** — at 0.91.0 the current paths stand, so the rows below resolve
-> today and break the day we take 1.0. **The pin stays `eve@0.91.0` until 1.0.0 ships stable.**
+> today and break the day we take 1.0. ~~**The pin stays `eve@0.91.0` until 1.0.0 ships stable.**~~ **Lifted 2026-11-18** — see below.
+>
+> 🔴 **Both halves of that sentence are now settled, and the prediction was wrong. Measured 2026-11-17
+> against `eve@1.0.1`** (published 2026-11-16; `1.0.0` on 2026-11-15), after `freshness.py` reported the
+> pin's condition met:
+>
+> | | expected | measured |
+> |---|---|---|
+> | doc paths this file cites | *"break the day we take 1.0"* | **4 of 39** — `channels/overview`, `tools/overview`, `evals/overview` (all renamed to `index`) and `prepare-for-1-0` (gone, as it should be) |
+> | eve subpaths our references import | — | **32 of 32 still exported** (the package goes 102 → 105 entries) |
+> | runtime behaviour | — | ⚠️ **not measurable from the artefact.** This is the half a script cannot do, and the reason the scaffold pin is still a decision rather than a bump |
+>
+> The docs reorganised rather than broke: every channel went from `channels/slack.mdx` to
+> `channels/slack/{index,reference}.mdx`, and two channels are new (`a2a`, `recall`). 113 → 124 pages.
+> So **taking 1.0 is a small job, not the large one this note assumed** — but it is still a job, and
+> what it costs is a re-read of behaviour, not a path rewrite. `eve-scaffold.md` still pins
+> ~~`eve@0.91.0`; moving it changes what every new project installs.~~ **Taken 2026-11-18: the pin is lifted and the scaffold is `eve@1.0.1`** (`SKILL.md`, `eve-scaffold.md`, `eve-capabilities.md`). A third surface was measured before deciding — the **identifiers** our imports name: **37 of 38** are still declared in 1.0.1, and the 38th, `parseInputResponses`, turns out to exist in **neither** version, so it was an invented API this file had been carrying rather than anything the move broke (corrected in `eve-capabilities.md`). Runtime behaviour stays unmeasured by construction: the first project on 1.0.1 is where it is learned.
 
 > **Verification pass 2026-11-05 against eve@0.91.0 and 1.0.0-rc.5 — the pre-1.0 cleanup, and `latest` is now an RC.**
 > `npm pack` of **0.80.1, 0.91.0 and 1.0.0-rc.5**, the cumulative `CHANGELOG` from `vercel/eve` (**24 releases**
@@ -59,7 +141,7 @@ Every page of <https://eve.dev/docs> mapped to where this skill covers it. Purpo
 > **① `latest` is `1.0.0-rc.5`; there is no stable `latest` any more.** eve's only other npm tag is a stale
 > `beta: 0.6.0-beta.20`. The last stable is **0.91.0** (2026-10-30); `1.0.0-rc.0` landed the next day and rc.5
 > the day of this pass. Our scaffold said `npx eve@latest init`, so **from 2026-10-31 it would have handed every
-> new project a release candidate** — now pinned to `eve@0.91.0` in `SKILL.md`, `eve-scaffold.md` and
+> new project a release candidate** — pinned at the time to `eve@0.91.0` in `SKILL.md`, `eve-scaffold.md` and
 > `eve-capabilities.md`. This is the first time `latest` has not been the version to build on, and it makes
 > `@latest` in a scaffold command a standing hazard rather than a convenience.
 >
@@ -582,7 +664,7 @@ Every page of <https://eve.dev/docs> mapped to where this skill covers it. Purpo
 > resume a *still-running* turn, which the hand-rolled event-log pattern cannot; a child may return
 > `parent.sandbox` to share the parent's live sandbox (0.39.0); and `ctx.isDMOrPrivateChannel()`
 > (0.39.1) — async, and **fails closed to `true`**. Plus `respond()`'s 0.42.0 strictness
-> (`parseInputResponses()` from `eve/client` for anything widened to `InputResponse[]`), the new
+> (an escape hatch for anything widened to `InputResponse[]` — ⚠️ **the name recorded here, `parseInputResponses()` from `eve/client`, is not in either shipped package**, see `eve-capabilities.md`), the new
 > **Linq** channel (iMessage *and* SMS, `eve add channel/linq`), and Telegram/Chat-SDK authorization
 > challenges.
 >
@@ -643,7 +725,7 @@ Every page of <https://eve.dev/docs> mapped to where this skill covers it. Purpo
 > **Note for the next full pass: eve is at 0.45.0**, seven minors past the 08-16 pass; everything in
 > this skill outside the sandbox surface is still only verified against 0.38.3.
 
-Legend: **✅ deep** (written up here) · **↪ pointer** (named + where to read) · **⛔ out of scope** (with reason).
+Legend: **✅ deep** (written up here) · **↪ pointer** (named + where to read) · **⛔ out of scope** (with reason) · **⏳ not covered yet** (the row says what a write-up would be).
 
 ## Foundational & getting started
 | eve docs page | Covered in | |
@@ -667,19 +749,19 @@ Legend: **✅ deep** (written up here) · **↪ pointer** (named + where to read
 ## Building blocks
 | Page | Covered in | |
 |---|---|---|
-| `/docs/tools/overview` | `eve-capabilities.md` §Tool + `eve-conventions.md` (idempotency/approval) | ✅ |
+| `/docs/tools/index` (was `tools/overview`, renamed at 1.0) | `eve-capabilities.md` §Tool + `eve-conventions.md` (idempotency/approval) | ✅ |
 | `/docs/skills` | `eve-capabilities.md` §Skill + `eve-concepts.md` (context) | ✅ |
 | `/docs/subagents` | `eve-capabilities.md` §Subagent | ✅ |
-| `/docs/sandbox` — **split into a directory in 0.64** (`index` + `default`/`vercel`/`docker`/`microsandbox`/`just-bash`) | `eve-concepts.md` §Sandbox — rewritten 2026-09-23 for the environment API (`DefaultSandbox`/`VercelSandbox`/… `.environment()` + `defineSandbox(selector)`, `prepare`, post-open init, lifecycle, seeding, network policy, credential brokering, `defineParentSandbox`) | ✅ |
+| `/docs/sandbox` — **split into a directory in 0.64** (`index` + `default`/`vercel`/`docker`/`just-bash`, and at 1.4.0 `custom-providers`/`troubleshooting`; `microsandbox` gone since 0.83.0) | `eve-concepts.md` §Sandbox — rewritten 2026-09-23 for the environment API (`DefaultSandbox`/`VercelSandbox`/… `.environment()` + `defineSandbox(selector)`, `prepare`, post-open init, lifecycle, seeding, network policy, credential brokering, `defineParentSandbox`) | ✅ |
 | `/docs/tools/human-in-the-loop` | `eve-concepts.md` §HITL + `eve-conventions.md` (approval) + `eve-capabilities.md` (`respond()` / `parseInputResponses`) | ✅ |
-| `/docs/tools/tasks` + `/docs/tools/tasks-upgrade` — **two new pages, eve 0.71.0** | `eve-concepts.md` **§Tasks** (new, 2026-10-03): the three entry points as a design decision, why waiting does not need a task, the turn rule and `turn.waiting`, the 50 KB / 2,000-line result budget, 32 working tasks, no task timeout, the 30-second unwind, `task_wait`/`task_cancel`, and the **unowned-task tenancy hole** in a shared session. The ordering consequence is `eve-patterns.md` **§14**. Breaking surface in `eve-capabilities.md` §Subagent. **Read `tasks-upgrade` before touching an existing agent** | ✅ |
+| `/docs/tools/tasks` + ~~`/docs/tools/tasks-upgrade`~~ (gone at 1.4.0, no successor page) — **two new pages, eve 0.71.0** | `eve-concepts.md` **§Tasks** (new, 2026-10-03): the three entry points as a design decision, why waiting does not need a task, the turn rule and `turn.waiting`, the 50 KB / 2,000-line result budget, 32 working tasks, no task timeout, the 30-second unwind, `task_wait`/`task_cancel`, and the **unowned-task tenancy hole** in a shared session. The ordering consequence is `eve-patterns.md` **§14**. Breaking surface in `eve-capabilities.md` §Subagent. **Read `tasks-upgrade` before touching an existing agent** | ✅ |
 | *(no eve page)* | `staged-writes.md` — an agent that changes a business's data has no write verb: propose, apply, discard. eve documents approvals, not this shape | ➕ |
 
 ## Connections & channels
 | Page | Covered in | |
 |---|---|---|
-| `/docs/connections/overview` · `/mcp` · `/openapi` | `eve-capabilities.md` §Connection (`defineMcpClientConnection` / `defineOpenAPIConnection`) | ✅ |
-| `/docs/channels/overview` · `/eve` · `/slack` · `/github` · `/linear` · `/twilio` | `eve-capabilities.md` §Channel (all kinds + Vercel Connect; Slack `onMessage`/`onEvent` hooks + `ctx.cancel()`/`ctx.reset()` session controls) | ✅ |
+| `/docs/connections/index` (was `connections/overview`) · `/mcp` · `/openapi` | `eve-capabilities.md` §Connection (`defineMcpClientConnection` / `defineOpenAPIConnection`) | ✅ |
+| `/docs/channels/index` (was `channels/overview`, renamed at 1.0) · `/eve` · `/slack` · `/github` · `/linear` · `/twilio` | `eve-capabilities.md` §Channel (all kinds + Vercel Connect; Slack `onMessage`/`onEvent` hooks + `ctx.cancel()`/`ctx.reset()` session controls) | ✅ |
 | `/docs/channels/telegram` · `/discord` · `/teams` | `eve-channels.md` — per-surface guides: webhook registration, group dispatch, `onMessage` gate + the two send paths (Telegram); 3s ACK + command propagation (Discord); `onInputResponse` authorization bypass + file opt-in (Teams) | ✅ |
 | `/docs/channels/linq` | `eve-capabilities.md` §Channel — `eve add channel/linq`, Connect vs portable credentials, iMessage **and** SMS (Photon stays iMessage-only) | ✅ |
 | `/docs/channels/mcp` | `eve-capabilities.md` §Channel — `mcpChannel()` on `eve/channels/mcp`: the agent published **as** an MCP server (`agent_start` / `agent_get` / `agent_update` / `agent_cancel`), auth mandatory even in dev. Distinct from `/docs/connections/mcp`, which is the agent *calling* one. | ✅ |
@@ -699,14 +781,14 @@ Legend: **✅ deep** (written up here) · **↪ pointer** (named + where to read
 | Page | Covered in | |
 |---|---|---|
 | `/docs/guides/dynamic-capabilities` | `eve-concepts.md` §Dynamic capabilities + `eve-capabilities.md` §Connection (the `connections/` form, 0.47.4) | ✅ |
-| the `Workflow` tool (now inside `/docs/concepts/built-in-tools`; there is no `guides/dynamic-workflows` page) | `eve-concepts.md` §Dynamic workflows (`experimental_workflow()` from `eve/tools/workflow`) | ✅ |
+| the `Workflow` tool (now inside `/docs/concepts/built-in-tools`; there is no `guides/dynamic-workflows` page) | `eve-concepts.md` §Dynamic workflows (`workflow()` from `eve/tools/workflow`; `experimental_workflow` is gone since 0.60.0) | ✅ |
 | `/docs/tools/workflows` — **new page, shipped between 0.48.0 and 0.52.0**, not present at the 0.45.0/0.47.6 passes | `eve-concepts.md` §Workflow tools (`defineWorkflowTool` from `eve/tools`, `"use workflow"`/`"use step"`, `ctx.ask`/`ctx.agent`, and since 0.71 `execute`-vs-`task`-vs-`serve` in place of background-vs-waiting) — distinct from `experimental_workflow` above, added 2026-09-08, corrected 2026-10-03 | ✅ |
 | `/docs/guides/session-context` | `eve-conventions.md` + `eve-concepts.md` + `eve-patterns.md` (`ctx.session.auth`) | ✅ |
 | `/docs/guides/auth-and-route-protection` | `eve-scaffold.md` §4 (helpers `jwtHmac`/`jwtEcdsa`/`httpBasic`/`oidc`, `ForbiddenError`/`UnauthenticatedError`, `withAuthChallenges`) + `eve-conventions.md` (fail-closed) + `eve-patterns.md` §1 | ✅ |
 | `/docs/guides/remote-agents` | `eve-capabilities.md` §Subagent (`defineRemoteAgent`) | ↪ |
 | `/docs/observability/instrumentation` (moved under a new `/docs/guides/instrumentation/` directory in eve 0.62.0) | `eve-conventions.md` §Observability — `agent/instrumentation/` is now the only supported layout (a flat `instrumentation.ts` fails the build); per-file `tracePolicy` unchanged in shape | ✅ |
-| `/docs/observability/instrumentation-migration` — **new page, eve 0.62.0** | `eve-conventions.md` §Observability (migration warning + before/after field mapping) | ✅ |
-| `/docs/guides/evaluate` | `eve-concepts.md` §Agent config — `auto` (renamed from `autoModel`/`eve/experimental/evaluate` in eve 0.60.0; now `eve/models`, experimental, eve@0.63.0) | ✅ |
+| ~~`/docs/observability/instrumentation-migration`~~ — **new page, eve 0.62.0; gone at 1.4.0**, no successor (the `agent/instrumentation/` layout it migrated to is in `guides/instrumentation/instrumentation`) | `eve-conventions.md` §Observability (migration warning + before/after field mapping) | ✅ |
+| `/docs/guides/decide` (was `guides/evaluate`) | `eve-concepts.md` §Agent config — `auto` (renamed from `autoModel`/`eve/experimental/evaluate` in eve 0.60.0; now `eve/models`, experimental, eve@0.63.0) | ✅ |
 | `/docs/guides/self-modification` — **new page, eve 0.71.0** | `eve-capabilities.md` §Extension → *The two extensions that ship inside `eve`* ② — mounted by `eve dev` by default, delegates to `self-modification__agent`, never in a production build, not added by `eve remote connect --url`, `--no-default-extensions` to disable the bundled set, `agent/extensions/self-modification/extension.ts` for the model. Successor to the removed `getLocalDevCapability()`. **Plus the part the page leaves to us**: its output is an authored-source change, so it can drift from this skill's own conventions — read the diff as a pull request | ✅ |
 | `/docs/code-extension` — **new page, eve 0.71.0** | `eve-capabilities.md` §Extension → *The two extensions that ship inside `eve`* ① — mounting and the filename namespace, what it contributes, `installCodeTooling` in `prepare` and the trap that **upgrading eve does not rebuild a prepared environment**, firewall-vs-command credential delivery (tokens never enter the sandbox; the `gh` token scoped per repository per invocation; the broker callback must preserve your other rules), and the benchmark read against its own overlapping 95% intervals — the defensible claim is "same band as `pi` on 12 tasks", not better or worse | ✅ |
 | `/docs/guides/dev-tui` | `eve-scaffold.md` §The terminal UI — the `/new` vs `/clear` vs `/cancel` distinction, the six commands that **only work in local `eve dev`**, credentials in the **OS secret store** with `/login` overriding a shell key, **credential discovery as local-only** (so ChatGPT-subscription models cannot back a deployment), steering mid-turn, `.eve/logs/` written regardless of `/loglevel`, and a **stranded session refusing `/clear`** | ✅ |
@@ -714,28 +796,28 @@ Legend: **✅ deep** (written up here) · **↪ pointer** (named + where to read
 ## Client, frontend, deployment
 | Page | Covered in | |
 |---|---|---|
-| `/docs/guides/client/{overview,messages,streaming,continuations}` | `eve-web-integration.md` + `eve-concepts.md` §Sessions | ✅ |
+| `/docs/guides/client/{index,messages,streaming,continuations}` (`overview` → `index`) | `eve-web-integration.md` + `eve-concepts.md` §Sessions | ✅ |
 | `/docs/guides/client/output-schema` | `eve-concepts.md` §Agent config (`outputSchema`) + evals structured-output | ↪ |
-| `/docs/guides/frontend/{overview,nextjs}` | `eve-web-integration.md` (`withEve()` + `useEveAgent()`) | ✅ |
+| `/docs/guides/frontend/{index,nextjs}` (`overview` → `index`) | `eve-web-integration.md` (`withEve()` + `useEveAgent()`) | ✅ |
 | `/docs/guides/frontend/{nuxt,sveltekit,use-eve-agent-svelte,use-eve-agent-vue}` | dev-flow web is **Next-only**; RN consumes over HTTP (`eve/client`) | ⛔ |
 | `/docs/guides/frontend/tanstack` — **new page, eve 0.76.2** | **Not covered.** `eve/tanstack` is a Vite plugin running an eve agent inside a TanStack Start app (Nitro proxies `/eve/v1/**` in dev, Vercel deploys eve as a sibling service); `eve add channel/web` now asks Next.js or TanStack. Same position as the other non-Next frontends — dev-flow web is Next-only — so it would become a section of `eve-web-integration.md` only if TanStack Start ever joins the stack | ⛔ |
-| `/docs/guides/deployment/{overview,vercel,self-hosting}` | `eve-scaffold.md` §Deploy + `eve-conventions.md` §self-host | ✅ |
+| `/docs/guides/deployment/{index,vercel,self-hosting}` (`overview` → `index`) | `eve-scaffold.md` §Deploy + `eve-conventions.md` §self-host | ✅ |
 
 ## Observability, telemetry, providers
 | Page | Covered in | |
 |---|---|---|
 | `/docs/reference/telemetry` | `eve-conventions.md` §eve's CLI phones home — what the CLI sends, `EVE_TELEMETRY_DEBUG=1` to inspect it, `eve telemetry disable` / `EVE_TELEMETRY_DISABLED=1`, and why it is an R3 question on a client project | ✅ |
-| `/docs/guides/instrumentation-providers` | `eve-conventions.md` §What each trace records — the page that **replaced** `guides/instrumentation.md`; it finally documents `tracePolicy` (6 mentions) plus provider slots, redaction and lifecycle events | ✅ |
+| `/docs/guides/instrumentation/instrumentation` (was `guides/instrumentation-providers`; site URL `/observability/instrumentation`) | `eve-conventions.md` §What each trace records — the page that **replaced** `guides/instrumentation.md`; it finally documents `tracePolicy` (6 mentions) plus provider slots, redaction and lifecycle events | ✅ |
 | `/docs/observability/agent-runs` — **new page, eve 0.71.0** | `eve-conventions.md` §Observability — the existing paragraph corrected (Beta, and the tab needs **team enablement**, not automatic; Always-on Tracing rates; 30-day retention), plus a new subsection on the thing the page buries: **the export is ON by default and `eve deploy` sets 100% sampling on a new project**, so a fresh agent traces every turn in full. The three positions (off / content-free / public-only), the `exportPolicy` semantics (`redact` implies emission and needs a direction; a throwing `span` drops the span), and the first-matching-rule asymmetry between new and existing projects. Consequences recorded where they bind: a **sub-processor row** in `dev-flow/references/eu-data-sovereignty.md` §4.9 and an **R7/R8/R3 audit signal** in `compliance-audit` | ✅ |
 | `/docs/memory/custom-provider` | **⛔ → ✅, reversed 2026-11-05, and the reversal is worth reading before trusting either call.** The ⛔ said provider-building is framework work a product never asks for — **still true, and the page was covered anyway**, because reading it showed most of its content is not about *building* a provider at all. Four of its rules bind anyone who merely **uses** a slot: recalled content is added as a **user-role message, never a system instruction** (so memory is an injection surface); a recall message **without an `id` accumulates a copy every turn**, forever, into every later model call; `capture["turn.completed"]` failures are **only logged**, so a broken write is invisible; and the tenant rule — *include the scope key in the query itself, not as a filter after a global search* — is the multi-tenant question in one line. Now in `eve-capabilities.md` §Writing a provider, with the contract table, the failure matrix and eve's size limits. **The earlier decision was not wrong about provider-building; it was wrong that the page was only about that.** | ✅ |
 
 ## Evals, patterns, reference
 | Page | Covered in | |
 |---|---|---|
-| `/docs/evals/{overview,cases,assertions,judge,targets,reporters,running}` | `eve-evals.md` (full) + `eve-capabilities.md` §Eval | ✅ |
-| `/docs/patterns/{multi-tenant-auth,multi-tenant-approvals,multi-tenant-memory,dynamic-scheduling}` | `eve-patterns.md` | ✅ |
+| `/docs/evals/{index,cases,assertions,judge,targets,reporters,running}` (`overview` → `index`) | `eve-evals.md` (full) + `eve-capabilities.md` §Eval | ✅ |
+| `/docs/patterns/{multi-tenant-auth,multi-tenant-approvals,multi-tenant-memory}` + `/docs/dynamic-schedules` (was `experimental/dynamic-schedules` until 1.6.0, `patterns/dynamic-scheduling` before that) | `eve-patterns.md` (§4 corrected 2026-12-07: the Vercel gate is gone from eve) + `eve-capabilities.md` §Schedule | ✅ |
 | `/docs/evals/tool-stubs` — **new** | `eve-evals.md` §Tool stubs — `{ id, tool, match?, outcome \| outcomes }`; **first match wins top-to-bottom**, and **no match runs the real tool**, so a typo in `tool` yields a *passing* eval that exercised production (eve warns and does not fail); `outcomes` is a sequence, not a database; a broken stub fails the eval even when the agent recovers. **Refused by default, including in development** — `eveVercelOidc` + `allowToolStubs: true` on the runner's subject, granted only by server config. 🔴 **The permission is checked only at session creation**, so anyone the channel admits to that session can use its stubs: isolate, or use a separate eval deployment. Plus `throw`, subagent paths, the persistent-tool rule, qualified connection names, and the limits | ✅ |
-| `/docs/guides/prepare-for-1-0` — **new** | **applied 2026-11-05**, see the pass note at the top of this file. 17 sections; the load-bearing discovery is *when* they apply — **the whole pre-1.0 cleanup landed at 0.84.0**, so pinning the last stable (0.91.0) does not avoid it. Nine identifiers of ours were wrong against the shipped `dist` and are fixed across `eve-concepts.md`, `eve-conventions.md`, `eve-patterns.md`, `eve-capabilities.md`, `eve-evals.md`, `ai-elements.md` and `eve-scaffold.md`. Five of its sections cost us nothing (we already use `defineMcpClientConnection`, `export default defineAgent(...)`, and never bare `workflow` imports, `client.info()` from a browser or `session.snapshot()`) | ✅ |
+| ~~`/docs/guides/prepare-for-1-0`~~ — **gone at 1.0.0**, as it should be: it was the guide for getting there | **applied 2026-11-05**, see the pass note at the top of this file. 17 sections; the load-bearing discovery is *when* they apply — **the whole pre-1.0 cleanup landed at 0.84.0**, so pinning the last stable (0.91.0) does not avoid it. Nine identifiers of ours were wrong against the shipped `dist` and are fixed across `eve-concepts.md`, `eve-conventions.md`, `eve-patterns.md`, `eve-capabilities.md`, `eve-evals.md`, `ai-elements.md` and `eve-scaffold.md`. Five of its sections cost us nothing (we already use `defineMcpClientConnection`, `export default defineAgent(...)`, and never bare `workflow` imports, `client.info()` from a browser or `session.snapshot()`) | ✅ |
 | `/docs/guides/deployment/workflow-worlds` · `/self-hosted-operations` — **new** | `eve-scaffold.md` §Self-hosting — the three worlds and what each does on upgrade; 🔴 **upgrading eve strands every session the previous version built** on the local *and* Postgres worlds (history readable, cannot resume; `ctx.session.predecessor` names it), which is a release-planning fact for any product with long-lived sessions. Replicas need Postgres (`bootstrap` before first start **and** before any build that upgrades the package), schedules on **one** replica, shared sandbox access or `SandboxTemplateNotProvisionedError`, pool ≥ concurrency + 2 (so 52, not the default 10). ⚠️ **Postgres stores inputs, outputs and stream contents unencrypted and keeps finished runs** — a `compliance-audit` register entry. Callbacks are refused to loopback/private/link-local addresses outside `eve dev` | ✅ |
 | `/docs/patterns/fork-conversations-into-new-threads` — **new** | `eve-patterns.md` §11bis — the same `ctx.to().send()` as a hand-off, with `history`; what makes it a *fork* is a target that always starts a new session (Slack with **only** a `channelId`), and ⚠️ **many built-in channels reuse one session per chat**, so the same code appends the whole transcript to someone's existing conversation instead. `isChannel()` to narrow metadata, `auth: ctx.session.auth.current`, and an `idempotencyKey` so a retried tool call does not open a second thread | ✅ |
 | `/docs/patterns/voice-notes` — **new** | `eve-patterns.md` §11ter — **audio reaches the agent as a sandbox file and the model does not transcribe it**, so a voice note is invisible without a tool. `transcribe()` from `ai` on the agent's own credentials. 🔴 The path comes from the model, so normalise it and refuse anything outside `/workspace/.eve/attachments/`; put the recovery instruction **in the thrown error**, because that text is the model's recovery UX. A file over the channel limit (25 MB default) arrives as a note, not a file | ✅ |
@@ -747,7 +829,13 @@ Legend: **✅ deep** (written up here) · **↪ pointer** (named + where to read
 | `/docs/channels/photon` | `eve-capabilities.md` §Channel — `photonIMessageChannel` (`eve/channels/photon`), `eve add channel/photon-imessage`, `connectPhotonCredentials`, route `/eve/v1/photon` (new in 0.29.3) | ✅ |
 | `/docs/protocols/acp` | `eve-scaffold.md` §CLI — `eve acp [url]` (Agent Client Protocol v1 over stdio, `--scope` / `EVE_VERCEL_SCOPE`, new in 0.29.4) | ✅ |
 | `/docs/install-integrations` | `eve-capabilities.md` §Install from the registry FIRST (`eve add` / `eve registry list/search/view/add`, third-party shadcn-format sources) + `SKILL.md` ecosystem-first + `eve-registry-porting` sourcing priority | ✅ |
+| `/docs/guides/deployment/postgres-multi-deployment` — **new, eve 1.7/1.9** | `eve-concepts.md` §Self-hosting — deployment routing: a unique `WORKFLOW_POSTGRES_DEPLOYMENT_ID` per build lets the old build finish its runs, so an upgrade no longer has to strand Postgres sessions | ✅ |
+| `/docs/sandbox/host` — **new, eve 1.6.0** | `eve-capabilities.md` §Extension ② — only as the thing self-modification now runs on (*no container or VM isolation*). As a sandbox for a product agent: **not covered**, and it should stay a deliberate choice, never a default | ↪ |
+| `/docs/tools/code-mode` — **new, eve 1.5.0** (`workflow({ mode: "execute", tools: true })`) | **not covered.** The model writes one JavaScript program that calls tools, connections and subagents with approvals and replay. What a write-up would need: which approvals still fire inside a program, and how it interacts with `eve-patterns.md` §1 tenancy | ⏳ |
+| `/docs/experimental/compaction` — **new, eve 1.7.0** | `eve-concepts.md` §Agent config `compaction` — one line: it exists and is experimental, plus the OpenAI encrypted-history default. The strategy API itself: **not covered** | ↪ |
+| `/docs/extensions/video` — **new** | **not covered.** A video-generation extension (background workflow tasks, multi-model routing, Slack delivery); no product of ours asks for it | ⏳ |
+| `docs/API-INDEX.md` — **new in the shipped set** (no frontmatter, not a site page) | an index of the public API for agents reading `node_modules/eve/docs/`; useful as the first file to grep, nothing to write up | ↪ |
 | `/docs/reference/typescript-api` | read the installed `.d.ts` / `node_modules/eve/docs/` — never mirror types | ⛔ |
-| `/docs/tutorial/*` (9-part series) | a learning tutorial, not API surface — this skill encodes the workflow, not tutorials | ⛔ |
+| ~~`/docs/tutorial/*`~~ (9-part series; deleted in 1.0.0-rc.1, absent at 1.4.0) | a learning tutorial, not API surface — this skill encodes the workflow, not tutorials | ⛔ |
 
 **Result:** every non-tutorial, non-type-reference eve docs page has a home. The two intentional `⛔` are the multi-framework frontends (we're Next-only for web) and the raw TypeScript-API/tutorial pages (read the installed source).

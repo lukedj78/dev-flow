@@ -9,6 +9,8 @@ layer of your own.
 pricing copy. User-owned data (accounts, orders, messages) stays in `db` / `auth`. The two never
 overlap: the Studio is CRUD for content, Postgres + RLS is CRUD for users.
 
+> **Versions re-checked 2026-12-18** — `next-sanity@13.5.2`: peers unchanged except **`sanity ^5.29.0 || ^6.0.0 || ^7.0.0-0`**; `@sanity/client@8.18.0` (`engines.node >=22.12`). **Sanity 7 is out (7.0.0 on 2026-12-08, `7.1.0` on 2026-12-18), read from the tarball.** Breaking: `engines.node >=22.21`, peers **`react ^19.3.1`** / `react-dom ^19.3.1` / `styled-components ^6.7.0` (`@sanity/vision@7.1.0` the same, plus `sanity ^7.1.0`), and the package ships `lib/export-changes.json`: **96 exports removed and 584 moved** off the `sanity` root (most to `sanity/structure` or a private-internals subpath), with the fix written next to each name. Everything this module writes — `defineConfig`, `defineType`, `defineField`, `defineArrayMember`, `structureTool`, `defineCliConfig` — is in neither list. `next-sanity@13.5.2` accepts `sanity ^7.0.0-0`. So: the `^6` pins below stay the tested default; moving to 7 is a deliberate bump that needs Node 22.21 and React 19.3.1 first, then a grep of the Studio's own imports against `export-changes.json`.
+>
 > **Versions re-checked 2026-11-05** — `next-sanity@13.4.0` (was `13.3.4` on 2026-09-08) and
 > `sanity@6.22.0` (was `6.13.0`; `engines.node >=22.12`, unchanged). ⚠️ **One peer range moved and it is
 > the one that bites: `@sanity/client` is now `^7.28.0 || ^8.11.0`**, where this line used to record

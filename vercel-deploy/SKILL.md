@@ -103,13 +103,15 @@ Read `meta.json#stack.observability`. Empty: say that nobody will know when prod
 
 #### Also check the Next.js security floor
 
-The five gates read the *code*. `app-security`'s dependency scan sees `next` among the packages, but it reports advisories, not which support line you are on or the floor below — that check is here, and `app-security` points to it. Since 2026-07 that is its own risk: Next.js ships **pre-announced security releases roughly monthly**, with two maintained lines whose labels **move**: as of 2026-10-03 they are still **16.3.x Active LTS** and **15.5.x Maintenance LTS**, and both took the 2026-09-30 patches.
+The five gates read the *code*. `app-security`'s dependency scan sees `next` among the packages, but it reports advisories, not which support line you are on or the floor below — that check is here, and `app-security` points to it. Since 2026-07 that is its own risk: Next.js ships **pre-announced security releases roughly monthly**, with two maintained lines whose labels **move**: as of 2026-10-03 they were **16.3.x Active LTS** and **15.5.x Maintenance LTS**, and both took the 2026-09-30 patches. **Re-checked 2026-12-18** (nextjs.org/support-policy and npm): the lines are now **16.5.x Active LTS** (`latest` 16.5.3) and **15.5.x Maintenance LTS** (`backport` 15.5.31), and Next.js 15's Maintenance LTS was **extended past its 2026-10-21 end to 2027-01-31** — a project still on 15 has weeks, not a year, so plan the 16 upgrade now.
 
 ```bash
 pnpm ls next --depth 0        # or: node -p "require('next/package.json').version"
 ```
 
-Compare against the floor in `references/contracts.md` § `nextjs_version` (**`16.4.5`** Active LTS or **`15.5.29`** Maintenance LTS, as of 2026-11-05). Below it, say so in one line naming the CVEs that apply to *this* project. The sets, newest first:
+Compare against the floor in `references/contracts.md` § `nextjs_version` (**`16.5.2`** Active LTS or **`15.5.31`** Maintenance LTS, as of 2026-12-18). Below it, say so in one line naming the CVEs that apply to *this* project. The sets, newest first:
+
+- **2026-12-15**, five high and three medium, **and this set retired the 16.4 line** (last release `16.4.6`). Read first: **Server Action redirect chains leaking Vercel platform credentials** (the OIDC token among them) to an off-site origin — every project whose `forms` redirect after a mutation is in scope if any route forwards to a user-supplied URL; then, self-hosted only, the **`HEAD`-on-streaming-route DoS** (any SSE/chat stream without a `HEAD` export) and two **Image Optimization DoS** (TIFF, extreme-ratio PNG). The same post stops classifying Proxy bypasses as vulnerabilities: authorization in `proxy.ts` alone gets no advisory any more.
 
 - **2026-11-03**, seven medium. Two to read first because they are ours by construction: the **binary-argument `use cache` key collision** (a `Uint8Array` or `Blob` argument makes distinct calls share a cache entry, so one user's result reaches another — the shape of any per-file pipeline), and **HttpOnly cookies leaking through `x-middleware-set-cookie`** on **Edge** route handlers, which defeats the one flag protecting a `better-auth` session cookie. Also the third and fourth root-param × `use cache` leaks, and `partialPrefetching: true` turning out to be the *mitigation* for a fallback-shell poisoning.
 - **2026-10-14**, two critical unauthenticated RCEs and a high DoS, **and this set retired the 16.3 line**: all three are fixed in `16.4.1` with nothing published for 16.3. The SVG/Image one is a bug in an upstream library **under `sharp`** — so check the *resolved* `sharp` (`>= 0.35.5`), because a lockfile can hold an old one under a patched Next. The `use cache` typed-array RCE has **no workaround** and its advisory says to upgrade even if the app has no such function. The DoS needs **one Server Action**, which `forms` mandates everywhere, so every project we scaffold is in scope.
@@ -120,7 +122,11 @@ Two things not to get wrong:
 - **Move to the current patch of a line that is still patched — and check which line that is.** In July, `16.2.x` was Active LTS and telling someone to jump to 16.3 was wrong. In August the label moved: 16.2 stopped at `16.2.12`, the criticals were fixed in `16.3.3`, and a project still on 16.2 is now unpatched. Read the line labels in the latest release post; never carry them from memory.
 - **Hosting on Vercel is not a patch.** Vercel has deployed global WAF rules for past Next.js CVEs, and said in the same breath that they "should not be considered a complete substitute for upgrading". Report the floor for Vercel-hosted and self-hosted projects alike.
 
-Then re-check the floor itself before quoting a number — it moves monthly. **Checked 2026-11-05: the
+Then re-check the floor itself before quoting a number — it moves monthly. **Checked 2026-12-18: the
+floor moved to `16.5.2` / `15.5.31`, and the 16.4 line ended at `16.4.6` with no December patch** —
+the third line retired this way. Note also that `gh api repos/vercel/next.js/security-advisories`
+is refused from sessions scoped to this repository; the advisory pages on github.com and the
+release post on nextjs.org were readable through the web instead. **Checked 2026-11-05: the
 floor moved again, and the line moved with it.** `16.4.5` is the newest `16.4.x` and `latest` on npm;
 `15.5.29` is the newest `15.5.x`. **`16.3.8` is not a patch level any more, it is the end of a line**:
 the 2026-10-14 criticals are ranged `<= 16.4.0` and fixed in `16.4.1`, and no `16.3.9` was ever

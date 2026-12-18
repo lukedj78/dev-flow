@@ -59,6 +59,31 @@ Two cases the scan flags that need a different reading:
   alternative is there and checked **before** any work is done; a webhook that parses the body before verifying
   the signature is A01 as well.
 
+🔴 **An agent bridge is UI policy, not an access control** — only on `stack.ui = "ui-sdk"`, where
+`createAgent` lets an agent read the page's components and call their actions. Three things to check,
+and the first is the one that gets assumed:
+
+- **`allow` runs in the client.** It decides which actions the *interface* accepts. It is not a
+  permission system, and nothing about it reaches the server: a mutation still arrives through a
+  Server Action or a route handler, which checks the session and the tenant exactly as it would for a
+  person. This is the same rule as *a flag is not an access control*
+  (`release-intelligence/references/feature-flags.md`), one surface over. Treating `allow` as the gate
+  is how the server-side check does not get written.
+- **An `allow` that returns `true` without reading `step.confirm` answers yes for the person.** Their
+  own docs say so. With no `allow` at all, a control marked `data-agent-confirm` fails closed and
+  tells the agent to ask — the good default. The moment an `allow` exists to permit anything, every
+  branch that does not read `step.confirm` has silently taken over answering. Check it in every
+  `allow`, including the second one `registerTools` takes for the browser's agent.
+- **It does not know who is asking.** `allow` receives `component`, `label`, `action`, `args`, `ref`
+  and a `signal` — not the caller's identity. Callers are separated by *entry point*, not by identity:
+  our own agent through `createAgent`, the browser's through `registerTools`. Two agents of ours are
+  indistinguishable, so an action that only one of them should have does not belong behind `allow`.
+
+What the marks do and do not hide: `data-agent-hidden` keeps a region out of `snapshot` and `query`
+**but its changes still reach `observe`**, so an audit trail survives it; `data-agent-secret` leaves
+the component visible with its value redacted, and password, card and one-time-code fields are secret
+without a mark. Neither is a substitute for not rendering data the viewer may not see.
+
 The pattern that makes this hard to get wrong is a **Data Access Layer**: every query lives in
 `lib/server/<domain>.ts`, starts with `import "server-only"`, gets the user from the session itself and
 never takes a `userId` argument from the caller. Actions call the DAL and nothing else.
@@ -99,6 +124,40 @@ const rows = await db.execute(sql`select * from orders where status = ${status}`
 
 What to look at: the scan's `raw-sql`; `dangerouslySetInnerHTML` fed by user content; URLs built from
 input and passed to `fetch`, `redirect()` or `rewrites()` (SSRF and open redirects).
+
+🔴 **And when you find that `dangerouslySetInnerHTML`, name the replacement — this file used to stop
+at "look at it".** The browser's own sanitizer is the answer:
+
+```ts
+container.setHTML(untrusted);                                  // default: strips script and on*
+container.setHTML(untrusted, { sanitizer: new Sanitizer({      // or restrict further
+  elements: ["p", "b", "i", "strong", "em"], attributes: ["class"],
+}) });
+```
+
+A custom `Sanitizer` can only ever be **more** restrictive than the default, which is what makes it
+safe to hand to a caller. Support, since Chrome/Edge 146 (Mar 2026) and Firefox 148 (Feb 2026),
+**not Safari** — so a fallback is required, not optional, and three things about it are not obvious:
+
+- **Load DOMPurify only when the native API is missing** (`'setHTML' in Element.prototype`), through
+  a dynamic `import()` your bundler can split. Shipping it to every browser is the cost this rule
+  exists to avoid.
+- ⚠️ **The two do not sanitize the same way.** DOMPurify keeps `aria-*` and `data-*` even when
+  `ALLOWED_ATTR` is set, and keeps the *text* of elements it removes; the native Sanitizer strips
+  both. Matching behaviour needs `ALLOW_ARIA_ATTR: false`, `ALLOW_DATA_ATTR: false`,
+  `KEEP_CONTENT: false` and `#text` allowed. Two different outputs for the same input, split by
+  browser, is a bug nobody reproduces.
+- **Under Trusted Types the fallback needs its own policy.** `setHTML()` does not, but with
+  `require-trusted-types-for 'script'` in force, DOMPurify needs `RETURN_TRUSTED_TYPE: true` and its
+  `dompurify` policy name allowed in the `trusted-types` CSP directive — otherwise the fallback path
+  throws in exactly the browser it exists for.
+
+**Sanitize on the server too** when the same content is rendered anywhere else — another client, an
+SSR pass, an email — and keep the two rule sets from disagreeing. Client-side sanitization protects
+the page that renders, nothing further.
+
+Source: `GoogleChrome/modern-web-guidance`, `guides/security/sanitize-untrusted-html.md` and
+`guides/security/trusted-types.md` (read 2026-11-18, CC-BY 4.0).
 
 ## A07 — Authentication failures
 

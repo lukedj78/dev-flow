@@ -76,7 +76,7 @@ Its `/c/micro` set (30 micro-interactions) is Motion-based and calls `useReduced
 → `Switch`, Swipe Toast → `Sonner`, four buttons → `Button`), so golden rule 3 says port the timings and gestures
 onto **our** primitive through `lib/motion/tokens.ts` — not install a second one. For the few with no primitive
 behind them, install through `registry-intake` (never a bare `shadcn add`), take the `TS-TW` variant, and expect
-two findings: the items declare `motion@^12` against our 13, and their long arbitrary-value class lists raise the
+two findings: the items declare `motion@^12` against current 15, and their long arbitrary-value class lists raise the
 design-lint cap. Details, the full micro list and the primitive map: `references/react-bits.md`. Other catalogues worth *looking* at under the same two rules — a MIT page of ~24 named loaders, Watermelon UI's MIT `watermelon` registry (1,178 items, and **always the `-base` twin**, which is the same component written in theme tokens instead of hex and `text-[15px]`), and unlumen UI's paid `@unlumen-ui` registry: `references/motion-catalogues.md`.
 
 **Never jump to Tier 3 for a fade.** A `<Suspense>` fallback, a hover lift, a dropdown open — all Tier 0/1. Reserve Motion for interactions that genuinely need physics or layout animation.
@@ -149,7 +149,7 @@ names **missed opportunities** — where the interface would read better if some
 through the four-question gate in `references/animation-opportunities.md` (at most 5–7, rejected candidates listed). The scan reads
 source; to prove non-negotiable ② on the running page, run `app-verification`'s render probe
 (`node <skills>/app-verification/scripts/render_probe.mjs <url>`): its `reduced-hidden` finding lists text that is
-visible normally and stays invisible with reduced motion — an entrance with no reduced-motion path. Report un-tokenized durations/easings, `duration-[Xms]`/`ease-[…]` Tailwind arbitraries, inline `cubic-bezier`, `@keyframes` animating layout props, transitions with no `prefers-reduced-motion` path, and Tier-3 usage where Tier 0/1 would do. See `references/audit-recipe.md`. The scan is a **signal, not a verdict**.
+visible normally and stays invisible with reduced motion — an entrance with no reduced-motion path. Report un-tokenized durations/easings, `duration-[Xms]`/`ease-[…]` Tailwind arbitraries, inline `cubic-bezier`, `@keyframes` animating layout props, transitions with no `prefers-reduced-motion` path, **`toplayer-exit-missing`** (a native `<dialog>`/`[popover]` whose exit cannot run — the fix is in `references/animation-standards.md` §the native top layer, and it is a correctness bug, not a polish item), and Tier-3 usage where Tier 0/1 would do. See `references/audit-recipe.md`. The scan is a **signal, not a verdict**.
 
 ### Refine (swap to tokens)
 In a given file, replace hardcoded durations/easings with the nearest token (round to the token scale) and add any missing reduced-motion fallback. Every change is a reviewable diff.

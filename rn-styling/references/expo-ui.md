@@ -1,4 +1,4 @@
-> Sources: official `expo-ui` skill (community-published, mirrors Expo's own guidance), docs.expo.dev/versions/latest/sdk/ui/. **Re-verified 2026-10-17 against `@expo/ui@58.0.20`** (`npm pack` + the `exports` map + the package `CHANGELOG.md`) and the live
+> Sources: official `expo-ui` skill (community-published, mirrors Expo's own guidance), docs.expo.dev/versions/latest/sdk/ui/. **Re-verified 2026-10-17 against `@expo/ui@58.0.20`, and 2026-12-18 against `@expo/ui@58.2.0`** (the `expo@58.1.4` pin; same 15-entry `exports` map, universal root unchanged but for the `UniversalDimension` type, 58.0.30→58.2.0 `CHANGELOG` additive only — `Host` `fitContents`, `BackHandler` for Compose) (`npm pack` + the `exports` map + the package `CHANGELOG.md`) and the live
 SDK page (2026-10-17: recommends `~58.0.20`, still badged `Included in Expo Go`). `[VERIFY]` again on an SDK major — this API is young and names/paths have already shifted
 once (see the "community" vs "drop-in-replacements" note below).
 

@@ -17,6 +17,12 @@ the installed registry — the surface is young and grows.
 > `@base-ui/react@^1.8`, `react-shiki@^0.11.1`, **`cn@^0.4.0`** (no `clsx`, no `tailwind-merge`),
 > `shadcn@^4.21.0`. Three changes are worth copying, below; the previous pass recorded
 > `next@16.2.6` / `react@19.2.4`, which is now a version behind on both.
+>
+> **Re-read 2026-12-18** (`package.json` on `main`): `next@16.5.0`, `react@19.3.1`, `ai@^7.1.1`,
+> `@ai-sdk/react@^4.0.196`, `@ai-sdk/gateway@^4.0.163`, `@shadcn/react@^0.3.1`, `@base-ui/react@^1.9.0`,
+> `cn@^0.5.2`, `shadcn@^4.24.1`, TypeScript `^6.0.3`. **`react-shiki` is gone**: code blocks now use
+> `shiki@^4.6.0` directly (§b), with `react-markdown@^10` + `remark-gfm` for the prose. The `cn` aliasing
+> (§c) and `lib/utils.ts` are unchanged.
 
 ## 0. Three things the official template changed on 2026-09-28
 
@@ -47,8 +53,11 @@ The `source-url` parts are not discarded information — they are rendered by th
 (§Sources below), not inline in the prose. Merging is a *rendering* concern: the message in history
 stays as the model streamed it.
 
-**b. Code blocks are syntax-highlighted with `react-shiki`** (`components/markdown-code.tsx`, #3),
-not with a hand-rolled highlighter and not by the typeset layer.
+**b. Code blocks are syntax-highlighted with Shiki** (`components/markdown-code.tsx`, #3), not with a
+hand-rolled highlighter and not by the typeset layer. Since the 2026-12-18 re-read the template calls
+`shiki` itself — a `useHighlightedCode(value, language)` hook (`hooks/use-highlighted-code.ts`) loads a
+highlighter per language from `lib/highlighter`, and the result renders through a `components/ui/code-block`
+(`CodeBlock`, `CodeBlockHeader`, `CodeBlockCopyButton`, …) — where it used `react-shiki` before.
 
 **c. `lib/utils.ts` is now one line — `export { cn } from "cn"` — and the aliasing is Turbopack's:**
 

@@ -62,6 +62,7 @@ SKILLS=(
   registry-intake
   release-intelligence
   ci-speed
+  copywriting-italiano
 
   # Web stack
   figma-to-design-md
@@ -82,6 +83,7 @@ SKILLS=(
   launch-audit
   vercel-deploy
   vgpu-shaders
+  babylon-3d
   iframe-canvas
 
   # Agent engine (eve)

@@ -17,7 +17,7 @@
 - **Fabric**: the new UI renderer built on JSI. Concurrent rendering capable.
 - **TurboModules**: native modules over JSI. Lazy-loaded.
 - **Hermes**: the JS engine optimized for RN (smaller bundle, faster start). Default since SDK 49.
-- **New Architecture = Fabric + TurboModules + Hermes**. Nothing to enable: since **SDK 55 it is always on and cannot be disabled**, and `newArchEnabled` is ignored (it is not even in `@expo/config-types@58.0.3`'s schema, checked 2026-10-17).
+- **New Architecture = Fabric + TurboModules + Hermes**. Nothing to enable: since **SDK 55 it is always on and cannot be disabled**, and `newArchEnabled` is ignored (it is not even in `@expo/config-types@58.0.3`'s schema, checked 2026-10-17; `58.0.3` is still `latest` on 2026-12-18).
 
 ## Managed vs bare (TL;DR)
 

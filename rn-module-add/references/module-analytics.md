@@ -153,7 +153,7 @@ npx expo install posthog-react-native expo-file-system expo-application expo-dev
 ```tsx
 import { PostHogProvider } from "posthog-react-native";
 
-<PostHogProvider apiKey={process.env.EXPO_PUBLIC_POSTHOG_KEY!} options={{ host: "https://eu.i.posthog.com" }}>
+<PostHogProvider projectToken={process.env.EXPO_PUBLIC_POSTHOG_KEY!} options={{ host: "https://eu.i.posthog.com" }}>
   {children}
 </PostHogProvider>
 ```
@@ -163,8 +163,14 @@ user consents in the app. PostHog does not use the advertising identifier, so no
 App Tracking Transparency prompt is needed. For `eu-sovereign`: `@openpanel/react-native`, pointed at the
 self-hosted instance. Register the provider: `dev-flow/scripts/data_residency.py add … --by rn-module-add`.
 
-> **Checked 2026-10-18** with `npm view`: `posthog-react-native` 4.81.2, `@openpanel/react-native` 1.4.1,
-> `@react-native-async-storage/async-storage` 3.1.1 (take the version `npx expo install` picks — the SDK pins it).
+> **Checked 2026-12-18** against the shipped packages: `posthog-react-native` **5.4.5**, `@openpanel/react-native`
+> 1.5.0 (2026-10-18: 4.81.2 and 1.4.1). ⚠️ **posthog-react-native 5.0.0 (2026-12-03) removed the `apiKey` prop of
+> `PostHogProvider`: pass `projectToken`** (the snippet above used `apiKey` until this check, and fails to
+> type-check on 5.x). Also in 5.0: session replay, native crash capture and push capture need the optional
+> `@posthog/react-native-plugin` 3.x; `getFeatureFlag()` returns `undefined` for an unknown flag (was `false`);
+> `useFeatureFlag()`, `getFeatureFlagPayload()` and `overrideFeatureFlag()` are gone — the full list is the
+> package's `CHANGELOG.md`/`MIGRATION.md`. `defaultOptIn: false` and `optIn()` are unchanged (`dist/posthog-rn.d.ts`).
+> Take `@react-native-async-storage/async-storage` at the version `npx expo install` picks — the SDK pins it.
 
 ## The store listings
 

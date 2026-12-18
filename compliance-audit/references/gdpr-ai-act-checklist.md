@@ -49,6 +49,20 @@ exported traces, memory stores or anything a tool persisted. A history read afte
 `410 session_expired`, so a product feature that replays old sessions breaks under the default —
 which is a product decision, not a compliance one.
 
+**eve 1.20.0 documents its own limits (`docs/guides/deployment/data-storage-and-residency.md`, new
+between 1.9.0 and 1.20.0, read 2026-12-18) — quote them in R1 and R4 instead of inferring.** *"No call
+deletes a session's stored data on demand, or every session that belongs to one person"*: an erasure
+request cannot be served by eve alone, so the R1 path must either rely on the run-data retention above
+(private sessions already request deletion when the run ends) or record which sessions belong to whom
+and end them. Session timeout and workflow-tool runs **always keep the World's default retention**;
+memory survives session end and file memory is removed only through the model's `*__remove_memory`
+tool or in the backend store; exported traces, channel messages and provider data are deleted at each
+destination. The same page has an 8-step **single-region review** (function region — `iad1` by default
+on Vercel —, Workflow world location, trace endpoint, direct model providers instead of the Gateway
+string, sandbox `region`, memory store) — use it as the R3 checklist for an eve app. Since **eve 1.14.0**
+AI Gateway transcripts are suppressed (`providerOptions.gateway.transcripts: false`) whenever the
+resolved `tracePolicy` declines content, so a declined destination no longer leaves a copy at the Gateway.
+
 ⚠️ **A scrubber that exists is not a scrubber that works, and the failure is silent.** Where the
 scrubbing is a *model* rather than a regex — an NER finding names, a classifier finding
 special-category text — it can return zero findings on a document full of them and the endpoint
@@ -94,6 +108,15 @@ has an ML service, say so in the report if nobody has ever measured it.
 **Audit signals:** third parties receiving personal data — LLM provider(s), Vercel (host/AI Gateway/Sandbox/Connect), Neon/Supabase/Firebase, Resend, Linear (via `scrum`), RevenueCat, Expo push relay — with no sub-processor register or DPA note.
 **Safe-fix:** the register is `meta.json#compliance.sub_processors`, kept by every `module-add` through `data_residency.py add` and rendered to `docs/compliance/subprocessors.md`. Add the rows the code shows and the register lacks (same command); only for a project that predates the register, **generate `docs/compliance/subprocessors.md` from `meta.json#stack`** — one row per provider (service, data categories, region, DPA-link `TODO`). It's a standing customer-facing artifact, not one-time setup.
 **Flag:** obtaining/verifying each DPA.
+
+⚠️ **One sub-processor arrives through a single function call and no scan sees it: WebMCP.** On a
+project with `stack.ui = "ui-sdk"`, `registerTools(agent, …)` publishes the page's components to the
+agent built into the **visitor's** browser. `snapshot()` returns component labels and values, which on
+a real screen is names, amounts and addresses — so the call sends personal data to whatever model that
+browser runs, a processor the project never declared (**R3** as well, when that model is outside the
+EU). The code looks like one line of setup. Check `meta.json#stack.ui`, then the PRD's §Agent
+authority for whether the browser's agent was allowed at all; `data-agent-hidden` on the regions that
+must not leave is a mitigation, not the decision.
 
 ## R9 — Special-category data · Art. 9 · M/H
 
@@ -155,7 +178,7 @@ tells an audit where to look, it is not legal advice and the dates above are alr
 
 ## Cross-cutting notes
 
-- **Credit where due — don't over-report.** Strong controls already common in dev-flow projects: fail-closed auth, tenant isolation, per-tenant encrypted secrets, RLS, security headers, secure-store, eve approval/HITL (Art. 14 oversight), eve durable event log (Art. 12 traceability). Report these as *satisfied*, not as gaps.
+- **Credit where due — don't over-report.** Strong controls already common in dev-flow projects: fail-closed auth, tenant isolation, per-tenant encrypted secrets, RLS, security headers, secure-store, eve approval/HITL (Art. 14 oversight), eve durable event log (Art. 12 traceability). Report these as *satisfied*, not as gaps. ⚠️ **Credit eve approvals only at eve ≥ 1.7.0 when an approval-gated tool also needs a connection sign-in**: below it, a call that paused for the sign-in resumed *without* the approval its policy required (eve #7022, a Bug Fixes line). Read the pin in `meta.json#stack_config.eve_version`; below 1.7.0 with such a tool, it is a finding (H, Art. 14), not a satisfied control. Source: `eve-agent/references/eve-conventions.md` §approval.
 - **An eve agent on Vercel exports trace *metadata* by default, and conversation *content* only if a channel says `audience: "public"`.** Both halves matter and the second is the finding. The `agent-runs` destination is seeded whenever `VERCEL_ENV` is `preview` or `production`, with no file in the project — so Vercel is a processor of **agent telemetry** on every deployed eve agent, which is an **R8** row (`dev-flow/references/eu-data-sovereignty.md` §4.9) even when no conversation content moves. Content is a separate question decided upstream of the destination: the process-wide `tracePolicy` default records inputs and outputs only when `audience === "public"` or `environment === "development"`, and the eve channel classifies anonymous callers as `unknown` and `user`/`service`/`runtime` principals as `private`. **`public` is never inferred — it is written by hand.** **Audit signal, in this order:** grep the channels for `audience: "public"`, then for an explicit `tracePolicy`, then for `recordInputs`/`recordOutputs: true`; only if one of those is present is conversation content leaving, and then it is **R7** as well — and note a `lib/log.ts` scrubber does not touch the trace path, so "logs are scrubbed" is not an answer to it. **R3**: no region selector is documented and beta retention is 30 days on every plan. **Safe-fix** (only where content is actually captured): `agent/instrumentation/agent-runs.ts` default-exporting `agentRuns({ exportPolicy: { span: () => ({ redact: true, inputs: true, outputs: true }) } })`, or `disableInstrumentation()`. ⚠️ **Corrected 2026-10-04**: the first version of this note said content was exported by default and told auditors to look for a missing instrumentation file. It was wrong on both counts — eve's default is content-free in preview and production, and the file's absence is not a finding. A checklist that reports a leak where there is none gets ignored where there is one.
 - ⚠️ **Tenant isolation is not person isolation, and an eve agent in a shared channel is where the two come apart.** Since eve 0.71 a **task has no owner**: tasks belong to the session's open turn, not to the caller that started them, and eve states that it does not check which caller started one. In a session several people share — a Slack thread, a Teams channel, a shared inbox — the model working for one person can read, continue or cancel a task another person started, and a continued resumable (`serve`) task **keeps the state its body built for the earlier caller** while running under the new caller's auth. Under Art. 5(1)(f) and Art. 32 that is a confidentiality finding *inside* a correctly isolated tenant, so a project that passes every tenancy check can still fail here. **Audit signal:** `stack.agent="eve"` plus a multi-person channel plus any `serve` tool or agent tool that caches per-person data. **Fix:** key that data on the principal and enforce per-person access inside the tool body — `eve-agent/references/eve-concepts.md` §Tasks and `eve-patterns.md` §1. Do **not** list "tenant isolation" as satisfied for a shared-channel agent without having read the task bodies. **Related, and fixed upstream in eve 0.78.0:** before it, a call approved by *another* person ran with the **approver's** identity and credentials, so a requester could get a tool to act with access they lack. From 0.78.0 an approved call always runs as the requester; a tool that deliberately uses the approver's access reads `ctx.approval.responder.getToken(…)` (0.79.1). **Audit signal:** eve below 0.78.0 plus a multi-person channel plus approval-gated tools → privilege-escalation finding (Art. 32), fixed by the upgrade; on ≥ 0.79.1, grep for `approval.responder` and check each use is intended.
 - **Reuse, don't reinvent:** where `module-add` (auth/db/email/storage), `forms`, `design-md-to-app`, or `rn-module-add` own the surface, invoke/extend them for the fix instead of hand-rolling.

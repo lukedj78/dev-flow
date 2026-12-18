@@ -88,7 +88,7 @@ same name. `render={<x/>}` is Base UI's composition prop; on a Radix base it is 
 | A disclosure / FAQ | `Collapsible`, `Accordion` | `<details>`, `<summary>` |
 | A modal / side panel | `Dialog`, `Sheet`, `Drawer`, `AlertDialog` | `<dialog>`, `role="dialog"` |
 | Progress | `Progress` | `<progress>`, `<meter>`, `role="progressbar"` |
-| Tabular data | `Table` | `<table>` (an `sr-only` table for a chart is allowed) |
+| Tabular data | `Table` | `<table>` (an `sr-only` table for a chart, and a plain table inside `Typeset`/`Prose`, are allowed) |
 | A person or organisation | `Avatar` | `<img className="rounded-full">` |
 | Any other image | `next/image` | `<img>` |
 | A hint on hover | `Tooltip` | `role="tooltip"` |
@@ -102,6 +102,7 @@ same name. `render={<x/>}` is Base UI's composition prop; on a Radix base it is 
 - an `<a>` styled by `buttonVariants(…)` — downloads, `tel:`, `mailto:`;
 - `<input type="file">` (hidden behind a `Button`) and `<input type="hidden">`;
 - a `<table className="sr-only">` that gives a chart its accessible data;
+- a plain `<table>` inside a prose block (`Typeset`/`Prose`, or a `prose`/`typeset` class), which styles the HTML of a Markdown text or an agent's answer;
 - a file that renders no DOM: `next/og` / Satori images, react-email, react-pdf / Forme;
 - an exception recorded in the preset's `designExceptions` block with its reason, e.g. map marks drawn
   inside MapLibre's own markers. Never for a missing variant.

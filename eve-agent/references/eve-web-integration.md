@@ -39,7 +39,11 @@ eve ships a first-class Next.js integration so you do **not** write fetch/stream
   string | { root, buildCommand?, servicePrefix? }>` mounts named agents under **`/eve/<name>/v1/*`**, addressed from
   the client with `useEveAgent({ agent: "<name>" })`; use `eveRoot` **or** `agents`, never both.
   `eve add channel/web` (or `eve init --channel-web-nextjs`) generates a `next.config.ts`
-  already wrapped with `withEve`.
+  already wrapped with `withEve`. ⚠️ **Since eve 1.11.0 `eve add channel/web` no longer asks how to host Web Chat:
+  it always deploys the app and the agents as Vercel services** (the `web-hosting` answer is not read;
+  a rerun keeps an app an earlier release set up to embed the agent). For a Next.js app off Vercel, or
+  for our layout A where the agent lives inside `apps/web`, wire `withEve` by hand from the Next.js guide
+  rather than through the installer. Since 1.14.0 the generated Web Chat app is on Next.js 16.5.1.
 
 * **`useEveAgent()` — from `eve/react`** — a hook that opens a session, streams events, and
   exposes UI state. (Also `eve/vue`, `eve/svelte`; Nuxt/SvelteKit have their own config plugins.)
@@ -93,6 +97,44 @@ clients' events), and the callbacks `onEvent`, `onError`, `onFinish`, `onSession
   while the browser still talks only to the web origin.
 
 Do **not** introduce an ad-hoc `AGENT_BASE_URL` + manual `fetch` — `withEve()` handles routing.
+
+### Workflow callbacks — the route `withEve()` does not forward
+
+`withEve()` proxies **`/eve/*` only**. A durable session also needs `/.well-known/workflow/*` to reach
+the agent: that is where the Workflow world delivers queued steps, and where `createWebhook()` and
+approval callbacks arrive. When Next hosts the agent (`next start` in layout A, self-hosted or local
+production build), nothing forwards that prefix, and the symptom is specific: **sessions start, then
+stall at the first durable wait** — an approval never resumes, a webhook is accepted and nothing
+happens, queued work never runs. Measured on eve 1.4.0 with a production build, 2026-11-24.
+
+```ts title="next.config.ts"
+import type { NextConfig } from "next";
+import { withEve } from "eve/next";
+
+const AGENT_ORIGIN = `http://127.0.0.1:${process.env.EVE_NEXT_PRODUCTION_PORT ?? "4274"}`;
+
+const nextConfig: NextConfig = {
+  // withEve forwards /eve/* only; workflow callbacks and webhooks must reach the agent too.
+  async rewrites() {
+    return [{ source: "/.well-known/workflow/:path*", destination: `${AGENT_ORIGIN}/.well-known/workflow/:path*` }];
+  },
+};
+
+export default withEve(nextConfig);
+```
+
+And set **`WORKFLOW_LOCAL_BASE_URL` to the public origin** the browser uses (`https://app.example.com`,
+or `http://localhost:3000` locally), so the URLs the world hands out point at Next, which forwards them.
+
+- **`next dev` will not tell you.** After a restart it answers `DevelopmentRunUnavailableError` instead
+  of resuming, so durability and this route are checked in a production build only (SKILL.md
+  §Definition of Done).
+- **On Vercel** the agent runs as a Vercel service and the callbacks go through Vercel Workflow; whether
+  the rewrite is still needed there was **not** measured. Check it on the first preview deploy.
+- ⚠️ **The rewrite also makes `POST /.well-known/workflow/v1/flow` reachable from outside**, and the
+  self-hosting guide asks you to block that unauthenticated route at the edge (`eve-concepts.md`
+  §Self-hosting). Which callback paths must stay public for your world is not settled here: test, on the
+  deployed app, that an unauthenticated `POST` to `v1/flow` starts nothing, before you call the route safe.
 
 ## Message discipline (one turn at a time)
 
@@ -190,6 +232,58 @@ const WIDGET_RENDERERS: CustomRenderer[] = [{ language: WIDGET_LANGUAGES, compon
 
 Keep widget components **pure presentation fed by their own query** — they take an id, fetch, and
 render; they never receive data through the agent. The seam is: model → fence name + id → your API.
+
+## The other direction — the agent *operating* the UI (`stack.ui = "ui-sdk"` only)
+
+The widget protocol above is the agent **producing** interface. This is the mirror: the agent
+**using** the one that is already on screen, instead of describing what the person should click.
+
+It exists only on a project whose `meta.json#stack.ui` is `"ui-sdk"` (`library-choice.md` has the two
+signals that earn it, and this is the second one). There, a component built with `definePrimitive`
+joins an agent bridge on one line:
+
+```ts
+agent: { actions: ["rate"] },
+```
+
+and the page creates the bridge once, in the browser:
+
+```ts
+import { createAgent } from "@ui-sdk/react/agent"
+const agent = createAgent({ allow: (step) => step.confirm ? askThePerson(step.confirm) : true })
+```
+
+`agent.snapshot()` then lists every component with its state and the actions it offers;
+`agent.act({ steps })` calls them. The change goes through the component's own API and its change
+callback, which receives `details.source === "agent"` and can `details.cancel()`.
+
+**Why it matters here rather than in a UI reference.** On shadcn a domain component is markup: an eve
+agent reaching it has to drive a browser and read the accessibility tree, and giving it a tool means
+writing one by hand. On `ui-sdk` the component says what it can do, and anyone who renders it gets
+that — *"with no tool or schema to write"*, in their words. For an agent that already has tools and
+sessions, this is the difference between an interface it can operate and one it can only talk about.
+
+### Where it sits against what this file already has
+
+| | who acts | the channel |
+|---|---|---|
+| widget protocol (above) | the agent writes, the client renders | the message stream |
+| `clientContext` (below) | the client tells the agent what the page knows | `prepareSend` |
+| **the agent bridge** | the agent reads and changes the page | `createAgent` in the browser |
+
+They compose: `clientContext` tells the agent what is on screen, the bridge lets it change it, and
+`agent.subscribe` reports what a person changed between turns so the next turn is not working from a
+stale picture.
+
+🔴 **Three rules before building on it**, all in `app-security/references/review.md` §A01: `allow`
+runs in the client and is **not** an access control — the Server Action still checks session and
+tenant; an `allow` that returns `true` without reading `step.confirm` has answered for the person; and
+`allow` does not know which agent is asking, only which entry point it came through. The marks
+(`data-agent-confirm`, `-secret`, `-hidden`) are in `design-md-to-app/references/ui-sdk-mapping.md`.
+
+⚠️ The bridge, the `agent` key, `createHistory` and `stageChanges` are **experimental** in a beta
+package (`@ui-sdk/core@0.1.0-beta.x`, first published 2026-11-12). Re-read the installed
+`docs/agents.md` before relying on a name here.
 
 ## Passing browser context to the agent (`prepareSend` → `clientContext` → `defineDynamic`)
 

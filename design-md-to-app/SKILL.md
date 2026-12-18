@@ -139,6 +139,7 @@ Mapping skill choice → `meta.json#stack.ui` → `references/<lib>-mapping.md`:
 - "shadcn" → `references/shadcn-mapping.md` (+ `stack.ui_base` = base|radix|aria)
 - "base-ui" → `references/base-ui-mapping.md` (standalone Base UI, no shadcn CLI)
 - "mui" → `references/mui-mapping.md`
+- "ui-sdk" → `references/ui-sdk-mapping.md` — offered only on the two signals of `references/library-choice.md` (more than one framework, or an agent drives the interface). **With `stack.ui_registry` set** — the components come from the project's design-system registry (`ui-agent` on Agentic Factory) — follow `references/ui-sdk-registry.md` instead of writing components, in either shape: a single app (`framework: "next"`, into `components/ui/`) or a monorepo (into `packages/ui`). It runs `scripts/check_ui_registry.py items` before the install and `project` after, and the failures of real installs in both shapes are its rules.
 - "coss" → **hand off to `coss-ui/SKILL.md`** (Coss/UI — Cal.com DS on Base UI via the shadcn `@coss/*` registry; `ui_base = "base"`; requires **Tailwind v4**; mixed **MIT/AGPLv3** license). Coss's tokens are shadcn CSS vars, so DESIGN.md overrides apply as in the shadcn path.
 
 State the suggestion with a one-line rationale ("Suggerisco Base UI perché vuoi l'aesthetics flessibile di shadcn ma senza la source-maintenance del CLI"), then accept whatever the user picks. After picking, load the matching `<lib>-mapping.md` and follow it for installation, theming, and component wiring.
@@ -210,7 +211,7 @@ Read the relevant mapping reference and follow it:
   - **A) Preset path** (when `stack.shadcn_preset` is set): the preset owns the visual layer. Scaffold with `pnpm dlx shadcn@latest init --preset ${stack.shadcn_preset} --template ${framework} --base ${stack.ui_base ?? "base"} --yes`, then `pnpm dlx shadcn@latest add --all --yes`. **Skip `build_registry.py` / the `registry.json` token install** — the preset already encodes colors/theme/fonts/icons/radius. (Helpers: `preset decode` to inspect, `preset url`/`preset open` to view in browser.)
   - **Pick a style first, in both paths — it is the layer the tokens cannot reach.** `references/shadcn-styles.md` has the eight (`vega`, `nova`, `maia`, `lyra`, `mira`, `luma`, `rhea`, `sera`) with what each one *actually* sets, read from the CLI's own bundle: the icon library, the body font and the heading font. CSS variables carry colour, radius, shadows and type; **the style carries control padding, density, how rounded and how raised**, baked into the component source — so the wrong one means fighting `button.tsx` for the rest of the project. Read the DESIGN.md's radius scale, control heights, shadow treatment and density, match the character column, and **state the choice and the reason in one line** before writing code. ⚠️ **The style sets the icon library**: `maia` and `mira` are `hugeicons`, **`lyra` is `phosphor`** — which `icon_library`'s enum does not name — so record what `info --json` reports in `stack.icon_library` rather than assuming `lucide`.
   - **B) DESIGN.md-first path** (default, no preset): the recommended **token-first install via `registry.json`** (see the dedicated section in that reference). Three steps: scaffold framework → emit `registry.json` from DESIGN.md tokens (use `scripts/build_registry.py`) → run `pnpm dlx shadcn@latest init ./registry.json --yes` followed by `pnpm dlx shadcn@latest add --all --yes`. **`add --all` stays** — every primitive lands in `components/ui/*` and gets customized in the next step per the DESIGN.md `components` block (`cva` edits).
-  - ⚠️ **`add --all` is not "all" — top it up.** Verified 2026-10-17: the search index that `--all` works from carries **61** `registry:ui` items, and shadcn ships components that are **installable by name but absent from it**. Today that is **`trace`**, **`code-block`** and **`use-highlighted-code`** (released 2026-10-14; `shadcn add trace` resolves inside a project, `--all` never reaches it). So the scaffold finishes with one more line, and it is not optional — the agent-UI work later assumes they exist:
+  - ⚠️ **`add --all` is not "all" — top it up.** Verified 2026-10-17: the search index that `--all` works from carries **61** `registry:ui` items, and shadcn ships components that are **installable by name but absent from it**. Today that is **`trace`**, **`code-block`** and **`use-highlighted-code`** (released 2026-10-14; `shadcn add trace` resolves inside a project, `--all` never reaches it). **Re-checked 2026-12-18 (shadcn 4.24.1): the index now carries 65 `registry:ui` items, `trace` and `code-block` among them**, and `code-block` pulls `use-highlighted-code` as a registry dependency — so `--all` reaches all three today. The line below stays as a cheap guard (it is a no-op when they are already there) because the gap was real once and the agent-UI work later assumes they exist:
 
     ```bash
     pnpm dlx shadcn@latest add trace code-block --yes
@@ -405,6 +406,10 @@ The stub:
 `stack.icon_library` is **one** library per project, chosen by the shadcn style, and it stays that
 way: a second icon dependency is a second visual voice. But every set has holes, and the honest
 answer so far has been "draw it" or "break the rule".
+
+With `stack.ui_registry` (ui-agent), any icon the library has needs nothing more than an import: `<Icon
+name={Building06Icon} />`, never a list of names (`references/ui-sdk-registry.md` §Icons). What follows is for an
+icon the library does not have.
 
 **[Icônes](https://icones.js.org)** (antfu-collective, MIT, 7.5k★) is a browser over **Iconify** —
 measured 2026-10-17: **243 sets, 413,781 icons**, with our whole enum inside it (`lucide` 1,891 ·
@@ -683,6 +688,67 @@ Mount `<ModeToggle />` in **both** the public site shell (`SiteTopNav` next to t
 
 Use `defaultTheme="light"` unless the source DESIGN.md explicitly declares dark as canonical (some editorial brands do — Aetherfield is light-only, Notarius is light-only, devops-graphite is dark-by-default). `enableSystem` lets the user's OS preference win on first visit.
 
+### Step 4.6b — The page's live region (mandatory, one per app)
+
+🔴 **One polite live region, mounted once in the root layout.** Everything that happens without the
+user's focus moving — a form rejecting a field on blur, a filter returning nothing, a row removed —
+has no way to reach a screen reader otherwise, and each feature inventing its own region is how an
+app ends up with five that each announce unreliably.
+
+`lib/a11y/announcer.tsx`:
+
+```tsx
+"use client";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
+
+// Module-level, so non-React code (a form hook, a service) can announce without a context.
+let setMessage: ((text: string) => void) | null = null;
+
+/** Say something to assistive technology. Safe to call from anywhere, no-op before mount. */
+export function announce(text: string): void {
+  setMessage?.(text);
+}
+
+export function Announcer() {
+  const [message, set] = useState("");
+  setMessage = (text) => {
+    // Re-announce an identical message: a region is read when its text CHANGES, so setting
+    // the same string twice says nothing. The zero-width space makes it a change.
+    set((prev) => (prev === text ? `${text}​` : text));
+  };
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className="sr-only"
+    >
+      {message}
+    </div>
+  );
+}
+```
+
+Mount it next to the `<Toaster>` in `app/layout.tsx`, inside `<ThemeProvider>`:
+
+```tsx
+<ThemeProvider …>
+  {children}
+  <Announcer />
+  <Toaster />
+</ThemeProvider>
+```
+
+- ⚠️ **The region must be in the DOM from first paint, empty.** A region inserted at the same moment
+  as its text is not announced reliably — that is the whole failure mode it exists to avoid.
+- **`sr-only`, not `hidden`.** `display: none` removes it from the accessibility tree and nothing is
+  read. Tailwind's `sr-only` keeps it rendered and off-screen.
+- **It is not the toaster.** The toast reports the outcome of an action the user took deliberately;
+  the region reports something that changed without their focus moving. `forms` relies on this split
+  — see its §The Save button is not a validity light.
+- `aria-live="assertive"` interrupts whatever is being read. Reserve it for something the user must
+  hear now, such as a session about to expire; everything else is polite.
+
 ### Step 4.7 — Server actions scaffold (mandatory)
 
 Scaffold **at least one** server-action file at `lib/server/<domain>.ts` so the next developer (or skill) has a referenceable pattern to copy. Pick the domain from the PRD's most-prominent user story (for Notarius: `practices.ts`; for an e-commerce: `orders.ts`; for a CRM: `contacts.ts`).
@@ -859,7 +925,10 @@ It detects the topology (single app at the root; a web+mobile app in `apps/*`; t
 with `packages/eslint-config` + `packages/ui`), installs `@shadcn/lint` in the package that owns the
 lint config, writes the preset, spreads it into the existing config without replacing it, sets the
 lint cap, appends a block to `AGENTS.md`, and records `stack.design_lint = "shadcn-lint"`. Re-running
-changes nothing.
+changes nothing. **On Oxlint** (`.oxlintrc.json` + `oxlint` ≥ 1.80 at the root, no `eslint.config.*`) — the
+way for a project on TypeScript 7, which `@typescript-eslint/parser` cannot read — the same rules load as
+Oxlint JS plugins, `components.json` is optional and the cap goes on the `oxlint` command of a chained
+`lint` script (`references/design-system-lint.md` §Oxlint).
 
 **Golden rule 3 is in the preset and at write time.** The preset carries `design/no-handmade-ui` (always
 `error`: raw elements, hand-written roles, classes that redraw a card/badge/alert/separator, each message
@@ -1346,6 +1415,6 @@ Read `meta.json#stack.forms`:
 - `"tanstack-form"` (default): scaffold `lib/forms/` with the TanStack Form toolkit (`useEditForm`, `useCreateForm`, `FormProvider`, `FormField`, `FormActions`, `mapFormError`). Install deps: `@tanstack/react-form`, `zod` >= 4.
 - `"react-hook-form"` (opt-in): scaffold `lib/forms/` with the RHF equivalent (same hook + component names; `useForm` + `useFormContext` + `Controller` from `react-hook-form` underneath, plus the same `FormField` / `FormActions` / `mapFormError` surface so consumers don't see a difference). Install deps: `react-hook-form`, `@hookform/resolvers`, `zod` >= 4.
 
-Both share: explicit Save button gated by `isDirty && canSubmit` (edit) or `canSubmit` (create), Zod schema as validator, error mapping via `mapFormError`, no auto-save, no save-on-blur. The `forms` sibling skill (in-tree) owns the full toolkit + audit recipe — `design-md-to-app` only scaffolds the initial wiring at project bootstrap; subsequent form work routes through `forms`.
+Both share: explicit Save button gated by `canSave` (`isDirty && !isSubmitting`) for edit, or `!isSubmitting` alone for create — **never on `isValid`**, because disabling Save on an invalid form deletes the failed submit, which is the event that announces the error to a screen reader (`forms` §The Save button is not a validity light). Zod schema as validator, error mapping via `mapFormError`, no auto-save, no save-on-blur. The `forms` sibling skill (in-tree) owns the full toolkit + audit recipe — `design-md-to-app` only scaffolds the initial wiring at project bootstrap; subsequent form work routes through `forms`.
 
 When `null`, ask the user which to install — default to TanStack Form.

@@ -49,7 +49,7 @@ except ImportError:
 # role:   orchestrator | discovery | operative | knowledge
 # ---------------------------------------------------------------------------
 TAXONOMY: dict[str, tuple[str, str]] = {
-    # --- core (15): stack-agnostic, used by every stack ----------------------
+    # --- core (16): stack-agnostic, used by every stack ----------------------
     "dev-flow":                     ("core", "orchestrator"),
     "founder-intelligence":         ("core", "discovery"),
     "prd-from-idea":                ("core", "discovery"),
@@ -65,6 +65,7 @@ TAXONOMY: dict[str, tuple[str, str]] = {
     "registry-intake":              ("core", "operative"),
     "release-intelligence":         ("core", "operative"),
     "ci-speed":                     ("core", "operative"),
+    "copywriting-italiano":         ("core", "knowledge"),
     # --- web (18): Next.js 16 App Router ------------------------------------
     "figma-to-design-md":           ("web", "discovery"),
     "image-to-design-md":           ("web", "discovery"),
@@ -83,6 +84,7 @@ TAXONOMY: dict[str, tuple[str, str]] = {
     "shadscan":                     ("web", "operative"),
     "vercel-deploy":                ("web", "operative"),
     "vgpu-shaders":                 ("web", "operative"),
+    "babylon-3d":                   ("web", "operative"),
     "iframe-canvas":                ("web", "knowledge"),
     "launch-audit":                 ("web", "operative"),
     # --- agent (2): the eve engine ------------------------------------------

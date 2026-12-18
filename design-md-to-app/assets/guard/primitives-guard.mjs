@@ -25,7 +25,6 @@ import path from "node:path"
 
 const root = process.env.CLAUDE_PROJECT_DIR || process.cwd()
 const mode = process.argv[2]
-const RULES = new Set(["design/no-handmade-ui", "design/no-card-in-card"])
 
 function loadConfig() {
   try {
@@ -69,17 +68,19 @@ function unitOf(file) {
 const linters = new Map()
 async function findings(unit, text, file) {
   if (text == null) return []
-  // ESLint is loaded on the first lint, not at start-up: the Bash hooks run before and after every shell
+  // The linter is loaded on the first lint, not at start-up: the Bash hooks run before and after every shell
   // command, and most commands touch no UI file — loading it eagerly cost up to ~0.8 s a hook for nothing.
   if (!linters.has(unit.dir)) {
-    const { guardLinter } = await import("./eslint.guard.mjs")
+    // the unit's engine: ESLint, or Oxlint where ESLint cannot parse the project (TypeScript 7)
+    const { guardLinter } = await import(unit.engine === "oxlint" ? "./oxlint.guard.mjs" : "./eslint.guard.mjs")
     linters.set(unit.dir, await guardLinter(root, unit))
   }
   const [result] = await linters.get(unit.dir).lintText(text, { filePath: path.resolve(root, file) })
-  const lines = text.split("\n")
   return (result?.messages ?? [])
-    .filter((m) => RULES.has(m.ruleId))
-    .map((m) => ({ ...m, key: `${m.ruleId}|${m.message}|${(lines[m.line - 1] ?? "").trim()}` }))
+    .filter((m) => m.ruleId in (unit.rules ?? {}))
+    // a finding is its rule and its message (which names the element, the class and the component), counted per
+    // file: editing or moving a line that already carries one is not adding one; a second identical one is
+    .map((m) => ({ ...m, key: `${m.ruleId}|${m.message}` }))
 }
 
 /** The findings of `after` that `before` does not have (as a multiset: moving a line is not adding one). */
@@ -119,7 +120,7 @@ async function pre(event) {
   if (next == null) return 0
   const fresh = added(await findings(unit, current, file), await findings(unit, next, file))
   if (fresh.length === 0) return 0
-  process.stderr.write(`Write refused — it adds hand-made UI:\n${describe(path.relative(root, abs), fresh)}\n${stopAndAsk(unit)}\n`)
+  process.stderr.write(`Write refused — it adds a design-lint finding (hand-made UI, a restyle, an off-scale value, an unknown class or colour):\n${describe(path.relative(root, abs), fresh)}\n${stopAndAsk(unit)}\n`)
   return 2
 }
 
@@ -227,7 +228,7 @@ async function bashPost(event) {
     }
   }
   if (report.length === 0) return 0
-  process.stderr.write(`The shell command just run added hand-made UI:\n${report.join("\n")}\n${stopAndAsk(unitForMessage)}\n`)
+  process.stderr.write(`The shell command just run added a design-lint finding (hand-made UI, a restyle, an off-scale value, an unknown class or colour):\n${report.join("\n")}\n${stopAndAsk(unitForMessage)}\n`)
   return 2
 }
 

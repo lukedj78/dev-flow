@@ -1,13 +1,14 @@
 {
   "schema_version": "1.0",
   "generated_by": "scripts/build_skills_registry.py",
-  "skill_count": 58,
+  "skill_count": 60,
   "families": {
     "core": [
       "app-security",
       "app-verification",
       "ci-speed",
       "compliance-audit",
+      "copywriting-italiano",
       "dev-flow",
       "founder-intelligence",
       "prd-from-idea",
@@ -22,6 +23,7 @@
     ],
     "web": [
       "animated-icons",
+      "babylon-3d",
       "coss-ui",
       "data-fetching",
       "design-md-to-app",
@@ -151,6 +153,17 @@
       "bundle": "dist/compliance-audit.skill"
     },
     {
+      "name": "copywriting-italiano",
+      "family": "core",
+      "role": "knowledge",
+      "description": "Write, rewrite or review copy in Italian for any channel — website and landing pages, social posts, email and newsletters, ads, product pages, and official project documentation. Generic by design: company, audience, register (tu / Lei / voi / impersonal) and tone are inferred each time from the mat...",
+      "skill_file": "copywriting-italiano/SKILL.md",
+      "references": [],
+      "scripts": [],
+      "skill_md_lines": 160,
+      "bundle": "dist/copywriting-italiano.skill"
+    },
+    {
       "name": "dev-flow",
       "family": "core",
       "role": "orchestrator",
@@ -172,6 +185,7 @@
         "stack-monorepo.md"
       ],
       "scripts": [
+        "boundaries_gate.py",
         "check_drift.py",
         "data_residency.py",
         "data_residency_gate.py",
@@ -192,9 +206,11 @@
         "research.py",
         "show_state.py",
         "surfaces.py",
+        "test_boundaries_gate.py",
         "test_contract_version.py",
         "test_data_residency.py",
         "test_debt_audit.py",
+        "test_design_lint_gate.py",
         "test_founder_gate.py",
         "test_gate_doors.py",
         "test_history.py",
@@ -250,7 +266,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 335,
+      "skill_md_lines": 449,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -311,7 +327,7 @@
         "registry_intake.py",
         "test_registry_intake.py"
       ],
-      "skill_md_lines": 844,
+      "skill_md_lines": 880,
       "bundle": "dist/registry-intake.skill"
     },
     {
@@ -428,6 +444,21 @@
       "bundle": "dist/animated-icons.skill"
     },
     {
+      "name": "babylon-3d",
+      "family": "web",
+      "role": "operative",
+      "description": "Decide whether a Next.js 16 page needs real-time 3D, pick the lowest Babylon.js rung — the `<babylon-viewer>` web component to show a model, or `@babylonjs/core` for a configurator, digital twin, physics or XR — and wire it without shipping 1.7 MB gzipped: deep imports plus their side-effect imports...",
+      "skill_file": "babylon-3d/SKILL.md",
+      "references": [
+        "contracts.md",
+        "editors-mcp.md",
+        "nextjs-wiring.md"
+      ],
+      "scripts": [],
+      "skill_md_lines": 220,
+      "bundle": "dist/babylon-3d.skill"
+    },
+    {
       "name": "coss-ui",
       "family": "web",
       "role": "operative",
@@ -488,21 +519,26 @@
         "shadcn-styles.md",
         "showcase-template.md",
         "skeleton-audit.md",
-        "spec.md"
+        "spec.md",
+        "ui-sdk-mapping.md",
+        "ui-sdk-registry.md"
       ],
       "scripts": [
         "build_registry.py",
+        "check_handmade_ui.py",
+        "check_ui_registry.py",
         "meta_io.py",
         "parse_design_md.py",
         "pixel_diff.py",
         "setup_design_lint.py",
         "setup_primitives_guard.py",
+        "test_check_ui_registry.py",
         "test_pixel_diff.py",
         "test_setup_design_lint.py",
         "test_setup_primitives_guard.py",
         "test_templates.py"
       ],
-      "skill_md_lines": 1351,
+      "skill_md_lines": 1420,
       "bundle": "dist/design-md-to-app.skill"
     },
     {
@@ -543,7 +579,7 @@
         "meta_io.py",
         "scaffold_lib_forms.py"
       ],
-      "skill_md_lines": 502,
+      "skill_md_lines": 573,
       "bundle": "dist/forms.skill"
     },
     {
@@ -606,9 +642,12 @@
       "references": [
         "contracts.md",
         "module-analytics.md",
+        "module-auth-teams.md",
         "module-auth.md",
+        "module-board.md",
         "module-ci.md",
         "module-cms.md",
+        "module-db-postgres.md",
         "module-db.md",
         "module-deploy.md",
         "module-email.md",
@@ -626,14 +665,16 @@
         "provider-scaleway.md"
       ],
       "scripts": [
+        "check_rls.py",
         "fake_ingest.py",
         "flags_check.py",
         "observability_check.py",
         "surfaces.py",
+        "test_check_rls.py",
         "test_flags_check.py",
         "test_observability.py"
       ],
-      "skill_md_lines": 182,
+      "skill_md_lines": 186,
       "bundle": "dist/module-add.skill"
     },
     {
@@ -661,7 +702,7 @@
         "contracts.md"
       ],
       "scripts": [],
-      "skill_md_lines": 346,
+      "skill_md_lines": 353,
       "bundle": "dist/shadscan.skill"
     },
     {
@@ -748,7 +789,7 @@
         "rollback-runbook.md"
       ],
       "scripts": [],
-      "skill_md_lines": 313,
+      "skill_md_lines": 319,
       "bundle": "dist/vercel-deploy.skill"
     },
     {
@@ -776,7 +817,7 @@
         "nextjs-wiring.md"
       ],
       "scripts": [],
-      "skill_md_lines": 251,
+      "skill_md_lines": 252,
       "bundle": "dist/vgpu-shaders.skill"
     },
     {
@@ -806,6 +847,7 @@
       "skill_file": "eve-agent/SKILL.md",
       "references": [
         "ai-elements.md",
+        "capability-package.md",
         "contracts.md",
         "eve-capabilities.md",
         "eve-channels.md",
@@ -820,9 +862,10 @@
         "staged-writes.md"
       ],
       "scripts": [
+        "check_capability.py",
         "check_eve_state.py"
       ],
-      "skill_md_lines": 210,
+      "skill_md_lines": 213,
       "bundle": "dist/eve-agent.skill"
     },
     {
@@ -1142,9 +1185,10 @@
       "name": "monorepo-bootstrap",
       "family": "monorepo",
       "role": "operative",
-      "description": "Scaffold a turborepo monorepo on pnpm workspaces, with shared packages (types, design tokens or shared UI, backend client). Three topologies, asked in Step 1: web+mobile (Next.js app AND an Expo + RN app — the classic case), web+agent (Next.js app + an eve agent in apps/agent, no mobile), or web-onl...",
+      "description": "Scaffold a turborepo monorepo on pnpm workspaces, with shared packages (types, design tokens or shared UI, backend client). Four topologies, asked in Step 1: web+mobile (Next.js app AND an Expo + RN app), web+agent (Next.js app + an eve agent in apps/agent), web-agent-inapp (one web app with the eve...",
       "skill_file": "monorepo-bootstrap/SKILL.md",
       "references": [
+        "boundaries.md",
         "contracts.md",
         "decision-tree.md",
         "patterns.md",
@@ -1152,13 +1196,15 @@
         "structure.md"
       ],
       "scripts": [
+        "check_boundaries.py",
         "init-monorepo.sh",
         "scaffold-mobile.sh",
         "scaffold-web.sh",
+        "scaffold_packages.py",
         "test_scaffold_contract.py",
         "verify.ts"
       ],
-      "skill_md_lines": 228,
+      "skill_md_lines": 250,
       "bundle": "dist/monorepo-bootstrap.skill"
     },
     {

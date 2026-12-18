@@ -61,6 +61,63 @@ export function tenantBearerAuth(service: TenantService): NonInteractiveAuthoriz
 
 **Rules:** route auth validates tenant membership *before* eve executes; the credential provider **fails closed** for unknown tenants and never logs secrets; on org-switch, re-authenticate and re-stamp `tenantId` on every session create/continue. `principalType: "user"` makes eve key the step-local token cache by user and reject unauthenticated sessions.
 
+## 1bis. Session ownership — eve checks who you are, not whose session it is
+
+Route auth answers *"is this caller allowed in?"*. eve's own docs are explicit that it "doesn't check
+who may use a session, and eve adds no per-session access list". So once a session ID leaks — a log,
+a URL, a shared screen — **any** authenticated caller of any tenant can read its stream
+(`GET /eve/v1/session/:id/stream`) and post to it. Measured on eve 1.4.0 (2026-11-24): without the
+guard below, a caller from workspace B got **200** reading and **202** writing a session of workspace A;
+with it, **403** and **403**.
+
+The fix has two halves: record the owner when the session's first turn starts, and refuse in the
+`AuthFn` when the session in the URL belongs to someone else.
+
+```ts title="agent/channels/eve.ts"
+import { ForbiddenError, type AuthFn } from "eve/channels/auth";
+import { eveChannel } from "eve/channels/eve";
+import { sessionOwners } from "../lib/session-owners";   // yours: a table sessionId → workspace, owner
+
+const sessionIdOf = (request: Request) =>
+  new URL(request.url).pathname.match(/\/eve\/v1\/session\/([^/]+)/)?.[1] ?? null;
+
+const appSession: AuthFn<Request> = async (request) => {
+  const caller = await verifyAppSession(request);              // your web app's session, never a header the client sets
+  if (!caller) return null;
+  const sessionId = sessionIdOf(request);
+  if (sessionId) {
+    const owner = await sessionOwners.get(sessionId);
+    if (owner && owner.workspaceId !== caller.workspaceId)
+      throw new ForbiddenError({ message: "This session belongs to another workspace." });
+  }
+  return { principalId: caller.userId, principalType: "user", authenticator: "app",
+           attributes: { workspaceId: caller.workspaceId } };
+};
+
+export default eveChannel({
+  auth: [appSession],
+  events: {
+    async "turn.started"(_event, ctx) {                         // first turn records the owner, later turns no-op
+      const initiator = ctx.session.auth.initiator;
+      const workspaceId = initiator?.attributes?.workspaceId;
+      if (!initiator || typeof workspaceId !== "string") return;
+      await sessionOwners.insertIfAbsent(ctx.session.id, { workspaceId, owner: initiator.principalId });
+    },
+  },
+});
+```
+
+- **Two tests, both 403, in CI from the first commit:** a caller of another workspace reads the
+  stream of a session it does not own, and posts to it.
+- ⚠️ **An unrecorded session passes.** As written (and as measured), a session ID with no row is let
+  through, which covers the instant between creation and `turn.started`. Decide that window
+  deliberately: deny unknown IDs once creation has returned, or write the row at creation in your own
+  route. Do not leave it as the default nobody chose.
+- **Workspace or person?** The check above shares a session inside its workspace. To make sessions
+  private to one person, compare `owner.owner` with the caller's user ID as well.
+- The ownership table is application data: it lives in your database, under the same row-level
+  security as everything else (`eve-concepts.md` §Self-hosting, *Tenancy is yours*).
+
 ## 2. Multi-tenant approvals — gate every side effect per tenant
 
 `approval` accepts an async policy over `ApprovalContext`. It is a **gate, not authorization** — evaluated on *every* call, and it does **not** replace the tenancy check you must repeat inside `execute()`.
@@ -151,16 +208,18 @@ export interface MemoryStore {
 
 ## 4. Dynamic scheduling — tenant-owned schedules created at runtime
 
-> 🔴 **Before weighing it: on Vercel you cannot turn it on.** `defineDynamicSchedules`' own page
-> opens with *"Dynamic schedules on Vercel are gated by an organization-level feature flag. Contact
-> your Vercel representative to have the feature enabled for your organization."* — and it is
-> **production-only**, because the default provider rejects preview deployments. Read 2026-11-07 in
-> eve 0.91.0's shipped `docs/experimental/dynamic-schedules.mdx`. So the comparison below is not
-> "experimental versus proven": until somebody enables the flag, the recipe in this section is the
-> only one that runs. Everything that follows about the primitive is **what to verify the day the
-> flag arrives**, not a choice available now.
+> **Corrected 2026-12-07 against eve 1.9.0 — the two reasons this section gave for not using the
+> primitive are both gone from eve.** At 0.91.0 the page said dynamic schedules on Vercel were *"gated
+> by an organization-level feature flag"* and the provider rejected preview deployments. **1.0.0
+> allowed preview and custom environments** (#5946), the feature-flag sentence left the docs between
+> 0.91.0 and 1.4.0 without a changelog line, and **1.6.0 promoted the API out of experimental** to
+> `eve/schedules` (`eve/experimental/schedules` still resolves). The flag itself is Vercel's, so no
+> eve artefact can prove it is off for an account: `[VERIFY]` by creating one schedule on a preview
+> deployment before planning around it. If that works, **evaluate the primitive first** and keep the
+> hand-rolled recipe below as the fallback, with its invariants as the checklist the primitive must
+> pass — it is no longer only "what to verify the day the flag arrives".
 >
-> **⚠️ 0.74.0 added a first-party primitive for exactly this, and it is experimental.**
+> **0.74.0 added a first-party primitive for exactly this** (experimental until 1.6.0).
 > **`defineDynamicSchedules`** gives direct operation tools, an optional `preparePayload` preparation
 > step, **top-level per-operation approval**, and **creator-bound execution**; the create approval
 > receives the *prepared* data and **rejects a changed result before writing**, which is the
@@ -168,7 +227,7 @@ export interface MemoryStore {
 > scheduled-turn provenance **without auth attributes**. Also from 0.74.0: schedule subscriptions
 > **default to Vercel Schedules in production and process-local storage under `eve dev`**, so an
 > explicit `provider` is no longer required — pass one to override, or
-> `vercelScheduleProvider` from `eve/experimental/schedules/vercel` to customise the endpoint.
+> `vercelScheduleProvider` from `eve/schedules/vercel` (the `experimental/` path before 1.6.0) to customise the endpoint.
 >
 > **0.76.0 → 0.80.0 moved it again, which is the point of "experimental".** Schedules can now be
 > **updated** (timing, or a complete payload replacement with prepared-payload approval) — and a
@@ -184,8 +243,8 @@ export interface MemoryStore {
 > nothing to an experimental API, and its invariants — tenant+user on every operation, key unique
 > within scope, scope as part of the *query* — are what you must verify `defineDynamicSchedules`
 > gives you before trusting it with a tenant's data. `[VERIFY]` against
-> `node_modules/eve/docs/` before adopting: experimental means the surface can move between minors,
-> and this one is three weeks old.
+> `node_modules/eve/docs/` before adopting: it moved in almost every minor while experimental
+> (0.74 → 1.6), and promotion is a promise about the import path, not about the semantics.
 
 Static `defineSchedule` files are discovered at build time. For schedules the *agent/tenant* creates at runtime, use: **one authored dispatcher** + **CRUD tools** + **a store with atomic leases**.
 
@@ -667,6 +726,9 @@ with probabilities** — `boolean` → `probability`; `choice` → `choice` + `p
 `score` + per-rung `probabilities` — and no prose. API, limits and pricing: `eve-scaffold.md` §Evaluation models.
 Signature read off `ai@7.0.105`'s `index.d.ts`: `{ model, state, questions, maxRetries (default 2), abortSignal,
 headers, providerOptions }` → `{ answers, usage, warnings, rounding, providerMetadata, response }`.
+Re-read at `ai@7.1.15` (2026-12-18): the same fields, plus optional `maxOutputTokens`, `reasoning`, `telemetry`,
+`runtimeContext` and `onStart`/`onEnd` callbacks on the input; `experimental_decide` is `decide` re-exported and
+`experimental_evaluate` is still exported beside it.
 
 It is not a smaller chat model. Reach for it wherever the agent's code needs **a decision about text**, not text:
 a classification, a threshold, a routing key, a rubric. Four places it fits eve, each checked against eve@0.58.1's
@@ -685,7 +747,7 @@ synchronously or as a promise"*, receives `{ toolName, toolInput, toolAnnotation
 removed in 0.84.0 — see `eve-conventions.md`**; `toolAnnotations` arrived in its place and carries a
 connection server's `destructiveHint`, which is a better score input than a name match), and may
 return `"user-approval"`, `"not-applicable"`, `"approved"`, `"denied"` or `{ type, reason }`
-(`docs/tools/human-in-the-loop.md`). That promise is where a score goes:
+(`docs/human-in-the-loop.md`; under `tools/` until 1.4.0). That promise is where a score goes:
 
 ```ts title="agent/tools/send_customer_email.ts"
 import { defineTool } from "eve/tools";

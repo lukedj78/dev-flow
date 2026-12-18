@@ -136,7 +136,7 @@ prefetched shell. Install it beside Playwright: `pnpm add -D @next/playwright @p
 
 ⚠️ **Two corrections to what this section used to say** (checked 2026-08-26, **re-checked 2026-11-05**):
 `@next/playwright` is **not** preview-tag tooling, and it is **versioned in lockstep with Next** — the
-mechanism held while every number moved. On 2026-08-26 both were `16.3.3`; today both are **`16.4.5`**,
+mechanism held while every number moved. On 2026-08-26 both were `16.3.3`; on 2026-11-05 both were **`16.4.5`**, and on 2026-12-18 both are **`16.5.3`**,
 which is the lockstep claim re-proving itself rather than a figure to carry forward. The `preview` tag
 still exists and is **still pinned at `16.3.0-preview.10`**, now two minors behind, so "that is not what
 you get by default" is more obviously true than when it was written. ⚠️ And read the original wording

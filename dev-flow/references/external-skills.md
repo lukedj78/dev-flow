@@ -73,7 +73,16 @@ npx skills add <owner>/<repo>
 That is the [`skills`](https://www.npmjs.com/package/skills) CLI (the open agent-skills
 ecosystem, vercel-labs/skills, MIT). It writes the canonical copy to `.agents/skills/` in the
 working directory and symlinks each agent's directory at it. Verified at `skills@1.7.0`
-(2026-09-30; `1.5.23` on 2026-09-15).
+(2026-09-30; `1.5.23` on 2026-09-15), and still so at `skills@1.11.0` (2026-12-18).
+
+**New since 1.7.0, read from 1.11.0's `README.md` and `docs/commands.md`:** project installs are
+recorded in a committed **`skills-lock.json` (version 2)** with a `computedHash` per skill — a SHA-256
+over every installed file (paths sorted by UTF-8 bytes, CRLF→LF in text files) — and `skills list` /
+`skills check` mark a skill `modified` when its files no longer match, while `skills install
+--frozen-lockfile` restores from the lock in CI. That **detects drift after install**; it does not
+review anything, and `skills add` / `skills update` still take whatever the source serves today. So
+the review below stays the gate, and `registry-lock.json`'s `tree_sha256` stays our record; the two
+hashes are computed differently and are not interchangeable.
 
 ### Review it, and pin what landed
 
