@@ -15,6 +15,8 @@ declared in the `.d.ts`, and every `data-*` marker and CSS variable named here i
 docs. Two doc paths had moved and are corrected below. **At this cadence, re-measure rather than trust
 this block** — the fastest check is the identifier sweep, not a read.
 
+**Re-swept 2026-12-18 against `@ui-sdk/core@0.1.0-beta.26` and `@ui-sdk/react@0.1.0-beta.26`** (`npm pack`, `.d.ts` and `docs/` only; **22 betas in 36 days**): all 12 identifiers still declared, `createHistory` / `stageChanges` still `@experimental`, `./web.css` still resolves to `dist/web.css`, `@ui-sdk/react` still has one entry per component (`./select`, `./primitive`) and no root export, `exposedTo` still in zero files, React peer `>=19` (`@types/react >=19.2.10`). What moved is **size**: `docs/core.md` is now **16,075 lines / 809 KB** (was 8,084 / 387 KB), `docs/agents.md` 115 KB (was 76 KB), the bundled `skills/ui-sdk/SKILL.md` 7.1 KB — search by heading is now the only way to read them.
+
 ## Read the installed copy, not the website
 
 Same rule as eve, and they ship for it: the docs for the version you installed are Markdown inside
@@ -27,8 +29,8 @@ mistakes were in this table until measured against the installed beta.6 on 2026-
 |---|---|
 | one component | `@ui-sdk/<framework>/docs/components/select.md` — the **framework** package |
 | rendering a primitive | `@ui-sdk/<framework>/docs/rendering.md` — the **framework** package, not core |
-| the behaviours | `@ui-sdk/core/docs/core.md` — **8,084 lines / 387 KB. Search it by heading; never read it whole** |
-| the agent bridge | `@ui-sdk/core/docs/agents.md` (76 KB) — `@ui-sdk/react/docs/agents.md` also exists |
+| the behaviours | `@ui-sdk/core/docs/core.md` — **16,075 lines / 809 KB at beta.26 (8,084 / 387 KB at beta.6). Search it by heading; never read it whole** |
+| the agent bridge | `@ui-sdk/core/docs/agents.md` (115 KB at beta.26) — `@ui-sdk/react/docs/agents.md` also exists |
 | the default stylesheet | `@ui-sdk/core/web.css`, which the export map resolves to `dist/web.css` |
 
 ⚠️ **`docs/llms.txt` is not a table of contents.** Its first line says *"ui-sdk Core docs, as one

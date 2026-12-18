@@ -39,7 +39,11 @@ eve ships a first-class Next.js integration so you do **not** write fetch/stream
   string | { root, buildCommand?, servicePrefix? }>` mounts named agents under **`/eve/<name>/v1/*`**, addressed from
   the client with `useEveAgent({ agent: "<name>" })`; use `eveRoot` **or** `agents`, never both.
   `eve add channel/web` (or `eve init --channel-web-nextjs`) generates a `next.config.ts`
-  already wrapped with `withEve`.
+  already wrapped with `withEve`. ⚠️ **Since eve 1.11.0 `eve add channel/web` no longer asks how to host Web Chat:
+  it always deploys the app and the agents as Vercel services** (the `web-hosting` answer is not read;
+  a rerun keeps an app an earlier release set up to embed the agent). For a Next.js app off Vercel, or
+  for our layout A where the agent lives inside `apps/web`, wire `withEve` by hand from the Next.js guide
+  rather than through the installer. Since 1.14.0 the generated Web Chat app is on Next.js 16.5.1.
 
 * **`useEveAgent()` — from `eve/react`** — a hook that opens a session, streams events, and
   exposes UI state. (Also `eve/vue`, `eve/svelte`; Nuxt/SvelteKit have their own config plugins.)
