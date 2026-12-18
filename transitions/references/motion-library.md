@@ -2,42 +2,64 @@
 
 Our curated set of production micro-interactions (inspired by [transitions.dev](https://transitions.dev/), rebuilt token-driven for Next.js 16 + Tailwind v4 + `tw-animate-css` + Motion). Each entry lists its **tier** (cheapest engine that does the job — see SKILL.md ladder), the **tokens** it uses, a **snippet**, and its **`prefers-reduced-motion` fallback**. Add new entries to `lib/motion/transitions.ts` as *tokenized* variants — never inline a magic number.
 
-> **Version note, 2026-10-03: `motion@14.0.0` (2026-10-02) is a major you can take.** Its whole
-> changelog is one line — the removal of internal APIs that `13.5.1` had temporarily restored for
-> `framer-motion` 13.0–13.4 cross-compatibility — and from 14 the internal `framer-motion`,
-> `motion-dom` and `motion-utils` dependencies are **pinned**, so that class of cross-version break
-> is designed out rather than deferred. **No public API changed**: every signature in this file holds.
-> Two late-13 additions worth knowing, since they are cheaper than what we document instead:
-> `spring` accepts a **negative `bounce`** (`0` to `-1`) for overdamped springs (13.5.0), and
-> `scroll`/`useScroll` moved **all** `offset` animations back to the main thread (13.5.0) after
-> hardware-accelerating them via `ViewTimeline` in 13.4.7 — so a scroll-offset performance claim
-> read anywhere older than 13.5.0 is now wrong in both directions. Peer range is still
-> `react ^18 || ^19`, which is why `<AnimateView>`'s React 19.3 requirement below is still a
-> runtime trap and not an install-time one.
+> **Version note, 2026-12-18: `motion@15` (15.0.0 on npm 2026-12-04, now `15.0.3`) is a major with
+> behaviour changes, read from its `CHANGELOG.md` and its own `dist`.** The public API is the same — every
+> import in this file, `motion/react-animate-view` included, still resolves — but four things move under
+> code that does not change:
+> - **"Adaptive acceleration": `x` / `y` / `scale` / `rotate` can now run on the compositor** — see the
+>   callout below, which was true through 14.x and is not on 15.
+> - **`opacity: 0` on mount is rendered as `0.001`.** A test that asserts `opacity: 0` on an element
+>   Motion mounted breaks; assert visibility another way.
+> - **`AnimatePresence` sets `inert` on exiting elements.** Good for focus and screen readers; a test
+>   that clicks or focuses an element mid-exit now fails, as it should.
+> - **SVG values (`cx`, `r`, `strokeWidth`, …) are written as styles, not attributes**, and **`layout`
+>   and `drag` load on demand** (~30 % smaller initial bundle). A selector or snapshot on SVG
+>   attributes changes.
+> Peer range is still `react ^18 || ^19`.
+>
+> *Earlier, 2026-10-03:* `motion@14.0.0` (2026-10-02) only removed internal APIs that `13.5.1` had
+> restored for `framer-motion` 13.0–13.4 and pinned the internal `framer-motion` / `motion-dom` /
+> `motion-utils` dependencies. Two late-13 additions still worth knowing: `spring` accepts a
+> **negative `bounce`** (`0` to `-1`) for overdamped springs (13.5.0), and `scroll`/`useScroll` moved
+> **all** `offset` animations back to the main thread (13.5.0) after hardware-accelerating them via
+> `ViewTimeline` in 13.4.7 — so a scroll-offset performance claim read anywhere older than 13.5.0 is
+> wrong in both directions.
 
-> **⚠️ Motion's `x` / `y` / `scale` shorthands are not hardware-accelerated. Verified in the source,
-> not taken on trust.** The claim comes from `emilkowalski/skills`; it is strong enough, and our use of
-> Motion heavy enough, that it was checked against `motion@14.0.0`'s own `dist` per `before-you-build.md`
-> §Shipped source outranks the prose. It holds, and the source is more precise than the prose:
+> **⚠️ Motion's `x` / `y` / `scale` shorthands: not hardware-accelerated through 14.x, accelerated
+> by default on 15 — with conditions. Verified in the source both times, not taken on trust.** The
+> original claim comes from `emilkowalski/skills`; it was checked against `motion@14.0.0`'s `dist` per
+> `before-you-build.md` §Shipped source outranks the prose, and re-checked on 2026-12-18 against
+> `motion-dom@14.14.0` and `motion-dom@15.0.3`.
+>
+> **Through 14.x** the WAAPI gate was this set, and `x`, `y`, `scale`, `rotate` were not in it — only
+> the literal `"transform"` was. So `animate={{ x: 100 }}` ran on the main thread through rAF, dropping
+> frames while the page loads, scripts or paints; `animate={{ transform: "translateX(100px)" }}` did not.
 >
 > ```js
-> /** A list of values that can be hardware-accelerated. */
-> const acceleratedValues = new Set(["opacity","clipPath","filter","transform","backgroundColor"]);
-> if (!name || !(acceleratedValues.has(name) || colorProperties.has(name))) return false;
+> /** A list of values that can be hardware-accelerated. */  // 14.14.0 and 15.0.3
+> const acceleratedValues = new Set(["opacity", "clipPath", "filter", "transform"]);
 > ```
 >
-> `x`, `y`, `scale` and `rotate` are **not in that set** — only the literal `"transform"` is. So
-> `animate={{ x: 100 }}` cannot take the WAAPI path and runs on the main thread through rAF, dropping
-> frames while the page loads, scripts or paints; `animate={{ transform: "translateX(100px)" }}` can.
-> Two conditions the prose does not mention and the gate does: a **`transformTemplate` prop disables
-> acceleration for `transform`** (`name !== "transform" || !transformTemplate`), and the subject must
-> be an **`HTMLElement`** by `instanceof` — **SVG never accelerates**, whatever property you animate.
-> `backgroundColor` *is* accelerable, and a colour in a browser-only format (`oklch`, `oklab`, `lab`,
-> `lch`) is forced onto WAAPI because the JS path cannot parse it.
+> **On 15** the independent transforms are composed into one `transform` WAAPI animation per element
+> (`animation/waapi/transforms/TransformAnimation.mjs`, `getTransformComposition`), on these conditions,
+> all read from the source:
+> - the element is an **`HTMLElement`** (SVG still never accelerates), and the browser has WAAPI and
+>   `linear()` easing;
+> - no literal `transform` style and no `pathRotation` on the element, and **no layout animation
+>   projecting it** (layout writes `transform` every frame);
+> - **no `onUpdate`, `transformTemplate`, inertia or custom mixer** — each keeps the group on the main thread;
+> - and it is *adaptive*: while too many elements repaint from main-thread styles, Motion may **hold**
+>   transforms on the main thread and moves them back to the compositor when other scripts make frames
+>   long (`transforms/groups.mjs`). Scrubbing and drag stay on the main thread.
 >
-> So: write the full transform string on anything that animates while the page is busy. For motion on
-> an idle page the shorthand is fine and more readable — this is a load-dependent defect, not a
-> universal one, which is why it survives code review.
+> `backgroundColor` is **no longer** accelerable — it was in the set at 14.0.0 and is gone by 14.14.0 (WAAPI mixes colours in sRGB and Motion's JS in
+> linear space, so an interruption would jump).
+>
+> So: **on 15, keep the shorthand** — it is now the accelerated path — and drop `onUpdate` /
+> `transformTemplate` on anything that animates while the page is busy. **On 14 or older**, write the
+> full transform string for motion that must survive a busy main thread. Either way, a layout
+> animation (`layout`, `layoutId`) is main-thread work: that is the Vercel tab-indicator case in
+> `animation-standards.md`.
 
 ## The token → CSS-var bridge (Setup writes this)
 
