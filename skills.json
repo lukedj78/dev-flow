@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "generated_by": "scripts/build_skills_registry.py",
-  "skill_count": 58,
+  "skill_count": 59,
   "families": {
     "core": [
       "app-security",
@@ -22,6 +22,7 @@
     ],
     "web": [
       "animated-icons",
+      "babylon-3d",
       "coss-ui",
       "data-fetching",
       "design-md-to-app",
@@ -426,6 +427,21 @@
       "bundle": "dist/animated-icons.skill"
     },
     {
+      "name": "babylon-3d",
+      "family": "web",
+      "role": "operative",
+      "description": "Decide whether a Next.js 16 page needs real-time 3D, pick the lowest Babylon.js rung — the `<babylon-viewer>` web component to show a model, or `@babylonjs/core` for a configurator, digital twin, physics or XR — and wire it without shipping 1.7 MB gzipped: deep imports plus their side-effect imports...",
+      "skill_file": "babylon-3d/SKILL.md",
+      "references": [
+        "contracts.md",
+        "editors-mcp.md",
+        "nextjs-wiring.md"
+      ],
+      "scripts": [],
+      "skill_md_lines": 220,
+      "bundle": "dist/babylon-3d.skill"
+    },
+    {
       "name": "coss-ui",
       "family": "web",
       "role": "operative",
@@ -784,7 +800,7 @@
         "nextjs-wiring.md"
       ],
       "scripts": [],
-      "skill_md_lines": 251,
+      "skill_md_lines": 252,
       "bundle": "dist/vgpu-shaders.skill"
     },
     {
