@@ -7,7 +7,8 @@ Distilled 2026-10-04 from [emilkowalski/skills](https://github.com/emilkowalski/
 the Reanimated API verified against `react-native-reanimated@4.5.1` and `react-native-worklets@0.10.1`
 (SDK 57). Re-checked 2026-10-17 against `react-native-reanimated@4.7.1`, `react-native-worklets@0.13.0`
 and `react-native-gesture-handler@3.3.0` — the versions Expo SDK 58 bundles; the gesture names below
-are Gesture Handler 3's hooks. `dev-flow/references/resources.md` has the row.
+are Gesture Handler 3's hooks. Pins re-read 2026-12-18 in `expo@58.1.4`: unchanged except worklets
+`0.13.3` (a patch). `dev-flow/references/resources.md` has the row.
 
 ## Three things mobile changes, and everything else follows
 

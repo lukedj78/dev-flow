@@ -1,4 +1,12 @@
-# Provisioning with the Vercel CLI (verified 2026-10-03, CLI 60.1.3)
+# Provisioning with the Vercel CLI (verified 2026-10-03, CLI 60.1.3; flags re-read 2026-12-18 in CLI 69.5.1)
+
+> **What changed between 60.1.3 and 69.5.1** (each read from the CLI's own `--help` and its CHANGELOG):
+> `vercel` is now a **native binary** (no JS fallback on macOS/Linux/Windows x64/arm64 since 66.0.0);
+> `project add` still works but is **deprecated for `project create`** (64.1.0); short flags outside the
+> standard set, such as `-m`, are **hidden and warn** — write `--meta` (65.1.0); and since 68.10.0
+> `integration remove`, `integration resource delete` (alias `remove`) and `resource disconnect` take
+> **`--confirm-name`** instead of `--yes` — an agent passing `--yes` gets `confirmation_required` (exit 2)
+> with the preview and the command to run once the person approves. Everything else below is unchanged.
 
 The user is logged in; check with `vercel whoami`, `vercel teams ls`, `vercel domains ls`. Run every command with `--cwd <project>` or from the project folder: the user's own terminal may start elsewhere ("Your codebase isn't linked").
 
@@ -22,7 +30,7 @@ rule `scrum/references/github.md`. This skill creates the repository; `scrum` fi
 
 ## Project
 ```bash
-vercel project add <name>
+vercel project create <name>          # `project add` is a deprecated alias
 vercel link --yes --project <name>      # writes .vercel/ and .env.local (OIDC token); adds both to .gitignore
 ```
 Function region: `PATCH /v9/projects/<id>` with `{"resourceConfig":{"functionDefaultRegions":["fra1"]}}` via `vercel api … --input file`, then **read it back with `vercel api /v9/projects/<id>`** (`vercel project inspect` keeps showing `iad1`).
@@ -30,10 +38,10 @@ Function region: `PATCH /v9/projects/<id>` with `{"resourceConfig":{"functionDef
 
 ## Postgres: Neon through the marketplace
 ```bash
-vercel integration add neon --name <db> -m region=fra1 -m auth=false
+vercel integration add neon --name <db> --meta region=fra1 --meta auth=false
 ```
-- Metadata keys are not in `--help`. They are in `vercel api /v1/integrations/configuration/<icfg_id>/products` (`metadataSchema`). For Neon: `region` (Vercel region codes) and `auth` (**Neon Auth is on by default**: turn it off if the stack uses its own auth).
-- **The region cannot be changed afterwards.** Omitting `-m region=` put the first database in Virginia. Fix: `vercel integration resource remove <db> --disconnect-all --yes`, recreate, and **verify** from `PGHOST` in `.env.local` (`…eu-central-1.aws.neon.tech`). Never print credentials.
+- Metadata keys are not in the generic `--help` (69.5.1's help now says `vercel integration add <name> --help` lists them; not re-checked, it needs a login). They are in `vercel api /v1/integrations/configuration/<icfg_id>/products` (`metadataSchema`). For Neon: `region` (Vercel region codes) and `auth` (**Neon Auth is on by default**: turn it off if the stack uses its own auth).
+- **The region cannot be changed afterwards.** Omitting `--meta region=` put the first database in Virginia. Fix: `vercel integration resource delete <db> --disconnect-all` (an agent gets `confirmation_required` and re-runs the suggested command with `--confirm-name <id>` and `--effects-digest` **after the person approves**; severe, so it also needs an explicit `--scope` when the user has several teams), recreate, and **verify** from `PGHOST` in `.env.local` (`…eu-central-1.aws.neon.tech`). Never print credentials.
 - After removing a resource, delete its leftover variables from `.env.local`.
 - The install adds `neondatabase/agent-skills` into the repo (`.agents/`, `.claude/skills/`, `skills-lock.json`), **every time**. Move them out of the repo and decide (see SKILL.md rule 3). Free plan: 1 GB per project; vector embeddings can fill it.
 - A first-time marketplace integration returns `userActionRequired` with a `verification_uri`: a human accepts the terms in the browser. Neon needed no step because the team already had it.
@@ -51,7 +59,7 @@ Without `--yes` the CLI returns `confirmation_required` as JSON. It links the st
 - Records Resend returned for a sub-domain `app.example.com` of a zone `example.com`: TXT `resend._domainkey.app` (DKIM), MX `send.app` priority 10, TXT `send.app` (SPF), CNAME `rsend.app`. All on technical names, so they do not touch the site. Add each with `vercel dns add <zone> <name> <TYPE> <value> [priority]`, from a script (TXT values contain spaces and `=`). Works because the zone uses Vercel's nameservers.
 - Verify: `POST /domains/<id>/verify`, then poll `GET /domains/<id>`; it took about 90 s.
 - **Narrow the key**: `POST /api-keys {"name":"…-send","permission":"sending_access","domain_id":"<id>"}`; test it with a send to `delivered@resend.dev` (Resend's sink, never delivered to a real inbox); replace the variable in every environment (value on stdin, `--sensitive --force`); only then `DELETE /api-keys/<old id>`.
-- Remove a half-installed marketplace integration with `vercel integration remove resend --yes` once it has no resources.
+- Remove a half-installed marketplace integration with `vercel integration remove resend --confirm-name resend` (after the person approves) once it has no resources.
 
 ## Variables
 ```bash

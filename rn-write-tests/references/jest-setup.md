@@ -7,7 +7,7 @@
 > `test-renderer` is a real package, now at **`1.3.1`** (was `1.2.0`), published as `1.0.0` / `1.1.0` /
 > `1.2.0` / `1.3.0` / `1.3.1` — **one line per React 19 minor, and the pattern just gained its fourth
 > instance** (React 19.3 → `test-renderer` 1.3.x), so it is a rule of theirs rather than a coincidence.
-> ⚠️ **Only `jest-expo` is pinned by the SDK** (and `@react-native/jest-preset` is not either — see §1) (`~58.0.11` in `expo@58.0.14`'s `bundledNativeModules`);
+> ⚠️ **Only `jest-expo` is pinned by the SDK** (and `@react-native/jest-preset` is not either — see §1) (`~58.0.17` in `expo@58.1.4`'s `bundledNativeModules`, re-read 2026-12-18; was `~58.0.11` in `58.0.14`);
 > `jest`, `@testing-library/react-native` and `test-renderer` are **not**, so `npx expo install` hands
 > you npm `latest` for those three. That is why the version ranges above are written by hand.
 
@@ -63,7 +63,7 @@ npm install --save-dev --legacy-peer-deps "@react-native/jest-preset@${RN_VERSIO
 
 The `transformIgnorePatterns` is the standard jest-expo recipe; keep it verbatim. NativeWind is added at the end (it ships ESM and needs transform).
 
-⚠️ **`resolver` is required from Reanimated 4.7 (SDK 58).** Without it `setUpTests()` in `jest.setup.ts` crashes every suite with *"Cannot read properties of undefined (reading 'loadUnpackersWithCode')"*: Jest resolves the worklets runtime's `.native.ts` files, which call a native module that does not exist in Node. `react-native-reanimated/jest/resolver` (shipped since 4.7.0, absent in 4.5.1 and 4.6.0) sends Reanimated's and Worklets' own internals to their web implementations and leaves everything else to Jest's default resolver. Do not use `react-native-worklets/jest/resolver` alone: it fails later with *"`runOnUISync` is not supported on web"*. Verified 2026-10-17 on a fresh SDK 58 app (expo 58.0.14, RN 0.88.0, reanimated 4.7.1, worklets 0.13.0, jest-expo 58.0.11, jest 30.5): smoke test and an RNTL v14 render test pass.
+⚠️ **`resolver` is required from Reanimated 4.7 (SDK 58).** Without it `setUpTests()` in `jest.setup.ts` crashes every suite with *"Cannot read properties of undefined (reading 'loadUnpackersWithCode')"*: Jest resolves the worklets runtime's `.native.ts` files, which call a native module that does not exist in Node. `react-native-reanimated/jest/resolver` (shipped since 4.7.0, absent in 4.5.1 and 4.6.0) sends Reanimated's and Worklets' own internals to their web implementations and leaves everything else to Jest's default resolver. Do not use `react-native-worklets/jest/resolver` alone: it fails later with *"`runOnUISync` is not supported on web"*. Verified 2026-10-17 on a fresh SDK 58 app (expo 58.0.14, RN 0.88.0, reanimated 4.7.1, worklets 0.13.0, jest-expo 58.0.11, jest 30.5): smoke test and an RNTL v14 render test pass. Re-read 2026-12-18: `expo@58.1.4` still pins reanimated `4.7.1` (jest-expo now `~58.0.17`, worklets `0.13.3`) and the tarball still ships `jest/resolver.js`; the fresh-app run was not repeated.
 
 ## 3. `jest.setup.ts` — global mocks + matchers
 

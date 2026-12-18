@@ -51,13 +51,14 @@ track npm `latest`, since Expo does not manage them.
 
 Monthly, from the dev-flow repo: `python3 scripts/refresh_stack_defaults.py` prints the drift (dry-run),
 and `--apply` rewrites the table in both copies of this file. It reads the Expo-managed rows from the
-SDK's `bundledNativeModules.json` and the others from npm `latest`, the split explained at the top. When
-`bundledNativeModules.json` is unreachable it falls back to npm for every row and says so; don't apply
+SDK's `bundledNativeModules.json` and the others from npm `latest`, the split explained at the top. It reads
+`bundledNativeModules.json` from unpkg, and from the `expo` tarball on the npm registry when unpkg is
+blocked; only when both fail does it fall back to npm for every row, and says so — don't apply
 that run. If a major version bump appears (Expo, React Native, NativeWind, Reanimated), do not bump
 silently — open a discussion: the RN skills' patterns, decision trees and examples may need updates too.
 
 ## Known compatibility constraints
 
-- **Tailwind 4.x ≠ NativeWind v4 today.** NativeWind v4 reads Tailwind 3.x preset format; Tailwind 4 changed config format substantially. NativeWind **v5 targets Tailwind v4**, and it is at release candidate: `5.0.0-rc.0` on the `preview` and `rc` dist-tags, while `latest` is **4.2.7** (npm registry, read 2026-10-17). Stay on Tailwind 3.4.x until v5 is `latest`.
+- **Tailwind 4.x ≠ NativeWind v4 today.** NativeWind v4 reads Tailwind 3.x preset format; Tailwind 4 changed config format substantially. NativeWind **v5 targets Tailwind v4**, and it is still at release candidate: `5.0.0-rc.2` on the `preview`, `rc` and `rc-staging` dist-tags, while `latest` is **4.2.7** (npm registry, read 2026-12-18; `rc.0` on 2026-10-17). Stay on Tailwind 3.4.x until v5 is `latest`.
 - **React 19** is the default for Expo SDK 55+. Some third-party RN libraries lag — when one breaks, check its issues page before downgrading React.
 - **Reanimated 4** uses the New Architecture under the hood — which on SDK 55+ is simply always there, nothing to switch on.

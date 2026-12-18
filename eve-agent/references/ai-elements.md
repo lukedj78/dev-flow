@@ -24,8 +24,8 @@ a message. They were never alternatives; the old file read them as if they were.
 
 | What | Where it lives | How to take it |
 |---|---|---|
-| **Building blocks** — `trace`, `code-block`, `use-highlighted-code`, `message-scroller`, `message`, `bubble` | the registry, as ordinary `registry:ui` items | `pnpm dlx shadcn@latest add trace code-block`. ⚠️ **`add --all` does not reach the first three** — see `design-md-to-app/SKILL.md` §scaffold |
-| **The 21 patterns** — Chat, Prompt Input, Reasoning, Tool, Plan, Subagent, Chain of Thought, Confirmation, Context, File Tree, Inline Citation, Message, Model Selector, Queue, Sources, Stack Trace, Suggestion, Task, Terminal, Test Results | documentation pages | copy from the page, or hand the agent the **markdown** version: `https://ui.shadcn.com/docs/ai-elements/<base>/<pattern>.md`, where `<base>` is `base`, `radix` or `aria` — match `stack.ui_base`. Verified 2026-10-17 |
+| **Building blocks** — `trace`, `code-block`, `use-highlighted-code`, `message-scroller`, `message`, `bubble` | the registry, as ordinary `registry:ui` items | `pnpm dlx shadcn@latest add trace code-block`. `add --all` did not reach the first three until the index caught up (re-checked 2026-12-18: it does now) — see `design-md-to-app/SKILL.md` §scaffold |
+| **The 21 patterns** — Chat, Prompt Input, Reasoning, Tool, Plan, Subagent, Chain of Thought, Confirmation, Context, File Tree, Inline Citation, Message, Model Selector, Queue, Sources, Stack Trace, Suggestion, Task, Terminal, Test Results | documentation pages | copy from the page, or hand the agent the **markdown** version: `https://ui.shadcn.com/docs/ai-elements/<base>/<pattern>.md`, where `<base>` is `base`, `radix` or `aria` — match `stack.ui_base`. Verified 2026-10-17; re-checked 2026-12-18 (`base/chat.md`, `radix/reasoning.md`, `aria/tool.md` all answer 200) |
 | **Prose inside a message** | `shadcn/typeset` | unchanged — `design-md-to-app/references/chat-and-typeset.md` |
 
 ## The two that matter most for an eve agent
