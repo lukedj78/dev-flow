@@ -335,9 +335,10 @@ second; `translateX` moves only the sidebar.
 `animate()`) can run off it. Motion that plays **while the page is busy** — a route change, a fetch, hydration — belongs
 in CSS, WAAPI or a View Transition. Vercel's dashboard animated its active-tab indicator with a shared `layoutId`
 animation, which stuttered because the next page was loading at that moment; moving it to CSS fixed it. Motion's
-`x`/`y`/`scale` shorthands go through CSS variables and are not accelerated: keep them by default, and use the
-`transform` string when the motion must survive a busy main thread (the hardware-acceleration callout at the top of
-`motion-library.md`).
+`x`/`y`/`scale` shorthands were main-thread only through `motion@14`; **on `motion@15` they are composed into one
+WAAPI `transform`** unless `onUpdate`, `transformTemplate`, a layout animation or SVG keeps them on the main thread
+(checked 2026-12-18 in `motion-dom@15.0.3`; the conditions are in the hardware-acceleration callout at the top of
+`motion-library.md`). On 14 or older, use the `transform` string when the motion must survive a busy main thread.
 
 **Two traps that use `transform` and still drop frames:**
 - **React state per frame.** A hand-rolled loop that calls `setState` every frame re-renders the component every

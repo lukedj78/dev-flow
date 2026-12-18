@@ -159,7 +159,7 @@ instruction is *"install components from the SPEC-01 shadcn registry … wrap th
 
 🔴 **And it would have been stopped here.** Every one of those 122 items declares
 `@ui-sdk/core@0.0.0-20261111125312.ga16c1d57` — a git-sha snapshot build from the day before the
-public beta, which **npm answers 404 for**. That is `D7` (an item's dependency range against what the
+public beta, which **npm answers 404 for** (still 404 on 2026-12-18, with `@ui-sdk/core` at `0.1.0-beta.26`). That is `D7` (an item's dependency range against what the
 project has installed), caught by a `review` before an install, not by a failed `pnpm install` after
 one. The lesson generalises past this registry: a themed kit for a beta library is likely to pin a
 build of it, and a pin to a snapshot ages out the moment the publisher cleans up.

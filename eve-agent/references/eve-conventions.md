@@ -251,7 +251,7 @@ decision, not a given:
 | **Default** | **`iad1`** — US East. An EU project gets a US sandbox unless someone says otherwise |
 | Per sandbox | `region` (SDK) / **`--region`** (CLI) |
 | Failover | `failoverRegions` (SDK) / **`--failover-regions`** (CLI) — **Pro and Enterprise only**, so don't design around it on Hobby. From the CLI's own help: *"Must not include the sandbox region. Pass `none` for no failover regions, overriding the project default."* |
-| Project default | Settings → Sandboxes. `[VERIFY]` there is no `--sandbox-region` flag on `vercel sandbox create` or `vercel project` (checked 2026-09-12) — this table said there was, and it was wrong |
+| Project default | Settings → Sandboxes. `[VERIFY]` there is no `--sandbox-region` flag on `vercel sandbox create` or `vercel project` (checked 2026-09-12, re-checked 2026-12-18 in CLI 69.5.1: `sandbox create --help` lists `--region`, default `iad1`, and `--failover-regions`, still no project-default flag) — this table said there was, and it was wrong |
 | Cost | **rates vary by region** since the expansion: Active CPU and Provisioned Memory are priced per region, so "put it near the data" now has a bill attached |
 
 Two consequences worth planning for rather than discovering:

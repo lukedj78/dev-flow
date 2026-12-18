@@ -51,7 +51,7 @@ Pick MUI when the DESIGN.md shows any of:
 
 ## Strong signals for UI SDK (`ui="ui-sdk"`)
 
-⚠️ **Beta, and never the default.** `@ui-sdk/core@0.1.0-beta.1` was first published **2026-11-12**
+⚠️ **Beta, and never the default.** `@ui-sdk/core@0.1.0-beta.1` was first published **2026-11-12** (`0.1.0-beta.26` on 2026-12-18, still no stable release)
 under Vercel's public-beta terms, which reserve API changes; three of its most interesting APIs — the
 `agent` key, `createHistory`, `stageChanges` — are marked experimental. Two signals earn it. Without
 one of them the answer is `"shadcn"`, and say so.

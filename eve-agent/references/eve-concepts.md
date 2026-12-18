@@ -152,7 +152,14 @@ sits behind `experimental` fields, which carry no semver promise even after 1.0.
     on eve upgrades too, because eve bundles the Workflow runtime: **1.5.0** moved to Workflow 5.8
     (spec 10; `world-postgres` 5.5.0 needs migration 0033, and 5.1–5.4 keep creating spec-8 runs
     unless you set `WORKFLOW_SPEC_VERSION=9`), **1.8.0** to Workflow 5.9 (`world-postgres` 5.5.3,
-    migration 0034 for a database created before 5.0).
+    migration 0034 for a database created before 5.0), **1.12.0** to Workflow 5.10.1 with
+    **speculative decisions on by default** (sequential steps run ahead across open hooks): upgrade
+    `world-postgres` to **5.6.3** and run `bootstrap` so migrations 0035 and 0036 apply, and in a
+    rolling deploy that shares the queue with older eve processes set
+    `WORKFLOW_ALLOW_SPECULATIVE_DECISIONS=0` until every worker runs the new version. 1.12.0 also
+    changed the workflow IDs of **unversioned local runs** (package-relative instead of
+    `rootDir`-relative): runs persisted under the old IDs do not match after the upgrade, so drain
+    them first.
   - **Pool size:** at least worker concurrency + 2, so `52` with the default concurrency of 50.
     Size the database's connection limit for every replica.
   - **Workflow SDK caveats** (workflow-sdk.dev/worlds/postgres): it calls itself a *reference

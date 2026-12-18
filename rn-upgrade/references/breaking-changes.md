@@ -1,4 +1,4 @@
-> Snapshot date: **2026-08-26** for the rows below, **2026-10-17** for §SDK 58 (stable; rows re-checked against `expo@58.0.14`'s `bundledNativeModules.json`, the packages' own `exports` and `CHANGELOG.md`, and a fresh SDK 58 app built and tested with this suite's scripts). This table is illustrative, not exhaustive — the per-SDK breaking-changes list is only correct on `https://expo.dev/changelog` for the exact versions being crossed. Re-verify `[VERIFY]` rows before relying on them.
+> Snapshot date: **2026-08-26** for the rows below, **2026-10-17** for §SDK 58, **2026-12-18** for §SDK 59 (beta) (stable; rows re-checked against `expo@58.0.14`'s `bundledNativeModules.json`, the packages' own `exports` and `CHANGELOG.md`, and a fresh SDK 58 app built and tested with this suite's scripts). This table is illustrative, not exhaustive — the per-SDK breaking-changes list is only correct on `https://expo.dev/changelog` for the exact versions being crossed. Re-verify `[VERIFY]` rows before relying on them.
 
 # Breaking-changes checklist
 
@@ -28,7 +28,48 @@ Walk this before declaring an upgrade done. For every row that applies to the pr
 - [ ] Push notifications: permission prompt, foreground/background delivery (if config-plugin options changed).
 - [ ] Any third-party native module the project depends on that has its own SDK-compatibility matrix (check that library's own changelog too — an Expo SDK bump can silently break a dependency that hasn't caught up).
 
-## SDK 57 → 58 — the current crossing
+## SDK 58 → 59 (beta) — the next crossing
+
+> Read off the beta changelog on **2026-12-18** (<https://expo.dev/changelog/sdk-59-beta>, 2026-12-16);
+> versions from `expo@59.0.4`'s `bundledNativeModules.json`. **Beta**: stable is planned for early
+> January 2027 and items can still move — re-read the stable notes before relying on this list.
+> React Native `0.89.1`, React `19.3.0`, Metro `0.88`, React Native Web `0.22`; Node engines unchanged.
+
+**React Native 0.89.** `@react-native/assets-registry` removed (use `AssetRegistry` from `react-native`);
+`TextInput`'s `blurOnSubmit` removed (use `submitBehavior`); `SectionList.scrollToLocation` now counts
+section and sticky headers, so remove any offset added for them; `ScrollView`/`FlatList` with
+`contentInsetAdjustmentBehavior="automatic"` treat `contentContainerStyle` padding as a *minimum* at
+iOS safe-area edges; `unstable_batchedUpdates` deprecated (a no-op since 0.86). Android libraries with
+pre-generated JNI codegen fail to build until regenerated for 0.89. The Babel preset drops
+`@babel/plugin-transform-destructuring` and defaults to the `hermes-stable` profile.
+
+**Metro 0.88 resolution.** `"exports"` is read from a package's root `package.json` even when a subpath
+(`swr/infinite`) has its own, and `"browser"` applies after `"exports"` — some subpath imports resolve
+to a different file. Custom resolvers lose `context.redirectModulePath` / `context.doesFileExist`.
+
+**iOS build.** New projects use **Swift Package Manager** (`ios.useCocoaPods: false`); upgraded projects
+stay on CocoaPods unless they opt in. `experiments.swiftPackageManager` is removed.
+
+| Package | Change |
+|---|---|
+| `expo-app-metrics` | **a stub that throws on import**: its code moved to `expo-observe` (debug APIs in `expo-observe/debug`). Remove the dependency. |
+| `expo-video-thumbnails` | **out of the SDK**: use `generateThumbnailsAsync` from `expo-video`. |
+| `expo-file-system` | `expo-file-system/legacy` is **deprecated, removed in SDK 60**; the first legacy call logs a warning. Migrate to `File` / `Directory` / `Paths` now. |
+| `expo-notifications` | Android: `setBadgeCountAsync` returns `false` for non-zero counts and `getBadgeCountAsync` always `0` (ShortcutBadger removed). `addPushTokenListener` fires only when the token changes. `setNotificationCategoryAsync` → `setNotificationCategoriesAsync`. |
+| `expo-calendar` | classes renamed (`ExpoCalendar` → `Calendar`, …); module functions become static methods (`Calendar.getAll`). |
+| `expo-audio` | Android: no audio focus when `interruptionMode` is unset (set `doNotMix` / `duckOthers` for the old behaviour); iOS `playsInSilentMode` defaults to `true`. |
+| `expo-location` | iOS `altitude` is now WGS 84 ellipsoidal; `mslAltitude` is the old meaning; altitude fields can be `null`. |
+| `expo-contacts` / `expo-media-library` | top-level permission/listener functions deprecated in favour of the `Contacts` / `MediaLibrary` namespaces. |
+| `expo-router` | `ExperimentalStack` and `SplitView` need `react-native-screens` ≥ `5.0.0-beta.2`; `Stack` keeps the bundled `~4.31.0`. |
+| `react-native-reanimated` / `-worklets` / `-gesture-handler` | `4.7.1` → `4.8.1`, `0.13` → `0.14.1`, `~3.3.0` → `~3.5.1` — keep taking them through `expo install`. |
+| Android toolchain | OkHttp 5 (opt out with `android.useOkHttp5: false`), Kotlin **2.3.21** floor (`kotlinOptions` is an error, use `compilerOptions`), `targetSdk` 37, compile SDK 37.1 when using `@expo/ui`, NDK r28c. |
+| `expo-build-properties` | `useHermesV1` deprecated with no effect (RN ≥ 0.88 always uses Hermes V1). |
+
+**Manual tests this crossing adds:** list spacing at iOS safe-area edges, any `SectionList` jump-to,
+every subpath import that bundles differently (compare a web and native bundle), app badge on Android,
+audio with a phone call on Android, and a release Android build with OkHttp 5.
+
+## SDK 57 → 58 — the current stable crossing
 
 > First read off the beta changelog (2026-09-22); **SDK 58 went stable on 2026-10-15**
 > (<https://expo.dev/changelog/sdk-58>; `expo@latest` = `58.0.14`, React Native `0.88.0`, React `19.3.0`).

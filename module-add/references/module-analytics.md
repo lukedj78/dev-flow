@@ -10,7 +10,7 @@ when a prototype becomes a product. It wires one **level** at a time, and a leve
 | `advanced` | funnels with a UI, session replay, dashboards — on request | PostHog Cloud EU, or OpenPanel when `stack.data_residency = "eu-sovereign"` | one, registered |
 
 Vercel Web Analytics and Plausible **cannot** compute D7/D30 retention: both drop the visitor identity after
-24 hours. That is why the PRD's numbers come from `product`, not from `traffic` (checked 2026-10-18,
+24 hours. That is why the PRD's numbers come from `product`, not from `traffic` (checked 2026-10-18, re-checked 2026-12-18 on <https://vercel.com/docs/analytics>: *"The generated hash is valid for a single day"*;
 `dev-flow/references/eu-data-sovereignty.md` §4.9).
 
 ## Before anything: the levels and the targets
@@ -67,8 +67,9 @@ pnpm add @openpanel/nextjs                                  # advanced, OpenPane
 
 `product` installs nothing: it is the project's own database.
 
-> **Checked 2026-10-18** with `npm view`: `@vercel/analytics` 2.0.1, `@vercel/speed-insights` 2.0.0,
-> `posthog-js` 1.438.12, `posthog-node` 5.56.2, `@openpanel/nextjs` 1.5.1, `drizzle-orm` 0.45.4.
+> **Checked 2026-12-18** with `npm view`: `@vercel/analytics` 2.0.1, `@vercel/speed-insights` 2.1.1,
+> `posthog-js` 1.467.1, **`posthog-node` 6.13.0** (a major since 2026-10-18's 5.56.2 — see §PostHog (EU), server side),
+> `@openpanel/nextjs` 1.6.0, `drizzle-orm` 0.45.4.
 
 ## Files to write — `traffic`
 
@@ -258,10 +259,20 @@ is the DPO's call (`compliance-audit` R11).
 
 ```typescript
 import { PostHog } from "posthog-node";
+// module scope: one client per function instance, reused across invocations
 const ph = new PostHog(process.env.POSTHOG_KEY!, { host: "https://eu.i.posthog.com", flushAt: 1, flushInterval: 0 });
+
+// in track():
 ph.capture({ distinctId: userId, event, properties: props });
-await ph.shutdown();   // serverless: flush before the function ends
+await ph.flush();   // serverless: send before the function ends; shutdown() is for process exit
 ```
+
+`posthog-node` 6 (2026-11-17) says so in its own constructor docs: *"For serverless handlers, reuse a
+module-scope client and call `await client.flush()`, or pass `waitUntil` in `PostHogOptions`"*
+(`waitUntil` from `@vercel/functions`, marked `@experimental`). A client created and shut down per request
+still works, it just re-reads flags and reconnects every time. Also in 6.0: `captureException()` takes an
+options object, `enterContext()` is gone (use `withContext()`), and a `phx_…` personal key passed as the
+project key disables the client with one logged error.
 
 ### OpenPanel (`eu-sovereign`)
 

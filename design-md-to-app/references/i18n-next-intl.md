@@ -1,6 +1,6 @@
 # i18n — next-intl (Next.js App Router)
 
-The **how**, not just the "use next-intl". Doc-grounded (next-intl.dev, v3/v4) so we scaffold it right the first time. Golden rule 2: every frontend ships i18n from day one, minimum locales **en + it**. Verified end-to-end against **`next-intl@4.13.7`** and **`next@16.3.3`** (2026-08-26). `[VERIFY]` again on upgrade — this surface moves, and it moves in ways that look cosmetic: the *project file* `middleware.ts` became `proxy.ts` (Next 16) while the *package subpath* `next-intl/middleware` did not.
+The **how**, not just the "use next-intl". Doc-grounded (next-intl.dev, v3/v4) so we scaffold it right the first time. Golden rule 2: every frontend ships i18n from day one, minimum locales **en + it**. Verified end-to-end against **`next-intl@4.13.7`** and **`next@16.3.3`** (2026-08-26); package-level claims (exports map, `middleware` subpath, the `@deprecated` tags, Next's `proxy.md`) re-read against **`next-intl@4.17.4`** and **`next@16.5.3`** on 2026-12-18. `[VERIFY]` again on upgrade — this surface moves, and it moves in ways that look cosmetic: the *project file* `middleware.ts` became `proxy.ts` (Next 16) while the *package subpath* `next-intl/middleware` did not.
 
 ## Decide the mode first
 
@@ -59,7 +59,7 @@ export const config = {
 };
 ```
 
-**Two names, and only one of them moved.** From `next@16.3.3`'s own shipped docs
+**Two names, and only one of them moved.** From `next@16.3.3`'s own shipped docs (unchanged at `16.5.3`)
 (`dist/docs/…/file-conventions/proxy.md`): *"the `middleware` file convention is deprecated and has
 been renamed to `proxy`"*, in **v16.0.0**. Both constants still exist in the build, so the old file is
 recognised — deprecated, not removed — and there is a codemod:
@@ -76,7 +76,7 @@ Two things the rename drags along, and neither is cosmetic:
   config option **is not available in a Proxy file — setting it throws**. If you had pinned a runtime
   in `middleware.ts`, the codemod's rename is the easy half.
 
-What did **not** rename is the **package subpath**: at `next-intl@4.13.7` the import is still
+What did **not** rename is the **package subpath**: at `next-intl@4.13.7` (and `4.17.4`) the import is still
 `createMiddleware from 'next-intl/middleware'`. Renaming that import because you renamed the file is
 the mistake this note exists to prevent.
 
@@ -106,6 +106,12 @@ export default getRequestConfig(async ({requestLocale}) => {
 > exported clean from `next-intl/server` with no deprecation marker. This file previously named the wrong
 > one, which sends you grepping for a symbol that still works and concluding the note is stale. What to
 > remove is the `{requestLocale}` destructure below; what to keep working with is the export.
+>
+> **Update, `next-intl@4.17.4` (2026-12-18): now both carry the tag.** `setRequestLocale` from
+> `next-intl/server` is exported as `setCachedRequestLocale as setRequestLocale`
+> (`dist/esm/production/server.react-server.d.ts`), and `setCachedRequestLocale` is now `@deprecated`
+> with the same *"Please migrate to `next/root-params`"* — so the Next 16.0–16.2 form below still works but
+> shows a deprecation in the editor. That is the push to the 16.3+ form, not a reason to drop i18n.
 >
 > ```ts
 > // i18n/request.ts — Next 16.3+ form

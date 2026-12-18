@@ -1,6 +1,9 @@
 > Sources: docs.swmansion.com/react-native-reanimated, docs.swmansion.com/react-native-gesture-handler, internal opinion.
 > Checked 2026-10-17 against the shipped `react-native-gesture-handler@3.3.0`, `react-native-reanimated@4.7.1`
 > and `react-native-worklets@0.13.0` (Expo SDK 58); every block below type-checks in an SDK 58 app.
+> Pins re-read 2026-12-18 in `expo@58.1.4`'s `bundledNativeModules`: gesture-handler `~3.3.0` and
+> reanimated `4.7.1` unchanged, worklets moved to the patch `0.13.3` (blocks not re-type-checked on it).
+> The SDK 59 beta moves to reanimated 4.8.1 / worklets 0.14.1 / RNGH ~3.5.1 — see `rn-upgrade`.
 
 # Patterns — Reanimated 4 + the Gesture Handler 3 hook API
 

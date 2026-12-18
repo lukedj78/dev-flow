@@ -4,7 +4,9 @@ Wire **Vercel Blob** as the file-storage layer of an existing scaffold. Defaults
 
 **Why Blob is the default here, not UploadThing or S3.** dev-flow's default deploy target is Vercel (`stack.deploy = "vercel"`). Blob is same-platform: no second vendor, no second dashboard or billing relationship, no extra sub-processor to add to the GDPR register that `compliance-audit` builds, and credentials arrive automatically on the linked Vercel project (OIDC — no long-lived secret in your env). UploadThing and S3 remain documented alternatives at the bottom of this file — pick them only when the user explicitly asks.
 
-> **Versions checked 2026-10-22**: `@vercel/blob@2.8.2` (2026-10-14; `2.6.1` previously). Docs: <https://vercel.com/docs/vercel-blob> and <https://vercel.com/docs/vercel-blob/using-blob-sdk>.
+> **Versions checked 2026-12-18**: `@vercel/blob@3.0.0` (2026-12-18; `2.8.2` on 2026-10-22), read from its `CHANGELOG.md` and `dist/`. Docs: <https://vercel.com/docs/vercel-blob> and <https://vercel.com/docs/vercel-blob/using-blob-sdk>.
+> - **3.0.0's only breaking change: Node.js 22 or later** (`engines.node >=22.0.0`; it now uses `@vercel/oidc` 6, which needs 22). A project still on Node 20 stays on `^2.9`. Every API used below is unchanged.
+> - **2.9.0 added TTLs**: `ttlDays` (1–730) on `put` / `copy` / `rename` / client tokens / presigned URLs deletes a blob automatically; `setTtl()` changes or clears it; writes return `expiresAt`. Useful for temporary exports and DSAR bundles — each TTL write is billed as one extra Advanced Operation per started 60 days.
 
 ## Idempotency check
 
@@ -52,8 +54,8 @@ BLOB_STORE_ID=store_xxxxxxxxxxxx
 VERCEL_OIDC_TOKEN=<pulled by `vercel env pull`, rotates automatically>
 # Fallback: long-lived static token. Required for `handleUpload` (client uploads) — OIDC is NOT accepted there.
 BLOB_READ_WRITE_TOKEN=vercel_blob_rw_xxxxxxxx
-# Only for presigned-URL uploads. Confirmed at `@vercel/blob@2.8.0`: it is the default of the
-# `webhookPublicKey` option on `handlePresignedUpload` (the `@vercel/blob/client` subpath — the
+# Only for presigned-URL uploads. Confirmed at `@vercel/blob@2.8.0` and `3.0.0`: it is the default of the
+# `webhookPublicKey` option on `handleUploadPresigned` (the name was misspelled here until 2026-12-18) (the `@vercel/blob/client` subpath — the
 # other three vars live in the core chunk, this one does not), and it verifies the
 # upload-completed callback with **Ed25519 over the `x-vercel-signature` header**.
 # Not needed for plain `handleUpload`.

@@ -26,12 +26,14 @@ Do you need the app on a physical iPhone?
 
 **Default for a brand-new app: a development build (`expo-dev-client`).**
 
-This flipped in 2026. Through SDK 57 the App Store build of Expo Go was **frozen at SDK 54** — SDK 55, 56 and 57 were never approved by App Review. We now ship **SDK 58**, and per the SDK 58 changelog (2026-10-15) *the new Expo Go "will be released on the App Store and Google Play within a few weeks"* and **will support only SDK 58**. Until it lands, no store Expo Go — iOS **or Android** — opens our project, and `npx create-expo-app` still scaffolds SDK 57 (use `--template default@sdk-58`). Whether App Review actually approves the iOS build is `[VERIFY]`.
+This flipped in 2026. Through SDK 57 the App Store build of Expo Go was **frozen at SDK 54** — SDK 55, 56 and 57 were never approved by App Review. We now ship **SDK 58**, and the store builds caught up: the SDK 59 beta changelog (2026-12-16, read 2026-12-18) says *"The App Store and Google Play versions of Expo Go will update to SDK 59 in early January, and stay on SDK 58 until then"* — so today **the store Expo Go opens SDK 58 projects, on iOS and Android**, and `npx create-expo-app` scaffolds SDK 58 (`expo-template-default@latest` = `58.0.40`). Expo Go also **requires a login** to run projects since 2026-08-20 (Expo changelog).
+
+The same trap will come back in January: when the store Expo Go moves to SDK 59 it **stops opening SDK 58 projects**. A project that stays on 58 after that needs a dev build — plan the upgrade or the dev build before the store update, not after.
 
 What still works:
-- **Android** — the Play Store build tracks current SDKs, but the SDK 58 one is not out yet (2026-10-17); until then, a dev build.
-- **iOS simulator** — current-SDK Expo Go is installed by Expo CLI (or from https://expo.dev/go), bypassing App Review entirely. `[VERIFY]` for SDK 58 before the store release: the changelog says to start SDK 58 projects on a dev build.
-- **iOS physical device** — you need either a dev build, or `eas go` (builds *your own* copy of Expo Go and delivers it via TestFlight; requires a paid Apple Developer membership).
+- **Android / iOS store Expo Go** — SDK 58 today; SDK 59 from early January 2027.
+- **iOS simulator** — current-SDK Expo Go is installed by Expo CLI (or from https://expo.dev/go), bypassing App Review entirely; this is also how an SDK 59 beta runs before the store update.
+- **iOS physical device on an SDK the store Expo Go does not run** (a beta, or 58 after January) — you need either a dev build, or `eas go` (builds *your own* copy of Expo Go and delivers it via TestFlight; requires a paid Apple Developer membership).
 
 Expo now positions Expo Go as an educational tool for beginners' first steps and recommends development builds for real work. Treat Expo Go as a demo convenience, not the team's daily driver: one `eas build --profile development` per native change buys you a client that matches the app you actually ship.
 

@@ -10,6 +10,16 @@ the app creates or owns — accounts, bookings, orders, messages — stays in th
 (`auth` / `db` modules: Supabase by default). The split is the whole point: the Studio gives editors
 CRUD on content for free, RLS protects user data in Postgres, and neither has to know about the other.
 
+> **Sanity 7 is out (7.0.0 on 2026-12-08, `7.1.0` on 2026-12-18), read from the tarball.** Breaking:
+> `engines.node >=22.21`, peers **`react ^19.3.1`** / `react-dom ^19.3.1` / `styled-components ^6.7.0`
+> (`@sanity/vision@7.1.0` the same, plus `sanity ^7.1.0`), and the package ships
+> `lib/export-changes.json`: **96 exports removed and 584 moved** off the `sanity` root (most to
+> `sanity/structure` or a private-internals subpath), with the fix written next to each name. Everything
+> this module writes — `defineConfig`, `defineType`, `defineField`, `defineArrayMember`, `structureTool`,
+> `defineCliConfig` — is in neither list. `next-sanity@13.5.2` accepts `sanity ^7.0.0-0`. So: the `^6`
+> pins below stay the tested default; moving to 7 is a deliberate bump that needs Node 22.21 and React
+> 19.3.1 first, then a grep of the Studio's own imports against `export-changes.json`. (Checked 2026-12-18.)
+>
 > **Versions checked 2026-09-08** — `sanity@6.13.0` and `@sanity/vision@6.13.0` (npm `latest`;
 > `engines.node >=22.12`), `@sanity/client@8.6.1`. Sanity's own Next.js template still pins
 > `sanity@^5.31.1`; both majors export `sanity/structure` and `sanity/cli`, so the config below works on

@@ -49,6 +49,20 @@ exported traces, memory stores or anything a tool persisted. A history read afte
 `410 session_expired`, so a product feature that replays old sessions breaks under the default —
 which is a product decision, not a compliance one.
 
+**eve 1.20.0 documents its own limits (`docs/guides/deployment/data-storage-and-residency.md`, new
+between 1.9.0 and 1.20.0, read 2026-12-18) — quote them in R1 and R4 instead of inferring.** *"No call
+deletes a session's stored data on demand, or every session that belongs to one person"*: an erasure
+request cannot be served by eve alone, so the R1 path must either rely on the run-data retention above
+(private sessions already request deletion when the run ends) or record which sessions belong to whom
+and end them. Session timeout and workflow-tool runs **always keep the World's default retention**;
+memory survives session end and file memory is removed only through the model's `*__remove_memory`
+tool or in the backend store; exported traces, channel messages and provider data are deleted at each
+destination. The same page has an 8-step **single-region review** (function region — `iad1` by default
+on Vercel —, Workflow world location, trace endpoint, direct model providers instead of the Gateway
+string, sandbox `region`, memory store) — use it as the R3 checklist for an eve app. Since **eve 1.14.0**
+AI Gateway transcripts are suppressed (`providerOptions.gateway.transcripts: false`) whenever the
+resolved `tracePolicy` declines content, so a declined destination no longer leaves a copy at the Gateway.
+
 ⚠️ **A scrubber that exists is not a scrubber that works, and the failure is silent.** Where the
 scrubbing is a *model* rather than a regex — an NER finding names, a classifier finding
 special-category text — it can return zero findings on a document full of them and the endpoint

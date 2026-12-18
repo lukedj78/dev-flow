@@ -12,7 +12,7 @@ The module wires one **level** at a time, and skips a level that is already on:
 | `logs` | structured lines tied to a request, and kept beyond Vercel's window | `lib/log.ts`; a Vercel log drain to Axiom (EU) or Better Stack (`germany`) on Pro | one when drained |
 | `uptime` | an email when the app stops answering | `app/api/health/route.ts` and a monitor: Sentry Uptime or Better Stack | the monitor's provider |
 
-Versions and facts were checked on 2026-10-18 against npm and the providers' docs:
+Versions and facts were checked on 2026-10-18 against npm and the providers' docs, and the Sentry facts re-checked on 2026-12-18 (<https://docs.sentry.io/organization/data-storage-location/>, Sentry's EU region FAQ: *"EU data residency is available on all plans at the same price as the US region"*; `@sentry/nextjs` is at 11.28.0):
 - Sentry's EU region costs the same as the US one, is available on the free Developer plan, and is chosen when the
   organization is created; it cannot be changed later.
 - Sentry's server is FSL 1.1, not OSI. GlitchTip is MIT. Both speak the same SDK, so changing provider means

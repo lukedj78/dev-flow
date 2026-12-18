@@ -61,7 +61,7 @@ So:
 - **Record the style's library in `stack.icon_library`** after `init`, read from `info --json` rather
   than assumed. A style silently deciding a stack key and nobody writing it down is how `meta.json`
   stops describing the project.
-- **`"phosphor"` is in the enum as of 2026-10-09**, promoted for the same reason as `"hugeicons"`:
+- **`"phosphor"` is in the enum as of 2026-10-09** (shadcn 4.24.1 still emits it, and `@phosphor-icons/react` is still 2.1.10, re-checked 2026-12-18), promoted for the same reason as `"hugeicons"`:
   a contract that cannot name a value the toolchain itself chooses is the thing that is wrong. Facts
   read from the package: `@phosphor-icons/react` **2.1.10**, MIT, **1,512 icons**, **six weights per
   icon** (thin, light, regular, bold, fill, duotone), **31.5 MB** installed — between `lucide`

@@ -1,4 +1,4 @@
-> Sources: https://docs.expo.dev/eas/observe/introduction/, https://docs.expo.dev/eas-update/introduction/, https://github.com/expo/skills (`plugins/expo/skills/eas-observe`, `plugins/expo/skills/eas-update-insights`), https://mcp.expo.dev/mcp. **Swept 2026-08-26** against `eas-cli@22.6.0`, `expo-observe@57.0.17` (package claims re-checked 2026-10-17 at `expo-observe@58.0.15`), the three `eas/observe/*` docs pages and <https://expo.dev/pricing>. The flags and the SDK-version wrapper split are now stated from the artefacts rather than hedged; what stays `[VERIFY]` is the CLI surface on a major and **anything about price**, which is restated nowhere in this file on purpose. Recheck against live docs / the `mcp.expo.dev` MCP server / the official `expo/skills` `eas-observe` and `eas-update-insights` skills before relying on them verbatim.
+> Sources: https://docs.expo.dev/eas/observe/introduction/, https://docs.expo.dev/eas-update/introduction/, https://github.com/expo/skills (`plugins/expo/skills/eas-observe`, `plugins/expo/skills/eas-update-insights`), https://mcp.expo.dev/mcp. **Swept 2026-08-26** against `eas-cli@22.6.0`, `expo-observe@57.0.17` (package claims re-checked 2026-10-17 at `expo-observe@58.0.15`; **CLI surface and package re-swept 2026-12-18 against `eas-cli@28.5.0` and `expo-observe@58.1.2`**), the three `eas/observe/*` docs pages and <https://expo.dev/pricing>. The flags and the SDK-version wrapper split are now stated from the artefacts rather than hedged; what stays `[VERIFY]` is the CLI surface on a major and **anything about price**, which is restated nowhere in this file on purpose. Recheck against live docs / the `mcp.expo.dev` MCP server / the official `expo/skills` `eas-observe` and `eas-update-insights` skills before relying on them verbatim.
 
 # Observability — closing the release → observe → decide loop
 
@@ -39,15 +39,15 @@ npx expo install expo-observe
 ```
 Then wrap the root layout. **Confirmed 2026-08-26** against Expo's get-started page (which ships both
 variants in SDK-labelled tabs) and against `expo-observe@57.0.17`; **re-checked 2026-10-17 at `58.0.15`**
-(`build/index.d.ts`): `ObserveRoot` (with a `.wrap` static) is exported from `expo-observe`; `AppMetricsRoot`
-is not — it lives in the dependency `expo-app-metrics` (`~58.0.13`), which `ObserveRoot` wraps, and the
-re-exported `AppMetrics` name is `@deprecated`:
+(`build/index.d.ts`), **and again 2026-12-18 at `58.1.2`**: `ObserveRoot` (with a `.wrap` static) is exported from `expo-observe`; `AppMetricsRoot`
+is not — it lives in the dependency `expo-app-metrics` (`~58.1.2` at `expo-observe@58.1.2`), which `ObserveRoot` wraps, and the
+re-exported `AppMetrics` name is `@deprecated`. ⚠️ **SDK 59 (beta) folds `expo-app-metrics` into `expo-observe`**: the old package becomes a stub that throws on import — import from `expo-observe` (debug APIs from `expo-observe/debug`) and drop `expo-app-metrics` from `package.json` (<https://expo.dev/changelog/sdk-59-beta>). SDK 59 also reports iOS hangs, Android ANRs and low-memory kills as errors, and takes a `longTaskThreshold` in `configure`.
 - SDK 55: `AppMetricsRoot.wrap(RootLayout)`.
 - **SDK 56+ (us): `ObserveRoot.wrap(RootLayout)`** — `export default ObserveRoot.wrap(RootLayout)`.
 
 Both still being exported is why picking the wrong one fails silently rather than at import: you get a
-wrapper that no longer feeds the current pipeline. `expo@58.0.14` pins `expo-observe` at `~58.0.15`
-(also npm latest on 2026-10-17) — take `npx expo install` regardless. New at 58.0.0: `ObserveErrorBoundary`
+wrapper that no longer feeds the current pipeline. `expo@58.1.4` pins `expo-observe` at `~58.1.2`
+(also npm latest on 2026-12-18; `expo@58.0.14` pinned `~58.0.15`) — take `npx expo install` regardless. New at 58.0.0: `ObserveErrorBoundary`
 and `reportError` for render-phase and caught errors.
 
 Call `markInteractive()` once the app is ready for input (end of splash/loading state) — skipping this means TTI never resolves and the metric is meaningless. With the `expo-router` integration on, prefer `useObserve().markInteractive()`: it fills in `routeName`, the raw call does not (`build/types.d.ts`, 58.0.15).
@@ -59,9 +59,16 @@ eas observe:metrics           # individual metric samples, ordered by value
 eas observe:routes            # per-route Cold TTR / Warm TTR / TTI
 eas observe:events            # custom logEvent() data
 eas observe:versions          # app versions with build + update details
-eas observe:session           # timeline of metric and log events for ONE session
+eas observe:session           # timeline of metric, log and request-trace events for ONE session
+eas observe:errors            # error/exception groups by fingerprint (--fingerprint for occurrences)
+eas observe:event <id>        # one event (metric, log or error) by ID
+eas observe:traces            # request-trace spans, newest first
+eas observe:trace <traceId>   # every span of one trace, nested
+eas observe:feedback          # user feedback sent with Observe.reportFeedback (+ feedback:view, feedback:set-status)
 ```
-**All six verified against `eas-cli@22.6.0`** (descriptions above are the CLI's own). ⚠️ **`observe:session`
+**The first six verified against `eas-cli@22.6.0`; the whole list re-read from `eas-cli@28.5.0`'s own
+command descriptions on 2026-12-18** — six majors later nothing was renamed or removed, and errors,
+events-by-ID, request traces and user feedback were added. ⚠️ **`observe:session`
 was missing from this list** — it is the one you reach for when a *specific* user's launch was slow, since
 everything else aggregates. Shared flags across the family: `--platform`, `--metric`/`--stat` (multi-valued,
 from a fixed option list), a time-range group, `--json` and `--non-interactive`. `[VERIFY]` on a CLI major —
@@ -88,7 +95,7 @@ eas update:insights <groupId> [--platform ios|android] [--days N | --start <iso>
 eas update:view <groupId> --insights                        # update details + metrics in one call
 eas channel:insights --channel <name> --runtime-version <version> [--days N] [--json --non-interactive]
 ```
-**Verified against `eas-cli@22.6.0`, from the flag definitions themselves.** `--days` exists on *both*
+**Verified against `eas-cli@22.6.0`, from the flag definitions themselves, and unchanged at `eas-cli@28.5.0` (`build/insights/timeRange.js`, 2026-12-18).** `--days` exists on *both*
 commands, its default comes from one shared constant — `INSIGHTS_DEFAULT_DAYS_BACK = 7` — and it is
 declared **`exclusive: ['start','end']`**, so `--days` and `--start`/`--end` are mutually exclusive and
 the CLI rejects the combination rather than picking one. `--days` also has `min: 1`. Both commands take

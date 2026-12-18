@@ -171,6 +171,11 @@ const count = await Notifications.getBadgeCountAsync();
 await Notifications.setBadgeCountAsync(0);  // clear (e.g. on app open)
 ```
 
+⚠️ **Android, SDK 59 (beta, changelog 2026-12-16):** Android has no public badge-count API, so SDK 59
+removes the ShortcutBadger dependency — `setBadgeCountAsync` returns `false` for any non-zero count
+and `getBadgeCountAsync` always returns `0`. Badges coming from active notifications still work. On
+SDK 59+ treat the calls above as iOS-only and let the notification itself carry the Android badge.
+
 Pattern: set badge from server in the push payload (`badge` field). On app foreground, clear or refresh from server-truth.
 
 ## DON'T

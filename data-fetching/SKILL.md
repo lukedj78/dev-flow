@@ -294,7 +294,7 @@ const nextConfig: NextConfig = { cacheComponents: true, partialPrefetching: true
 Doc-grounded against <https://nextjs.org/docs/app/guides/instant-navigation> (page states `version: 16.3.0`). Not preview — 16.3.0 is the `latest` npm tag. Still **opt-in**: it rides on `cacheComponents: true`, which Vercel says will become a default in a future major.
 
 🔴 **Security, not a footnote: Cache Components is the surface the 2026-10-14 and 2026-11-03 advisories
-landed on, and the floor for using it at all is `16.4.5`.** Four things changed how this section should
+landed on, and the floor for using it at all is `16.4.5`** — now **`16.5.2`** (2026-12-15 set; none of its eight advisories is on `use cache`, but the 16.4 line is retired). Four things changed how this section should
 be read (full detail in `references/contracts.md` § `nextjs_version`):
 
 - **A `'use cache'` function returning multiple typed arrays was an unauthenticated RCE** up to `16.4.0`
