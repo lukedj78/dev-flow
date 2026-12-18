@@ -101,8 +101,16 @@ Full code, measured: `references/nextjs-wiring.md`. Built green on **Next 16.5.3
   effect must carry a `disposed` flag and dispose whatever finished after the cleanup ran. Without it, the first
   mount's engine is created after its cleanup already ran, and nothing ever disposes it.
 - **WebGPU first, WebGL fallback, decided at runtime**: `await WebGPUEngine.IsSupportedAsync`, then
-  `new WebGPUEngine(canvas)` + `await engine.initAsync()`, else `new Engine(canvas, true)`. Measured in
-  headless Chromium with no adapter: it logged `No available adapters.` and rendered on WebGL.
+  `new WebGPUEngine(canvas)` + `await engine.initAsync()`, else `new Engine(canvas, true)`. Measured
+  both ways: headless Chromium with no adapter logged `No available adapters.` and rendered on WebGL;
+  Chromium 156 on a Mac (adapter `apple · metal-3`) took the WebGPU branch, `initAsync` in 19 ms and the
+  first frame 26 ms after it began, with `engine.isWebGPU === true`.
+- **WebGPU can fetch compilers from Babylon's CDN.** Built-in shaders written in GLSL are converted at
+  runtime by glslang + twgsl, which `WebGPUEngine` loads from `cdn.babylonjs.com` by default. On the
+  Mac above, a `StandardMaterial` scene fetched **neither** (its WGSL shaders ship in the package). A
+  material without a WGSL version would; with a strict `Content-Security-Policy`, or no third-party
+  hosts allowed, pass `glslangOptions`/`twgslOptions` to `initAsync` pointing at self-hosted copies.
+  `[VERIFY]` which materials need them in the installed version.
 - **Resize with a `ResizeObserver` on the canvas**, not the window: a canvas inside a resizable panel
   never sees a window resize.
 - **`<babylon-viewer>` needs JSX typings.** The package registers the custom element but declares no

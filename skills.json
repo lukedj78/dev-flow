@@ -438,7 +438,7 @@
         "nextjs-wiring.md"
       ],
       "scripts": [],
-      "skill_md_lines": 212,
+      "skill_md_lines": 220,
       "bundle": "dist/babylon-3d.skill"
     },
     {

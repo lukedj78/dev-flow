@@ -89,9 +89,11 @@ export function BabylonScene({ className, label }: Props) {
 }
 ```
 
-Measured in headless Chromium, which has no WebGPU adapter: the console logged `No available
-adapters.` and the cube rendered through the WebGL `Engine`. On a machine with an adapter the same code
-takes the WebGPU branch; check that path on real hardware before calling it done.
+Measured both ways. Headless Chromium has no WebGPU adapter: the console logged `No available
+adapters.` and the cube rendered through the WebGL `Engine`. On a Mac (Claude desktop's Chromium 156,
+adapter `apple · metal-3`, Babylon 9.40.0) the same branch logic took WebGPU: `IsSupportedAsync` true,
+`initAsync` 19 ms, first frame 26 ms, `engine.isWebGPU === true`, and no request for glslang or twgsl.
+Note `engine.getClassName()` answers `"AbstractEngine"` on both, so log `engine.isWebGPU` instead.
 
 Left to the project: a poster image under the canvas until the first frame (the fallback recorded in
 `meta.json#engine3d.fallback`), pausing the loop when the canvas scrolls out of view
