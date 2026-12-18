@@ -61,6 +61,7 @@ SKILLS=(
   product-to-agent-skill
   registry-intake
   release-intelligence
+  ci-speed
   copywriting-italiano
 
   # Web stack
