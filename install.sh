@@ -183,6 +183,7 @@ SKILLS=(
   launch-audit
   vercel-deploy
   vgpu-shaders
+  babylon-3d
   iframe-canvas
 
   # Agent engine (eve — Vercel filesystem-first agent framework)
