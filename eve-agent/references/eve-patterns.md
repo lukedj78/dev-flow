@@ -726,6 +726,9 @@ with probabilities** — `boolean` → `probability`; `choice` → `choice` + `p
 `score` + per-rung `probabilities` — and no prose. API, limits and pricing: `eve-scaffold.md` §Evaluation models.
 Signature read off `ai@7.0.105`'s `index.d.ts`: `{ model, state, questions, maxRetries (default 2), abortSignal,
 headers, providerOptions }` → `{ answers, usage, warnings, rounding, providerMetadata, response }`.
+Re-read at `ai@7.1.15` (2026-12-18): the same fields, plus optional `maxOutputTokens`, `reasoning`, `telemetry`,
+`runtimeContext` and `onStart`/`onEnd` callbacks on the input; `experimental_decide` is `decide` re-exported and
+`experimental_evaluate` is still exported beside it.
 
 It is not a smaller chat model. Reach for it wherever the agent's code needs **a decision about text**, not text:
 a classification, a threshold, a routing key, a rubric. Four places it fits eve, each checked against eve@0.58.1's
