@@ -237,7 +237,7 @@ npm installs it happily on React 19.2 and the component **fails at runtime, not 
 `React.ViewTransition` became a plain export in **react@19.3.0** (verified in the package's
 `cjs/react.production.js`: `exports.ViewTransition = REACT_VIEW_TRANSITION_TYPE`) — before that it was
 `unstable_ViewTransition`. **That rung arrived on 2026-09-28**: `react@19.3.0` is npm's `latest`, and
-shadcn's own `chatbot-template` ships `next@16.3.6` + `react@19.3.0`, so a fresh Next 16.3 scaffold can use
+shadcn's own `chatbot-template` shipped `next@16.3.6` + `react@19.3.0` then (`next@16.5.0` + `react@19.3.1` on 2026-12-18), so a fresh Next 16 scaffold can use
 `<AnimateView>` today. An **existing** project is a different answer: most of ours were scaffolded on
 19.2.4, where `motion`'s `peerDependencies` (`^18 || ^19`) install it happily and the component throws in
 the browser. So check `react`'s installed version before proposing it, and treat the bump to 19.3 as its

@@ -13,6 +13,10 @@ nothing to install.
 > `@flags-sdk/launchdarkly@1.1.1`, `@flags-sdk/edge-config@0.2.0`, `@flags-sdk/posthog@1.1.0`,
 > `@flags-sdk/openfeature@0.1.3`, `@vercel/global-config@1.5.1` (Apache-2.0, 2026-11-06). Every env-var
 > name below is the literal string the code passes to its own `assertEnv`.
+> **Re-read 2026-12-18:** `flags@4.7.0`, `@flags-sdk/vercel@1.6.4` + `@vercel/flags-core@1.12.2`,
+> `@flags-sdk/posthog@1.1.1` — same environment variables as the versions above; the other adapters and
+> `@vercel/global-config` have not moved. `flags@4.7.0` peers on `next >=15.0.0` and adds
+> `@opentelemetry/api-logs` as a peer.
 
 ## 🔴 The default is Vercel Flags, and the reason is an empty table
 
