@@ -210,6 +210,21 @@ def cmd_coverage(a: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
+def drawn_on(meta: dict) -> dict | None | bool:
+    """The library the boards are drawn on: {ui, registry} from the user's recorded choice; None when the project
+    has no web UI (Expo's is fixed, agent-only has none); False when a web UI has no recorded choice. The gate in
+    dev-flow/scripts/ui_library_gate.py refuses the scaffold when the stack later differs from this."""
+    stack = meta.get("stack") or {}
+    web = stack.get("framework") == "next" or (stack.get("framework") == "monorepo"
+                                                and bool((stack.get("monorepo") or {}).get("web") or stack.get("ui")))
+    if not web:
+        return None
+    decision = (meta.get("stack_config") or {}).get("ui_decision")
+    if not isinstance(decision, dict) or not decision.get("ui") or not str(decision.get("user_said") or "").strip():
+        return False
+    return {"ui": decision["ui"], "registry": decision.get("registry")}
+
+
 def cmd_approve(a: argparse.Namespace) -> int:
     rows, problems = coverage(a.root, a.inventory)
     if problems:
@@ -242,11 +257,19 @@ def cmd_approve(a: argparse.Namespace) -> int:
                 return 1
             argument = ARGUMENT
     path, meta = load(a.root)
+    library = drawn_on(meta)
+    if library is False:
+        print("Refused: the boards draw the primitives of the project's component library, and no one recorded the "
+              "user choosing it (meta.json#stack_config.ui_decision). Ask, then run dev-flow/scripts/ui_library.py "
+              "decide — a default is not a choice.", file=sys.stderr)
+        return 1
     wf = {k: v for k, v in (meta.get("wireframes") or {}).items() if k not in ("skipped", "reason")}
     wf.update({"canvas_url": a.canvas_url, "inventory": a.inventory, "screens": len(rows), "artboards": artboards,
                "approved_at": now_iso(), "approved_by_user": True, "approval_quote": a.user_said.strip()})
     if argument is not None:
         wf["argument"] = argument
+    if library:
+        wf["ui_library"] = library
     wf.setdefault("screenshots_posted_at", None)
     meta["wireframes"] = wf
     save(path, meta)

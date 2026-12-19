@@ -1,0 +1,145 @@
+"""Tests for ui_library.py, ui_library_gate.py and the door in update_meta.py. Temp directories only.
+
+    cd dev-flow/scripts && python3 -m unittest test_ui_library_gate -v
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import ui_library  # noqa: E402
+import ui_library_gate as gate  # noqa: E402
+
+DECIDED = {"ui": "shadcn", "registry": None, "offered": ["shadcn", "ui-sdk"], "user_said": "shadcn, va bene"}
+REGISTRY = {"namespace": "@ui-agent", "url": "https://ui-agent-lab.vercel.app/r/{name}.json",
+            "ui_sdk_version": "0.1.0-beta.17"}
+
+
+def quiet(fn, argv):
+    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        return fn(argv)
+
+
+class Verify(unittest.TestCase):
+    root = Path("/nonexistent")
+
+    def ok(self, stack: dict, decision: dict | None = None, wireframes: dict | None = None) -> bool:
+        meta: dict = {"stack": stack}
+        if decision is not None:
+            meta["stack_config"] = {"ui_decision": decision}
+        if wireframes is not None:
+            meta["wireframes"] = wireframes
+        return gate.verify(self.root, meta)[0]
+
+    def test_cpq_platform_a_default_nobody_chose_is_refused(self) -> None:
+        # the measured case: prd-from-idea wrote "shadcn" and listed it among no assumptions
+        self.assertFalse(self.ok({"framework": "monorepo", "ui": "shadcn",
+                                  "monorepo": {"web": {"framework": "next", "ui": "shadcn"}}}))
+        ok, why = gate.verify(self.root, {"stack": {"framework": "next", "ui": "shadcn"}})
+        self.assertIn("a default is not a choice", why)
+
+    def test_a_recorded_choice_passes(self) -> None:
+        self.assertTrue(self.ok({"framework": "next", "ui": "shadcn"}, DECIDED))
+
+    def test_the_users_words_and_a_real_question_are_required(self) -> None:
+        self.assertFalse(self.ok({"framework": "next", "ui": "shadcn"}, {**DECIDED, "user_said": " "}))
+        self.assertFalse(self.ok({"framework": "next", "ui": "shadcn"}, {**DECIDED, "offered": ["shadcn"]}))
+
+    def test_a_stack_changed_after_the_choice_is_refused(self) -> None:
+        self.assertFalse(self.ok({"framework": "next", "ui": "mui"}, DECIDED))
+        self.assertFalse(self.ok({"framework": "next", "ui": "ui-sdk", "ui_registry": REGISTRY},
+                                 {**DECIDED, "ui": "ui-sdk"}))  # registry chosen: none; stack: @ui-agent
+
+    def test_wireframes_drawn_on_another_library_are_refused(self) -> None:
+        drawn = {"approved_by_user": True, "ui_library": {"ui": "ui-sdk", "registry": "@ui-agent"}}
+        self.assertFalse(self.ok({"framework": "next", "ui": "shadcn"}, DECIDED, drawn))
+        self.assertTrue(self.ok({"framework": "next", "ui": "ui-sdk", "ui_registry": REGISTRY},
+                                {**DECIDED, "ui": "ui-sdk", "registry": "@ui-agent"}, drawn))
+
+    def test_mobile_and_agent_only_have_no_web_library(self) -> None:
+        self.assertTrue(self.ok({"framework": "expo-rn", "ui": "nativewind"}))
+        self.assertTrue(self.ok({"framework": "agent"}))
+
+
+class Decide(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        (self.root / ".workflow").mkdir()
+        self.write({"phase": "design_extracted", "stack": {"framework": "monorepo", "ui": "shadcn",
+                                                           "monorepo": {"web": {"framework": "next", "ui": "shadcn"}}}})
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def write(self, meta: dict) -> None:
+        (self.root / ".workflow/meta.json").write_text(json.dumps(meta))
+
+    def meta(self) -> dict:
+        return json.loads((self.root / ".workflow/meta.json").read_text())
+
+    def decide(self, *extra: str) -> int:
+        return quiet(ui_library.main, ["decide", str(self.root), *extra])
+
+    def test_a_registry_choice_writes_stack_and_decision_together(self) -> None:
+        rc = self.decide("--ui", "ui-sdk", "--offered", "shadcn,base-ui,mui,coss,ui-sdk",
+                         "--user-said", "ui-agent, quella delle tavole", "--registry-namespace", "@ui-agent",
+                         "--registry-url", REGISTRY["url"], "--ui-sdk-version", "0.1.0-beta.17")
+        self.assertEqual(rc, 0)
+        m = self.meta()
+        self.assertEqual(m["stack"]["monorepo"]["web"]["ui"], "ui-sdk")
+        self.assertEqual(m["stack"]["ui_registry"]["namespace"], "@ui-agent")
+        self.assertEqual(m["stack_config"]["ui_decision"]["registry"], "@ui-agent")
+        self.assertTrue(gate.verify(self.root, m)[0])
+
+    def test_refusals(self) -> None:
+        self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn", "--user-said", "ok"), 1)
+        self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn,mui", "--user-said", " "), 1)
+        self.assertEqual(self.decide("--ui", "shadcn", "--offered", "mui,coss", "--user-said", "ok"), 1)
+        self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn,ui-sdk", "--user-said", "ok",
+                                     "--registry-namespace", "@ui-agent", "--registry-url", REGISTRY["url"],
+                                     "--ui-sdk-version", "x"), 1)  # a registry is a ui-sdk choice
+        self.assertNotIn("stack_config", self.meta())
+
+    def test_signals_find_the_library_the_documents_name(self) -> None:
+        (self.root / ".workflow/PRD.md").write_text("Graph with the Knowledge Graph of ui-agent.\n")
+        self.assertIn("registry", ui_library.signals(self.root))
+
+
+class Door(unittest.TestCase):
+    """update_meta.py refuses the first phase with code, and every later one, without the choice."""
+
+    def run_set_phase(self, root: Path, phase: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(HERE / "update_meta.py"), str(root), "set-phase", phase],
+                              capture_output=True, text=True, check=False)
+
+    def test_scaffolded_and_later_are_refused_without_it(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / ".workflow").mkdir()
+            (root / ".workflow/meta.json").write_text(json.dumps({
+                "phase": "design_extracted",
+                "stack": {"framework": "next", "ui": "mui", "data_residency": "none", "registry_intake": "none"},
+                "stack_config": {"registry_intake_reason": "not under test here"},
+                "wireframes": {"skipped": True, "reason": "not under test here"}}))
+            r = self.run_set_phase(root, "scaffolded")
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertIn("component library the user chose", r.stderr)
+            self.assertIn("ui_library.py", r.stderr)
+            quiet(ui_library.main, ["decide", str(root), "--ui", "mui", "--offered", "shadcn,mui",
+                                    "--user-said", "MUI, è un gestionale"])
+            r = self.run_set_phase(root, "scaffolded")
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

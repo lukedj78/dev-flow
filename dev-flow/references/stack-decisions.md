@@ -21,6 +21,36 @@ When transitioning out of `prd_drafted` and into scaffolding, the user has to ch
 
 Ask the user the project type, propose the bundle, let them override individual choices. Don't ask 6 separate questions when one ("what kind of app?") plus a confirmation gets you there.
 
+### The component library — asked, never defaulted (a gate since 2026-12-19)
+
+The `ui` column above is a **proposal to put in front of the user, never a value to write**. On cpq-platform
+the brief restated the "SaaS B2B" bundle (shadcn on Base UI), `prd-from-idea` copied it into `stack.ui`
+without listing it among its assumptions, the wireframes were then drawn and approved on ui-agent's
+components, and the scaffold installed plain shadcn — with the design lint, the primitives guard and
+registry intake all green, because each of them checks that the UI is built from *the chosen library* and
+none asked whether it had been chosen.
+
+So, for every web project (`framework: "next"`, or `"monorepo"` with a web side), **before the wireframe
+canvas is drawn** — the boards draw that library's primitives:
+
+1. **Show the options** — shadcn/ui (on Base UI, Radix or React Aria), standalone Base UI, MUI, Coss/UI, and
+   **a design-system registry** (UI SDK, e.g. `@ui-agent`) when any signal is present. A signal is either
+   condition in `prd-from-idea` Q7 **or a library or registry the user's own documents name**:
+   `ui_library.py signals <root>` lists every mention in the brief, PROJECT.md, PRD.md, DESIGN.md and the
+   screen inventory. Read the mentions back with the question; a component borrowed from a registry for one
+   screen (the Knowledge Graph) is a reason to ask whether the whole UI comes from it.
+2. **Recommend one, with its reason** — and wait for the answer. A brief that copies the dev-flow default
+   bundle is not an answer: it is the default, written down.
+3. **Record it with the user's words:** `python3 dev-flow/scripts/ui_library.py decide <root> --ui <choice>
+   --offered <every option shown> --user-said "<their words>"` (a registry adds `--registry-namespace`,
+   `--registry-url`, `--ui-sdk-version`). It writes `stack.ui` (or `stack.monorepo.web.ui`),
+   `stack.ui_registry` and `stack_config.ui_decision` together.
+
+**Enforced:** `wireframes.py approve` refuses a web project without the decision and stamps
+`wireframes.ui_library`; `update_meta.py` refuses the first phase with code (`monorepo_initialized` /
+`scaffolded`) **and every later phase** without it, or when the stack or the boards' library differ from
+it (`ui_library_gate.py`). There is no opt-out: a web UI has a library, and someone chose it.
+
 **Optional agent engine.** As part of the same decision, ask once whether the product needs an **AI agent engine** (an agentic core: tools the model calls, an agent backend, an assistant surface). Default `stack.agent = null`. If yes → set `stack.agent = "eve"`. The user can also opt in later on demand — see "Agent engine (eve)" below. This is a scope decision, not a pipeline phase.
 
 **Optional content layer (CMS).** In the same breath, ask once whether the product has **content a non-developer edits and the app only reads** — a catalogue, pages, articles, FAQs, pricing copy. If yes → `stack.cms = "sanity"` (contract §Recommended default libraries), wired later by `module-add cms` (web) or `rn-module-add cms` (mobile): the hosted **Sanity Studio is the admin panel**, so the project builds **no admin CRUD screens and no admin roles in the transactional database** for that content. User-owned data (accounts, orders, bookings) is never CMS content — it stays in `db` behind RLS. Default `null`; the user can opt in later on demand ("add a CMS", "aggiungi un CMS").

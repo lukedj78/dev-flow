@@ -23,6 +23,11 @@ See `references/contracts.md` (vendored from `dev-flow`). Key facts:
   `show_state.py` flags them.
 - Every stack with a UI: `next`, `expo-rn`, `monorepo`. **Refuses `framework: "agent"`** — no screens.
 - Needs `DESIGN.md` first: the artboards are drawn in it, not in a placeholder grey.
+- **Needs the component library chosen by the user first** (web): the boards draw its primitives, so a board
+  drawn on one library and a scaffold on another cannot match. `dev-flow/scripts/ui_library.py check <root>`;
+  if it fails, ask (`dev-flow/references/stack-decisions.md` §The component library) before drawing.
+  `approve` refuses without it and stamps `wireframes.ui_library`; the scaffold gate refuses a stack that
+  differs from it.
 
 ## Step 1 — The screen inventory
 

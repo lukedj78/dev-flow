@@ -38,7 +38,8 @@ def web_app(root: Path, phase: str, **stack) -> None:
     write(root, "components/ui/button.tsx", "export function Button() { return null }\n")
     write(root, ".workflow/meta.json", {"project_slug": "t", "phase": phase, "stack": {
         "framework": "next", "ui": "shadcn", "data_residency": "none", "registry_intake": "none", **stack},
-        "stack_config": {"registry_intake_reason": "not under test here"},
+        "stack_config": {"registry_intake_reason": "not under test here",
+                         "ui_decision": {"ui": "shadcn", "registry": None, "offered": ["shadcn", "mui"], "user_said": "not under test here"}},
         "wireframes": {"skipped": True, "reason": "not under test here"}})
 
 

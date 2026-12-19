@@ -135,7 +135,15 @@ attracts an interview more strongly than five abstract questions do. So:
      let the user choose. With neither, do not mention it: a new library from Vercel is exactly the thing to propose
      because it is new rather than because it fits. `design-md-to-app/references/library-choice.md` has the full
      signals and the catalogue comparison.
-   - No clear answer → default to `"shadcn"` (most flexible / well-trodden path), explain briefly, let the user override.
+   - No clear answer → **recommend** `"shadcn"` (most flexible / well-trodden path) with its reason and wait for a yes;
+     **never write it as a default.** A brief that restates the dev-flow bundle ("shadcn on Base UI, like the SaaS
+     B2B bundle") is the default written down, not the user's answer: ask anyway.
+   - **A library or registry the user's documents name is a signal** for the fifth option, alongside the two above:
+     run `dev-flow/scripts/ui_library.py signals <root>` and read the mentions back with the question (cpq-platform,
+     2026-12-19: the PRD named ui-agent's Knowledge Graph, nobody asked whether the whole UI came from ui-agent).
+   - **Record the answer only with `dev-flow/scripts/ui_library.py decide`** (`--offered`, `--user-said`), never by
+     editing `stack.ui`: the wireframe approval and every phase with code refuse a web project without it
+     (`dev-flow/references/stack-decisions.md` §The component library).
 
    For mobile-only (`framework="expo-rn"`) and the mobile side of monorepo, UI is fixed at `"nativewind"` — no question asked.
 
@@ -230,7 +238,7 @@ If the user pastes a long brief, parse it and ask only the unanswered questions.
 When no one can answer — a background or `claude -p` session, a batch rebuild from a brief, or the user said "don't ask, go end-to-end" (the detection rule is `dev-flow` §Autonomous runs: when in doubt, it is interactive) — do not stall on the interview and do not invent:
 
 1. Answer each question **from the brief**: the pasted idea, the converted document under `.workflow/_source/`, a transcript. Prefer the source's own words; cite the section, page or timestamp that decided it.
-2. Where the brief is silent, take the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → `"shadcn"`; Q8 → `"tanstack-form"`; Q9 → `null`; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
+2. Where the brief is silent, take the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → **no default**: write `needs a human: component library` (the gate refuses the wireframe approval and the scaffold without the user's choice); Q8 → `"tanstack-form"`; Q9 → `null`; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
 3. Record every derived or defaulted answer in **`PRD.md` §Open questions** as `Assumed: <answer> — because <source | contract default>`, and in the `history` entry as `inputs.assumptions`. That list *is* the interview, deferred: the user reviews it instead of answering live.
 4. **No measurement without an explicit request.** If the brief does not ask to measure usage, leave `## Measurement` out and `stack.analytics` unset; do not record it as an open question.
 5. **Never derive the topology shape** when Q9 is `eve` (single app / monorepo / agent-only): write `needs a human: shape`, draft everything in the PRD that does not depend on it, and hand off.

@@ -311,6 +311,26 @@ def gate_refusal(root: Path, meta: dict, cur_idx: int, new_idx: int, current: st
             if refusal:
                 return refusal
 
+    # The component library, chosen by the user, from the first phase with code on — the same threshold as the
+    # wireframes, and at every later phase, so a project past its scaffold is refused at its next move too.
+    # cpq-platform (2026-12-19) passed every gate above with `stack.ui` a default nobody chose.
+    if new_idx >= PHASES.index("monorepo_initialized"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import ui_library_gate
+
+        refusal = refused(ui_library_gate, "a component library the user chose")
+        if refusal:
+            return refusal
+
+    # Page = board: from `page_generated` on, every built screen matches its approved artboard.
+    if new_idx >= PHASES.index("page_generated"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import board_check_gate
+
+        refusal = refused(board_check_gate, "every built screen matching its board (page = board)")
+        if refusal:
+            return refusal
+
     return (wireframes_refusal(root, meta, cur_idx, new_idx, current, requested)
             or release_refusal(root, meta, cur_idx, new_idx, current, requested))
 

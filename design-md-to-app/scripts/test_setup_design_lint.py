@@ -702,7 +702,9 @@ class PhaseGate(unittest.TestCase):
                 "stack_config": {"design_lint_reason": "prototype, thrown away",
                                  # since #50 an opt-out of the lint keeps golden rule 3: the floor, or its own reason
                                  "handmade_ui_check_reason": "prototype, thrown away",
-                                 "registry_intake_reason": "the same crossing gates registry intake; not under test here"},
+                                 "registry_intake_reason": "the same crossing gates registry intake; not under test here",
+                                 "ui_decision": {"ui": "shadcn", "registry": None, "offered": ["shadcn", "mui"],
+                                                 "user_said": "not under test here"}},
                 "wireframes": {"skipped": True, "reason": "not under test here"}})
             self.assertEqual(self.set_phase(root, "scaffolded").returncode, 0)
         with tempfile.TemporaryDirectory() as d:
