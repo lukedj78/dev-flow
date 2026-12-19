@@ -589,7 +589,9 @@ def main() -> int:
         import design_lint_gate
         import primitives_guard_gate
         import registry_intake_gate
+        import ui_library_gate
         import wireframes_gate
+        import board_check_gate
 
         passed, why = data_residency_gate.verify(root, meta)
         if passed and ("⚠" in why or "⚑" in why):
@@ -601,7 +603,9 @@ def main() -> int:
                            (design_lint_gate, "Design lint"),
                            (primitives_guard_gate, "PRIMITIVES GUARD (golden rule 3 — hand-made UI is not blocked)"),
                            (registry_intake_gate, "Registry intake"),
-                           (wireframes_gate, "Wireframe canvas approval")):
+                           (wireframes_gate, "Wireframe canvas approval"),
+                           (ui_library_gate, "COMPONENT LIBRARY CHOSEN BY THE USER"),
+                           (board_check_gate, "PAGE = BOARD (built screens compared with their artboards)")):
             passed, why = gate.verify(root, meta)
             if not passed:
                 print(f"⚠ {what} missing on a project with code:" if behind else

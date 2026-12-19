@@ -186,6 +186,8 @@
         "stack-monorepo.md"
       ],
       "scripts": [
+        "board_check.py",
+        "board_check_gate.py",
         "boundaries_gate.py",
         "check_drift.py",
         "data_residency.py",
@@ -207,6 +209,7 @@
         "research.py",
         "show_state.py",
         "surfaces.py",
+        "test_board_check.py",
         "test_boundaries_gate.py",
         "test_contract_version.py",
         "test_data_residency.py",
@@ -225,12 +228,15 @@
         "test_research.py",
         "test_show_state.py",
         "test_surfaces.py",
+        "test_ui_library_gate.py",
         "test_update_meta.py",
         "test_wireframes_gate.py",
+        "ui_library.py",
+        "ui_library_gate.py",
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 340,
+      "skill_md_lines": 342,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -285,7 +291,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 449,
+      "skill_md_lines": 457,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -445,7 +451,7 @@
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 164,
+      "skill_md_lines": 169,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {
@@ -708,7 +714,7 @@
       "scripts": [
         "visual_diff.py"
       ],
-      "skill_md_lines": 305,
+      "skill_md_lines": 310,
       "bundle": "dist/screenshot-to-page.skill"
     },
     {

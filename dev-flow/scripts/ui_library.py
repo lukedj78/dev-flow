@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""The component library, chosen by the user and recorded with their words.
+
+    ui_library.py decide <root> --ui shadcn|base-ui|mui|coss|ui-sdk --offered shadcn,ui-sdk,... \
+        --user-said "<the user's own words>" [--registry-namespace @ui-agent --registry-url https://.../r/{name}.json \
+        --ui-sdk-version 0.1.0-beta.17] [--ui-base base|radix|aria]
+    ui_library.py check  <root>   # exit 1 when the gate would refuse
+    ui_library.py signals <root>  # libraries and registries the brief, PRD and DESIGN.md name
+
+Why this exists (measured 2026-12-19 on cpq-platform): `prd-from-idea` wrote `stack.ui = "shadcn"` as a default
+nobody chose and did not even list it among its assumptions; the wireframes were then drawn and approved on
+ui-agent's components, and the scaffold installed plain shadcn. Every later gate — the design lint, the
+primitives guard, registry intake — checked that the UI was built from *the chosen library*, and none of them
+asked whether the library had been chosen at all. A default is not a choice: this records the choice, and
+`ui_library_gate.py` refuses the first phase with code, and every later one, without it.
+
+The decision lives in `meta.json#stack_config.ui_decision`; `stack.ui` (or `stack.monorepo.web.ui`) and
+`stack.ui_registry` are written from it, so the two cannot disagree on the day it is recorded.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import meta_io  # noqa: E402
+
+UI_CHOICES = ("shadcn", "base-ui", "mui", "coss", "ui-sdk")
+UI_BASES = ("base", "radix", "aria")
+# Names a brief, PRD or DESIGN.md uses for a component library or registry. A match is a signal to show the
+# user next to the question, never an answer.
+SIGNALS = {
+    "shadcn": re.compile(r"\bshadcn\b", re.I),
+    "base-ui": re.compile(r"\bbase[ -]ui\b", re.I),
+    "mui": re.compile(r"\b(?:mui|material[ -]ui)\b", re.I),
+    "coss": re.compile(r"\bcoss(?:/ui)?\b", re.I),
+    "ui-sdk": re.compile(r"\bui[ -]sdk\b", re.I),
+    "registry": re.compile(r"\bui-agent\b|\bdesign[- ]system registry\b|\bshadcn registry\b", re.I),
+}
+SOURCES = (".workflow/_source", ".workflow/PROJECT.md", ".workflow/PRD.md", ".workflow/DESIGN.md",
+           "docs/wireframes/screen-inventory.md")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def signals(root: Path) -> dict[str, list[str]]:
+    """{library: [file:line, ...]} for every library or registry the project's own documents name."""
+    found: dict[str, list[str]] = {}
+    files: list[Path] = []
+    for rel in SOURCES:
+        p = root / rel
+        if p.is_dir():
+            files += sorted(x for x in p.rglob("*") if x.is_file() and x.suffix in (".md", ".txt"))
+        elif p.is_file():
+            files.append(p)
+    for f in files:
+        for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+            for name, rx in SIGNALS.items():
+                if rx.search(line):
+                    found.setdefault(name, []).append(f"{f.relative_to(root)}:{n}")
+    return found
+
+
+def cmd_decide(a: argparse.Namespace) -> int:
+    offered = [o.strip() for o in a.offered.split(",") if o.strip()]
+    problems = []
+    if a.ui not in UI_CHOICES:
+        problems.append(f"--ui {a.ui!r} is not one of {', '.join(UI_CHOICES)}")
+    if a.ui not in offered:
+        problems.append("--offered must include the library chosen")
+    if len(offered) < 2:
+        problems.append("--offered lists one option: the user was told a library, not asked to choose one")
+    if not a.user_said.strip():
+        problems.append("--user-said must quote the user's own words; a default or an assumption is not a choice")
+    registry = None
+    if a.registry_namespace or a.registry_url:
+        if a.ui != "ui-sdk":
+            problems.append("a design-system registry is recorded with --ui ui-sdk (contracts.md, `ui_registry`)")
+        if not (a.registry_namespace and a.registry_url and a.ui_sdk_version):
+            problems.append("a registry needs --registry-namespace, --registry-url and --ui-sdk-version together")
+        elif "localhost" in a.registry_url:
+            problems.append("--registry-url is the registry's public origin, never localhost")
+        registry = {"namespace": a.registry_namespace, "url": a.registry_url, "ui_sdk_version": a.ui_sdk_version}
+    if problems:
+        print("Refused:", file=sys.stderr)
+        for p in problems:
+            print(f"  ✗ {p}", file=sys.stderr)
+        return 1
+
+    path = a.root / ".workflow" / "meta.json"
+    if not path.is_file():
+        print(f"No .workflow/meta.json at {a.root}", file=sys.stderr)
+        return 2
+    with meta_io.locked(path.parent):
+        meta = meta_io.load_or_exit(path)
+        stack = meta.setdefault("stack", {})
+        if stack.get("framework") == "monorepo":
+            stack.setdefault("monorepo", {}).setdefault("web", {})["ui"] = a.ui
+        stack["ui"] = a.ui
+        if a.ui_base:
+            stack["ui_base"] = a.ui_base
+        elif a.ui == "coss":
+            stack["ui_base"] = "base"
+        if registry is not None or "ui_registry" in stack:
+            stack["ui_registry"] = registry
+        meta.setdefault("stack_config", {})["ui_decision"] = {
+            "ui": a.ui, "registry": registry["namespace"] if registry else None, "offered": offered,
+            "user_said": a.user_said.strip(), "decided_at": now_iso()}
+        meta["updated_at"] = now_iso()
+        meta_io.write_json(path, meta)
+    chosen = a.ui + (f" from {registry['namespace']}" if registry else "")
+    print(f"component library chosen by the user: {chosen} (offered: {', '.join(offered)})")
+    other = {k: v for k, v in signals(a.root).items() if k not in (a.ui, "registry") or (k == "registry" and not registry)}
+    if other:
+        print("⚠ the project's documents also name — read them back to the user if they were not part of the question:")
+        for k, where in sorted(other.items()):
+            print(f"    {k}: {', '.join(where[:3])}{' …' if len(where) > 3 else ''}")
+    return 0
+
+
+def cmd_check(a: argparse.Namespace) -> int:
+    import ui_library_gate
+
+    path = a.root / ".workflow" / "meta.json"
+    if not path.is_file():
+        print(f"No .workflow/meta.json at {a.root}", file=sys.stderr)
+        return 2
+    meta = meta_io.load_or_exit(path)
+    passed, why = ui_library_gate.verify(a.root, meta)
+    print(("✓ " if passed else "✗ ") + why.replace("\n", "\n  "))
+    if not passed:
+        print(ui_library_gate.remedy(a.root))
+    return 0 if passed else 1
+
+
+def cmd_signals(a: argparse.Namespace) -> int:
+    print(json.dumps(signals(a.root), indent=2))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("decide")
+    d.add_argument("root", type=Path)
+    d.add_argument("--ui", required=True)
+    d.add_argument("--offered", required=True, help="comma-separated: the options the user was shown")
+    d.add_argument("--user-said", required=True, help="the user's choice, quoted")
+    d.add_argument("--ui-base", choices=UI_BASES)
+    d.add_argument("--registry-namespace")
+    d.add_argument("--registry-url")
+    d.add_argument("--ui-sdk-version")
+    d.set_defaults(func=cmd_decide)
+    for name, fn in (("check", cmd_check), ("signals", cmd_signals)):
+        p = sub.add_parser(name)
+        p.add_argument("root", type=Path)
+        p.set_defaults(func=fn)
+    a = ap.parse_args(argv)
+    return a.func(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

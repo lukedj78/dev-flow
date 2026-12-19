@@ -117,7 +117,12 @@ hand, never `eslint-disable` it.
 
 **Verify the page against the board pixel by pixel.** Screenshot the route at the board's widths (1440 and
 390) and diff it against the artboard PNG with `scripts/visual_diff.py` (Step 6); every red area of the diff
-PNG that comes from a primitive's measures is a token or a variant still to tune. **Converting a page that
+PNG that comes from a primitive's measures is a token or a variant still to tune. **The screen is done only
+when the check is recorded:** `python3 dev-flow/scripts/board_check.py record <root> --screen <ID> --desktop
+<1440.png> --phone <390.png>` runs the same diff against `docs/wireframes/png/<ID>-*.png` and stores the result;
+`set-phase page_generated` and later refuse a built screen without a passing check, and `board_check.py verify`
+in CI catches it on the pull request — a page written without this skill meets the same check (cpq-platform,
+2026-12-19: twelve routes merged, none compared with its board). **Converting a page that
 already exists** (hand-made elements replaced, a retrofit): screenshot it *before* the change, convert,
 screenshot *after*, and diff the pair (`python3 scripts/visual_diff.py before.png after.png --threshold 0.1`)
 — the target is zero changed pixels; a diff left on purpose is a design change and needs the user's yes. Procedure: `design-md-to-app/references/primitives-first.md` §Converting

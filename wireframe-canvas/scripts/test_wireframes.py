@@ -131,6 +131,18 @@ class Approve(Fixture):
         self.assertEqual(w["approval_quote"], "approvato, procedi")
         self.assertIsNone(w["screenshots_posted_at"])
 
+    def test_a_web_project_is_drawn_on_a_library_the_user_chose(self) -> None:
+        # cpq-platform (2026-12-19): boards drawn on ui-agent, stack.ui a default nobody chose, scaffold on shadcn
+        m = self.meta()
+        m["stack"] = {"framework": "next", "ui": "shadcn", "data_residency": "none"}
+        self.meta_path.write_text(json.dumps(m))
+        self.assertEqual(self.approve()[0], 1)
+        m["stack_config"] = {"ui_decision": {"ui": "ui-sdk", "registry": "@ui-agent", "offered": ["shadcn", "ui-sdk"],
+                                             "user_said": "ui-agent"}}
+        self.meta_path.write_text(json.dumps(m))
+        self.assertEqual(self.approve()[0], 0)
+        self.assertEqual(self.meta()["wireframes"]["ui_library"], {"ui": "ui-sdk", "registry": "@ui-agent"})
+
     def test_approve_refuses_an_incomplete_inventory(self) -> None:
         (self.root / ".workflow/PRD.md").write_text(PRD + "- **US-9.** …\n")
         self.assertEqual(self.approve()[0], 1)
