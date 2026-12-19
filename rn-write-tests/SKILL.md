@@ -71,6 +71,12 @@ drives, on simulators, emulators and connected phones. There is **one copy of th
 Read it before writing one, for the cost rule and for the gates. ⚠️ **It does not take the two-user
 flow from Maestro**: e2e on mobile has no session save/restore, so that check stays where it is.
 
+**An offline outbox or any queued, replayed mutation** (persisted TanStack mutations, a sync queue)
+also gets a **state model** — a `<name>.tla.ts` file model checked with TLA-ts, which tries every
+order of send, lost response and retry. One copy of that text, in
+`write-tests/references/state-models.md` (its Model 2 is the outbox). Opt-in; it complements the
+Jest test, never replaces it.
+
 If the file under test is `lib/api.ts`, write a Jest test of the function with `fetch` mocked.
 If the file under test is `app/(auth)/sign-in.tsx`, write an RNTL test of the screen + a Maestro flow of the user journey.
 

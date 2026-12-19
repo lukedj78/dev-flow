@@ -49,6 +49,7 @@ The user names a file. Classify it by path + content:
 | the same, on a project whose `stack.test` carries the `e2e` layer | **Page (agentic e2e)** | `references/e2e-agentic.md` |
 | `components/**/*.tsx` containing `"use client"` and interactive logic | **Component (RTL)** | `references/test-component.md` |
 | `components/ui/*.tsx` (shadcn primitives) | **Skip** — primitives are tested upstream | — |
+| a flow with several actors or deliveries — a webhook handler, an outbox replay, a check-then-act on one slot | **State model** (TLA-ts), *in addition to* the test its file type gets | `references/state-models.md` |
 | Anything else | **Ask the user** what kind of test they want | — |
 
 If the file matches multiple patterns (e.g., a server action that internally uses a query), test as **server action** — the action is the public surface, the query is implementation detail.
@@ -162,6 +163,11 @@ Tell the user:
   the last step; **a second user's data must be invisible** (the only one on this list that is a security
   test, so it is never the one to skip); a timezone away from the server's, across a DST boundary; mobile
   width; keyboard only. Name the cases so a failure says which: `F01-E3`, not `test 7`.
+- **A session list walks orders you thought of; a state model walks all of them.** When the flow is
+  at-least-once or concurrent — a Stripe webhook retried and delivered out of order, an offline outbox
+  that replays after a lost response, two users taking the last seat — and the cost of a bad order is
+  money or data, add a `<name>.tla.ts` model next to the pure logic: **`references/state-models.md`**.
+  Opt-in, a few files per project, never a substitute for the Vitest test of the same code.
 - **Skip what's not testable cheaply.** Pages with WebGL canvases, third-party iframes, or external API calls without a mock surface — write a `test.skip` with a comment explaining why instead of writing a brittle test. Honesty over coverage theater.
 
 ## Cross-skill dependencies
