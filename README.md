@@ -7,7 +7,7 @@
 <sub>The poster above is the interactive map (dark/light): [`docs/dev-flow-skill-map.html`](./docs/dev-flow-skill-map.html)</sub>
 
 > **A filesystem contract for agent-driven SDLC.**
-> One folder (`.workflow/`), one state file (`meta.json`), and **60 skills (16 core + 20 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
+> One folder (`.workflow/`), one state file (`meta.json`), and **61 skills (17 core + 20 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
 >
 > **v1.0.0** — install as a Claude Code plugin: `/plugin marketplace add lukedj78/dev-flow` then `/plugin install dev-flow@dev-flow`. Other runtimes (Codex · Copilot · Gemini · Cursor) use [`install.sh`](#1-install-the-skills). See the [CHANGELOG](./CHANGELOG.md).
 >
@@ -151,7 +151,7 @@ The `dist/` folder contains packaged `.skill` archives. Drag them into your Clau
 
 ```bash
 ls ~/.claude/skills/ | wc -l
-# Should print 60. Restart Claude Code if you don't see them in /skills.
+# Should print 61. Restart Claude Code if you don't see them in /skills.
 ```
 
 The **core happy-path** skills (the web flow most projects start with):
@@ -1285,6 +1285,13 @@ Inspired by the **[transitions.dev](https://transitions.dev/)** motion library (
 **Output**: `docs/ci/ci-speed.md` — the audit before and after, a budget per stage, one small PR per change with its numbers from real runs, and one list of what needs an account, a secret or a bigger bill, with its monthly cost.
 
 **How it works**: two rules outrank speed — the full suite runs before anything reaches `main` (selection only narrows pull-request feedback), and a failure stays visible (no retries, no wider timeouts, no skipped tests: a check that needs a retry has a bug). `scripts/ci_audit.py` pulls the last 150 runs through the user's own `gh` login and splits every job into waiting, setup and running at p50 and p95, naming the bucket to fix first — rarely the tests. The budgets: waiting under 10 s, setup under 30 s, lint and typecheck under 5 s, tests under 60 s per shard, a local pre-push hook under 9 s, each budget then made the job's timeout so a slower stage goes red. Faster tools (oxlint, oxfmt, `bun check`, bun, Blacksmith runners) are candidates, switched only after a side-by-side run that lists what the new one misses. Test selection (`turbo --affected`, `nx affected`) is proven by hiding a real change from it on purpose and watching the run go red. Three frictions it handles instead of steamrolling: no merge queue on a personal account's private repository (rule 1 then lives in whatever merges), a project's own lint rules (oxlint takes what it covers, ESLint keeps the custom plugins and the cap), and data residency for a third-party runner (`compliance-audit` and the register first). Writes no `meta.json` field and never changes `phase`.
+
+### `eval-skill` — does this skill earn its tokens?
+
+**Input**: a skill (any `SKILL.md`: one of dev-flow's, or the one `product-to-agent-skill` wrote for a product), or a proposed change to it.
+**Output**: `evals/skills/<skill>/` — a frozen plan, the arms, dev and held-out tasks, a rubric, and a `REPORT.md` that recommends **promote**, **trim** or **reject** with the paired difference from control and its 95% CI. The suite stays as the regression eval to rerun on a new model.
+
+**How it works**: preregister first — arms (control, the change, leave-one-out ablations, an empty no-skill placebo, an A/A copy that measures the noise floor) and tasks (real invocations, the description's `Triggers:`, and an overreach task from its `Not for:` that must be declined or routed). `scripts/run.sh` runs every arm blind from an empty folder with no settings, tools or session, k ≥ 2 times, then has judges from two model families score each answer; `scripts/score.py` turns that into a table where a **win** needs a CI above zero *and* a gain above the A/A gap, a missing answer scores 0, and judge disagreement and length bias are printed under it. Tune on the dev set only; read the held-out set once. If the placebo ties control, the skill should go. Method and harness ported from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT); a test runs the harness end to end against stub CLIs.
 
 ### `vercel-doctor` — cost & performance pre-deploy gate
 

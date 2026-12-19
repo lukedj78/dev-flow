@@ -64,3 +64,6 @@ evals/compliance/results/
 
 # scratch artefacts from a real-site run (generated into the served dir)
 url-to-design-md/scripts/_*.html
+
+# eval-skill runs (the suite is committed; its generated outputs are not)
+evals/skills/*/out/
