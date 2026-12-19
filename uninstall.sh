@@ -62,6 +62,7 @@ SKILLS=(
   registry-intake
   release-intelligence
   ci-speed
+  eval-skill
   copywriting-italiano
 
   # Web stack

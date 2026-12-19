@@ -17,6 +17,10 @@ Three things live here now, answering different questions.
   throwaway dev-flow project at three levels of prompt support, graded on what the agent *did*:
   does it follow golden rule 3, registry intake and the data-residency step when nobody
   reminds it? Paid and local; its grader's self-test runs in CI.
+- **[`eval-skill`](../eval-skill/SKILL.md)** (a skill, not a folder here) — does a *skill*, or a
+  change to it, make answers better than not having it? Its suites live in `evals/skills/<skill>/`:
+  blind arms with a placebo and an A/A floor, judges from two model families, a paired CI on a
+  held-out set. Paid and local; the harness's own tests run in CI.
 
 Property-based golden tests for the deterministic scripts that back several
 dev-flow skills. Not a replacement for end-to-end review of LLM output —

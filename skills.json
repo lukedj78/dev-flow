@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "generated_by": "scripts/build_skills_registry.py",
-  "skill_count": 60,
+  "skill_count": 61,
   "families": {
     "core": [
       "app-security",
@@ -10,6 +10,7 @@
       "compliance-audit",
       "copywriting-italiano",
       "dev-flow",
+      "eval-skill",
       "founder-intelligence",
       "prd-from-idea",
       "prd-to-tasks",
@@ -231,6 +232,24 @@
       ],
       "skill_md_lines": 340,
       "bundle": "dist/dev-flow.skill"
+    },
+    {
+      "name": "eval-skill",
+      "family": "core",
+      "role": "operative",
+      "description": "Prove whether a skill, or a change to one, makes answers better than not having it, then promote, trim or reject it on numbers. Preregisters the arms (control, the change, leave-one-out ablations, a no-skill placebo, an A/A copy for the noise floor) and the tasks (real invocations, the description's...",
+      "skill_file": "eval-skill/SKILL.md",
+      "references": [
+        "harness.md",
+        "upstream.md"
+      ],
+      "scripts": [
+        "run.sh",
+        "score.py",
+        "test_eval_harness.py"
+      ],
+      "skill_md_lines": 114,
+      "bundle": "dist/eval-skill.skill"
     },
     {
       "name": "founder-intelligence",
