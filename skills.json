@@ -829,6 +829,7 @@
       "references": [
         "contracts.md",
         "e2e-agentic.md",
+        "state-models.md",
         "test-component.md",
         "test-page-e2e.md",
         "test-query.md",
@@ -836,7 +837,7 @@
         "worst-case-data.md"
       ],
       "scripts": [],
-      "skill_md_lines": 180,
+      "skill_md_lines": 186,
       "bundle": "dist/write-tests.skill"
     },
     {
@@ -1142,7 +1143,7 @@
         "rntl-patterns.md"
       ],
       "scripts": [],
-      "skill_md_lines": 135,
+      "skill_md_lines": 141,
       "bundle": "dist/rn-write-tests.skill"
     },
     {
