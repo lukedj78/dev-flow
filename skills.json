@@ -601,10 +601,12 @@
         "toolkit-tanstack.md"
       ],
       "scripts": [
+        "check_dates.py",
         "meta_io.py",
-        "scaffold_lib_forms.py"
+        "scaffold_lib_forms.py",
+        "test_check_dates.py"
       ],
-      "skill_md_lines": 573,
+      "skill_md_lines": 612,
       "bundle": "dist/forms.skill"
     },
     {
