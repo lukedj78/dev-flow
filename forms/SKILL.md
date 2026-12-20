@@ -1,6 +1,6 @@
 ---
 name: forms
-description: 'Build or edit any form in a Next.js 16 App Router app through one shared toolkit in `lib/forms/`, with dirty + valid Save gating — on TanStack Form + Zod (default) or react-hook-form (auto-detected). Use when the user says "form", "edit panel", "create dialog", "settings page", "save button", "dirty state", or reaches for `useState` to hold field values, raw `useForm`, hand-rolled dirty tracking, or inline `toast.success/error` on submit. Also owns multi-step question flows — "questionnaire", "questionario", "survey", "sondaggio", "quiz", "poll", "onboarding flow", "intake form", "wizard", "step-by-step questions", "one question at a time" — which route to the shadcn `<Questionnaire />`. Refuses outside Next.js 16 web. Not for: React Native forms, search boxes that only filter, reads that populate a form (`data-fetching`), or state not bound to form fields (`state-discipline`).'
+description: 'Build or edit any form in a Next.js 16 App Router app through one shared toolkit in `lib/forms/`, with dirty + valid Save gating — on TanStack Form + Zod (default) or react-hook-form (auto-detected). Use when the user says "form", "edit panel", "create dialog", "settings page", "save button", "dirty state", or reaches for `useState` to hold field values, raw `useForm`, hand-rolled dirty tracking, or inline `toast.success/error` on submit. Also dates — "date picker", "time zone", "fuso orario" (`check_dates.py`). Also owns multi-step question flows — "questionnaire", "questionario", "survey", "sondaggio", "quiz", "poll", "onboarding flow", "intake form", "wizard", "step-by-step questions", "one question at a time" — which route to the shadcn `<Questionnaire />`. Refuses outside Next.js 16 web. Not for: React Native forms, search boxes that only filter, reads that populate a form (`data-fetching`), or state not bound to form fields (`state-discipline`).'
 ---
 
 # forms — one toolkit, dirty-gated Save, shared error mapping
@@ -147,6 +147,43 @@ Write the resolved value to `meta.json#stack.forms` immediately (Step 1 of the [
 When scaffolding (`scripts/scaffold_lib_forms.py`) or hand-writing `lib/forms/FormField.tsx` for a `stack.ui = "mui"` project, keep the render-prop shape identical to the shadcn version — only the JSX inside changes.
 
 **Golden rule 3 — primitives first** (`references/contracts.md` §Golden rules). Before writing a component, search `components/ui/` (shadcn monorepo: `packages/ui/src/components/`) for a primitive that covers the pattern; if it is there, use it, and if two together cover it, compose them. Never hand-roll one the library ships, never import a second component library, never change a primitive beyond its `cva` variants and tokens. A truly new primitive needs a recorded exception with its reason (ADR or `meta.json#stack_config.primitive_exceptions`). For forms specifically: every control is the library's (`Field`, `Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `RadioGroup`, the date picker composition) — `lib/forms/` wraps them for state, it never re-implements one.
+
+## Dates and times
+
+A date field is still a form field (the library's date picker composition, never a hand-rolled one), but
+dates break in ways no screenshot shows: they look right on the author's machine and wrong for someone in
+another zone or locale. The rules below are adapted from the date-craft skill (see [Sources](#sources));
+its runtime is **not** installed — it would be a second component library beside `stack.ui`. Where the
+project's date picker lacks a behaviour (typing words, a range preview), raise it on the library, not at
+the call site.
+
+- **A plain date stays plain.** A due date or a birthday is stored as `"2026-12-24"`, never as a midnight
+  instant, and never parsed with `new Date("2026-12-24")` (midnight UTC: Dec 23 in New York). Arithmetic on
+  plain dates is done in UTC at noon (`Date.UTC`, `T12:00:00Z`) or with a calendar library. An instant (a
+  meeting, a log line) is stored in UTC and shown in a zone.
+- **"Today" is counted in the user's zone** (their setting, then the device's), never from
+  `new Date().toISOString().slice(0, 10)`. One `now` per page, injectable in tests.
+- **Months add by calendar** (Jan 31 + 1 month = Feb 28, not Mar 3: `addMonths`, not
+  `setMonth(getMonth() + 1)`), **days by calendar** (`setDate(d + n)`), never as 86,400,000 ms.
+- **What people type is parsed, then said back in words.** Typed text never goes to `new Date()`. If the
+  field accepts words ("domani 15", "ven prossimo", "fri 3pm"), parse with a real parser
+  (`chrono-node`, MIT; it has several languages besides English) and echo the reading next to the field
+  (`aria-describedby`): "ven 18 dic, 15:00 · tra 9 giorni". An ambiguous numeric input (3/4) is read in the
+  locale's order and the echo names the month.
+- **A time anyone else reads carries its zone** ("15:00 CET", or the viewer's zone with the event's a
+  switch away). `datetime-local` has no zone: show and store the one it is read in.
+- **Relative labels stay true.** "3 min fa" is a `<time dateTime="…">` with the absolute date, time and
+  zone in its title, re-rendered when the label would change, not computed once.
+- **Range presets for data end today and are inclusive** ("Ultimi 7 giorni" = today and the six before).
+
+**Check them:** `python3 forms/scripts/check_dates.py <src>` lists what reads wrong: date-only strings
+parsed as UTC (D1), "today" from `toISOString()` (D2), numeric month/day formats (D3, D4), bare
+`toLocaleDateString()` (D5), month overflow (D6), days as milliseconds (D7), relative labels (D8), typed
+text handed to `new Date()` (D9), `<time>` without `dateTime` (D10), zoneless inputs and times (D11, D12).
+`✗` is almost certainly a bug and exits 1; `?` needs a look in context (explicit-UTC arithmetic is already
+left out). A line right on purpose carries `date-check: ok <reason>`. Read every finding before changing
+anything. A numeric date can be a project's deliberate standard (a design system's date field): then D4 is
+the standard, not a finding, and stays `?`.
 
 ## Multi-step question flows — `<Questionnaire />`
 
@@ -567,6 +604,8 @@ This skill is heavily inspired by — and extends — the `nextjs-forms` skill f
 - react-hook-form: <https://react-hook-form.com>
 - Zod v4: <https://zod.dev>
 - shadcn/ui `Field`: <https://ui.shadcn.com/docs/components/field>
+- Dates and times: rules adapted from **date-craft** by Batuhan Karasakal, <https://www.itsbatu.com/skills/date-craft/> (read 2026-12-20). `scripts/check_dates.py` is our own implementation of its checker's list in Python; no code was copied.
+- chrono-node (natural-language date parser, MIT): <https://github.com/wanasit/chrono>
 
 ## When in doubt
 
