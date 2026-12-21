@@ -36,7 +36,7 @@ This skill participates in the dev-flow workflow. See `references/contracts.md` 
 
 ## Prerequisites
 
-- **Vision-capable LLM**. This skill leans on the model's vision capability for typography identification, component recognition, and layout inference. Claude Opus/Sonnet/Haiku 4.5+ all qualify; ChatGPT-4o and Gemini also work in their respective harnesses.
+- **Vision-capable LLM**. This skill leans on the model's vision capability for typography identification, component recognition, and layout inference. Any current model that accepts image input qualifies, in whichever harness runs it.
 - **Python 3.10+** with Pillow + numpy + scikit-learn (only for `quantize_palette.py`).
 
 If neither vision nor Python is available, this skill cannot run — refuse and explain. Don't fabricate token values.

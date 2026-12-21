@@ -57,7 +57,7 @@ never notice they have — and it takes exactly one artefact to open it. Near
 `feature_complete`, dev-flow offers to write it: see
 [`product-to-agent-skill`](#product-to-agent-skill--your-product--an-agent-skill-its-users-install).
 
-**Three stacks today, one contract.** The web stack ships Next.js (or Astro/Vite) + shadcn/Base UI/MUI apps; the mobile stack ships Expo + React Native + NativeWind apps with EAS publishing to the App Store + Play Store; the **monorepo** stack ships both in one turborepo (with `apps/web/` + `apps/mobile/` + shared `packages/`). `dev-flow` (the orchestrator) reads `meta.json#stack.framework` and routes to the correct family — `prd-from-idea` and `prd-to-tasks` are stack-agnostic and used by all three.
+**Three stacks today, one contract.** The web stack ships Next.js + shadcn/Base UI/MUI apps; the mobile stack ships Expo + React Native + NativeWind apps with EAS publishing to the App Store + Play Store; the **monorepo** stack ships both in one turborepo (with `apps/web/` + `apps/mobile/` + shared `packages/`). `dev-flow` (the orchestrator) reads `meta.json#stack.framework` and routes to the correct family — `prd-from-idea` and `prd-to-tasks` are stack-agnostic and used by all three.
 
 ---
 
@@ -354,14 +354,15 @@ Drop the screenshot in `.workflow/screenshots/dashboard.png`, then:
 
 > *"Turn `dashboard.png` into `/dashboard`."*
 
-`screenshot-to-page` picks the verification mode based on the **kind of route**:
+`screenshot-to-page` picks the verification mode by whether an approved board exists, then by the **kind of route**:
 
 | Route shape | Mode | Target | Iter cap |
 |---|---|---|---|
-| `/dashboard`, `/settings`, `/clients/<id>`, anything CRUD | **`structure-first`** (default) | ≤ 8% delta, token-correct | 3 |
-| `/`, `/pricing`, `/about`, `/sign-up`, marketing/landing | **`pixel-tight`** (opt-in) | ≤ 2% delta | 8 |
+| Any route with an approved board (`docs/wireframes/png/`) | **`pixel-tight`** | ≤ 2% delta, the limit `board_check.py` enforces | 8 |
+| No board: `/dashboard`, `/settings`, `/clients/<id>`, anything CRUD | **`structure-first`** | ≤ 8% delta, token-correct | 3 |
+| No board: `/`, `/pricing`, `/about`, `/sign-up`, marketing/landing | **`pixel-tight`** | ≤ 2% delta | 8 |
 
-Why two modes: pixel-tight on dashboards produces rigid HTML that imitates pixels instead of respecting tokens. The next developer can't tell which spacing was a design choice and which was an LLM matching one pixel. For brand-critical surfaces (heros, pricing), the inverse is true — fidelity IS the value.
+Why two modes: matching an arbitrary screenshot pixel by pixel on a dashboard produces rigid HTML that imitates pixels instead of respecting tokens. The next developer can't tell which spacing was a design choice and which was an LLM matching one pixel. For brand-critical surfaces (heros, pricing), the inverse is true — fidelity IS the value.
 
 The skill states the chosen mode in its hand-off:
 
@@ -1058,7 +1059,7 @@ Nothing observed is nothing written: an unmeasured shadcn slot keeps its framewo
 **Input**: `.workflow/DESIGN.md` + `.workflow/meta.json#stack`.
 **Output**: a fully scaffolded codebase at the project root (NOT inside `.workflow/`), with:
 
-- Framework installed (Next.js + Tailwind v4 by default; Vite + React, Remix, Astro variants supported via `references/<framework>-<ui>.md`).
+- Framework installed (Next.js 16 App Router + Tailwind v4).
 - shadcn/ui via the **token-first registry approach**: emits `<root>/registry.json` from DESIGN.md, runs `pnpm dlx shadcn@latest init ./registry.json --yes`, then `pnpm dlx shadcn@latest add --all --yes`. Every primitive lands in `components/ui/` pre-themed.
 - **shadcn CLI v4 awareness**: picks the primitive base via `stack.ui_base` (**`base` default** — Base UI, shadcn's own default since 2026-07 | `radix` | `aria` for React Aria — `shadcn create --base`), plus icon library / CSS variables / RTL. If you built a config on [ui.shadcn.com/create](https://ui.shadcn.com/create), pass the **preset code** as `stack.shadcn_preset` and the skill scaffolds with `--preset` instead of the DESIGN.md token install (preset XOR DESIGN.md-tokens). A **confirmation gate** prints the full resolved config and waits for your OK before scaffolding.
 - **Theme system**: `next-themes` + `<ThemeProvider>` + a `<ModeToggle>` button with a global `D` keyboard shortcut (excluded when typing in inputs).
@@ -1514,7 +1515,7 @@ Or in one sentence:
 ## Anatomy of `.workflow/`
 
 ```
-<project-root>/                   ← codebase root (Next/Vite/Remix)
+<project-root>/                   ← codebase root
 ├── .workflow/                    ← planning + design metadata
 │   ├── meta.json                 ← single source of truth
 │   ├── PROJECT.md                ← high-level brief

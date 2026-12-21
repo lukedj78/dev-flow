@@ -550,7 +550,7 @@ gate: it decides who presses merge.
 
 Captures user choices that downstream skills need. Keys:
 
-- `framework`: `"next"` | `"vite-react"` | `"remix"` | `"astro"` | `"sveltekit"` | `"expo-rn"` | `"monorepo"` (planned) | `"agent"` | string
+- `framework`: `"next"` | `"vite-react"` | `"remix"` | `"astro"` | `"sveltekit"` | `"expo-rn"` | `"monorepo"` | `"agent"` | string
 
   `"agent"` is the **agent-only topology** (shape ③ in `dev-flow/references/stack-decisions.md` §Topology policy): an eve agent at the repo root with **no web app**, whose surfaces are elsewhere — Slack, email, GitHub, Linear. Always paired with `agent: "eve"`; `ui`, `forms`, `nextjs_version`, `locales` stay `null` (there is no frontend, so golden rule ② does not apply — agent *output* is localised by instructions, not by an i18n bundle).
 
@@ -676,12 +676,9 @@ Use `null` (not `"none"`) when not yet decided. For `route_groups`, an empty arr
 
 ## Asking the user — a choice is asked as a choice
 
-Measured 2026-11-17: **`AskUserQuestion` appears nowhere in these 57 skills.** Every decision in the
-flow — the platform, the UI library, the form library, the tracker, the deploy target, the payments
-provider — is written in prose (*"Which UI library — shadcn/ui, Base UI, MUI, or Coss/UI?"*), so an
-agent reading it writes a sentence. Whether the reader ever sees a selectable list is left to that
-agent's mood, which is why it is inconsistent: the same run produced one multiple-choice question and
-three paragraphs.
+Skills state their decisions — the platform, the UI library, the form library, the tracker, the deploy
+target, the payments provider — in prose (*"Which UI library — shadcn/ui, Base UI, MUI, or Coss/UI?"*),
+and an agent reading prose tends to answer with a sentence instead of a selectable list.
 
 **When a question has a known, closed set of answers, ask it with `AskUserQuestion`.** Not as a
 courtesy — a sentence listing four options invites a fifth, an ambiguous one, or a "whatever you

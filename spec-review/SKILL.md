@@ -9,8 +9,9 @@ Three-axis review of the diff between `HEAD` and a fixed point:
 
 - **Spec** — does the change faithfully implement what `.workflow/PRD.md` / `tasks.md` asked for?
 - **Standards** — does it obey the contract this project was built under?
+- **Risk** — what happens if it is wrong, and how would anyone notice?
 
-Both run as **parallel sub-agents** so neither pollutes the other's context, then this skill reports
+All three run as **parallel sub-agents** so none pollutes the others' context, then this skill reports
 them side by side.
 
 > **Credit.** The two-axis structure, the parallel-sub-agent split, the refusal to merge verdicts and
@@ -33,7 +34,7 @@ known problem. This skill is deliberately **not** that, in name or in remit:
 | Answers | "is this good code?" | "is this **the thing we said we'd build**, built **our way**?" |
 
 Run both if you like — they don't overlap. **Without a `.workflow/`, this skill refuses** and points
-at the built-in: with no spec and no declared stack, both of its axes are guesswork.
+at the built-in: with no spec and no declared stack, its Spec and Standards axes are guesswork.
 
 ## Workflow
 
@@ -47,8 +48,8 @@ git diff <fixed-point>...HEAD --stat           # three-dot: compare against the 
 git log  <fixed-point>..HEAD --oneline         # the commits under review
 ```
 
-**A bad ref or an empty diff must fail right here** — discovering it inside two parallel sub-agents
-wastes both. Three dots, not two: you want the merge-base, not everything that landed on `main`
+**A bad ref or an empty diff must fail right here** — discovering it inside three parallel sub-agents
+wastes all three. Three dots, not two: you want the merge-base, not everything that landed on `main`
 meanwhile. And **the diff excludes uncommitted work**, so commit (or stash) before asking for a review,
 or the change you most want looked at is the one nobody sees.
 
@@ -81,7 +82,7 @@ A dev-flow project's documented standards are not a `CONTRIBUTING.md` someone ma
 | **Fowler baseline** | the floor, below — applies even when nothing above says anything |
 
 **Skip anything tooling already enforces.** `biome`/`eslint`, `tsc`, and the five pre-deploy gates
-(`shadscan`, `vercel-doctor`, `compliance-audit`, `launch-audit`) have their own runs; repeating them here produces a
+(`shadscan`, `vercel-doctor`, `compliance-audit`, `launch-audit`, `app-security`) have their own runs; repeating them here produces a
 long report that says nothing new. If the project has a lint gate, a review finding about formatting is
 noise.
 
@@ -183,17 +184,17 @@ recursive spawning as a real failure mode when the brief doesn't forbid it.
 
 **Spec brief** — *"Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour
 in the diff nobody asked for (scope creep); (c) requirements that look implemented but where the
-implementation looks wrong. **Quote the PRD or task line for each finding.** Under 400 words."*
+implementation looks wrong. **Quote the PRD or task line for each finding.** One line per finding where one line is enough; nothing that is not a finding."*
 
 **Standards brief** — *"Report, per file/hunk: (a) every place the diff breaks a documented standard —
 cite it (which rule, which file); (b) any baseline smell — name it and quote the hunk. Documented
 breaches can be hard findings; baseline smells are always judgement calls; a documented standard
-overrides the baseline. Skip anything lint/tsc/the gates enforce. Under 400 words."*
+overrides the baseline. Skip anything lint/tsc/the gates enforce. One line per finding where one line is enough; nothing that is not a finding."*
 
 **Risk brief** — paste `spec-review/references/risk.md` in full, then: *"Give each of the five
 categories a verdict (⚠️/👀/✅) and, for anything but ✅, one line saying what would move it up. Then
-answer the sixth question. No score, no arithmetic. Name the one-way doors explicitly. Under 400
-words."* The risk axis runs on **every** diff, including one with no PRD — it needs the change, not
+answer the sixth question. No score, no arithmetic. Name the one-way doors explicitly. Nothing beyond
+that."* The risk axis runs on **every** diff, including one with no PRD — it needs the change, not
 the spec.
 
 ### 5. Report side by side — and do not merge

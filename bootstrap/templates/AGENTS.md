@@ -1,6 +1,6 @@
 # dev-flow — Codex CLI bootstrap
 
-You have access to **dev-flow**, a filesystem contract + 8 specialist skills for agent-driven product development. This file teaches you when and how to use them.
+You have access to **dev-flow**, a filesystem contract + a set of specialist skills for agent-driven product development. This file teaches you when and how to use them.
 
 ## What dev-flow is
 
@@ -10,7 +10,7 @@ The skills are loaded as reference material — you read their `SKILL.md` files 
 
 ## Skills available
 
-The 8 skill folders are located at `<repo-root>/dev-flow-skills/`:
+The skill folders are located at `<repo-root>/dev-flow-skills/`:
 
 | Skill | When to use it |
 |---|---|
@@ -22,6 +22,8 @@ The 8 skill folders are located at `<repo-root>/dev-flow-skills/`:
 | `design-md-to-app` | `DESIGN.md` → scaffolded Next.js app with theme + showcase. |
 | `screenshot-to-page` | One screenshot → one route, with pixel verification. |
 | `module-add` | Wire a backend module (`auth` / `db` / `payments` / `email` / `test` / `ci`). |
+
+The table covers the main path only. For anything else (mobile, monorepo, deploy, review gates, agents, forms, data fetching), read the routing tables in `dev-flow` or list the skills folder: every skill is one folder with a `SKILL.md` whose `description` says when it applies.
 
 ## How to use a skill
 
@@ -106,10 +108,11 @@ User: *"I want to build a CRM for veterinary clinics."*
 You:
 1. `read_file dev-flow-skills/dev-flow/SKILL.md` — see the routing rules.
 2. `python3 dev-flow-skills/dev-flow/scripts/init_workflow.py . --name "Vet CRM"` — phase=empty.
-3. `read_file dev-flow-skills/prd-from-idea/SKILL.md` — see how to produce PRD.
-4. Follow it, write PROJECT.md + PRD.md.
-5. `python3 … update_meta.py . append-history --skill prd-from-idea --outputs '["PROJECT.md", "PRD.md"]' --phase-after prd_drafted`.
-6. Tell the user what's next per the dev-flow router output.
+3. Run the inventory step in the router's Step 0 (`inventory.py scan`, then `inventory.py record`) — `prd_drafted` is refused without a recorded verdict.
+4. `read_file dev-flow-skills/prd-from-idea/SKILL.md` — see how to produce PRD.
+5. Follow it, write PROJECT.md + PRD.md.
+6. `python3 … update_meta.py . append-history --skill prd-from-idea --outputs '["PROJECT.md", "PRD.md"]' --phase-after prd_drafted`.
+7. Tell the user what's next per the dev-flow router output.
 
 That's the loop. The skills are content; the contract is the connective tissue.
 

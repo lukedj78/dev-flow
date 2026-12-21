@@ -155,7 +155,6 @@ Then accept whatever the user picks without arguing.
 ## Dealbreakers (rare, but worth flagging)
 
 - **Server Components everywhere**: shadcn integrates more naturally with React Server Components since most of its primitives are stateless. MUI works but needs the `AppRouterCacheProvider` setup and most components effectively become client. If the user is building a content-heavy site (docs, marketing) where SSR/RSC is critical, lean shadcn.
-- **Non-Next.js framework** (Remix, Vite + React, Tanstack Start): both work, but MUI's `@mui/material-nextjs` helper obviously doesn't apply, and shadcn's docs / generators assume Next less aggressively now. Both fine; just don't follow the Next-specific snippets blindly.
 - **No Tailwind, refuses to add it**: shadcn is off the table. MUI it is.
 
 ---

@@ -9,11 +9,11 @@ This skill takes one screenshot and one route-name from the user, and produces a
 
 ## What this skill targets
 
-**Pixel-perfect on what's reproducible**: layout, typography, color, spacing, radii, component states. The skill iterates render → screenshot → pixel-diff → fix until the visual delta is below threshold (default <2% off-tokens).
+**Pixel-perfect on what's reproducible**: layout, typography, color, spacing, radii, component states. The skill iterates render → screenshot → pixel-diff → fix until the visual delta is below threshold (≤ 2% against an approved board; see Step 6 for screenshots without one).
 
 **Placeholder, with explicit flag, on what isn't**: photography, illustration, custom illustrations, brand-licensed imagery. These are static raster contents that no skill can synthesize from a screenshot alone.
 
-**Componentized aggressively**: the skill detects repeated visual patterns in the screenshot (3 cards with the same structure, 4 nav links, a list of testimonials, ...) and extracts each pattern into a reusable component before writing JSX. The page file ends up short and readable; the heavy lifting is in `components/<PageName>/`.
+**Componentized aggressively**: the skill detects repeated visual patterns in the screenshot (3 cards with the same structure, 4 nav links, a list of testimonials, ...) and extracts each pattern into a reusable component before writing JSX. The page file ends up short and readable; the heavy lifting is in `app/<route>/_components/`.
 
 ## What this skill is NOT
 
@@ -76,7 +76,7 @@ For each section identified in Step 2, ask: *"is there a sub-element that appear
 For each detected pattern, decide:
 1. **Component name** (PascalCase, descriptive of *what it shows*, not *what it looks like* — `ArticleCard` not `RoundedBox`).
 2. **Props** the component takes (the variable bits — title, image, href, ...).
-3. **File path** — typically `app/<route>/<ComponentName>.tsx` for one-shot use or `components/<ComponentName>.tsx` if the pattern is likely reusable across pages.
+3. **File path** — typically `app/<route>/_components/<ComponentName>.tsx`. When another route already uses the same pattern, propose `promote-component` (see Folder structure rules below).
 
 **Don't over-componentize singletons.** A unique hero section is fine inline in `page.tsx`. Extract only when there's reuse (the same shape ≥2 times) or when the section is over ~80 lines of JSX (readability).
 
@@ -172,7 +172,7 @@ The work isn't done after the first write. Iterate until visual quality matches 
 
 Two modes — they're not interchangeable, and over-applying pixel-tight is a real failure pattern:
 
-**`structure-first` (default for app routes — dashboards, forms, internal product pages)**
+**`structure-first` (screenshots with no approved board: dashboards, forms, internal product pages)**
 - Target: **token correctness** + **semantic correctness** + visual delta ≤ 8%.
 - Stop after 3 iterations, or when delta plateaus.
 - The HTML is allowed to differ from the screenshot in pixel position by up to ~8 px on most edges, AS LONG AS:
@@ -180,17 +180,17 @@ Two modes — they're not interchangeable, and over-applying pixel-tight is a re
   - The typography uses the declared scale (`text-display-lg`, etc.), not free `text-[42px]`.
   - The component structure is correct (a `<Card>` IS a `<Card>`, not a `<div>` faking it).
   - The layout is responsive and respects the breakpoint rules from DESIGN.md.
-- **Why this is the default**: pixel-tight produces rigid HTML that imitates pixels instead of respecting tokens. For a dashboard / settings page / list view, that rigidity hurts more than it helps — the next developer can't tell which spacing was a "design choice" and which was an LLM matching one pixel.
+- **Why not pixel-tight here**: matching a loose screenshot pixel by pixel produces rigid HTML that imitates pixels instead of respecting tokens. For a dashboard / settings page / list view, that rigidity hurts more than it helps — the next developer can't tell which spacing was a "design choice" and which was an LLM matching one pixel.
 
-**`pixel-tight` (opt-in for marketing / landing pages / brand-critical surfaces)**
-- Target: **visual delta ≤ 2%** (the original threshold).
+**`pixel-tight` (every screen with an approved board, and marketing / landing / brand-critical pages without one)**
+- Target: **visual delta ≤ 2%**, the limit `board_check.py` enforces before `set-phase page_generated`.
 - Stop after 8 iterations, or earlier if delta plateaus.
 - All `structure-first` rules still apply (still must use tokens, not arbitrary pixel values) — but on top of that, position, scale, and typographic detail must match the screenshot to within 2%.
-- **When this is right**: hero pages, pricing pages, signup flows, conversion-critical surfaces where the visual fidelity IS the value. A landing where the headline is 4px off feels broken; a dashboard where the table padding is 4px off is fine.
+- **When this is right**: a screen whose board the user approved (the board is the design, so the primitive is tuned until it matches), and hero pages, pricing pages, signup flows, conversion-critical surfaces where the visual fidelity IS the value. A landing where the headline is 4px off feels broken; a dashboard built from a loose screenshot with table padding 4px off is fine.
 
 #### How to decide
 
-The signal is **the kind of route**, not the user's preference. Ask the user only if the case is genuinely ambiguous.
+**An approved board in `docs/wireframes/png/` for this screen → `pixel-tight`, whatever the route.** Without one, the signal is **the kind of route**, not the user's preference. Ask the user only if the case is genuinely ambiguous.
 
 - Route looks like `/`, `/pricing`, `/about`, `/blog/<post>`, `/sign-up`, `/showcase` → **pixel-tight**.
 - Route looks like `/dashboard`, `/clienti/<id>`, `/settings`, `/admin`, anything CRUD → **structure-first**.
@@ -223,8 +223,8 @@ State the chosen mode in your hand-off message: "Iterated in `structure-first` m
        <reference> .workflow/screenshots/_render-iter-N.png
    ```
    Output: a delta percentage (0–100), and an annotated diff PNG showing where the renders differ. Threshold depends on the mode you picked:
-   - `structure-first` (default for app routes): **≤ 8%** delta is shippable. Concentrate on token correctness over pixel match.
-   - `pixel-tight` (landing/marketing): **≤ 2%** delta. <5% is acceptable when the gap is on imagery placeholders.
+   - `structure-first` (no approved board): **≤ 8%** delta is shippable. Concentrate on token correctness over pixel match.
+   - `pixel-tight` (approved board, landing/marketing): **≤ 2%** delta. Without a board, <5% is acceptable when the gap is on imagery placeholders.
 
 4. **Identify the worst region** in the diff and fix it. Common categories of delta, in order of frequency:
 
@@ -239,7 +239,7 @@ State the chosen mode in your hand-off message: "Iterated in `structure-first` m
      it reads — a new variant in DESIGN.md first — never classes at the call site.
    - **Layout structure** (you stacked vertically, the original is side-by-side) → restructure the JSX section.
 
-   Make **one targeted fix per iteration**. Don't try to fix everything at once — you lose the ability to attribute progress.
+   Fix every region whose cause you have identified, then render again: the annotated diff shows, region by region, which fix worked. Leave a region you cannot explain for the next pass instead of guessing at it.
 
 5. **Repeat** Steps 2–4 until delta drops below the threshold for your mode (≤ 8% for `structure-first`, ≤ 2% for `pixel-tight`) OR you've hit the iteration cap (3 for `structure-first`, 8 for `pixel-tight`). If stuck, stop and ask the user — usually the screenshot is ambiguous on the disputed region. Don't over-iterate in `structure-first` — past 3 passes you're chasing pixels in a context where pixels weren't the goal.
 

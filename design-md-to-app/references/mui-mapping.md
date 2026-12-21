@@ -11,9 +11,9 @@ There's no source-edit equivalent of shadcn — you don't own the components, yo
 
 ## Project setup
 
-MUI is a runtime library — installation is the same across frameworks, only the provider wiring differs.
+MUI is a runtime library: install the packages, then wire the provider in the root layout.
 
-### Next.js (App Router) — default
+### Next.js (App Router)
 
 ```bash
 pnpm create next-app@latest <dir> --ts --eslint --app --no-src-dir --import-alias "@/*"
@@ -45,46 +45,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-### Vite + React
-
-```bash
-pnpm create vite@latest <dir> -- --template react-ts
-cd <dir>
-pnpm install
-pnpm add @mui/material @emotion/react @emotion/styled @mui/icons-material
-```
-
-Wrap the root in `src/main.tsx`:
-
-```tsx
-import { ThemeProvider, CssBaseline } from "@mui/material";
-import { theme } from "./lib/theme";
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <App />
-    </ThemeProvider>
-  </StrictMode>,
-);
-```
-
-No SSR cache provider needed (Vite is client-rendered by default).
-
-### Remix
-
-```bash
-pnpm create remix@latest <dir>
-cd <dir>
-pnpm add @mui/material @emotion/react @emotion/styled @mui/icons-material
-```
-
-Remix is SSR. Use the Emotion server pattern: install `@emotion/server`, create a custom `entry.server.tsx` and `entry.client.tsx` per the MUI Remix integration guide, then wrap `<Outlet />` in `app/root.tsx` with `<ThemeProvider>` + `<CssBaseline>`. Note this in `STYLE_NOTES.md` because it's the most invasive setup of the three.
-
 ### Theme module
 
-The theme goes in `lib/theme.ts` (Next/Vite) or `app/lib/theme.ts` (Remix). It must be `"use client"` in Next when imported by a server component graph — easiest is to make `theme.ts` itself a `"use client"` module since it depends on `createTheme`.
+The theme goes in `lib/theme.ts`. It must be `"use client"` when imported by a server component graph — easiest is to make `theme.ts` itself a `"use client"` module since it depends on `createTheme`.
 
 ## Dark + light always
 
@@ -117,12 +80,10 @@ If `extendTheme` feels heavy for the project, fall back to two `createTheme` cal
 
 1. **Google Fonts**:
    - **Next.js**: `next/font/google` in `app/layout.tsx`, expose CSS vars, reference them in `theme.typography.fontFamily` strings.
-   - **Vite**: add `<link>` to Google Fonts in `index.html`, set `theme.typography.fontFamily` to the literal string `"Space Grotesk", "Inter", system-ui, sans-serif`.
-   - **Remix**: serve the Google Fonts `<link>` via the `links()` export in `app/root.tsx`.
 
 2. **System fallbacks**: pass through directly in `theme.typography.fontFamily` strings.
 
-3. **Custom / non-Google fonts**: self-host. Drop `woff2` files in `public/fonts/<family>/`, declare `@font-face` in a global CSS module imported once at the root (Next: `app/globals.css`; Vite: `src/index.css`; Remix: `app/tailwind.css` or any imported CSS), then reference the family name in `theme.typography.fontFamily`. For Next, `next/font/local` is preferable when feasible.
+3. **Custom / non-Google fonts**: self-host. Drop `woff2` files in `public/fonts/<family>/`, declare `@font-face` in `app/globals.css`, then reference the family name in `theme.typography.fontFamily`. `next/font/local` is preferable when feasible.
 
    If the font file isn't yet on disk, **don't** silently substitute — note the gap in `STYLE_NOTES.md` and fall back to a Google font that approximates the brand.
 

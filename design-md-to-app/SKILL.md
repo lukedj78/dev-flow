@@ -8,8 +8,8 @@ description: >-
   app, set up a theme, or customize shadcn / Base UI / MUI from its tokens: "use this DESIGN.md to start
   an app", "DESIGN.md → app", "scaffold from design.md", "applica il DESIGN.md a shadcn / Base UI / MUI",
   "crea l'app dal DESIGN.md", "init shadcn con questo DESIGN.md". Owns the chat surface too: shadcn
-  chat components, `typeset`, and the blocks for what an agent *did* — **`trace`**, **`code-block`** —
-  which `add --all` misses. Not for: mobile apps (use rn-bootstrap),
+  chat components, `typeset`, and the blocks for what an agent *did* — **`trace`**, **`code-block`**.
+  Not for: mobile apps (use rn-bootstrap),
   writing PRDs (use prd-from-idea), or generating pages after the scaffold exists (use
   screenshot-to-page).
 ---
@@ -58,7 +58,7 @@ A scaffolded (or augmented) **React + TypeScript** project where:
    - shadcn: variant overrides on the corresponding component (e.g. `button-primary` → `Button` `default` variant in `components/ui/button.tsx`). All shadcn primitives are installed (`shadcn add --all`) so the app comes out of the box ready to compose.
    - MUI: `theme.components.MuiXxx.styleOverrides` and/or `defaultProps`.
 4. A `/showcase` page renders every styled primitive so the user can verify the result.
-5. Fonts referenced in `typography.fontFamily` are loaded — via `next/font/google` when on Next, via direct `<link>` for Vite/Remix when the font is on Google Fonts, otherwise self-hosted from a local `public/fonts/` (see §Font loading).
+5. Fonts referenced in `typography.fontFamily` are loaded — via `next/font/google` when the font is on Google Fonts, otherwise self-hosted from a local `public/fonts/` (see §Font loading).
 6. A `_design-md-mapping.json` is written at the project root showing exactly how each DESIGN.md token resolved to library values — useful for debugging and for the user to verify the mapping at a glance.
 7. **`@shadcn/lint` is installed and registered** with the design-system rules at `error`, so an agent
    that writes `bg-pink-500`, `text-[17px]` or `rounded-full` on a `<Button>` gets an error naming the
@@ -122,7 +122,9 @@ to parse it: it carries no design system.
 
 ### Step 2 — Pick the library
 
-Ask the user once: **shadcn/ui, Base UI, MUI, or Coss/UI?** Offer a recommendation based on `references/library-choice.md`. Common heuristics:
+**In a dev-flow project the user may have chosen already: read `meta.json#stack_config.ui_decision` first** (`python3 dev-flow/scripts/ui_library.py check <root>`). Recorded → use it, do not ask again. Missing → ask below, then record the answer with `ui_library.py decide` (`--offered`, `--user-said`), never by editing `stack.ui`: the scaffold gate refuses a web project without it.
+
+Otherwise ask the user once: **shadcn/ui, Base UI, MUI, or Coss/UI?** Offer a recommendation based on `references/library-choice.md`. Common heuristics:
 
 - Highly custom visual identity (glassmorphism, brutalist, editorial, distinctive shapes) + user wants to edit source → **shadcn**.
 - Same custom-Tailwind philosophy as shadcn but the user prefers a library they can `pnpm update` (no CLI / `components.json` overhead) → **Base UI**.
@@ -151,14 +153,12 @@ Ask the user **two** things in this step:
 **3a. Project target**
 
 - **Dev-flow mode** (`.workflow/meta.json` exists): scaffold the codebase **at `<project-root>/` alongside `.workflow/`** (e.g., `pnpm create next-app .` from the project root). Do NOT create a sub-directory like `app/` or `code/` to nest the codebase. The framework comes from `meta.json#stack.framework` if set, otherwise ask. The user does **not** pick the path — the contract pins it.
-- **New project (standalone)** → ask which framework: **Next.js (App Router)** [default], **Vite + React**, or **Remix**. Then scaffold in a folder of the user's choice with TS + the chosen UI library wired in (see the relevant mapping reference for exact init commands).
+- **New project (standalone)** → Next.js 16 with App Router, in a folder of the user's choice, with TS + the chosen UI library wired in (see the relevant mapping reference for exact init commands).
 - **Existing project?** → ask for the project root, then detect the framework by inspecting `package.json` and the file layout:
   - Next.js → `next` in deps + `app/` or `pages/`.
-  - Vite + React → `vite` + `@vitejs/plugin-react` in deps.
-  - Remix → `@remix-run/*` in deps.
-  - Anything else → tell the user what you found and ask how to proceed (most often: "write the theme files anyway and I'll wire them up").
+  - Anything else → tell the user what you found and that this skill targets Next.js 16 with App Router; the most it offers there is the theme files, for them to wire up.
 
-The mapping references describe the framework-specific glue (font loading, root layout/provider wiring, where to put `theme.ts` / `globals.css`). Don't assume Next.js paths — branch on the detected framework.
+The mapping references describe the framework-specific glue (font loading, root layout/provider wiring, where to put `theme.ts` / `globals.css`).
 
 **3b. Scope: full scaffold vs. theme-only**
 
@@ -211,7 +211,7 @@ Read the relevant mapping reference and follow it:
   - **A) Preset path** (when `stack.shadcn_preset` is set): the preset owns the visual layer. Scaffold with `pnpm dlx shadcn@latest init --preset ${stack.shadcn_preset} --template ${framework} --base ${stack.ui_base ?? "base"} --yes`, then `pnpm dlx shadcn@latest add --all --yes`. **Skip `build_registry.py` / the `registry.json` token install** — the preset already encodes colors/theme/fonts/icons/radius. (Helpers: `preset decode` to inspect, `preset url`/`preset open` to view in browser.)
   - **Pick a style first, in both paths — it is the layer the tokens cannot reach.** `references/shadcn-styles.md` has the eight (`vega`, `nova`, `maia`, `lyra`, `mira`, `luma`, `rhea`, `sera`) with what each one *actually* sets, read from the CLI's own bundle: the icon library, the body font and the heading font. CSS variables carry colour, radius, shadows and type; **the style carries control padding, density, how rounded and how raised**, baked into the component source — so the wrong one means fighting `button.tsx` for the rest of the project. Read the DESIGN.md's radius scale, control heights, shadow treatment and density, match the character column, and **state the choice and the reason in one line** before writing code. ⚠️ **The style sets the icon library**: `maia` and `mira` are `hugeicons`, **`lyra` is `phosphor`** — which `icon_library`'s enum does not name — so record what `info --json` reports in `stack.icon_library` rather than assuming `lucide`.
   - **B) DESIGN.md-first path** (default, no preset): the recommended **token-first install via `registry.json`** (see the dedicated section in that reference). Three steps: scaffold framework → emit `registry.json` from DESIGN.md tokens (use `scripts/build_registry.py`) → run `pnpm dlx shadcn@latest init ./registry.json --yes` followed by `pnpm dlx shadcn@latest add --all --yes`. **`add --all` stays** — every primitive lands in `components/ui/*` and gets customized in the next step per the DESIGN.md `components` block (`cva` edits).
-  - ⚠️ **`add --all` is not "all" — top it up.** Verified 2026-10-17: the search index that `--all` works from carries **61** `registry:ui` items, and shadcn ships components that are **installable by name but absent from it**. Today that is **`trace`**, **`code-block`** and **`use-highlighted-code`** (released 2026-10-14; `shadcn add trace` resolves inside a project, `--all` never reaches it). **Re-checked 2026-12-18 (shadcn 4.24.1): the index now carries 65 `registry:ui` items, `trace` and `code-block` among them**, and `code-block` pulls `use-highlighted-code` as a registry dependency — so `--all` reaches all three today. The line below stays as a cheap guard (it is a no-op when they are already there) because the gap was real once and the agent-UI work later assumes they exist:
+  - ⚠️ **Top up `add --all`.** It installs what the shadcn search index lists, and shadcn has shipped components that are **installable by name but absent from the index**. The agent-UI work later assumes `trace` and `code-block` exist (`code-block` pulls `use-highlighted-code` as a registry dependency), so run the line below too; it is a no-op when they are already there:
 
     ```bash
     pnpm dlx shadcn@latest add trace code-block --yes
@@ -223,7 +223,7 @@ Read the relevant mapping reference and follow it:
 - MUI → `references/mui-mapping.md`
 
 Each reference describes:
-- the exact files to write per framework (Next.js / Vite / Remix),
+- the exact files to write,
 - how each token category maps,
 - which components to install/override (shadcn: `add --all` so the user has the full kit pre-themed; MUI: theme overrides cover all primitives by default),
 - how to encode the qualitative rules from the markdown body that **can** be expressed in code (e.g. radial background gradients, glass surfaces with backdrop-filter, ambient glow as a custom utility),
@@ -272,7 +272,7 @@ Before authoring **any** component beyond the simplest (Eyebrow, simple text wra
 | Tabs (route-driven or panel) | `Tabs` | ARIA roles, keyboard nav, animations |
 | Sheet / slide-out panel | `Sheet` | Right/left/top/bottom variants |
 | Toast / notification | `Toast` (shadcn's first-party Toast, Base UI, 2026-07 — actions, status types, promises, stacking, swipe-dismiss; `sonner` still fine on Radix) | ARIA live region, stacking, swipe |
-| Form with validation | `Form` + `react-hook-form` adapter | Zod-validated, inline errors, accessible labels |
+| Form with validation | the `forms` skill's `lib/forms/` toolkit on the library in `stack.forms` (TanStack Form by default, react-hook-form opt-in) | Zod-validated, inline errors, accessible labels |
 | Table with sort/filter | `Table` (+ optional `tanstack-table` recipe) | ARIA grid, sortable columns, virtualizable |
 | Combobox toggle group | `ToggleGroup` | Single/multi select, keyboard |
 | Resizable panel layout | `Resizable` (react-resizable-panels) | Saved sizes, accessible, keyboard resize |
@@ -289,10 +289,11 @@ The same logic applies to MUI: prefer `Drawer`, `AppBar`, `Modal`, `Autocomplete
 #### When custom IS appropriate
 
 - The pattern doesn't exist in the library (e.g., a brand-specific WordmarkFooter, a project-specific KpiCard with a particular icon-badge + progress-bar shape).
-- ~~The library's primitive is too rigid for what the DESIGN.md describes~~ — **no longer a reason (2026-10-12).** The primitive renders the design: when the design differs, tune the primitive — its `cva` variants and the DESIGN.md tokens it reads — until it matches the board pixel by pixel; a new variant goes into DESIGN.md first, then into the `cva`. Never accept the drift, never rebuild the look with classes at the call site, never an element by hand. Only when no primitive can render it without a fork: stop and ask the user.
 - The component is so trivial it'd be 5 lines either way (Eyebrow, simple section wrappers).
 
 In all other cases: **default to the primitive**. The custom version is technical debt the user has to maintain forever.
+
+**A primitive that looks different from the DESIGN.md is not a case for custom: tune it** — its `cva` variants and the DESIGN.md tokens it reads — until it matches the board pixel by pixel; a new variant goes into DESIGN.md first, then into the `cva`. Never accept the drift, never rebuild the look with classes at the call site, never an element by hand. Only when no primitive can render it without a fork: stop and ask the user.
 
 #### Anti-patterns
 
@@ -319,7 +320,7 @@ The Next.js App Router 2026 convention this skill enforces (canonical spec: `doc
 | Path | What lives here |
 |---|---|
 | `app/<route>/_components/` | **L0 page-private**: sections unique to ONE page. `_` prefix is Next.js privacy marker. Default for every new component. |
-| `app/(group)/_components/` | **L1 route-group shared**: components used by 2+ pages within the same route group (`(marketing)`, `(auth)`, `(app)`). Includes layout shells like AppShell, AppSidebar, AppHeader. |
+| `app/(group)/_components/` | **L1 route-group shared**: components used by 3+ pages within the same route group (`(marketing)`, `(auth)`, `(app)`). Includes layout shells like AppShell, AppSidebar, AppHeader. |
 | `components/shared/<dominio>/<Component>.tsx` | **L2 globally shared**: components used by pages of multiple route groups. Domain folder name reflects business (`post/`, `user/`, `billing/`), never generic ("shared"/"common"). |
 | `components/ui/` | shadcn primitives. **Untouched** after `add --all` except for `cva` variant customization per DESIGN.md `components` block. |
 | `components/theme/` | ThemeProvider, ModeToggle, useThemeColor — explicit theme system folder. |
@@ -387,10 +388,9 @@ Look for navigation declarations in this order:
 
 #### What to write
 
-For each nav item that is **not** the primary screen (which `screenshot-to-page` will build properly), generate a stub at the canonical framework path:
+For each nav item that is **not** the primary screen (which `screenshot-to-page` will build properly), generate a stub at the canonical path:
 
-- Next App Router: `<project-root>/app/<slug>/page.tsx`
-- Vite/Remix/Astro: equivalent path per `references/<framework>-<ui>.md`
+- `<project-root>/app/<slug>/page.tsx`
 
 The stub:
 
@@ -634,9 +634,9 @@ When you apply a fallback, log it to `_design-md-mapping.json` under `fallbacks_
 pnpm add next-themes
 ```
 
-Generate two components in `components/<group>/`:
+Generate two components in `components/theme/`:
 
-**`components/<group>/theme-provider.tsx`** — a thin client wrapper around `next-themes`:
+**`components/theme/theme-provider.tsx`** — a thin client wrapper around `next-themes`:
 
 ```tsx
 "use client";
@@ -651,7 +651,7 @@ export function ThemeProvider({
 }
 ```
 
-**`components/<group>/mode-toggle.tsx`** — a client button with global keyboard shortcut on `D`:
+**`components/theme/mode-toggle.tsx`** — a client button with global keyboard shortcut on `D`:
 
 The component must:
 - Render a `<Button variant="ghost" size="icon">` showing `<Sun>` when the resolved theme is `dark` and `<Moon>` when light.
@@ -1028,9 +1028,7 @@ The footer **must be DESIGN.md-faithful**. Hardcoding the same wordmark template
 4. **End with a legal row** whatever the pattern: `© {year} {name}`, the legal links and any regional note
    (hosting region, VAT number), as one translated message in `text-xs text-on-surface-variant`. **No generator
    signature.** This is the client's page; that the scaffold came from DESIGN.md is recorded in
-   `_design-md-mapping.json` and visible on `/showcase`, which are ours. *Corrected 2026-10-19:* this step used to
-   demand a monospace "Generated by design-md-to-app" row on every footer — a watermark on a client's site, found
-   live on two projects.
+   `_design-md-mapping.json` and visible on `/showcase`, which are ours.
 
 #### WordmarkFooter pattern (the fallback)
 
@@ -1076,12 +1074,9 @@ The site-shell is what makes the showcase **a complete document about the design
 </section>
 ```
 
-⚠️ **The heading uses a token class, not `style={{ fontSize }}`,** and this skeleton used to do the
-opposite. That mattered: `shadcn-mapping.md` §Typography already said to emit each level as
-the type scale as theme tokens in `@theme inline`, but two places in this skill taught opposite things and the one
-with the copy-pasteable code won. A real project shipped **zero `--text-*` tokens and 531
-`text-[…]` literals** — its type scale lived in DESIGN.md and in class strings, never in the theme,
-so changing the display size means finding 531 literals. Emit the tokens, then consume them.
+**The heading uses a token class, not `style={{ fontSize }}`.** Emit the type scale as theme tokens in
+`@theme inline` (`shadcn-mapping.md` §Typography), then consume them: a scale that lives only in class strings
+means that changing the display size is a search across every `text-[…]` literal.
 
 The type **specimen** rows are the one exception, and they stay inline: a specimen renders the
 literal spec because it is demonstrating the scale, not consuming it — the same reason a palette
@@ -1246,7 +1241,7 @@ not that the primitives are wrong.
     "phase_after": "scaffolded"
   }
   ```
-- if `stack.framework` / `stack.ui` were null and the user picked them now, persist them in `stack`.
+- if `stack.framework` / `stack.ui` were null and the user picked them now, persist them: `stack.framework` in `stack`, the library only through `dev-flow/scripts/ui_library.py decide` (Step 2).
 
 Do this **after** confirming the build succeeded — don't bump phase on a broken scaffold.
 
@@ -1303,7 +1298,6 @@ Forcing a mode the spec rejects is worse than missing one the spec wants — der
 
 1. **Google Fonts** (Inter, Space Grotesk, Public Sans, Manrope, etc.):
    - **Next.js**: use `next/font/google` in `app/layout.tsx`, expose as CSS variable.
-   - **Vite/Remix**: import via Google Fonts `<link>` in `index.html` / `root.tsx` `<Links>`. Don't fight `next/font` here — it's Next-only.
 
 2. **System fallbacks** (`system-ui`, `ui-sans-serif`, generic stacks): pass through as-is. No loading needed.
 
@@ -1315,7 +1309,7 @@ When the parser surfaces a custom/proprietary font name that's not a Google Font
 
 **Branch A — License owned (files present)**
 1. Look for files at `<project-root>/public/fonts/<family>/` (any of `.woff2`, `.woff`, `.ttf`, `.otf`).
-2. If files exist: wire via `next/font/local` (Next) or `@font-face` (Vite/Remix). Done — no fallback needed.
+2. If files exist: wire via `next/font/local`. Done — no fallback needed.
 3. Record the resolution in `_design-md-mapping.json` under `fonts` as `{ name, source: "self-hosted", path: "public/fonts/<family>" }`.
 
 **Branch B — Pick alternative (with explicit user choice)**
@@ -1393,8 +1387,6 @@ When scaffolding a Next.js project, the dev-flow set ships four sibling discipli
 - **`transitions`** — One tokenized motion system (`lib/motion/`): cheapest-tier-first (Tailwind + `tw-animate-css` → CSS keyframes → View Transitions → Motion), always with a `prefers-reduced-motion` fallback, tokens instead of magic-number durations/easings. Sits above `module-add motion`.
 
 The four are installed by `./install.sh` together with `design-md-to-app` — no extra step. Their source lives in this repo at `forms/`, `data-fetching/`, `state-discipline/`, `transitions/`. The first three are adapted (with attribution) from `lusentis/next-skills`; `transitions` is our own (inspired by transitions.dev). All are tailored to the dev-flow contract (`meta.json#stack` reads + history append + refusal on framework/version mismatch).
-
-Earlier drafts of this skill recommended installing the originals via `npx skills add lusentis/next-skills …` — that recommendation is **superseded**. Use the in-tree versions.
 
 ## Next.js 16 + App Router — canonical
 

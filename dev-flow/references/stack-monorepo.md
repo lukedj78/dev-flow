@@ -81,14 +81,14 @@ New operative skills:
 - `monorepo-sync-types` — generates backend types into `packages/shared/types/` (Supabase types, tRPC inference)
 - `monorepo-add-python-service` — adds a non-JS app: FastAPI + `uv` in `apps/<name>/`, with the generated client in `packages/api/src/<name>/`. Owns that app the way `eve-agent` owns `apps/agent/`
 
-All other skills (24 existing) are consumed via monorepo-aware patches.
+All other skills are consumed via monorepo-aware patches.
 
 ## Required sub-keys in `meta.json` for monorepo projects
 
 After `monorepo-bootstrap`:
 - `stack.framework = "monorepo"`
 - `stack.monorepo.web.framework` = `"next"` (or `"astro"`, `"vite-react"`, ...)
-- `stack.monorepo.web.ui` = `"shadcn" | "base-ui" | "mui"`
+- `stack.monorepo.web.ui` = `"shadcn" | "base-ui" | "mui" | "coss" | "ui-sdk"`
 - `stack.monorepo.mobile.framework` = `"expo-rn"`
 - `stack.monorepo.mobile.ui` = `"nativewind"` (only valid value)
 - `stack_config.monorepo_tool` = `"turborepo"` (only valid value in v1)

@@ -32,9 +32,9 @@ Component-level customization happens by **editing the component source** in `co
 
 ## Project setup
 
-shadcn works with any React framework. Always run `init` non-interactively and **always run `add --all`** so the user starts with the full kit pre-styled — every primitive in `components/ui/` is yours to customize per the DESIGN.md.
+Always run `init` non-interactively and **always run `add --all`** so the user starts with the full kit pre-styled — every primitive in `components/ui/` is yours to customize per the DESIGN.md.
 
-### Next.js (App Router) — default
+### Next.js (App Router)
 
 ```bash
 pnpm create next-app@latest <dir> --typescript --tailwind --eslint --app --no-src-dir --import-alias "@/*" --use-pnpm --turbopack --yes
@@ -44,57 +44,6 @@ pnpm dlx shadcn@latest add --all --yes
 ```
 
 This produces a Next.js 16 + Tailwind v4 + shadcn project. `init --defaults` uses the canonical preset (`--template=next --preset=base-nova`), enables CSS variables, writes `components.json`, installs dependencies, scaffolds `lib/utils.ts`, `components/ui/button.tsx`, and **rewrites `app/globals.css`** with `@theme inline {}` + neutral base palette. **Don't overwrite `globals.css` from scratch afterwards — read what's there and edit/extend it.**
-
-### Vite + React
-
-Tailwind v4 ships as a Vite plugin — no `tailwindcss init -p`, no `tailwind.config.ts` for the basic setup.
-
-```bash
-pnpm create vite@latest <dir> -- --template react-ts
-cd <dir>
-pnpm install
-pnpm add tailwindcss @tailwindcss/vite
-pnpm dlx shadcn@latest init --defaults --no-monorepo --template vite
-pnpm dlx shadcn@latest add --all --yes
-```
-
-Configure `vite.config.ts`:
-
-```ts
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
-
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-});
-```
-
-The CSS imports go in `src/index.css` (shadcn init writes them):
-
-```css
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-
-@custom-variant dark (&:is(.dark *));
-
-@theme inline {
-  /* Tokens — see "Color tokens" section below */
-}
-```
-
-### Remix
-
-```bash
-pnpm create remix@latest <dir>
-cd <dir>
-pnpm install
-pnpm dlx shadcn@latest init --defaults --no-monorepo --template react-router
-pnpm dlx shadcn@latest add --all --yes
-```
-
-Wrap `<Outlet />` in your `<ThemeProvider>` inside `app/root.tsx` if you want dark/light toggling.
 
 ### Monorepo (shared `packages/ui` — the official shadcn layout)
 
@@ -581,7 +530,7 @@ In this case, write the colors as HSL triplets, keep the `tailwind.config.ts` ex
 }
 ```
 
-Wire the toggle: in Next.js use `next-themes` (`<ThemeProvider attribute="class" defaultTheme="dark">` if dark is canonical), in Vite/Remix use a small custom hook that toggles `.dark` on `<html>` based on `localStorage` + `prefers-color-scheme`. shadcn's docs show both patterns.
+Wire the toggle with `next-themes` (`<ThemeProvider attribute="class" defaultTheme="dark">` if dark is canonical).
 
 Mapping rule of thumb (DESIGN.md → shadcn semantic names):
 
@@ -649,8 +598,6 @@ The DESIGN.md will list font families. Sort them into three buckets:
 
 **A. Google Fonts** (Inter, Space Grotesk, Public Sans, Manrope, Geist, etc.):
 - **Next.js**: `next/font/google` in `app/layout.tsx`. Expose as a CSS variable on `<html>`.
-- **Vite**: add a `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?...&display=swap">` in `index.html`, then map to a CSS variable in `src/index.css`.
-- **Remix**: add the Google Fonts link via `links()` in `app/root.tsx`.
 
 **B. System fallbacks** (`system-ui`, `ui-sans-serif`, `-apple-system`): no loading — pass through directly in the font-family chain.
 
@@ -687,7 +634,7 @@ user to decide something their own spec already decided is noise.
 When the DESIGN.md specifies a custom or proprietary font that isn't a Google Font **and names no
 substitute**:
 
-1. **Check the project for `.woff2` files** under `public/fonts/<family>/` or any sibling location. If present, use them via `next/font/local` (Next) or `@font-face` (Vite/Remix). Done.
+1. **Check the project for `.woff2` files** under `public/fonts/<family>/` or any sibling location. If present, use them via `next/font/local`. Done.
 
 2. **If no font files are found**, **explicitly ask the user** before falling back:
 

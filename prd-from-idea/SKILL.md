@@ -77,7 +77,7 @@ Read `.workflow/meta.json`. If absent, ask the user whether to initialize the pr
 
 ### Step 3 — Interview the user (the high-leverage questions)
 
-For `PROJECT.md`, ask **at most 7 questions**, in this order. Skip any the user already answered in their initial paste.
+For `PROJECT.md`, ask **the questions below, in this order**, and add none of your own. Skip any the user already answered in their initial paste.
 
 🔴 **Questions 1–5 are about the problem, and nothing displaces them.** Measured on a real run
 (2026-11-17): the interview opened with *"who is the agent that will use the panel, and where does it
@@ -350,7 +350,7 @@ bridge, see `design-md-to-app/references/ui-sdk-mapping.md`. Leave the section o
 
 🔴 **When to ask, because getting this wrong is what it looked like the first time.** This section is
 filled **after question 7 has settled `stack.ui` on `"ui-sdk"`** — never before. It is **not** one of
-the seven opening questions, and *"who is the agent and where does it run?"* asked while the user is
+the opening product questions (1–5), and *"who is the agent and where does it run?"* asked while the user is
 still describing the product reads as an interrogation about a decision nobody has taken yet.
 
 Once `stack.ui` is `"ui-sdk"`, ask **in one batch**, not one at a time: whose agent (ours only, or the
