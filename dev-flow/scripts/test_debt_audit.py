@@ -249,7 +249,10 @@ class Sources(Tmp):
                   f"open({str(pidfile)!r}, 'w').write(str(p.pid))\ntime.sleep(30)")
         rel, args, _, parse = ds.SCANNERS["app-security"]
         ds.SCANNERS["app-security"] = (rel, args, 2, parse)
+        started = time.monotonic()
         self.run_only("app-security")
+        # The child holds the output pipe: left alive, it blocks the run until it exits by itself after 30s.
+        self.assertLess(time.monotonic() - started, 15)
         pid = int(pidfile.read_text())
         deadline = time.monotonic() + 5
         while is_running(pid) and time.monotonic() < deadline:
