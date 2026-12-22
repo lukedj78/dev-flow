@@ -25,6 +25,13 @@ def F(source: str, check: str, **kw) -> dm.Finding:
     return dm.Finding(source, check, "d", **kw)
 
 
+def is_running(pid: int) -> bool:
+    """False once the process is gone or is a zombie: a killed orphan stays in the process table until PID 1
+    reaps it, which in a container can take a while. `ps` is the one way to see that on Linux and macOS."""
+    stat = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return bool(stat) and not stat.startswith("Z")
+
+
 class Tmp(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -242,11 +249,15 @@ class Sources(Tmp):
                   f"open({str(pidfile)!r}, 'w').write(str(p.pid))\ntime.sleep(30)")
         rel, args, _, parse = ds.SCANNERS["app-security"]
         ds.SCANNERS["app-security"] = (rel, args, 2, parse)
+        started = time.monotonic()
         self.run_only("app-security")
+        # The child holds the output pipe: left alive, it blocks the run until it exits by itself after 30s.
+        self.assertLess(time.monotonic() - started, 15)
         pid = int(pidfile.read_text())
-        time.sleep(0.5)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(pid, 0)
+        deadline = time.monotonic() + 5
+        while is_running(pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(is_running(pid), "the scanner's child outlived the timeout")
 
     def test_skip_is_not_checked(self) -> None:
         self.fake("app-security", 'print("[]")')

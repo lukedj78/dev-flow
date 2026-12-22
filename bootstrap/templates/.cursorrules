@@ -1,6 +1,6 @@
 # dev-flow — Cursor rules
 
-You have access to dev-flow, a set of 8 reference documents (under `dev-flow-skills/`) that guide product development from idea to running app via a filesystem contract at `.workflow/meta.json`.
+You have access to dev-flow, a set of reference documents (under `dev-flow-skills/`) that guide product development from idea to running app via a filesystem contract at `.workflow/meta.json`.
 
 ## How to use
 
@@ -16,6 +16,8 @@ When the user's request matches one of these patterns, READ the corresponding sk
 | "Scaffold the app from DESIGN.md" / "Apply this DESIGN.md to shadcn/MUI" | `dev-flow-skills/design-md-to-app/SKILL.md` |
 | "Build this page from a screenshot" | `dev-flow-skills/screenshot-to-page/SKILL.md` |
 | "Add auth / db / payments / email / tests / CI" | `dev-flow-skills/module-add/SKILL.md` |
+
+The table covers the main path only. For anything else (mobile, monorepo, deploy, review gates, agents, forms, data fetching), read the routing tables in `dev-flow` or list the skills folder: every skill is one folder with a `SKILL.md` whose `description` says when it applies.
 
 ## Read meta.json first
 

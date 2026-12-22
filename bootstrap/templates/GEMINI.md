@@ -1,6 +1,6 @@
 # dev-flow — Gemini CLI bootstrap
 
-You have access to **dev-flow**, a filesystem contract + 8 specialist skills for agent-driven product development. Skills activate via the `activate_skill` tool.
+You have access to **dev-flow**, a filesystem contract + a set of specialist skills for agent-driven product development. Skills activate via the `activate_skill` tool.
 
 ## What dev-flow is
 
@@ -10,7 +10,7 @@ State lives on disk, not in your conversation memory.
 
 ## Skills available
 
-The 8 skill folders live at `~/.gemini/skills/` (or your platform's equivalent):
+The skill folders live at `~/.gemini/skills/` (or your platform's equivalent):
 
 | Skill | When to activate |
 |---|---|
@@ -22,6 +22,8 @@ The 8 skill folders live at `~/.gemini/skills/` (or your platform's equivalent):
 | `design-md-to-app` | `DESIGN.md` → scaffolded Next.js app. |
 | `screenshot-to-page` | One screenshot → one route. |
 | `module-add` | Wire `auth` / `db` / `payments` / `email` / `test` / `ci`. |
+
+The table covers the main path only. For anything else (mobile, monorepo, deploy, review gates, agents, forms, data fetching), read the routing tables in `dev-flow` or list the skills folder: every skill is one folder with a `SKILL.md` whose `description` says when it applies.
 
 ## Activation pattern
 

@@ -19,9 +19,9 @@ Base UI components are styled either with **Tailwind CSS** (recommended for this
 
 ## Project setup
 
-Base UI works with any React framework. The recommended pairing in 2025+ is **Base UI + Tailwind v4** (same Tailwind config you'd use for shadcn).
+The recommended pairing in 2025+ is **Base UI + Tailwind v4** (same Tailwind config you'd use for shadcn).
 
-### Next.js (App Router) — default
+### Next.js (App Router)
 
 ```bash
 pnpm create next-app@latest <dir> --typescript --tailwind --eslint --app --no-src-dir --import-alias "@/*" --use-pnpm --turbopack --yes
@@ -30,22 +30,6 @@ pnpm add @base-ui/react
 ```
 
 That's the entire install. No CLI step, no `components.json`, no `--all` import — you `import` each component on demand from `@base-ui/react`.
-
-### Vite + React
-
-```bash
-pnpm create vite@latest <dir> --template react-ts
-cd <dir>
-pnpm add tailwindcss @tailwindcss/vite @base-ui/react
-```
-
-Then enable the Tailwind v4 Vite plugin in `vite.config.ts` and import the CSS:
-
-```ts
-import tailwindcss from "@tailwindcss/vite";
-// ...
-plugins: [react(), tailwindcss()],
-```
 
 ### Theme provider — not needed
 

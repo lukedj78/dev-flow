@@ -433,7 +433,7 @@
         "meta_io.py",
         "test_findings.py"
       ],
-      "skill_md_lines": 312,
+      "skill_md_lines": 313,
       "bundle": "dist/spec-review.skill"
     },
     {
@@ -563,7 +563,7 @@
         "test_setup_primitives_guard.py",
         "test_templates.py"
       ],
-      "skill_md_lines": 1420,
+      "skill_md_lines": 1412,
       "bundle": "dist/design-md-to-app.skill"
     },
     {

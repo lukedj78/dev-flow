@@ -105,5 +105,5 @@ rule — a change answers a pattern observed in real reviews, and the dataset on
 break anything.
 
 **Rubric creep.** Every proposal adds a line, nothing removes one, and after a year the brief is
-longer than the diff it reviews. A brief has a budget (`SKILL.md` caps each axis at 400 words for a
-reason). **A proposal that adds a line should say which line it replaces.**
+longer than the diff it reviews. A brief has to stay short enough to be read.
+**A proposal that adds a line should say which line it replaces.**

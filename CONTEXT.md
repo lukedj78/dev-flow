@@ -45,7 +45,7 @@ A horizontal, trigger-driven skill that enforces a way of working rather than ad
 _Avoid_: rule skill, lint skill, convention skill.
 
 **Gate**
-A skill dev-flow proposes before deploying, which reports and never blocks: `compliance-audit` (legal risk) and `vercel-doctor` (cost/perf risk).
+A skill dev-flow proposes before deploying, which reports and never blocks: `compliance-audit` (legal risk), `vercel-doctor` (cost/perf risk), `shadscan` (UI quality and accessibility), `launch-audit` (commercial readiness) and `app-security` (vulnerabilities).
 _Avoid_: check, validation, guard.
 
 ---
@@ -169,7 +169,7 @@ _Avoid_: store, repo.
 
 ## ⚠️ The vendored contract is duplication **on purpose**
 
-`references/contracts.md` is **byte-identical in 46 skills** — roughly 4.3 MB of the same file. It looks
+`references/contracts.md` is **byte-identical in every skill that vendors it** — several megabytes of the same file. It looks
 like waste, and sooner or later someone will try to "fix" it with a symlink, a single shared copy, or a
 build step that injects it.
 
