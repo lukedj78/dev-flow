@@ -188,4 +188,5 @@ is longer than a 60 Hz frame, so:
 | The body never moves, no error | Vertex data not updatable | Third argument `true` |
 | The body disappears near the edge of the view | Bounding box of the first pose | `setBoundingInfo` with the room of the movement |
 | Arms thin at mid-blend | Matrices blended linearly | Slerp about the pivot |
+| First frames dark, in automatic pictures above all | The environment light has not been read yet (seen on the exercise viewer, whose light comes from a probe) | Wait for `scene.whenReadyAsync()` and draw some frames before the picture |
 | Pale colours | Hex colour not made linear | `toLinearSpace(true)` |
