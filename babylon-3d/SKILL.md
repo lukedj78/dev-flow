@@ -8,10 +8,10 @@ description: >-
   reduced-motion path neither package has, an accessible name, `NullEngine` tests, and Babylon's MCP
   servers for its node editors. Triggers: "Babylon", "Babylon.js", "3D model viewer", "glTF", "GLB",
   "product configurator", "configuratore 3D", "modello 3D", "scena 3D", "digital twin", "Node
-  Material Editor". Does not restate the Babylon API (doc.babylonjs.com `llms.txt` and the shipped
+  Material Editor", "port Three.js to Babylon". Does not restate the Babylon API (doc.babylonjs.com `llms.txt` and the shipped
   `.d.ts` are the source). Records `stack.engine3d`; no phase bump. Not for: WebGPU shaders or
   generative backgrounds (`vgpu-shaders`), CSS/Motion animation (`transitions`), React Native, or
-  wiring Three.js / React Three Fiber.
+  new Three.js / React Three Fiber code.
 ---
 
 # babylon-3d — does this page need a 3D engine, and which rung of it?
@@ -118,6 +118,15 @@ Full code, measured: `references/nextjs-wiring.md`. Built green on **Next 16.5.3
 - **Assets**: GLB/glTF, compressed (Draco or Meshopt geometry, KTX2 textures), served from `public/` or
   Vercel Blob (`stack.storage`). A 40 MB model is a design problem, not a loading-screen problem.
 
+## Coming from Three.js
+
+A model, clip or player made for Three.js can move to Babylon without being rebuilt. A GLB loads as it is; a
+scene built in Three.js code is exported once to GLB; a custom player has its maths ported to a module with no
+engine in it. The traps are silent ones: two different axis mirrors, a black model from the winding, reversed
+matrix products, light intensities that match for one light type and not another. Conversions, phone cost and
+how to prove the result is the same, all measured: `references/from-threejs.md`. Read it before
+writing the first line of a port.
+
 ## ⚠️ The obligations neither package gives you
 
 **Reduced motion.** Checked 2026-12-18: `prefers-reduced-motion` appears **nowhere** in
@@ -205,6 +214,8 @@ No phase bump: 3D is a capability on an existing page, not a stage.
 
 - `references/nextjs-wiring.md` — the engine component (rung 2), the viewer component (rung 1), the
   JSX typings, the `NullEngine` test, the bundle measurements, the error table.
+- `references/from-threejs.md` — porting a Three.js model, animation or player: axes, winding, maths,
+  skeleton and poses, materials and light, phone cost, and the checks that prove it matches.
 - `references/editors-mcp.md` — the seven MCP servers, client config, the editor session flow, the
   tools an agent gets, and loading a committed graph at runtime.
 - `references/contracts.md` — the `.workflow/` dev-flow contract (vendored).
