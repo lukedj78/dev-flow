@@ -477,10 +477,11 @@
       "references": [
         "contracts.md",
         "editors-mcp.md",
+        "from-threejs.md",
         "nextjs-wiring.md"
       ],
       "scripts": [],
-      "skill_md_lines": 220,
+      "skill_md_lines": 231,
       "bundle": "dist/babylon-3d.skill"
     },
     {
