@@ -1,0 +1,355 @@
+"""Tests for gitflow.py on real repositories: every shortcut the gate must refuse, every normal step it must allow.
+
+    cd git-flow/scripts && python3 -m unittest test_gitflow
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gitflow as gf  # noqa: E402
+
+CFG = dict(gf.DEFAULTS)
+ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
+       "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+
+
+class Repo(unittest.TestCase):
+    """A clone and its origin; `pr` runs the gate and, when it allows, merges as GitHub does (--no-ff)."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name)
+        self.r = base / "work"
+        self.g("init", "-q", "--bare", str(base / "origin.git"), at=base)
+        self.g("init", "-q", "-b", "main", str(self.r), at=base)
+        self.g("remote", "add", "origin", str(base / "origin.git"))
+        self.commit("app.txt", "one\n")
+        self.g("tag", "-a", "v1.1.0", "-m", "1.1.0")
+        self.g("push", "-q", "origin", "main", "main:develop", "--tags")
+        self.g("fetch", "-q")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def g(self, *a: str, at: Path | None = None) -> str:
+        r = subprocess.run(["git", *a], cwd=at or self.r, env=ENV, capture_output=True, text=True)
+        if r.returncode:
+            raise AssertionError(f"git {a}: {r.stderr}{r.stdout}")
+        return r.stdout.strip()
+
+    def commit(self, name: str, text: str) -> str:
+        (self.r / name).write_text(text)
+        self.g("add", name)
+        self.g("commit", "-q", "-m", f"change {name}")
+        return self.g("rev-parse", "HEAD")
+
+    def branch(self, name: str, start: str, *files: str) -> None:
+        self.g("switch", "-q", "-c", name, "--no-track", f"origin/{start}" if not start.startswith("v") else start)
+        for f in files:
+            self.commit(f, f"{name}\n")
+        self.g("push", "-q", "origin", name)
+        self.g("fetch", "-q")
+
+    def ask(self, head: str, base: str, same: bool = True) -> list[str]:
+        self.g("fetch", "-q")
+        return gf.gate(base, head, f"refs/remotes/origin/{head}", same, CFG, self.r)
+
+    def merge(self, head: str, base: str) -> None:
+        self.assertEqual(self.ask(head, base), [])
+        self.g("switch", "-q", "--detach", f"origin/{base}")
+        self.g("merge", "-q", "--no-ff", "-m", f"Merge {head}", f"origin/{head}")
+        self.g("push", "-q", "origin", f"HEAD:refs/heads/{base}")
+        self.g("fetch", "-q")
+
+    def tag(self, v: str, at: str = "main") -> None:
+        self.g("tag", "-a", v, "-m", v, f"origin/{at}")
+        self.g("push", "-q", "origin", v)
+
+    def refused(self, head: str, base: str, word: str, **k) -> None:
+        self.assertIn(word, " ".join(self.ask(head, base, **k)))
+
+
+class Flow(Repo):
+    def test_a_release_with_a_hotfix_in_the_middle(self) -> None:
+        self.branch("feature/a", "develop", "a.txt")
+        self.merge("feature/a", "develop")
+        self.branch("release/1.2.0", "develop")
+        self.branch("fix/bump", "release/1.2.0", "version.txt")
+        self.merge("fix/bump", "release/1.2.0")
+
+        self.branch("hotfix/1.1.1", "main", "hot.txt")
+        self.merge("hotfix/1.1.1", "main")
+        self.tag("v1.1.1")
+        # the open release may not ship without the hotfix
+        self.refused("release/1.2.0", "main", "missing")
+        self.assertIn("back-merge missing", " ".join(gf.audit(CFG, self.r)))
+        self.branch("backmerge/1.1.1", "release/1.2.0")
+        self.g("merge", "-q", "--no-ff", "-m", "Back-merge v1.1.1", "origin/main")
+        self.g("push", "-q", "origin", "backmerge/1.1.1")
+        self.merge("backmerge/1.1.1", "release/1.2.0")
+        self.assertEqual(gf.audit(CFG, self.r), [])  # Driessen's exception: it reaches develop with the release
+
+        self.merge("release/1.2.0", "main")
+        self.assertIn("no release tag", " ".join(gf.audit(CFG, self.r)))
+        self.tag("v1.2.0")
+        self.branch("backmerge/1.2.0", "develop")
+        self.g("merge", "-q", "--no-ff", "-m", "Back-merge v1.2.0", "origin/main")
+        self.g("push", "-q", "origin", "backmerge/1.2.0")
+        self.merge("backmerge/1.2.0", "develop")
+        self.assertEqual(self.g("rev-list", "origin/develop..origin/main"), "")
+        self.assertEqual(gf.audit(CFG, self.r), [])
+
+    def test_support_line_takes_a_cherry_pick_and_nothing_else(self) -> None:
+        self.branch("feature/a", "develop", "a.txt")
+        self.merge("feature/a", "develop")
+        self.branch("release/2.0.0", "develop")
+        self.merge("release/2.0.0", "main")
+        self.tag("v2.0.0")
+        self.branch("support/1.1", "v1.1.0")
+        self.branch("hotfix/2.0.1", "main", "sec.txt")
+        fix = self.g("rev-parse", "HEAD")
+        self.merge("hotfix/2.0.1", "main")
+        self.tag("v2.0.1")
+        self.refused("hotfix/2.0.1", "support/1.1", "another line")
+        self.branch("hotfix/1.1.1", "support/1.1")
+        self.g("cherry-pick", "-x", fix)
+        self.g("push", "-q", "origin", "hotfix/1.1.1")
+        self.assertIn(f"cherry picked from commit {fix}", self.g("log", "-1", "--format=%B"))
+        self.merge("hotfix/1.1.1", "support/1.1")
+        self.assertFalse((self.r / "a.txt").exists())
+
+
+class Shortcuts(Repo):
+    def test_a_feature_cannot_enter_main(self) -> None:
+        self.branch("feature/a", "develop", "a.txt")
+        self.refused("feature/a", "main", "only release")
+
+    def test_renaming_a_feature_to_hotfix_does_not_help(self) -> None:
+        self.branch("feature/a", "develop", "a.txt")
+        self.merge("feature/a", "develop")
+        self.branch("hotfix/1.1.1", "develop", "fix.txt")
+        self.refused("hotfix/1.1.1", "main", "from develop")
+
+    def test_hotfix_with_the_fix_cherry_picked_from_develop(self) -> None:
+        self.branch("feature/a", "develop", "a.txt")
+        self.merge("feature/a", "develop")
+        self.branch("fix/b", "develop", "b.txt")
+        fix = self.g("rev-parse", "HEAD")
+        self.merge("fix/b", "develop")
+        self.branch("hotfix/1.1.1", "main")
+        self.g("cherry-pick", "-x", fix)
+        self.g("push", "-q", "origin", "hotfix/1.1.1")
+        self.assertEqual(self.ask("hotfix/1.1.1", "main"), [])
+
+    def test_versions(self) -> None:
+        for name, word in (("hotfix/1.2.0", "patch of"), ("hotfix/1.1.0", "already released"),
+                           ("release/1.0.9", "not above"), ("release/v1.2.0", "name it"), ("release/next", "name it")):
+            with self.subTest(name):
+                self.branch(name, "main", name.replace("/", "-"))
+                self.refused(name, "main", word)
+
+    def test_a_fork_cannot_release(self) -> None:
+        self.branch("release/1.2.0", "develop", "a.txt")
+        self.refused("release/1.2.0", "main", "fork", same=False)
+
+    def test_an_untagged_release_blocks_the_next(self) -> None:
+        self.branch("release/1.2.0", "develop", "a.txt")
+        self.merge("release/1.2.0", "main")
+        self.branch("release/1.3.0", "main", "b.txt")
+        self.refused("release/1.3.0", "main", "never tagged")
+
+    def test_a_forgotten_back_merge_blocks_the_next_release(self) -> None:
+        self.branch("hotfix/1.1.1", "main", "hot.txt")
+        self.merge("hotfix/1.1.1", "main")
+        self.tag("v1.1.1")
+        self.branch("release/1.2.0", "develop", "a.txt")
+        self.refused("release/1.2.0", "main", "missing")
+
+    def test_release_takes_no_feature_and_no_unreleased_work(self) -> None:
+        self.branch("release/1.2.0", "develop")
+        self.branch("feature/late", "release/1.2.0", "late.txt")
+        self.refused("feature/late", "release/1.2.0", "next release")
+        self.branch("feature/b", "develop", "b.txt")
+        self.merge("feature/b", "develop")
+        self.branch("fix/c", "develop", "c.txt")
+        self.refused("fix/c", "release/1.2.0", "another line")
+
+    def test_develop(self) -> None:
+        self.branch("release/1.2.0", "develop", "a.txt")
+        self.refused("release/1.2.0", "develop", "backmerge/")
+        self.branch("luca-wip", "develop", "w.txt")
+        self.refused("luca-wip", "develop", "branch name")
+        self.branch("hotfix/1.1.1", "main", "hot.txt")
+        self.merge("hotfix/1.1.1", "main")
+        self.branch("backmerge/1.1.1", "develop", "x.txt")
+        self.refused("backmerge/1.1.1", "develop", "all of main")
+
+    def test_a_missing_ref_is_not_a_pass(self) -> None:
+        with self.assertRaises(gf.CannotCheck):
+            self.ask("feature/ghost", "develop")
+
+    def test_audit_sees_a_direct_commit_a_stray_tag_and_a_stale_branch(self) -> None:
+        self.g("switch", "-q", "main")
+        self.commit("direct.txt", "x\n")
+        self.g("push", "-q", "origin", "main")
+        self.branch("feature/old", "develop", "o.txt")
+        self.g("tag", "v9.0.0")
+        later = 4102444800.0
+        text = " ".join(gf.audit(CFG, self.r, now=later))
+        for word in ("no release tag", "v9.0.0", "feature/old", "back-merge missing"):
+            self.assertIn(word, text)
+
+
+class Hooks(Repo):
+    def why(self, command: str) -> list[str]:
+        return gf.hook_reasons({"tool_name": "Bash", "cwd": str(self.r), "tool_input": {"command": command}}, CFG)
+
+    def test_refuses_the_shortcuts(self) -> None:
+        self.g("switch", "-q", "-c", "feature/x")
+        for c in ("git push origin main", "git push origin HEAD:main", "git push -f origin feature/x:develop",
+                  "git push origin +release/1.2.0", "git push origin :develop", "git push --delete origin main",
+                  "git push --all", "cd app && git push origin main", "git push --no-verify origin feature/x",
+                  "git commit --no-verify -m x", "git commit -anm x", "git -c core.hooksPath=/dev/null push",
+                  "git config core.hooksPath /tmp", "gh pr merge 3 --admin --merge", "gh pr merge 3 --squash",
+                  "gh api -X DELETE repos/o/r/rulesets/4", "gh api repos/o/r/git/refs -f ref=refs/heads/main",
+                  "bash -c 'git push origin main'", "FOO=1 git push origin main", "echo $(git push origin main)",
+                  "gh repo edit --default-branch main", "rm .github/workflows/git-flow.yml",
+                  "python3 .github/git-flow/gitflow.py protect --repo o/r --apply"):
+            with self.subTest(c):
+                self.assertTrue(self.why(c))
+
+    def test_refuses_commits_on_a_long_lived_branch(self) -> None:
+        self.g("switch", "-q", "main")
+        self.assertTrue(self.why("git commit -m x"))
+        self.assertTrue(self.why("git push"))
+        self.assertTrue(self.why("git merge feature/x"))
+        self.assertFalse(self.why("git merge --ff-only origin/main"))
+
+    def test_leaves_ordinary_work_alone(self) -> None:
+        self.g("switch", "-q", "-c", "feature/x")
+        for c in ("git push -u origin feature/x", "git push", "git push --force-with-lease origin feature/x",
+                  "git commit -m 'never git push origin main; use a branch (always)'", "git commit --amend",
+                  "git fetch origin main", "git switch -c hotfix/1.1.1 origin/main", "gh pr merge 3 --merge",
+                  "gh pr create --base develop", "gh api repos/o/r/rulesets", "git push origin v1.2.0",
+                  "git push origin release/1.2.0", "git push --delete origin release/1.2.0",
+                  "git config core.hooksPath .githooks", "cat .github/workflows/git-flow.yml", "ls | grep main"):
+            with self.subTest(c):
+                self.assertEqual(self.why(c), [])
+
+    def test_refuses_edits_to_the_enforcement(self) -> None:
+        for p, bad in (("/p/.github/git-flow/config.json", True), ("/p/.github/workflows/git-flow.yml", True),
+                       ("/p/.claude/settings.json", True), ("/p/.github/workflows/ci.yml", False), ("/p/a.ts", False)):
+            got = gf.hook_reasons({"tool_name": "Edit", "tool_input": {"file_path": p}}, CFG)
+            self.assertEqual(bool(got), bad, p)
+
+    def test_pre_push(self) -> None:
+        z, a, b = "0" * 40, "a" * 40, "b" * 40
+        row = "refs/heads/x {} refs/heads/{} {}".format
+        self.assertTrue(gf.pre_push([row(a, "main", b)], CFG))
+        self.assertTrue(gf.pre_push([row(z, "develop", b)], CFG))
+        self.assertTrue(gf.pre_push([row(a, "release/1.2.0", b)], CFG))
+        self.assertFalse(gf.pre_push([row(a, "release/1.2.0", z)], CFG))
+        self.assertFalse(gf.pre_push([row(z, "release/1.2.0", b)], CFG))
+        self.assertFalse(gf.pre_push([row(a, "feature/x", b)], CFG))
+
+
+class Server(unittest.TestCase):
+    def test_what_we_apply_verifies_clean(self) -> None:
+        self.assertEqual(gf.compare(gf.rulesets(CFG), gf.rulesets(CFG)), [])
+
+    def test_every_loosening_is_reported(self) -> None:
+        def pr(rs):
+            return next(r for r in rs[0]["rules"] if r["type"] == "pull_request")["parameters"]
+
+        def checks(rs):
+            return next(r for r in rs[0]["rules"] if r["type"] == "required_status_checks")["parameters"]
+        for name, change in {
+            "missing": lambda rs: rs.pop(0),
+            "disabled": lambda rs: rs[0].update(enforcement="disabled"),
+            "bypass": lambda rs: rs[0].update(bypass_actors=[{"actor_id": 5}]),
+            "bypass hidden": lambda rs: rs[0].pop("bypass_actors"),
+            "excluded": lambda rs: rs[0]["conditions"]["ref_name"].update(exclude=["refs/heads/main"]),
+            "squash": lambda rs: pr(rs).update(allowed_merge_methods=["merge", "squash"]),
+            "approvals": lambda rs: pr(rs).update(required_approving_review_count=0),
+            "last push": lambda rs: pr(rs).update(require_last_push_approval=False),
+            "any app": lambda rs: checks(rs)["required_status_checks"][0].pop("integration_id"),
+            "behind": lambda rs: checks(rs).update(strict_required_status_checks_policy=False),
+            "rule gone": lambda rs: rs[0].update(rules=[]),
+        }.items():
+            with self.subTest(name):
+                live = copy.deepcopy(gf.rulesets(CFG))
+                change(live)
+                self.assertTrue(gf.compare(gf.rulesets(CFG), live))
+
+    def test_the_check_names_match_the_workflow(self) -> None:
+        flow = (Path(__file__).resolve().parent.parent / "assets" / "git-flow.yml").read_text()
+        self.assertIn("name: git-flow (${{", flow)
+        self.assertIn("pull_request_target:", flow)
+        self.assertNotIn("\n  pull_request:", flow)
+        names = {c["context"] for r in gf.rulesets(CFG) for x in r["rules"] if x["type"] == "required_status_checks"
+                 for c in x["parameters"]["required_status_checks"]}
+        self.assertEqual(names, {f"git-flow ({b})" for b in ("main", "develop", "release", "support")})
+
+
+class Setup(Repo):
+    def run_setup(self, *extra: str) -> None:
+        r = subprocess.run([sys.executable, gf.__file__, "setup", str(self.r), "--user-said", "sì, git flow", *extra],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_setup_keeps_what_is_there_and_repeats_cleanly(self) -> None:
+        (self.r / ".claude").mkdir()
+        (self.r / ".claude/settings.json").write_text('{"hooks": {"PreToolUse": [{"matcher": "X", "hooks": []}]}}')
+        (self.r / "AGENTS.md").write_text("# Mine\n")
+        (self.r / ".workflow").mkdir()
+        (self.r / ".workflow/meta.json").write_text('{"phase": "scaffolded"}')
+        (self.r / ".husky").mkdir()
+        (self.r / ".husky/pre-push").write_text("pnpm test\n")
+        self.run_setup("--owners", "@luca", "--prefix", "claude/")
+        files = [p for p in self.r.rglob("*") if p.is_file() and ".git/" not in f"{p}"]
+        first = {p: p.read_text() for p in files if p.name != "meta.json"}
+        self.run_setup("--owners", "@luca")
+        self.assertEqual(first, {p: p.read_text() for p in first})
+        self.assertIn("claude/", json.loads((self.r / gf.CONFIG).read_text())["topic_prefixes"])
+        self.assertEqual(len(json.loads((self.r / ".claude/settings.json").read_text())["hooks"]["PreToolUse"]), 2)
+        self.assertTrue((self.r / "AGENTS.md").read_text().startswith("# Mine\n"))
+        push = (self.r / ".husky/pre-push").read_text()
+        self.assertLess(push.index("gitflow.py"), push.index("pnpm test"))
+        meta = json.loads((self.r / ".workflow/meta.json").read_text())
+        self.assertEqual((meta["phase"], meta["stack_config"]["git_flow"]["model"]), ("scaffolded", "git-flow"))
+
+    def test_the_installed_copy_works_and_the_git_hook_stops_a_push(self) -> None:
+        self.run_setup()
+        script = self.r / gf.SCRIPT
+        payload = json.dumps({"tool_name": "Bash", "cwd": str(self.r),
+                              "tool_input": {"command": "git push origin main"}})
+        r = subprocess.run([sys.executable, "-I", str(script), "hook"], input=payload, capture_output=True, text=True,
+                           cwd=self.r)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.g("config", "core.hooksPath", ".githooks")
+        self.g("add", "-A")
+        self.g("commit", "-q", "-m", "setup")
+        with self.assertRaises(AssertionError) as e:
+            self.g("push", "origin", "main")
+        self.assertIn("only through a pull request", str(e.exception))
+        self.g("push", "-q", "origin", "HEAD:refs/heads/chore/setup")
+
+    def test_a_symlink_out_of_the_project_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as out:
+            (self.r / ".github").symlink_to(out)
+            r = subprocess.run([sys.executable, gf.__file__, "setup", str(self.r), "--user-said", "ok"],
+                               capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual(list(Path(out).rglob("*.json")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

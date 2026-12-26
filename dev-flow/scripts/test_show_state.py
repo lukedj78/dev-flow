@@ -477,6 +477,26 @@ class Debt(unittest.TestCase):
             self.assertTrue(rows["deployed"].startswith("dev-flow debt audit"), topology)
 
 
+class GitFlow(unittest.TestCase):
+    """Opt-in: silent until chosen, then says where work starts, and says so when the gate is not installed."""
+
+    CHOSEN = {"stack_config": {"git_flow": {"model": "git-flow", "main": "main", "develop": "dev"}}}
+
+    def test_silent_when_never_chosen(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(ss.git_line({"phase": "deployed"}, Path(d)))
+            self.assertIsNone(ss.git_line({"stack_config": {"git_flow": None}}, Path(d)))
+
+    def test_chosen_but_not_installed_then_installed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertIn("nothing checks a pull request", ss.git_line(self.CHOSEN, root))
+            for f in (".github/git-flow/gitflow.py", ".github/git-flow/config.json", ".github/workflows/git-flow.yml"):
+                (root / f).parent.mkdir(parents=True, exist_ok=True)
+                (root / f).write_text("x")
+            self.assertIn("branch from dev, pull request to dev", ss.git_line(self.CHOSEN, root))
+
+
 class CiSpeed(unittest.TestCase):
     """From module_added on, a project that runs GitHub Actions and never audited them gets a note — never a block."""
 

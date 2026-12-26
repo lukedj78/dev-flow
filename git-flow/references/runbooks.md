@@ -1,0 +1,118 @@
+# Runbooks
+
+`main`, `develop` and the `v` prefix are the defaults: read the project's in `.github/git-flow/config.json`.
+Start each one with `git fetch origin --tags --prune` and a clean tree. **PR** means: push, open it with
+`gh pr create --base <target>`, wait for checks and review, `gh pr merge --merge`.
+
+## Release
+
+1. `python3 .github/git-flow/gitflow.py audit`: a missing back-merge or tag is fixed before starting.
+2. Everything meant for this release is on `develop`; everything else stays out. A feature already merged that must
+   not ship: turn its flag off, or see [Take a feature out](#take-a-feature-out-of-a-release).
+3. Decide the version now. `git push origin origin/develop:refs/heads/release/1.2.0`. Push it as it is: the first
+   push creates the branch, later changes need a PR.
+4. `git switch -c chore/bump-1.2.0 --no-track origin/release/1.2.0`, change the version and the changelog, PR into
+   `release/1.2.0`.
+5. Test the release's preview. Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
+   moving meanwhile.
+6. With the user's go-ahead, PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
+   is the deploy: follow `vercel-deploy` for staging it.
+7. Tag the merge commit, not your local branch:
+   ```bash
+   git fetch origin && git tag -a v1.2.0 -m "v1.2.0" origin/main && git push origin v1.2.0
+   ```
+   `-s` instead of `-a` if the project signs tags. A pushed release tag is never moved: a wrong one costs a version.
+8. [Back-merge](#back-merge). Then delete `release/1.2.0`.
+
+Issues: GitHub honours `Closes #n` [only on the default branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue).
+With `develop` as default, an issue closes when the work is integrated, not when it ships.
+
+## Hotfix
+
+1. `git switch -c hotfix/1.2.1 --no-track origin/main`.
+2. If the fix is already on `develop`, take it with [cherry-pick](#cherry-pick). Otherwise write it here, with the
+   test that fails without it. Only the fix: no clean-up, no dependency bump.
+3. Bump the patch version. PR → `main`, then tag `v1.2.1` as in Release step 7.
+4. [Back-merge](#back-merge): into the open release if there is one, else into `develop`.
+
+Two hotfixes at once: whichever merges second must first bring `main` in (`git merge origin/main` on its own branch)
+and take the next number. A hotfix with a database migration: the old code must still run on the new schema, and the
+back-merge regenerates `develop`'s migrations (`dev-flow/references/merge-conflicts.md` §3).
+
+An EAS Update "hotfix branch" (`rn-eas-deploy`) is a channel of updates, not a Git branch: the code still comes from
+`hotfix/X.Y.Z`.
+
+## Back-merge
+
+```bash
+git switch -c backmerge/1.2.1 --no-track origin/develop     # or origin/release/1.3.0 while it is open
+git merge --no-ff origin/main -m "Back-merge v1.2.1"
+```
+
+Solve conflicts here. The version number almost always conflicts, as Driessen warns: keep the higher. PR into the
+branch you started from. Proof for `develop` with no release open:
+
+```bash
+git fetch origin && git log --oneline origin/develop..origin/main     # prints nothing
+```
+
+Never open the pull request from `main` itself: GitHub's "Update branch" and its conflict editor commit to the head
+branch, which would be production. Do it the same day: the next release is refused without it.
+
+## Cherry-pick
+
+For one fix that must exist on a line that cannot receive a merge: `develop` → hotfix or release, `main` → support.
+In every other case merge: Git's guide uses merges for as much as possible, because a merge promises everything
+arrived and a cherry-pick copies one commit and leaves no link.
+
+```bash
+git switch -c fix/login-1.2 --no-track origin/release/1.2.0    # the line that needs it
+git cherry-pick -x <sha>                                        # oldest first when there are several
+```
+
+- `-x` writes the origin in the message. It is
+  [not added when the pick conflicts](https://git-scm.com/docs/git-cherry-pick): add the line
+  `(cherry picked from commit <sha>)` by hand.
+- A merge commit needs its mainline: `git cherry-pick -x -m 1 <merge>` takes the whole pull request.
+- Conflict: solve and `git cherry-pick --continue`, or `--abort` to leave no trace. If the fix leans on code this
+  line does not have, write it for this line; do not drag commits in until it compiles.
+- What is still missing: `git cherry -v <where> <from>`; `-` is already there, `+` is not. It compares diffs, so a
+  pick changed by a conflict shows `+`.
+- When the lines meet again Git sees the same change twice. Identical text merges silently; if one side has moved
+  on, expect a conflict and keep the newer.
+- Test on the target line. Green on `develop` says nothing here.
+
+## Support line
+
+Only for a version someone is still owed fixes on. Write down until when.
+
+```bash
+git push origin "v1.4.2^{commit}:refs/heads/support/1.4"
+git switch -c hotfix/1.4.3 --no-track origin/support/1.4       # then PR into support/1.4, tag v1.4.3 on it
+```
+
+Fix the oldest supported line that has the bug first when you can, then carry it to the newer ones, each with its own
+`cherry-pick -x` and its own pull request. A support line never merges into `main` or `develop`. End of support: the
+user removes the branch; the tags stay.
+
+## Take a feature out of a release
+
+Prefer its flag. Otherwise, in a `revert/…` branch from the release: `git revert -m 1 <the feature's merge>`.
+
+The trap, tried on 2026-12-26: the back-merge brings the revert to `develop` too, and the feature disappears there.
+Merging its branch again brings back **only commits made after the revert**. Restore it right after the back-merge:
+`git revert <sha of the revert>` on a `revert/…` branch into `develop`. Git's own
+[explanation](https://github.com/git/git/blob/master/Documentation/howto/revert-a-faulty-merge.adoc) covers the other
+case: a branch rebuilt from scratch needs no revert of the revert.
+
+## A bad release is live
+
+1. Roll the deployment back (`vercel-deploy` rollback runbook). No Git involved, minutes.
+2. `main` still holds the bad version: hotfix with the fix, or with `git revert -m 1 <release merge>` if the fix will
+   take long (then the trap above applies). It is a new version, never a moved tag.
+
+## Adopting it on a running project
+
+Tag what is live first: `git tag -a v<current> <the deployed commit>`. The gate reads the last release from the tags,
+and refuses a hotfix when there is none. Then cut `develop` from `main` and retarget the open pull requests.
+Protected names already in use (`release/…` for something else) are renamed before `protect`.
