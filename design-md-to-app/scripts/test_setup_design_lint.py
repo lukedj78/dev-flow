@@ -112,6 +112,7 @@ def meta(root: Path, phase: str, **stack) -> None:
     # data residency and the wireframe canvas are decided at the same crossing; not under test here
     write(root, ".workflow/meta.json", {"project_slug": "t", "phase": phase,
                                         "stack": {"data_residency": "none", **stack},
+                                        "stack_config": {"git_flow": {"model": "free", "user_said": "not under test here"}},
                                         "wireframes": {"skipped": True, "reason": "not under test here"}})
 
 
@@ -418,7 +419,7 @@ class Check(unittest.TestCase):
             meta(root, "design_extracted", framework="next", ui="shadcn", design_lint="none")
             self.assertFalse(sdl.check(root)[0], "an opt-out without a reason must not pass")
             m = json.loads((root / ".workflow/meta.json").read_text())
-            m["stack_config"] = {"design_lint_reason": "custom CSS, no Tailwind classes"}
+            m["stack_config"]["design_lint_reason"] = "custom CSS, no Tailwind classes"
             write(root, ".workflow/meta.json", m)
             self.assertTrue(sdl.check(root)[0])
             meta(root, "design_extracted", framework="next", ui="mui")
@@ -699,7 +700,8 @@ class PhaseGate(unittest.TestCase):
             write(root, ".workflow/meta.json", {"phase": "design_extracted", "stack": {
                 "framework": "next", "ui": "shadcn", "design_lint": "none", "registry_intake": "none",
                 "data_residency": "none"},
-                "stack_config": {"design_lint_reason": "prototype, thrown away",
+                "stack_config": {"git_flow": {"model": "free", "user_said": "not under test here"},
+                                 "design_lint_reason": "prototype, thrown away",
                                  # since #50 an opt-out of the lint keeps golden rule 3: the floor, or its own reason
                                  "handmade_ui_check_reason": "prototype, thrown away",
                                  "registry_intake_reason": "the same crossing gates registry intake; not under test here",

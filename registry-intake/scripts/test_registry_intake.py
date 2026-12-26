@@ -1134,7 +1134,8 @@ class PhaseGate(unittest.TestCase):
 
     def meta(self, root: Path, **stack) -> None:
         write(root, ".workflow/meta.json", {"phase": "design_extracted", "stack": {"data_residency": "none", **stack},
-                                            "stack_config": {"design_lint_reason": "not under test here",
+                                            "stack_config": {"git_flow": {"model": "free", "user_said": "not under test here"},
+                                                             "design_lint_reason": "not under test here",
                                                              "handmade_ui_check_reason": "not under test here",  # since #50
                                                              "ui_decision": {"ui": stack.get("ui"), "registry": None,
                                                                              "offered": ["shadcn", "mui"],

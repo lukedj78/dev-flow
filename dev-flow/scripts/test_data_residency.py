@@ -29,6 +29,7 @@ def write(root: Path, rel: str, data) -> Path:
 def project(root: Path, phase: str = "design_extracted", **stack) -> None:
     # the other scaffold gates are opted out: this file tests the residency gate only
     write(root, ".workflow/meta.json", {"phase": phase, "stack": {"framework": "expo-rn", **stack},
+                                        "stack_config": {"git_flow": {"model": "free", "user_said": "not under test here"}},
                                         "wireframes": {"skipped": True, "reason": "not under test here"}})
 
 

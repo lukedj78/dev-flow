@@ -350,14 +350,22 @@ def ci_line(meta: dict, root: Path) -> str | None:
 
 
 def git_line(meta: dict, root: Path) -> str | None:
-    """Which branch work starts from, when the project chose git-flow. Silent otherwise: the model is opt-in, and a
-    project that never chose it is not missing anything."""
-    chosen = (meta.get("stack_config") or {}).get("git_flow") or {}
-    if chosen.get("model") != "git-flow":
+    """Before the first code: that the choice is still open. After it: where work starts, if git-flow was chosen.
+    Silent for `free` and for a project scaffolded before the question existed."""
+    import git_flow_gate
+
+    chosen = git_flow_gate.decision(meta)
+    if chosen.get("model") not in git_flow_gate.MODELS:
+        phase = routing_phase(meta.get("phase"))
+        if phase in phases.PHASES and phases.PHASES.index("prd_drafted") <= phases.PHASES.index(phase) \
+                < phases.PHASES.index("monorepo_initialized"):
+            return ("Git: not decided — ask git-flow or free before the scaffold "
+                    "(references/stack-decisions.md §How the project uses Git)")
+        return None
+    if chosen["model"] != "git-flow":
         return None
     dev, main = chosen.get("develop") or "develop", chosen.get("main") or "main"
-    needed = (".github/git-flow/gitflow.py", ".github/git-flow/config.json", ".github/workflows/git-flow.yml")
-    missing = [f for f in needed if not (root / f).is_file()]
+    missing = git_flow_gate.missing(root)
     if missing:
         return (f"Git: git-flow was chosen but {', '.join(missing)} is missing — nothing checks a pull request. "
                 "Run git-flow's setup")

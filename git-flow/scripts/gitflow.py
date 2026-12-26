@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gitflow.py — the git-flow rules as code: one file, copied into the project, used by every layer.
 
-    setup    <root>   install the gate, the hooks and the AGENTS.md block (opt-in, needs --user-said)
+    setup    <root>   install the gate, the hooks and the AGENTS.md block (opt-in: needs the user's choice)
     gate              is this pull request allowed into this base? (CI, required check)
     pre-push          git hook: refuse a push to a long-lived branch
     hook              Claude Code PreToolUse hook: refuse the shortcuts before they run
@@ -509,7 +509,21 @@ def confined(root: Path, rel: str) -> Path:
     return p
 
 
-def setup(root: Path, cfg: dict, user_said: str, owners: list[str], assets: Path) -> list[str]:
+def chosen(root: Path, user_said: str) -> dict:
+    """What the user decided. On a dev-flow project it is already in meta.json, and only dev-flow writes that file."""
+    meta = root / ".workflow" / "meta.json"
+    if not meta.is_file():
+        if not user_said.strip():
+            raise SystemExit("--user-said is missing: git-flow is the user's choice")
+        return {"user_said": user_said.strip()}
+    d = (json.loads(meta.read_text(encoding="utf-8")).get("stack_config") or {}).get("git_flow") or {}
+    if d.get("model") != "git-flow":
+        raise SystemExit("meta.json does not record git-flow as the user's choice. Ask, then: python3 "
+                         "dev-flow/scripts/git_flow.py decide <root> --model git-flow --user-said \"<their words>\"")
+    return {k: d[k] for k in ("main", "develop", "user_said") if d.get(k)}
+
+
+def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
     notes = []
     existing = root / CONFIG
     if existing.is_file():
@@ -567,14 +581,6 @@ def setup(root: Path, cfg: dict, user_said: str, owners: list[str], assets: Path
     elif cfg["approvals"]:
         notes.append("no --owners: nobody is asked to review a change to the enforcement files")
 
-    meta = root / ".workflow" / "meta.json"
-    if meta.is_file():
-        m = json.loads(meta.read_text(encoding="utf-8"))
-        m.setdefault("stack_config", {})["git_flow"] = {
-            "model": "git-flow", "main": cfg["main"], "develop": cfg["develop"], "user_said": user_said,
-            "decided_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-        confined(root, ".workflow/meta.json").write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n",
-                                                          encoding="utf-8")
     notes.append(f"nothing is enforced yet: merge these files into {cfg['develop']}, make it the default branch, "
                  "then the user runs `protect --apply` and `verify`")
     return notes
@@ -595,7 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("setup")
     s.add_argument("root", type=Path)
-    s.add_argument("--user-said", required=True, help="the user's own words choosing git-flow for this project")
+    s.add_argument("--user-said", default="", help="the user's own words; only without .workflow/meta.json")
     s.add_argument("--main", default=DEFAULTS["main"])
     s.add_argument("--develop", default=DEFAULTS["develop"])
     s.add_argument("--approvals", type=int, default=1, help="0 only when nobody else can approve")
@@ -618,11 +624,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if a.cmd == "setup":
-            if not a.user_said.strip():
-                raise SystemExit("--user-said is empty: git-flow is the user's choice")
             cfg = {**DEFAULTS, "main": a.main, "develop": a.develop, "approvals": a.approvals,
-                   "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check}
-            for n in setup(a.root, cfg, a.user_said, a.owners, Path(__file__).resolve().parent.parent / "assets"):
+                   "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check, **chosen(a.root, a.user_said)}
+            for n in setup(a.root, cfg, a.owners, Path(__file__).resolve().parent.parent / "assets"):
                 print(f"• {n}")
             return 0
         root = Path(__file__).resolve().parents[2]

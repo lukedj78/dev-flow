@@ -230,6 +230,10 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    Record it with `scrum/scripts/meta_tracker.py <root>/.workflow/meta.json choose --provider linear|jira|github`.
    Only on an autonomous run (§Autonomous runs below — nobody can answer) is it taken without asking: Linear, recorded
    as `Assumed:`.
+8c. **Come lavoriamo su Git: Git flow o liberi?** — ask it with `AskUserQuestion`, right after the tracker. The two
+   options, which one to recommend and why: `dev-flow/references/stack-decisions.md` §How the project uses Git. Record
+   it with `dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`; the scaffold
+   is refused without it. On an autonomous run: `--model free --assumed "<why>"`, listed as `Assumed:`.
 
 If the user pastes a long brief, parse it and ask only the unanswered questions. Don't make them re-state things they already wrote.
 
@@ -238,7 +242,7 @@ If the user pastes a long brief, parse it and ask only the unanswered questions.
 When no one can answer — a background or `claude -p` session, a batch rebuild from a brief, or the user said "don't ask, go end-to-end" (the detection rule is `dev-flow` §Autonomous runs: when in doubt, it is interactive) — do not stall on the interview and do not invent:
 
 1. Answer each question **from the brief**: the pasted idea, the converted document under `.workflow/_source/`, a transcript. Prefer the source's own words; cite the section, page or timestamp that decided it.
-2. Where the brief is silent, take the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → **no default**: write `needs a human: component library` (the gate refuses the wireframe approval and the scaffold without the user's choice); Q8 → `"tanstack-form"`; Q9 → `null`; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
+2. Where the brief is silent, take the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → **no default**: write `needs a human: component library` (the gate refuses the wireframe approval and the scaffold without the user's choice); Q8 → `"tanstack-form"`; Q9 → `null`; 8c → `free`; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
 3. Record every derived or defaulted answer in **`PRD.md` §Open questions** as `Assumed: <answer> — because <source | contract default>`, and in the `history` entry as `inputs.assumptions`. That list *is* the interview, deferred: the user reviews it instead of answering live.
 4. **No measurement without an explicit request.** If the brief does not ask to measure usage, leave `## Measurement` out and `stack.analytics` unset; do not record it as an open question.
 5. **Never derive the topology shape** when Q9 is `eve` (single app / monorepo / agent-only): write `needs a human: shape`, draft everything in the PRD that does not depend on it, and hand off.

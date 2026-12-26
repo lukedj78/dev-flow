@@ -310,12 +310,15 @@ class Setup(Repo):
         (self.r / ".claude/settings.json").write_text('{"hooks": {"PreToolUse": [{"matcher": "X", "hooks": []}]}}')
         (self.r / "AGENTS.md").write_text("# Mine\n")
         (self.r / ".workflow").mkdir()
-        (self.r / ".workflow/meta.json").write_text('{"phase": "scaffolded"}')
+        meta = self.r / ".workflow/meta.json"
+        meta.write_text(json.dumps({"phase": "scaffolded", "stack_config": {"git_flow": {
+            "model": "git-flow", "main": "main", "develop": "dev", "user_said": "git flow"}}}))
+        recorded = meta.read_text()
         (self.r / ".husky").mkdir()
         (self.r / ".husky/pre-push").write_text("pnpm test\n")
         self.run_setup("--owners", "@luca", "--prefix", "claude/")
         files = [p for p in self.r.rglob("*") if p.is_file() and ".git/" not in f"{p}"]
-        first = {p: p.read_text() for p in files if p.name != "meta.json"}
+        first = {p: p.read_text() for p in files}
         self.run_setup("--owners", "@luca")
         self.assertEqual(first, {p: p.read_text() for p in first})
         self.assertIn("claude/", json.loads((self.r / gf.CONFIG).read_text())["topic_prefixes"])
@@ -323,8 +326,18 @@ class Setup(Repo):
         self.assertTrue((self.r / "AGENTS.md").read_text().startswith("# Mine\n"))
         push = (self.r / ".husky/pre-push").read_text()
         self.assertLess(push.index("gitflow.py"), push.index("pnpm test"))
-        meta = json.loads((self.r / ".workflow/meta.json").read_text())
-        self.assertEqual((meta["phase"], meta["stack_config"]["git_flow"]["model"]), ("scaffolded", "git-flow"))
+        self.assertEqual(meta.read_text(), recorded)  # only dev-flow's own scripts write it
+        self.assertEqual(json.loads((self.r / gf.CONFIG).read_text())["develop"], "dev")
+
+    def test_setup_needs_the_users_choice(self) -> None:
+        def run(*a: str) -> int:
+            return subprocess.run([sys.executable, gf.__file__, "setup", str(self.r), *a], capture_output=True).returncode
+        self.assertNotEqual(run(), 0)
+        (self.r / ".workflow").mkdir()
+        for record in ({}, {"stack_config": {"git_flow": {"model": "free", "user_said": "libero"}}}):
+            (self.r / ".workflow/meta.json").write_text(json.dumps(record))
+            self.assertNotEqual(run("--user-said", "git flow"), 0)
+        self.assertFalse((self.r / ".github").exists())
 
     def test_the_installed_copy_works_and_the_git_hook_stops_a_push(self) -> None:
         self.run_setup()

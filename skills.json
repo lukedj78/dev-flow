@@ -199,6 +199,8 @@
         "debt_tests.py",
         "design_lint_gate.py",
         "founder_gate.py",
+        "git_flow.py",
+        "git_flow_gate.py",
         "init_workflow.py",
         "inventory.py",
         "inventory_gate.py",
@@ -218,6 +220,7 @@
         "test_design_lint_gate.py",
         "test_founder_gate.py",
         "test_gate_doors.py",
+        "test_git_flow_gate.py",
         "test_history.py",
         "test_inventory.py",
         "test_meta_digest.py",
@@ -237,7 +240,7 @@
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 342,
+      "skill_md_lines": 343,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -293,7 +296,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 110,
+      "skill_md_lines": 112,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -310,7 +313,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 457,
+      "skill_md_lines": 461,
       "bundle": "dist/prd-from-idea.skill"
     },
     {

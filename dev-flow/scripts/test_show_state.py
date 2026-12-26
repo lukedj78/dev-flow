@@ -482,6 +482,14 @@ class GitFlow(unittest.TestCase):
 
     CHOSEN = {"stack_config": {"git_flow": {"model": "git-flow", "main": "main", "develop": "dev"}}}
 
+    def test_open_question_before_the_scaffold_only(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIn("not decided", ss.git_line({"phase": "prd_drafted"}, Path(d)))
+            self.assertIn("not decided", ss.git_line({"phase": "design_extracted"}, Path(d)))
+            self.assertIsNone(ss.git_line({"phase": "idea_captured"}, Path(d)))
+            self.assertIsNone(ss.git_line({"phase": "prd_drafted", "stack_config": {"git_flow": {"model": "free"}}},
+                                          Path(d)))
+
     def test_silent_when_never_chosen(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(ss.git_line({"phase": "deployed"}, Path(d)))

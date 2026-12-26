@@ -29,9 +29,11 @@ in the wild.
 | Versioned releases, a release window or client acceptance, store releases, several versions supported | **git-flow** |
 | A monorepo whose packages release on independent versions | GitHub flow: the gate here knows one version per repository |
 
-Recommend one with its reason and wait for the user's words; `setup` stores them. In an autonomous run, write
-"needs a human: branching model" and stay on the current flow. For GitHub flow, stop here: protect `main`
-(`docs/loop-engineering.md` §2) and install nothing.
+On a dev-flow project the user usually chose already, before the scaffold: read `meta.json#stack_config.git_flow` and
+do not ask again. Otherwise recommend one with its reason, wait for the user's words, and record them with
+`dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`; `setup` refuses a
+dev-flow project without that record. In an autonomous run take `free` with `--assumed`. For `free`, stop here:
+install nothing; GitHub flow is the habit to suggest, with `main` protected (`docs/loop-engineering.md` §2).
 
 ## Step 2 — Set it up
 
@@ -42,10 +44,10 @@ Read `references/enforcement.md` first: it says what each layer stops and what i
 2. Create the integration branch if it is missing: `git push origin origin/main:refs/heads/develop`.
 3. On a `chore/git-flow` branch cut from `develop`:
    ```bash
-   python3 <skills>/git-flow/scripts/gitflow.py setup <root> --user-said "<their words>" \
+   python3 <skills>/git-flow/scripts/gitflow.py setup <root> \
      --owners @<reviewer> --prefix claude/ --check <the CI job that must pass>
    ```
-   `--prefix` once per prefix the project's agents and bots use; `--check` once per required CI job, spelled as
+   Without `.workflow/meta.json`, add `--user-said "<their words>"`. `--prefix` once per prefix the project's agents and bots use; `--check` once per required CI job, spelled as
    the pull request shows it.
 4. Point the project's CI at the new branches: `pull_request` with no `branches` filter, `push` on `main` and `develop`.
 5. Open the pull request to `develop` and let the user merge it.
@@ -105,6 +107,6 @@ for the project, the user changes it through a reviewed pull request to `.github
 ## Contract
 
 Writes `.github/git-flow/`, `.github/workflows/git-flow.yml`, a `PreToolUse` hook in `.claude/settings.json`, a
-`pre-push` hook, a block in `AGENTS.md`, and `meta.json#stack_config.git_flow`
-(`dev-flow/references/contracts.md`). Append a `history` entry with `update_meta.py`. Never changes `phase`. Works
+`pre-push` hook and a block in `AGENTS.md`. Reads `meta.json#stack_config.git_flow`, which only
+`dev-flow/scripts/git_flow.py` writes (`dev-flow/references/contracts.md`). Append a `history` entry with `update_meta.py`. Never changes `phase`. Works
 without `.workflow/`.
