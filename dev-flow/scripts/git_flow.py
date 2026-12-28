@@ -19,8 +19,8 @@ first phase with code without it.
 `--protections` is who turns GitHub's rules on once the setup is merged: `agent` (nobody is asked again) or `user`
 (the agent hands over the command). It is part of the same question, and `show_state.py` shows it until `verified`.
 
-`repo` is the one step for GitHub's settings: the default branch, merge commits only, merged branches deleted by GitHub,
-and the rulesets once git-flow's gate is in the repository. It changes only what differs, reads it back, records it.
+`repo` is git-flow's one step for GitHub's settings: the default branch, merged branches deleted by GitHub, and the
+rulesets once the gate is in the repository. It changes only what differs, reads it back, records it.
 Exit 0: as it must be. 1: something is missing (named). 2: no access, and it prints the line for the user.
 """
 
@@ -39,9 +39,7 @@ import git_flow_gate  # noqa: E402
 import meta_io  # noqa: E402
 
 # with git-flow, as in git-flow/scripts/gitflow.py (SETTINGS): a test keeps the two equal
-SETTINGS = {"git-flow": {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
-                         "allow_rebase_merge": False},
-            "free": {"delete_branch_on_merge": True}}
+SETTINGS = {"delete_branch_on_merge": True}
 BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 
 
@@ -142,21 +140,20 @@ def paste(repo: str, want: dict) -> str:
 
 def _settings(a: argparse.Namespace, d: dict) -> int:
     """The settings that need nothing in the repository but its branches."""
-    want = dict(SETTINGS[d["model"]])
-    if d["model"] == "git-flow":
-        want["default_branch"] = dev = d.get("develop") or "develop"
-        _, err = _gh(f"repos/{a.repo}/branches/{dev}")
-        if err:
-            print(f"{dev} is not readable on {a.repo} ({err}). Push the first commit, then "
-                  f"git push origin origin/{d.get('main') or 'main'}:refs/heads/{dev}, and run this again", file=sys.stderr)
-            return 2
+    dev = d.get("develop") or "develop"
+    want = {**SETTINGS, "default_branch": dev}
+    _, err = _gh(f"repos/{a.repo}/branches/{dev}")
+    if err:
+        print(f"{dev} is not readable on {a.repo} ({err}). Push the first commit, then "
+              f"git push origin origin/{d.get('main') or 'main'}:refs/heads/{dev}, and run this again", file=sys.stderr)
+        return 2
     info, err = _gh(f"repos/{a.repo}")
     if err:
         print(f"NOT CHECKED: {err}", file=sys.stderr)
         return 2
     change = {k: v for k, v in want.items() if info.get(k) != v}
     if change and a.apply:
-        if d["model"] == "git-flow" and (d.get("protections") or {}).get("by") != "agent":
+        if (d.get("protections") or {}).get("by") != "agent":
             print(f"the user kept this step. Their line, safe to run again:\n\n{paste(a.repo, want)}", file=sys.stderr)
             return 2
         _, err = _gh(f"repos/{a.repo}", "PATCH", change)
@@ -181,8 +178,11 @@ def cmd_repo(a: argparse.Namespace) -> int:
         print("git-flow or free was not chosen yet: the settings depend on it "
               "(references/stack-decisions.md §How the project uses Git)", file=sys.stderr)
         return 1
+    if d["model"] == "free":
+        print("free: dev-flow asks nothing of the repository's settings")
+        return 0
     script, seen = a.root / git_flow_gate.INSTALLED[0], {}
-    if d["model"] == "git-flow" and script.is_file():
+    if script.is_file():
         run = [sys.executable, "-I", str(script.resolve())]
         if a.apply:
             code = subprocess.run([*run, "protect", "--repo", a.repo, "--apply", "--agent"], cwd=a.root).returncode
@@ -196,8 +196,7 @@ def cmd_repo(a: argparse.Namespace) -> int:
         code = _settings(a, d)
         if code:
             return code
-        if d["model"] == "git-flow":
-            print("settings in place. The rules come with the gate: git-flow's setup, then this command again")
+        print("settings in place. The rules come with the gate: git-flow's setup, then this command again")
 
     def note(d: dict, now: str) -> None:
         d["repository"] = {"name": a.repo, "checked_at": now}

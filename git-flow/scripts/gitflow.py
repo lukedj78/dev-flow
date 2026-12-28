@@ -51,8 +51,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
-SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
-            "allow_rebase_merge": False}
+SETTINGS = {"delete_branch_on_merge": True}
 SEMVER = r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
 BEGIN, END = "<!-- BEGIN:git-flow -->", "<!-- END:git-flow -->"
 
@@ -512,6 +511,8 @@ def verify(repo: str, cfg: dict) -> list[str]:
     if info.get("default_branch") != cfg["develop"]:
         out.append(f"with {info.get('default_branch')} as default branch, new pull requests point at the wrong base and "
                    f"'Closes #n' does nothing on {cfg['develop']}")
+    if info.get("allow_merge_commit") is False:
+        out.append("merge commits are disabled in the repository settings: nothing could be merged")
     try:
         have = [gh(f"repos/{repo}/rulesets/{r['id']}") for r in gh(f"repos/{repo}/rulesets?per_page=100")]
     except NotOnThisPlan:

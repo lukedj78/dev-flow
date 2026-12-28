@@ -119,7 +119,6 @@ one yes to git-flow, never a question of their own:
 | Setting | Why |
 |---|---|
 | default branch `develop` | pull requests start with the right base, the gate runs from there, `Closes #n` works |
-| merge commits only: squash and rebase off | the back-merge relies on the ancestry. On the free plan this is the one rule GitHub really enforces |
 | merged branches deleted by GitHub | nobody has to remember it (§After the merge, the branch goes) |
 
 **New repository**: at creation, by `project-infra-setup` or right after the user made it by hand. **Existing one**: the same

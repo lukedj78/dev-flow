@@ -513,15 +513,14 @@ class GitFlow(unittest.TestCase):
 
     def test_repository_settings_are_named_until_confirmed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
-            root, free = Path(d), {"model": "free"}
-            self.assertIsNone(ss.git_line({"stack_config": {"git_flow": free}}, root))  # not on GitHub
+            root, choice = Path(d), self.CHOSEN["stack_config"]["git_flow"]
+            self.assertNotIn("NOT confirmed (default", ss.git_line(self.CHOSEN, root))  # not on GitHub
             (root / ".git").mkdir()
             (root / ".git/config").write_text('[remote "origin"]\n\turl = git@github.com:o/r.git\n')
             done = {"repository": {"name": "o/r", "checked_at": "2026-12-28T10:00:00Z"}}
-            for choice in (free, self.CHOSEN["stack_config"]["git_flow"]):
-                self.assertIn("NOT confirmed (default", ss.git_line({"stack_config": {"git_flow": choice}}, root))
-                self.assertNotIn("NOT confirmed (default",
-                                 ss.git_line({"stack_config": {"git_flow": {**choice, **done}}}, root) or "")
+            self.assertIn("NOT confirmed (default", ss.git_line(self.CHOSEN, root))
+            self.assertNotIn("NOT confirmed (default", ss.git_line({"stack_config": {"git_flow": {**choice, **done}}}, root))
+            self.assertIsNone(ss.git_line({"stack_config": {"git_flow": {"model": "free"}}}, root))
             (root / ".github/git-flow").mkdir(parents=True)
             (root / ".github/git-flow/gitflow.py").write_text("x")  # installed before the settings existed
             self.assertIn("setup again", ss.git_line(self.CHOSEN, root))

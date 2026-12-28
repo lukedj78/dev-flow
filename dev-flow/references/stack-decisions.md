@@ -68,8 +68,7 @@ with `AskUserQuestion`:
 >   e accendo su GitHub le regole che bloccano push diretti e merge senza controlli verdi e la cancellazione dei rami
 >   già uniti, senza chiederti altro.
 > - **Git flow, le protezioni le attivo io**: lo stesso, ma l'ultimo passo resta a te: ti do il comando pronto.
-> - **Liberi**: nessuna regola imposta. Un branch per attività e pull request su `main`, come sempre. Su GitHub accendo
->   solo la cancellazione dei rami già uniti.
+> - **Liberi**: nessuna regola imposta. Un branch per attività e pull request su `main`, come sempre.
 
 Put the recommended one first, with its reason in the description. **Git flow** when the brief shows versioned
 releases, store releases, client acceptance before going live, more than one version supported, or several people or

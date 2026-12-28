@@ -26,13 +26,13 @@ covers them: do not ask again.
 git push origin origin/main:refs/heads/develop        # with git-flow only, when develop is missing
 python3 <skills>/dev-flow/scripts/git_flow.py repo <root> --repo <owner>/<name> --apply
 ```
-- **git-flow**: `develop` as default branch, merge commits only, merged branches deleted by GitHub. The rulesets need the gate:
-  the same command adds them after `git-flow`'s setup, where the plan has them. **free**: only the deletion of merged branches.
+- **git-flow**: `develop` as default branch, merged branches deleted by GitHub. The rulesets need the gate:
+  the same command adds them after `git-flow`'s setup, where the plan has them. **free**: nothing to set.
 - **The user creates the repository** (they often do, and an agent's environment may not have the access): push, then run the
   command. Exit 2 prints one line for them, filled in, safe to paste again; when they say it is done, run it without
   `--apply` to read it back. If they must create it anyway, give them the creation and that line together, once.
 - **A repository that already exists**: the same command. It changes only what differs.
-- `show_state.py` names this step on every project whose remote is GitHub, until it has been read back.
+- `show_state.py` names this step on every git-flow project whose remote is GitHub, until it has been read back.
 
 The issues come next, from the `scrum` skill's Setup on the chosen tracker (on GitHub `scrum/scripts/github_sync.py`, which records each issue in `meta.json#tracker.issue_map` and migrates an old `.workflow/github-issues.json` first, so nothing is created twice). The old `make_issues.py` command still works and runs it. A comma breaks a GitHub label (HTTP 422), so area labels strip commas from the epic name (`Epic: Search, filters` → `area: search filters`).
 
