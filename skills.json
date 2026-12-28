@@ -498,7 +498,7 @@
         "book.py",
         "test_book.py"
       ],
-      "skill_md_lines": 143,
+      "skill_md_lines": 144,
       "bundle": "dist/release-testing.skill"
     },
     {
