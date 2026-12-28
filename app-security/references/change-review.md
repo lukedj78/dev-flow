@@ -11,7 +11,7 @@ pinned copy of `full-audit.md` §2. The night version, on what landed in 24 hour
 |---|---|---|
 | Time | 5 to 24 seconds, usually under 10; the two run together | 11 to 27 seconds on a small change, about a minute on 33 files |
 | Tokens | about 55,000 for each reader, most of it the agent's own start | 77,000 to 107,000 |
-| When | 48 of 53 merged pull requests; the other 5 were documents or generated files | 17 of 53: 15 on a doubt, 2 too large for the quick read |
+| When | 48 of 53 merged pull requests; the other 5 were documents or tests | 17 of 53: 15 on a doubt, 2 too large for the quick read |
 
 *Holes: 20, invented by an agent that had not seen these rules. The two readers sent all 20 to the review. Nine older ones, written with these
 rules in hand, all went on too, with one reader. One reader alone let one
@@ -27,7 +27,7 @@ nothing is there. What gets past it is for the nightly review, the review before
 Right after the pull request is opened or gets new commits, **while the CI runs, never after it**: nobody waits for
 one and then for the other. Not on a draft that is still changing every few minutes.
 
-**Run `start` on every pull request, also on the ones that look harmless.** Only documents, tests and generated files need no
+**Run `start` on every pull request, also on the ones that look harmless.** Only documents, tests and pictures need no
 reader, and it says so on the pull request by itself; a text that gives orders to an agent is not a document. Not on a release or a
 back-merge: they carry what was judged already.
 

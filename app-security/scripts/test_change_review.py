@@ -96,8 +96,12 @@ class Quick(Fixture):
         self.assertEqual(packet, (self.out / "packets/quick-2.md").read_text())
         self.assertFalse((self.out / "packets/change.md").exists())
 
-    def test_documents_tests_and_generated_files_need_nothing(self):
+    def test_documents_tests_and_pictures_need_nothing(self):
         self.assertEqual(self.begin({"docs/a.md": "x", "tests/auth.test.ts": "x", "public/a.png": "x", ".workflow/meta.json": "{}"})[0], cr.NOTHING)
+
+    def test_code_that_runs_is_read_wherever_it_sits(self):
+        for name in ("app/test/page.tsx", "vendor/pay/index.js", "public/lib.min.js", "dist/index.js"):
+            self.assertEqual(self.begin({name: "x"})[0], 0, name)
 
     def test_orders_for_an_agent_are_not_a_document(self):
         for name in ("AGENTS.md", "agent/instructions.md", ".claude/agents/fixer.md"):
