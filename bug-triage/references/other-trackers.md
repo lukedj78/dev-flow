@@ -30,8 +30,8 @@ trackers do not say who may write to the code. A bug triaged with another accoun
 - **What the queue takes**: on Jira type Bug or the bug label; on Linear the bug label, or no label and no cycle.
 - **The board**: `fix.py` moves the issue as the work goes: claimed, in review, done, back to do when dropped. Forward only,
   with the names in `meta.json#scrum.states`. `triage.py` closes duplicates and unanswered questions as canceled.
-- **Security**: `file --security` refuses. A hole goes on the tracker only if everyone who can read the project may know it:
-  tell the user.
+- **Security**: with private code a hole is a normal issue, read by everyone who can open the project. With public code it goes to
+  the private repository: `references/security.md`.
 
 ## By hand
 

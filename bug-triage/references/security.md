@@ -1,0 +1,49 @@
+# A security hole
+
+A public issue tells everyone before the fix exists. An issue nobody can see gets lost. So the hole is a normal issue in a
+private place, and only the user lets the fix out.
+
+| The code is | The hole goes |
+|---|---|
+| in a private repository | in the normal queue, like any bug |
+| public, and users have the hole | in the owner's private repository, `security-reports`: one for all their projects |
+| public, and no user has it (`--published v1.2.0:works`, tried) | in the normal queue. Not when real data or a password was exposed on the way: then it counts as published |
+
+`triage.py file --security --title T --body-file B --key K` picks the place. It checks every time that the private repository
+is private, and refuses otherwise. With bugs on Jira or Linear and public code, the hole goes to `security-reports` too:
+the pull request that fixes it is public.
+
+## The private repository, once
+
+`https://github.com/new?owner=<owner>&name=security-reports&visibility=private`: the user creates it, free, with that one
+click, or the agent does if its environment may. Another name: `BUG_SECURITY_REPO=owner/name` in the environment. The agent's
+environment needs access to it (Issues read and write). **When it is missing, `file --security` refuses with the link and
+`report` opens with `NOT CHECKED`**: tell the user that a security report waits, without a detail in public, and keep the
+details where only they read them until the place exists.
+
+## From there on
+
+Its number is `sec:12`, and every command takes it: `queue`, `apply`, `ready`, `report` read both places. Lists show number and
+link, never the title, because a list may end up in public.
+
+1. **Triage** as for any bug: reproduced, a second agent for S1 and S2. It goes to the user's lane only for the other
+   reasons of `SKILL.md` (nobody wrote the right behaviour, data to repair, people to tell).
+2. **The fix** is prepared, proved and read by a second agent in private (`bug-fix` §A security fix).
+3. **The user's one step**: "publish the fix?", with what could happen, to whom, and which version it goes in.
+4. A public pull request that does not say why, merged as soon as its checks are green, and the new version at once. Until
+   then the change can be read by anyone: minutes, not days.
+
+**Already on a public issue**: `hold N`, which adds only `triage: to confirm`, no comment and no severity, then `file --security
+--key issue-N`. When the fix is published, `shipped N --commit …` closes the public one.
+
+**A secret in an issue or a log**: tell the user to revoke it, never copy it. Editing the issue does not hide it.
+
+**Nothing of this runs on GitHub Actions of a public repository**: its log is public. The scripts refuse there and the report
+says so. A scheduled agent elsewhere can do it, with access to the private repository.
+
+## Why not GitHub's private advisory
+
+It exists for this, and on 2026-12-28 it did not fit: checks do not run in its
+[private fork](https://docs.github.com/en/code-security/tutorials/fix-reported-vulnerabilities/collaborate-in-a-fork), and an
+agent's environment could not open one. It stays the right tool to *announce* a hole after the fix, for a library
+that others install: that is the user's choice.

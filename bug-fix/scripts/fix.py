@@ -8,6 +8,12 @@
     fix.py gate    P  --repo O/N                          merge, or who has to act and why (reads only)
     fix.py merge   P  --repo O/N                          the gate, then the merge of exactly that commit
     fix.py drop    N  --repo O/N --text-file F [--ask "…"]   first time: another agent tries; then: the user
+
+A security hole (`sec:12`) is fixed in private and shown to nobody before the user's yes:
+    fix.py claim sec:12 · prove --base … --private sec:12 · review sec:12 --verdict ok   before any push, marks on the private issue
+    fix.py publish sec:12 --repo O/N --user-said "…"       the yes: now push, and open a pull request that does not say why
+    fix.py gate|merge P --private sec:12                   the same gate, with the bug and its marks read in private
+
     fix.py setup   --checks lint [--checks e2e …] --user-said "…" [--max-logic 120] [--delicate GLOB …]
 
 `setup` writes `.github/bug-fix.json`, the user's standing yes to merges without them. It is read from the base branch,
@@ -43,6 +49,8 @@ GUARDS = (".github/*", ".claude/*", ".husky/*", ".githooks/*", "CODEOWNERS", "*/
 DELICATE = ("*auth*", "*login*", "*signin*", "*sign-in*", "*session*", "*permission*", "*role*", "*middleware*",
             "*proxy.ts", "*payment*", "*checkout*", "*billing*", "*invoice*", "*stripe*", "*price*", "*pricing*",
             "*migration*", "*schema*", "*drizzle/*", "*webhook*", "*package.json", "*lock*", "*.env*")
+TELLS = re.compile(r"\bsec:\d+|security-reports|\bsecurity|\bsicurezza|vulnerab|exploit|\bCVE-|\bGHSA-|\bXSS\b|\bCSRF\b"
+                   r"|injection|\bfalla\b|\bleak", re.I)
 NO_ANSWER = ("cancelled", "timed_out", "stale", "startup_failure")
 SKIPS = re.compile(r"\b(it|test|describe)\.(skip|only|todo|fixme)\b|\bx(it|describe)\("
                    r"|@pytest\.mark\.(skip|xfail)|unittest\.skip")
@@ -134,18 +142,39 @@ def prove(base: str, tests: list, run: str) -> dict:
 
 
 # --- the pull request -----------------------------------------------------------------------------------------
+def marks_in(comments: list) -> list:
+    return [json.loads(m.group(1)) for c in comments if (m := MARK.match(c["body"] or ""))
+            and (c.get("author_association") in tr.TRUSTED or (c.get("user") or {}).get("type") == "Bot")]
+
+
+def note(b: tr.Tracker, n: str, state: dict, text: str) -> None:
+    """A mark about a private bug, on the private issue: the pull request is public."""
+    b.issue(n)   # this project's, and still open
+    b.comment(n, f"<!-- bug-fix {json.dumps(state, sort_keys=True).replace('>', chr(92) + 'u003e')} -->\n{text}")
+
+
+def publish(b: tr.Tracker, n: str, words: str) -> str:
+    """The user's yes to let a security fix out. Only for one that is proved and read, on the same commit."""
+    i, marks = b.issue(n), marks_in(b.comments(n))
+    proof = next((m for m in reversed(marks) if m["kind"] == "proof"), None)
+    seen = next((m for m in reversed(marks) if m["kind"] == "review"), None)
+    if not proof or not seen or proof["sha"] != seen["sha"] or seen["verdict"] == "no":
+        raise Refused(f"{n} has no fix that is proved and read by a second agent on the same commit: ask when it does")
+    note(b, n, {"kind": "publish", "sha": seen["sha"]}, f"**→** {words}")
+    b.drop(n, i, [tr.PUBLISH])
+    return (f"{n}: {seen['sha'][:9]} may go out. Push it, open the pull request without saying that it is a security fix, and "
+            f"merge it as soon as `fix.py gate <P> --private {n}` says so: until the version is out, the change can be read")
+
+
 class Pull:
-    def __init__(self, t: tr.Tracker, n: int):
+    def __init__(self, t: tr.Tracker, n: int, private: tuple | None = None):
         self.t, self.n = t, n
         self.pr = t.api("GET", f"repos/{t.repo}/pulls/{n}")
         if self.pr["state"] != "open":
             raise Refused(f"pull request {n} is not open")
         self.sha, self.base = self.pr["head"]["sha"], self.pr["base"]["ref"]
-        self.marks: list = []
-        for c in t.comments(n):
-            m = MARK.match(c["body"] or "")
-            if m and (c.get("author_association") in tr.TRUSTED or (c.get("user") or {}).get("type") == "Bot"):
-                self.marks.append(json.loads(m.group(1)))
+        self.private = private   # (where, which bug), when the bug is not to be named in public
+        self.marks = marks_in(private[0].comments(private[1]) if private else t.comments(n))
 
     def mark(self, kind: str) -> dict | None:
         """The last one of its kind, only if it speaks of the commit that would be merged."""
@@ -168,6 +197,8 @@ class Pull:
         return json.loads(base64.b64decode(got["content"]))
 
     def bugs(self, b: tr.Tracker) -> list:
+        if self.private:
+            return [self.private[1]]
         return b.closes(re.sub(r"<!--.*?-->", "", self.pr.get("body") or "", flags=re.S))
 
 
@@ -175,20 +206,29 @@ def hit(path: str, globs) -> str | None:
     return next((g for g in globs if fnmatch.fnmatch(path.lower(), g.lower())), None)
 
 
-def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None) -> tuple[str, list]:
+def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None) -> tuple[str, list]:
     """('merge' | 'fix' | 'review' | 'user', reasons). `fix` and `review` are an agent's work, `user` is not.
     `t` is GitHub, where the pull request is; `b` is where the bugs are, when that is somewhere else."""
     b = b or t
-    p = Pull(t, n)
+    p = Pull(t, n, (b, private) if private else None)
     cfg = p.file(CONFIG) or {}
     user, review, fix = [], [], []
+    allowed = private and any(m["kind"] == "publish" for m in p.marks)   # this yes covers the merge and the release
+    if private:
+        if not allowed:
+            user.append(f"{private} waits for the user's yes to publish the fix (`fix.py publish`)")
+        said = [p.pr.get("title") or "", p.pr.get("body") or "", p.pr["head"].get("ref") or "",
+                *(c["commit"]["message"] for c in t.pages(f"pulls/{n}/commits"))]
+        told = sorted({m.group(0) for text in said for m in TELLS.finditer(re.sub(r"https://claude\S+", "", text))})
+        if told:
+            fix.append(f"it tells that it is a security fix ({', '.join(told)}): describe the right behaviour instead")
 
     if p.pr["head"]["repo"] is None or p.pr["head"]["repo"]["full_name"].lower() != t.repo.lower():
         user.append("it comes from a fork")
-    if not cfg.get("auto_merge"):
+    if not cfg.get("auto_merge") and not allowed:
         user.append(f"no {CONFIG} on {p.base}: this project has not said yes to merges without the user")
     flow = p.file(".github/git-flow/config.json")
-    if flow and p.base == flow.get("main", "main"):
+    if flow and p.base == flow.get("main", "main") and not allowed:
         user.append(f"it goes to {p.base}: with git-flow that is a release, and a release is the user's")
 
     bugs = p.bugs(b)
@@ -230,7 +270,7 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None) -> tuple[str, list]
     if not seen:
         review.append("no second agent has read this commit"
                       + (f"; it must say whether the rules change in {', '.join(delicate)}" if delicate else ""))
-    elif seen["verdict"] == "rules":
+    elif seen["verdict"] == "rules" and not allowed:   # they were told, and said publish
         user.append("the second agent says it changes a business rule")
     elif seen["verdict"] == "no":
         fix.append("the second agent refused it: read its comment")
@@ -270,19 +310,19 @@ def checks(t: tr.Tracker, sha: str) -> list:
         page += 1
 
 
-def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None) -> str:
+def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None) -> str:
     b = b or t
-    verdict, why = gate(t, n, b)
+    verdict, why = gate(t, n, b, private)
     if verdict != "merge":
         raise Refused(f"not mergeable by an agent ({verdict}): " + "; ".join(why))
-    p = Pull(t, n)
+    p = Pull(t, n, (b, private) if private else None)
     method = "merge" if p.file(".github/git-flow/config.json") else (p.file(CONFIG) or {}).get("method", "squash")
     # `sha` makes GitHub refuse if anyone pushed after the gate read it
     got = t.api("PUT", f"repos/{t.repo}/pulls/{n}/merge", {"sha": p.sha, "merge_method": method})
     bug = p.bugs(b)[0]
     left = moved(b, bug, "done")
     try:
-        b.drop(bug, b.any_issue(bug), [DOING, AGAIN])
+        b.drop(bug, b.any_issue(bug), [DOING, AGAIN, tr.PUBLISH])
     except (Refused, RuntimeError) as e:   # the merge is done: never report it as failed
         left += f". {tr.ref(bug)} keeps the label {DOING!r}: {e}"
     return f"pull request {n} merged into {p.base} as {got['sha'][:9]}; now watch the checks on {p.base}{left}"
@@ -303,10 +343,13 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = {}
-    for name in ("claim", "drop", "review", "gate", "merge"):
+    for name in ("claim", "drop", "review", "publish", "gate", "merge"):
         c[name] = sub.add_parser(name)
-        c[name].add_argument("number", type=tr.issue_id if name in ("claim", "drop") else int)
+        c[name].add_argument("number", type=int if name in ("gate", "merge") else tr.issue_id)
         c[name].add_argument("--repo", required=True)
+        if name in ("gate", "merge"):
+            c[name].add_argument("--private", type=tr.issue_id, metavar="sec:N", help="the security bug it fixes")
+    c["publish"].add_argument("--user-said", required=True)
     c["drop"].add_argument("--text-file", required=True)
     c["drop"].add_argument("--ask", metavar="QUESTION")
     c["review"].add_argument("--verdict", required=True, choices=("ok", "rules", "no"))
@@ -316,6 +359,7 @@ def main(argv=None) -> int:
     s.add_argument("--tests", nargs="+", required=True)
     s.add_argument("--run", required=True)
     s.add_argument("--pr", type=int)
+    s.add_argument("--private", type=tr.issue_id, metavar="sec:N", help="record the proof there: nothing is pushed yet")
     s.add_argument("--repo")
     s = sub.add_parser("setup")
     s.add_argument("--checks", action="append", required=True, help="a CI job that must be green, as GitHub shows it")
@@ -330,7 +374,14 @@ def main(argv=None) -> int:
         meta = a.root / ".workflow" / "meta.json"
         meta = json.loads(meta.read_text("utf-8")) if meta.exists() else {}
         t = tr.Tracker(getattr(a, "repo", None) or "", meta)
-        bugs = lambda: tr.tracker(t.repo, meta)  # noqa: E731  only the commands that read a bug need its credentials
+        secret = getattr(a, "private", None) or (a.number if tr.is_private(getattr(a, "number", None)) else None)
+        if secret and not tr.is_private(secret):
+            raise Refused(f"{secret} is not a private report: sec:12")
+        if a.cmd == "publish" and not secret:
+            raise Refused("publish is for a security fix: sec:12. Another fix needs no yes to go out")
+        if secret and not t.repo:
+            raise Refused("--private needs --repo")
+        bugs = lambda: tr.holder(t.repo, meta, secret)  # noqa: E731  only the commands that read a bug need its credentials
         if a.cmd == "claim":
             print(json.dumps(claim(bugs(), a.number), ensure_ascii=False, indent=1))
         elif a.cmd == "drop":
@@ -338,26 +389,38 @@ def main(argv=None) -> int:
         elif a.cmd == "prove":
             if a.pr and not a.repo:
                 raise Refused("--pr needs --repo")
+            if a.pr and secret:
+                raise Refused("--private or --pr: the proof of a security fix is recorded before anything is public")
             os.chdir(a.root)
             got = prove(a.base, a.tests, a.run)
             print(f"proved on {got['sha'][:9]}. Without the fix (exit {got['red']}) the test said:\n{got.pop('out')}\n"
                   "Read it: it must fail for the bug, not for an import or a missing file.")
-            if a.pr:
+            if secret:
+                note(bugs(), secret, got, f"`{a.run}`: ✗ → ✓ ({', '.join(a.tests)})")
+            elif a.pr:
                 pull = Pull(t, a.pr)
                 if pull.sha != got["sha"]:
                     raise Refused(f"pull request {a.pr} is at {pull.sha[:9]}: push this commit first")
                 pull.say(got, f"`{a.run}`: ✗ → ✓ ({', '.join(a.tests)})")
                 print("".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())).lstrip(". "))
+        elif a.cmd == "review" and secret:
+            b, sha = bugs(), git("-C", str(a.root), "rev-parse", "HEAD").strip()
+            note(b, secret, {"kind": "review", "sha": sha, "verdict": a.verdict}, f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
+            if a.verdict != "no":
+                b.add(secret, [b.ensure(tr.PUBLISH, "0e8a16")])
+            print(f"recorded on {secret} for {sha[:9]}" + ("" if a.verdict == "no" else ": now the user, `fix.py publish`"))
+        elif a.cmd == "publish":
+            print(publish(bugs(), secret, tr.said(a.user_said)))
         elif a.cmd == "review":
             pull = Pull(t, a.number)
             pull.say({"kind": "review", "sha": pull.sha, "verdict": a.verdict},
                      f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
             print(f"recorded on {pull.sha[:9]}" + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
         elif a.cmd == "gate":
-            verdict, why = gate(t, a.number, bugs())
+            verdict, why = gate(t, a.number, bugs(), secret)
             print(verdict + "\n" + "\n".join(f"- {x}" for x in why))
         elif a.cmd == "merge":
-            print(merge(t, a.number, bugs()))
+            print(merge(t, a.number, bugs(), secret))
         else:
             print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method))
     except Refused as e:

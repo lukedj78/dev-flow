@@ -83,6 +83,8 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
 - **Token.** Triage: Issues read and write, Contents read; no push, no admin. On GitHub Actions the generated workflow
   has exactly that, so "triage never touches code" is a fact. Where the job acts as the user (Claude's scheduled
   tasks), it is only an instruction in the prompt: branch protection is what holds.
+- **Security reports** of a public repository: the job also needs Issues read and write on the private one
+  (`references/security.md`). On GitHub Actions it does without, and says so.
 - **Reproducing** happens on a local build or a preview with test accounts. No production credentials in the job.
 - `BUG_TRIAGE_UNATTENDED` keeps an honest agent from answering for the user. It is not a lock.
 - **An S1 in production** should not wait for the morning summary: if the job has a way to reach the user (a push, a

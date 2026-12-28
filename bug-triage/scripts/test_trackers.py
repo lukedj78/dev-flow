@@ -277,8 +277,13 @@ class Flow:
         a, b = self.bug(), self.bug("other")
         tr.duplicate(self.t, b, a, "same cause", second_agrees=True)
         self.assertEqual(self.t.any_issue(b)["state"], "closed")
-        with self.assertRaisesRegex(tr.Refused, "tell the user"):
-            tr.file(self.t, "x", "y", "k:1", security=True)
+        code = {"private": True}
+        with mock.patch.object(tr, "gh_api", lambda *a: code), mock.patch.dict(os.environ):
+            os.environ.pop("GITHUB_ACTIONS", None)
+            self.assertIn("created", tr.file(self.t, "x", "y", "k:1", security=True))   # private code: only members read it
+            code["private"] = False   # public code: not even here, and security-reports itself answers "public"
+            with self.assertRaisesRegex(tr.Refused, "is PUBLIC"):
+                tr.file(self.t, "x", "y", "k:2", security=True)
 
     def test_the_board_goes_forward_only(self):
         n = self.bug()
