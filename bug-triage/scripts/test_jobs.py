@@ -81,7 +81,7 @@ class Jobs(unittest.TestCase):
         triage, fix = jobs.show(self.root, "o/n")
         self.assertEqual((triage["cron"], fix["cron"]),
                          ("CRON_TZ=Europe/Rome 30 23 * * *", "CRON_TZ=Europe/Rome 30 0 * * *"))
-        self.assertEqual((triage["also_on"], fix["also_on"]), ("issue opened", None))
+        self.assertEqual((triage["also_on"], fix["also_on"]), (jobs.EVENTS["github"], None))
         self.assertIn("bug-triage/SKILL.md", triage["prompt"])
         self.assertIn("Never push code", triage["prompt"])
         self.assertIn(".github/bug-fix.json", fix["prompt"])
@@ -256,6 +256,8 @@ class Jobs(unittest.TestCase):
         self.assertNotIn("BUG_FIX_TOKEN", triage)
         self.assertIn("types: [opened]", triage)
         self.assertNotIn("types: [opened]", fix)
+        self.assertIn("contains(github.event.issue.labels.*.name, 'triage: needs info')", triage)
+        self.assertNotIn("issue_comment", fix)
         self.assertIn("cron: '7 3 * * *'\n      timezone: \"Europe/Rome\"", fix)
         self.assertIn("BUG_FIX_TOKEN", fix)
         for bad in (("i", "agent -p", "KEY"), ("i", 'a "$PROMPT"', "sk-123"), ("i\nx", 'a "$PROMPT"', "KEY")):
@@ -267,8 +269,12 @@ class Jobs(unittest.TestCase):
             return
         for text in (triage, fix):
             steps = next(iter(yaml.safe_load(text)["jobs"].values()))["steps"]
-            self.assertEqual(steps[-1]["run"], 'agent -p "$PROMPT"')
-            self.assertEqual(steps[-1]["if"], "steps.work.outputs.any == 'yes'")
+            agent = steps[-2 if text is triage else -1]
+            self.assertEqual(agent["run"], 'agent -p "$PROMPT"')
+            self.assertEqual(agent["if"], "steps.work.outputs.any == 'yes'")
+        last = next(iter(yaml.safe_load(triage)["jobs"].values()))["steps"][-1]
+        self.assertIn("triage.py\" stop --repo", last["run"])
+        self.assertTrue(last["if"].startswith("always()"))   # also when the agent died
 
     def test_refusals(self):
         for bad in ({"at": "2"}, {"at": "24:00"}, {"tz": None}):

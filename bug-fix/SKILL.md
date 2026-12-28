@@ -57,7 +57,8 @@ other question asked once (`bug-triage/references/unattended.md`).
    under the new test, wants red, restores, and records the result on that commit. A change with no logic (copy, CSS)
    needs no proof; a screenshot before and after does the job.
 7. **Second agent.** A fresh one, given the pull request, the issue and `references/review.md`, **not your
-   explanation**. It writes `fix.py review P --verdict ok|rules|no`.
+   explanation**. It writes `fix.py review P --verdict ok|rules|no`. When `ready` says `kind: security`, the diff also gets the light
+   review of `app-security`.
 8. **Gate.** `fix.py gate P` answers with who acts next:
 
    | | Then |

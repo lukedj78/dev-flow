@@ -31,6 +31,9 @@ git -C ../try-develop rev-parse --short HEAD                      # the commit t
 `apply` works out the row from the two answers and writes both on the issue. What waits for the release is not in `ready`,
 so nobody fixes it twice, and `tidy` closes it when its fix reaches the published branch.
 
+**The fix is merged and its version is not out yet** (a hotfix waiting to be published): whatever the severity, `--fixed-by`,
+`--release` and `--tell` keep it out of `ready`. It closes when the tag of that version, or of a later release, has the commit.
+
 **The release looks at this**: `triage.py blockers` lists every open S1 and S2 the new version would still have, plus what is
 waiting for the user or not triaged. `git-flow` runs it before proposing a release and again before publishing it.
 A project without git-flow has one line: `--where`, and one version to try.
