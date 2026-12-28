@@ -172,24 +172,49 @@ class Quick(Fixture):
         good = npm("a", home + "a/-/a-1.0.0.tgz")
         self.assertEqual(said(good), "")
         self.assertEqual(said(npm("@a/b", home + "@a/b/-/b-1.0.0.tgz")), "")
-        self.assertEqual(said(npm("x", home + "a/-/a-1.0.0.tgz", more='"name": "a", ')), "")
-        self.assertIn("left-pad is downloaded from left-pat", said(npm("left-pad", home + "left-pat/-/left-pat-1.0.0.tgz")))
+        self.assertIn("another name", said(npm("x", home + "a/-/a-1.0.0.tgz", more='"name": "a", ')))
+        self.assertEqual(said(*[npm("x", home + "a/-/a-1.0.0.tgz", more='"name": "a", ')] * 2), "")
+        for odd in ("HTTPS://evil.example/a.tgz", "//evil.example/a.tgz", home + "a/-/../../b/-/b-1.0.0.tgz", home + "a/-/a-0.9.0.tgz", home + "a/-/a-1.0.0.tgz?x"):
+            self.assertIn(odd, said(npm("a", odd)))
+        self.assertIn("evil", said('{"packages": {}, "dependencies": {"a": {"version": "https://evil.example/a.tgz"}}}'))   # an older npm reads this part
+        self.assertEqual(said('{"packages": {"": {}, "packages/ui": {"version": "0.1.0"}, "node_modules/ui": {"resolved": "packages/ui", "link": true}}}'), "")
+        self.assertIn("comes from", said('{"packages": {"node_modules/ui": {"resolved": "../ui", "link": true}}}'))
+        self.assertIn("left-pad 1.0.0 is downloaded from", said(npm("left-pad", home + "left-pat/-/left-pat-1.0.0.tgz")))
         self.assertIn("evil.example", said(npm("a", "https://evil.example/a.tgz")))   # on the same line as its licence
         self.assertIn("evil.example", said(good.replace('"license"', '"dependencies": {}, "license"').replace(home, "https://evil.example/")))
         self.assertIn("characters", said(npm("a", "\\u0068ttps://evil.example/a.tgz")))
         self.assertIn("characters", said(good.replace(", ", ",\r ")))
-        self.assertIn("cannot be read", said("{broken"))
+        self.assertIn("not written as", said("{broken"))
         self.assertIn("its version did not", said(npm("a", home + "a/-/a-1.0.0.tgz", "sha512-two"), good))
         self.assertEqual(said(good, good), "")
         yarn = '"%s@^1.0.0":\n  version "1.0.0"\n  resolved "%s"\n  integrity %s\n'
         self.assertEqual(said(yarn % ("a", "https://registry.yarnpkg.com/a/-/a-1.0.0.tgz#1", "x"), file="yarn.lock"), "")
-        self.assertIn("downloaded from b", said(yarn % ("a", "https://registry.yarnpkg.com/b/-/b-1.0.0.tgz#1", "x"), file="yarn.lock"))
+        self.assertIn("downloaded from https://registry.yarnpkg.com/b/", said(yarn % ("a", "https://registry.yarnpkg.com/b/-/b-1.0.0.tgz#1", "x"), file="yarn.lock"))
         self.assertIn("evil.example", said(yarn % ("a", "https://evil.example/a.tgz", "x"), file="yarn.lock"))
         pnpm = "packages:\n\n  left@%s:\n    resolution: {integrity: %s}\n"
         self.assertIn("its version did not", said(pnpm % ("1.0.0", "b"), pnpm % ("1.0.0", "a"), "pnpm-lock.yaml"))
         self.assertEqual(said(pnpm % ("1.0.1", "b"), pnpm % ("1.0.0", "a"), "pnpm-lock.yaml"), "")
         self.assertIn("evil.example", said("packages:\n\n  a@1.0.0:\n    resolution: {tarball: https://evil.example/a.tgz}\n", file="pnpm-lock.yaml"))
-        self.assertIn("github:who/what", said('    "what": ["what@github:who/what#1", {}],\n', file="bun.lock"))
+        self.assertIn("not written as", said(pnpm % ("1.0.0", "a") + "  b@1.0.0:\n    resolution:\n      tarball: https://evil.example/b.tgz\n", file="pnpm-lock.yaml"))
+        self.assertIn("evil.example", said(pnpm % ("https://evil.example/a.tgz", "a"), file="pnpm-lock.yaml"))
+        newest = "---\n" + pnpm % ("1.0.0", "a") + "---\n" + '{"packages": {"a@%s": {"integrity": "sha512-x", %s}, }, }\n'   # pnpm 12
+        self.assertEqual(said(newest % ("1.0.0", '"optional": true'), file="pnpm-lock.yaml"), "")
+        self.assertEqual(said(newest % ("file:lib/a", '"optional": true'), file="pnpm-lock.yaml"), "")
+        self.assertIn("evil.example", said(newest % ("1.0.0", '"tarball": "https://evil.example/a.tgz"'), file="pnpm-lock.yaml"))
+        self.assertIn("comes from", said(newest % ("file:../a", '"optional": true'), file="pnpm-lock.yaml"))
+        self.assertIn("not written as", said(yarn % ("a", "https://registry.yarnpkg.com/a/-/a-1.0.0.tgz#1", "x") + '"b@1":\n    resolved "https://evil.example/b.tgz"\n', file="yarn.lock"))
+        berry = '"a@npm:^1.0.0":\n  version: 1.0.0\n  resolution: "%s"\n  checksum: 10/x\n'
+        self.assertEqual(said(berry % "a@npm:1.0.0", file="yarn.lock"), "")
+        self.assertIn("comes from b@npm", said(berry % "b@npm:1.0.0", file="yarn.lock"))
+        bun = '{"lockfileVersion": 1, "packages": {"%s": ["%s", "%s", {}, "sha512-x"],}}'
+        self.assertEqual(said(bun % ("a", "a@1.0.0", ""), file="bun.lock"), "")
+        self.assertEqual(said(bun % ("b/@a/c", "@a/c@1.0.0", ""), file="bun.lock"), "")
+        self.assertIn("github:who/what", said(bun % ("a", "a@github:who/what#1", ""), file="bun.lock"))
+        self.assertIn("evil.example", said(bun % ("a", "a@1.0.0", "https://evil.example/a.tgz"), file="bun.lock"))
+        self.assertIn("another name", said(bun % ("a", "b@1.0.0", ""), file="bun.lock"))
+        started = time.time()
+        said(yarn % ("a", "x", "x") + " \n" * 200_000, file="yarn.lock")
+        self.assertLess(time.time() - started, 5)
 
     def test_a_swapped_package_is_never_a_pass_even_with_two_clear_answers(self):
         self.begin({"package-lock.json": self.npm("a", "https://evil.example/a.tgz"), "lib/x.ts": "x"})
@@ -213,7 +238,7 @@ class Quick(Fixture):
         self.assertEqual(json.loads((self.out / "state.json").read_text())["unopened"], ["vendor/a.js"])
 
     def test_letters_that_hide_code_and_long_lines_are_shown(self):
-        self.begin({"lib/x.ts": "// note\r evil()\n// a\u202eb\u200bc\n" + "y" * (cr.LINE + 10) + "z\n"})
+        self.begin({"lib/x.ts": "// note\r evil()\n// a\u202eb\u200bc\u3164d\U000e0041\n" + "y" * (cr.LINE + 10) + "z\n"})
         packet = (self.out / "packets/quick-1.md").read_text().split(cr.QUICK_MARKER)[-1]
         self.assertIn("+// note\\u000d evil()", packet)
         self.assertIn("a\\u202eb\\u200bc", packet)
@@ -235,7 +260,7 @@ class Quick(Fixture):
         self.assertIn("data/x.bin: a binary file", packet)
 
     def test_a_change_to_the_checks_goes_straight_to_the_review(self):
-        for name in (".github/workflows/ci.yml", ".github/git-flow/gitflow.py", ".claude/settings.json", ".claude/agents/security-reader.md", "CODEOWNERS"):
+        for name in (".github/workflows/ci.yml", ".github/git-flow/gitflow.py", ".claude/settings.json", ".claude/agents/security-reader.md", "CODEOWNERS", ".github/workflows/deploy.test.yml"):
             self.assertIn("the checks themselves", self.begin({name: name})[1], name)
 
     def test_the_projects_list_counts_for_a_document_too(self):

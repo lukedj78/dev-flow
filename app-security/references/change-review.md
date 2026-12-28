@@ -22,6 +22,13 @@ still started the review on 39 of the 53. On a subscription all this uses the pl
 **It can still miss.** Twenty holes in one shop are not every hole, and "no doubt" means that two quick readers saw nothing, not that
 nothing is there. What gets past it is for the nightly review, the review before shipping and the full audit.
 
+**No list sends sign-in or payments to the review by itself**: such a list is what started it on two changes out of three. It is a
+choice, paid with trust in two small readers. A project that wants the review on every change to those files says so in `also`.
+
+**Lock files are judged by a rule, not by a reader.** Every new or changed package must come from the public registry, under its own
+name and version, and one that changed must have a new version. An alias, a fork, a private registry or a layout that the rule does
+not know is a doubt. The rule does not say whether a package of the public registry is honest: that is the dependency scan's work.
+
 ## When
 
 Right after the pull request is opened or gets new commits, **while the CI runs, never after it**: nobody waits for

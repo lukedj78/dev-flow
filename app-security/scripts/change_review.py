@@ -68,7 +68,11 @@ CONTROLS = re.compile(r"^\.github/(workflows/|git-flow/|bug-fix\.json$|security-
 SOURCE = re.compile(r"\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|php|cs|sh|sql|vue|svelte|astro|html?|css|json|ya?ml|toml)$", re.I)
 LOCK = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)$")
 # Shown by its number: a carriage return, a change of writing direction or a letter of no width makes code look like something else
-UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]")
+UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e"
+                    "\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\U000e0000-\U000e0fff]")
+PNPM_PLAIN = {"integrity", "engines", "dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta", "cpu", "os", "libc",
+              "hasBin", "bin", "deprecated", "bundledDependencies", "transitivePeerDependencies", "optional"}   # anything else may say where it comes from
+REGISTRY = re.compile(r"https://registry\.(?:npmjs\.org|yarnpkg\.com)/((?:@[\w.-]+(?:/|%2[fF]))?[\w.-]+)/-/([\w.+-]+)\.tgz(?:#\w+)?")
 QUICK_BYTES = 80_000   # about one read of an agent's tool. Above, it goes to the review, which knows how to say what it left out
 LINE = 1500   # and a longer line would be cut by the same tool
 QUICK = """You sort changes for a security reviewer. Below the line `{marker}` there is one change to a program. Answer one question:
@@ -142,7 +146,7 @@ def touched(root: Path, base: str, head: str) -> list[str]:
 
 def changed(root: Path, base: str, head: str) -> list[str]:
     """The files of the change that can alter what the program does."""
-    return [f for f in touched(root, base, head) if ORDERS.search(f) or not SKIP.search(f)]
+    return [f for f in touched(root, base, head) if ORDERS.search(f) or CONTROLS.search(f) or not SKIP.search(f)]
 
 
 def direct(cfg: dict, files: list[str], every: list[str]) -> dict[str, list[str]]:
@@ -154,53 +158,92 @@ def direct(cfg: dict, files: list[str], every: list[str]) -> dict[str, list[str]
     return {r: f for r, f in out.items() if f}
 
 
-def lock_entries(file: str, text: str) -> dict[str, tuple[str, str]]:
-    """{entry: (where it is downloaded from, integrity)}, an entry being a package with its version."""
+def lock_entries(file: str, text: str) -> dict[str, tuple[str, str, str, str]]:
+    """{entry: (name it is installed with, version, where it is downloaded from, integrity)}. ValueError when a part of the file
+    is not written as its tool writes it: an entry that this does not see would be one that nobody sees."""
+    out = {}
     if file.endswith(".json"):
-        lock, out = json.loads(text or "{}"), {}
-
         def walk(where: str, entries: dict) -> None:
             for key, e in entries.items():
-                if key and isinstance(e, dict):
-                    name = e.get("name") or key.rsplit("node_modules/", 1)[-1]
-                    out[f"{where}{key} {name}@{e.get('version')}"] = (str(e.get("resolved") or ""), str(e.get("integrity") or ""))
-                    walk(f"{where}{key} > ", e["dependencies"] if isinstance(e.get("dependencies"), dict) and "packages" not in lock else {})
-        walk("", lock.get("packages") or lock.get("dependencies") or {})
-        return out
-    if file.endswith("yarn.lock"):
-        blocks = re.findall(r'^("?(@?[^@\n"]+)@[^\n]*):\n((?:[ \t]+[^\n]*\n?)+)', text, re.M)
-        get = lambda body, key: (re.search(rf'^\s+"?{key}"?:? "?([^"\n]+)', body, re.M) or ["", ""])[1]
-        return {f"{key} {name}@{get(body, 'version')}": (get(body, "resolved") or get(body, "resolution"), get(body, "integrity") or get(body, "checksum"))
-                for key, name, body in blocks}
-    if file.endswith("pnpm-lock.yaml"):
-        return {k.strip("'\""): (body, body) for k, body in re.findall(r"^  (\S[^\n]*):\n    resolution: (\{[^\n]*\})", text, re.M)}
-    return {k: (line, line) for line in text.splitlines() for k in re.findall(r'^\s*"[^"]+": \["([^"]+@[^"]+)"', line)}
+                if not key:
+                    continue
+                address, version = str(e.get("resolved") or ""), str(e.get("version") or "")
+                if e.get("link") is True and re.fullmatch(r"(?!/|.*\.\.)[\w@./-]+", address):
+                    address = ""   # a package of this same repository
+                name = key.rsplit("node_modules/", 1)[-1] if "node_modules/" in key or where else str(e.get("name") or key)
+                if e.get("name") not in (None, name):
+                    address = f"{e['name']}, under another name"
+                out[where + key] = (name, version, address, str(e.get("integrity") or ""))
+                if where:
+                    walk(f"{where}{key} > ", e.get("dependencies") or {})
+        lock = json.loads(text or "{}")
+        walk("", lock.get("packages") or {})
+        walk("dependencies > ", lock.get("dependencies") or {})   # what an older npm reads, in the same file
+    elif file.endswith("bun.lock"):
+        for key, e in (json.loads(re.sub(r",(\s*[}\]])", r"\1", text or "{}")).get("packages") or {}).items():
+            name, version = re.fullmatch(r"(@?[^@]+)@(.*)", e[0]).groups()
+            inside = version.startswith("workspace:")
+            address = "" if inside or len(e) < 3 else str(e[1])
+            if key != name and not key.endswith("/" + name):
+                address = f"{name}, under another name"
+            out[key] = (key, "" if inside else version, address, str(e[-1]))
+    elif file.endswith("yarn.lock"):
+        for block in re.split(r"\n(?=[^\s#])", "\n" + text):
+            head, _, body = block.strip("\n").partition("\n")
+            if not head or head.startswith("#") or head == "__metadata:":
+                continue
+            fields = dict(re.findall(r'^  "?(version|resolved|resolution|integrity|checksum)"?:? "?([^"\n]*)"?$', body, re.M))
+            if not (named := re.fullmatch(r'"?(@?[^@"]+)@.*:', head)) or "version" not in fields:
+                raise ValueError(head[:80])
+            name, address = named.group(1), fields.get("resolved") or fields.get("resolution") or ""
+            if re.fullmatch(rf"{re.escape(name)}@(npm:\d[\w.+-]*|workspace:[\w@./-]+)", address):
+                address = ""
+            out[head] = (name, "" if "workspace:" in head else fields["version"], address, fields.get("integrity") or fields.get("checksum") or "")
+    else:   # pnpm: one or more documents in a file, the newest ones in JSON
+        for part in re.split(r"^---$", text, flags=re.M):
+            if part.lstrip().startswith("{"):
+                got = [(*re.fullmatch(r"(@?[^@]+)@(.*)", key).groups(), "" if set(e) <= PNPM_PLAIN else json.dumps(e, sort_keys=True), str(e.get("integrity") or ""))
+                       for key, e in (json.loads(re.sub(r",(\s*[}\]])", r"\1", part)).get("packages") or {}).items()]
+            else:
+                got = [(name, version, "" if re.fullmatch(r"integrity: [\w+/=-]+", body) else body, body) for name, version, body in
+                       re.findall(r"^  '?(@?[^@'\s]+)@([^'\s]+?)'?:\n    resolution: \{([^{}\n]*)\}$", part, re.M)]
+                if len(got) != len(re.findall(r"resolution[\"']?\s*:", part, re.I)) or not got and re.search(r"^packages:\s*$", part, re.M):
+                    raise ValueError("resolution")
+            for entry in got:
+                key = f"{entry[0]}@{entry[1]}"
+                if key in out and out[key] != entry:   # which one counts depends on who reads the file
+                    raise ValueError(key)
+                out[key] = entry
+    return out
 
 
 def lock_doubts(file: str, before: str, after: str) -> list[str]:
-    """What a rule can tell about a lock file, which is too long to read: a package that comes from elsewhere, or that changed
-    while its version did not."""
-    if UNSEEN.search(after.replace("\r\n", "\n")) or re.search(r"\\u[0-9a-fA-F]{4}", after):
+    """What a rule can tell about a lock file, which is too long to read. Every new or changed package must come from the public
+    registry, under its own name and version; one that changed must have a new version. Anything else is a doubt."""
+    if UNSEEN.search(re.sub("\r\n|\ufe0f", "\n", after)) or re.search(r"\\[ux]", after):
         return ["it holds characters that a lock file does not have"]
     try:
-        old, new = lock_entries(file, before), lock_entries(file, after)
-    except (ValueError, AttributeError, TypeError):
-        return ["it cannot be read"]
-    if after.strip() and not new:
-        return ["it is not written as its tool writes it"] if len(after) > 400 else []
-    out = []
-    for key, (address, integrity) in new.items():
-        if old.get(key) == (address, integrity):
+        new = lock_entries(file, after.replace("\r\n", "\n"))
+    except (ValueError, AttributeError, TypeError, IndexError, KeyError):
+        return ["it is not written as its tool writes it"]
+    try:
+        old = lock_entries(file, before.replace("\r\n", "\n"))
+    except (ValueError, AttributeError, TypeError, IndexError, KeyError):
+        old = {}   # everything counts as new
+    was, out = set(old.values()), []
+    for key, entry in new.items():
+        name, version, address, integrity = entry
+        if entry in was:
             continue
-        plain = re.match(r"https://registry\.(?:npmjs\.org|yarnpkg\.com)/((?:@[^/]+/|@[^/]+%2[fF])?[^/]+)/-/", address)
-        name = re.sub(r"@[^@]*$", "", key.rsplit(" ", 1)[-1])
-        alias = re.search(r"@npm:((?:@[^/@]+/)?[^@,\"]+)", key)
-        if plain and plain.group(1).lower().replace("%2f", "/") not in (name.lower(), alias.group(1).lower() if alias else ""):
-            out.append(f"{name} is downloaded from {plain.group(1)}")
-        elif not plain and (odd := re.search(r"(?:https?|git(?:\+\w+)?|ssh|file|link|github|gitlab|bitbucket):[^\s'\",}\])]+|git@\S+", address)):
-            out.append(f"{name} comes from {odd.group(0)}")
-        elif key in old and old[key][1] != integrity:
-            out.append(f"the content of {key} changed and its version did not")
+        plain = REGISTRY.fullmatch(address)
+        if version and not re.fullmatch(r"\d[\w.+-]*|(file|link|workspace):(?!/|.*\.\.)[\w@./-]+", version):
+            out.append(f"{name} comes from {version}")
+        elif plain and (plain.group(1).lower().replace("%2f", "/"), plain.group(2)) != (name.lower(), f"{name.rsplit('/', 1)[-1]}-{version}"):
+            out.append(f"{name} {version} is downloaded from {address}")
+        elif address and not plain:
+            out.append(f"{name} comes from {address}")
+        elif key in old and old[key][1] == version and old[key][3] != integrity:
+            out.append(f"the content of {name} {version} changed and its version did not")
     return out
 
 
