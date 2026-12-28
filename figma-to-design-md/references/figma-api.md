@@ -1,14 +1,14 @@
 # Path B — Figma REST API
 
-Use this when no Figma MCP is available but the user has (or can generate) a personal access token. The REST API gives you the full file tree, styles, variables, and image exports.
+Use this when no Figma MCP is available but the user has (or can generate) a personal access token. The REST API gives you the full file tree, styles, image exports and, on an Enterprise plan only, variables.
 
 ## Get a token
 
-1. The user goes to https://www.figma.com/developers/api#access-tokens
-2. Generates a personal access token with at minimum:
-   - `File content: Read`
-   - `Library content: Read` (if they want library variables/styles)
-   - `Variables: Read`
+1. The user follows https://developers.figma.com/docs/rest-api/authentication
+2. Generates a personal access token with these scopes:
+   - `file_content:read`
+   - `library_content:read` (the file's published components and styles)
+   - `file_variables:read` — **Enterprise only**; without it see § Variables below
 3. Pastes it back. Use it for the session only — **do not write it to disk, do not echo it back, do not include it in any committed file.**
 
 If `FIGMA_ACCESS_TOKEN` is already set in the env (`printenv FIGMA_ACCESS_TOKEN`), use that.
@@ -47,10 +47,16 @@ All endpoints accept the header `X-Figma-Token: <token>`.
 | `GET /v1/files/:file_key` | Whole file tree (document → pages → frames → nodes). Big. |
 | `GET /v1/files/:file_key/nodes?ids=<id1>,<id2>` | Specific subtrees. Use this when you have a `node-id` from the URL. |
 | `GET /v1/files/:file_key/styles` | Color, text, effect, grid styles (metadata: name, key, style_type). |
-| `GET /v1/files/:file_key/variables/local` | Local variables (Variables, modes, collections). **Most useful for tokens.** |
+| `GET /v1/files/:file_key/variables/local` | Local variables (Variables, modes, collections). The best source of tokens, **for full members of an Enterprise organisation only**. |
 | `GET /v1/files/:file_key/components` | Components in the file. |
 | `GET /v1/files/:file_key/component_sets` | Component sets (variant groups). |
 | `GET /v1/images/:file_key?ids=<id>&format=png&scale=2` | Render a node as PNG. Returns a temporary S3 URL. |
+
+## Variables
+
+`/variables/local` answers only to full members of an Enterprise organisation; anyone else gets a 403 ("Limited by
+Figma plan" or "Incorrect account type"), and `figma_api_fetch.py` prints it and exits 2. That is not a broken token: go on with styles and
+nodes, or with the MCP server's `get_variable_defs` (Path A). Say in the DESIGN.md that names come from styles.
 
 ## Mapping REST → design.md tokens
 
@@ -122,11 +128,23 @@ Only include variants that *differ* from the base — if `State=Hover` only chan
 
 ## Rate limits
 
-Figma rate-limits per token at roughly 6000 requests / minute, but file fetches are slow (1-15s). Don't loop over hundreds of nodes individually; batch with `?ids=`.
+Per seat and plan, since 2025-11-17 ([Figma's table](https://developers.figma.com/docs/rest-api/rate-limits), read 2026-12-28):
+
+| Endpoints | View or Collab seat | Dev or Full seat: Pro / Organisation / Enterprise |
+|---|---|---|
+| file, file nodes, images | up to **20 a month** | 10 / 15 / 20 a minute |
+| variables | up to 5 a minute | 25 / 50 / 100 a minute |
+| components, styles | up to 10 a minute | 50 / 100 / 150 a minute |
+
+So fetch the file once, save the JSON outside the repository and read from it; ask for many nodes in one call
+with `?ids=a,b,c`; never loop. `figma_api_fetch.py` does not retry: on a 429 it prints the error and exits 2. If the
+seat has no calls left for the month, waiting is no use: go to Path C.
 
 ## When this fails
 
-- 403 → token missing scope or file is in a workspace the token can't see. Ask user for a token with file access.
+- 403 on `/variables/local` → the plan, not the token (§ Variables).
+- 403 elsewhere → token missing scope or expired, or the file is in a workspace the token can't see. Ask user for a token with file access.
+- 429 → § Rate limits.
 - 404 → wrong file key. Re-extract from URL.
 - Empty `/variables/local` → file has no Variables (older file or designer didn't use them). Fall back to scanning styles + nodes.
 

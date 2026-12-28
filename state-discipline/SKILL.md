@@ -1,6 +1,6 @@
 ---
 name: state-discipline
-description: 'Apply React 19 / Next.js 16 state discipline — `useState` is the last resort, not the default: derive from props/URL/data, `key` to reset, `useMountEffect` for one-time external sync, never bare `useEffect`. Use when the user pastes `useState + useEffect + fetch`, reaches for `useState` to mirror a prop, hand-rolls a derived value via `useEffect + setState`, syncs state with URL via `useEffect`, or asks "should I add useState here?". Also owns the React 19 concurrent-state APIs — `useTransition`, `useOptimistic`, `useActionState`, `<Activity>` — including when described rather than named: keeping the UI responsive during a pending update, an optimistic UI, form action state, a hidden subtree that stays mounted. Refuses outside Next.js 16 App Router. Not for: server-data reads (use `data-fetching`), form field values (use `forms`), or React Native state patterns.'
+description: 'Apply React 19 / Next.js 16 state discipline — `useState` is the last resort, not the default: derive from props/URL/data, `key` to reset, `useMountEffect` for one-time external sync, never bare `useEffect`, with an ESLint rule that enforces it. Use when the user pastes `useState + useEffect + fetch`, reaches for `useState` to mirror a prop, hand-rolls a derived value via `useEffect + setState`, syncs state with URL via `useEffect`, or asks "should I add useState here?". Also owns the React 19 concurrent-state APIs — `useTransition`, `useOptimistic`, `useActionState`, `<Activity>` — including when described rather than named: keeping the UI responsive during a pending update, an optimistic UI, form action state, a hidden subtree that stays mounted. Refuses outside Next.js 16 App Router. Not for: server-data reads (use `data-fetching`), form field values (use `forms`), or React Native state patterns.'
 ---
 
 # state-discipline — `useState` is the last resort
@@ -48,17 +48,20 @@ This skill owns everything left over: derived values, prop mirrors, UI toggles, 
 7. **Do you need one-time external sync at mount (DOM API, third-party widget, focus management)?** `useMountEffect` from `@/lib/hooks/use-mount-effect` — the project's explicit-intent escape hatch with a single `eslint-disable` localized to its definition.
 8. **None of the above** → `useState` is honestly the right answer (transient UI like hover, dropdown-open without URL contract, animation in-progress, etc.). Use it and move on.
 
-**Never bare `useEffect`.** Ban it via lint — **no dev-flow scaffold installs this rule**, so until a project adds it to its ESLint config the ban is a convention, checked by this skill's audit recipe (`references/audit-recipe.md`, step 1 looks for the rule) and by review:
+**Never bare `useEffect`**, with one exception: **a subscription that must follow a changing value** (a socket per `roomId`, a listener that reads the current callback), which sets up, cleans up, and lists what it follows. It stays a `useEffect`, with its reason on the line above:
 
-```json
-// eslint config — no-restricted-syntax
-{
-  "selector": "CallExpression[callee.name='useEffect']",
-  "message": "Bare useEffect is banned. Use the state-discipline skill ladder. For one-time external sync use useMountEffect."
-}
+```tsx
+// eslint-disable-next-line state-discipline/no-bare-effect -- reconnects when roomId changes
+useEffect(() => { /* connect */ return () => { /* disconnect */ }; }, [roomId]);
 ```
 
-The lint rule lives in the project; this skill is its conceptual source of truth. Adding it to an existing project raises its lint findings, so if the project caps warnings (`--max-warnings`), lower the cap only after the existing `useEffect` calls are converted or moved behind `useMountEffect`.
+**The ban is a lint rule this skill brings**, in `assets/eslint-no-bare-effect.mjs`. No scaffold installs it, so the first time you work in a project look for it (`rg "no-bare-effect" eslint.config.*`) and, if it is missing, propose it in one line. On a yes:
+
+1. Copy the file next to `eslint.config.mjs` (in a monorepo, the web app's).
+2. `import noBareEffect from "./eslint-no-bare-effect.mjs"` and add `...noBareEffect` **last** in the config array.
+3. Run the lint. **No findings → leave it at `error`.** Findings in an existing project → set the rule to `warn`, convert them, then go back to `error`; if the project caps warnings (`--max-warnings`), convert first.
+
+It reports `useEffect`, `React.useEffect` and renamed imports, and skips `components/ui/`, `components/theme/` and the `useMountEffect` file. It cannot tell a good reason from a bad one: read the disabled lines in review.
 
 ## The eight rungs — with examples
 
@@ -248,6 +251,7 @@ export function ChatRoom({ roomId, theme }: { roomId: string; theme: string }) {
     showNotification("Connected!", theme); // always reads the LATEST theme
   });
 
+  // eslint-disable-next-line state-discipline/no-bare-effect -- reconnects when roomId changes
   useEffect(() => {
     const connection = createConnection(roomId);
     connection.on("connected", () => onConnected());
@@ -257,7 +261,7 @@ export function ChatRoom({ roomId, theme }: { roomId: string; theme: string }) {
 }
 ```
 
-Use `useMountEffect` for genuinely mount-only, no-fresh-reads side effects (focus on mount, one-shot third-party init). Reach for `useEffectEvent` when the effect must stay subscribed/connected across renders but a piece of its logic needs to read current props/state without becoming a re-run trigger. **Stable since React 19.2** (shipped alongside `<Activity>` and `cacheSignal`; current stable 19.2.x) — import `useEffectEvent` from `react`, not the `experimental_` prefix. On React 19.0/19.1 the prefixed form is still required.
+Use `useMountEffect` for genuinely mount-only, no-fresh-reads side effects (focus on mount, one-shot third-party init). Reach for `useEffectEvent` when the effect must stay subscribed/connected across renders but a piece of its logic needs to read current props/state without becoming a re-run trigger. **Stable since React 19.2** (shipped alongside `<Activity>` and `cacheSignal`) — import `useEffectEvent` from `react`, not the `experimental_` prefix. On React 19.0/19.1 the prefixed form is still required.
 
 ### 8. Honest `useState` — the last 10%
 
@@ -375,7 +379,7 @@ function Tabs({ activeTab }: { activeTab: "chat" | "settings" }) {
 }
 ```
 
-Rule of thumb: **`key` = reset, `<Activity>` = preserve.** If a bug report says "my draft disappeared when I switched tabs and came back," that's a `key`-shaped reset where `<Activity>` was needed. **Stable since React 19.2** — available from `react` directly (current stable 19.3.x as of 2026-10-17). On React 19.0/19.1 it was canary-only, so check the project's version before reaching for it.
+Rule of thumb: **`key` = reset, `<Activity>` = preserve.** If a bug report says "my draft disappeared when I switched tabs and came back," that's a `key`-shaped reset where `<Activity>` was needed. **Stable since React 19.2** — available from `react` directly (`react@19.3.1` on 2026-10-17). On React 19.0/19.1 it was canary-only, so check the project's version before reaching for it.
 
 ## Red flags / rationalizations
 
@@ -388,7 +392,7 @@ Rule of thumb: **`key` = reset, `<Activity>` = preserve.** If a bug report says 
 | "I'll `useEffect` to reset state when the user changes." | `key={userId}` on the component. |
 | "I'll show a toast in `useEffect` after submit." | Toast in the click handler. |
 | "I'll store the dropdown-open state in URL." | Don't — local UI state with no shareable contract belongs in `useState`. Rung 8. |
-| "I need `useEffect` for a third-party library." | `useMountEffect` if mount-only. If it has its own subscription model, follow its docs (often a hook the library provides). |
+| "I need `useEffect` for a third-party library." | `useMountEffect` if mount-only. If it has its own subscription model, use the hook the library provides; without one, the subscription exception above, with its reason. |
 | "useOptimistic is overkill, I'll just `setState`." | `useOptimistic` is the rung. Manual setState + manual re-read is anti-pattern data-fetching #6. |
 
 ## Reset semantics — quick table
@@ -409,7 +413,7 @@ Read `.workflow/meta.json`. Confirm `stack.framework ∈ {"next", "monorepo"}` a
 
 ### Step 2 — diagnose the call site
 
-For a `useState + useEffect` pair, walk the 8 rungs top-down. For a bare `useEffect`, demand a rung-7 justification (`useMountEffect`) or refuse.
+For a `useState + useEffect` pair, walk the 8 rungs top-down. For a bare `useEffect`, rungs 1–6 first; what is left is either `useMountEffect` (rung 7) or a subscription that follows a value, disabled with its reason. Anything else, refuse.
 
 ### Step 3 — refactor
 
@@ -435,7 +439,7 @@ Violation kinds:
 
 | Code | Violation | Severity |
 |---|---|---|
-| A | Bare `useEffect` (not `useMountEffect`) | high |
+| A | Bare `useEffect` (not `useMountEffect`, not a subscription disabled with its reason) | high |
 | B | `useState` mirroring a prop (with sync `useEffect`) | high |
 | C | Derived value computed via `useEffect + setState` | medium |
 | D | URL-shaped state (tabs / filters / pagination) in `useState` | high |

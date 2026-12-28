@@ -1,6 +1,6 @@
 ---
 name: image-to-design-md
-description: 'Generate a DESIGN.md (Google design.md spec) from 1+ raster images — PNG / JPG screenshots, mockups, Pinterest pins, Dribbble shots, competitor app captures. Extracts palette via k-means, identifies typography + components via vision-LLM, infers layout / radius / spacing, synthesizes a spec-compliant DESIGN.md + copies images to `screenshots/`. Use whenever the user provides 1+ images and asks to generate / extract / build a DESIGN.md / design system / design tokens — even phrased loosely like "estrai design da queste immagini", "make a DESIGN.md from this mockup", "design system from these screenshots". Not for: Figma files (use `figma-to-design-md`), code scaffolding (use `design-md-to-app` after), or single-page generation (use `screenshot-to-page` after the project is scaffolded).'
+description: 'Generate a DESIGN.md (Google design.md spec) from 1+ raster images — PNG / JPG screenshots, mockups, Pinterest pins, Dribbble shots, competitor app captures. Extracts palette via k-means, identifies typography + components via vision-LLM, infers layout / radius / spacing, synthesizes a spec-compliant DESIGN.md + copies images to `screenshots/`. Use whenever the user provides 1+ images and asks to generate / extract / build a DESIGN.md / design system / design tokens — even phrased loosely like "estrai design da queste immagini", "make a DESIGN.md from this mockup", "design system from these screenshots". Not for: Figma files (use `figma-to-design-md`), a live site or app at a URL (use `url-to-design-md`), code scaffolding (use `design-md-to-app` after), or single-page generation (use `screenshot-to-page` after the project is scaffolded).'
 ---
 
 # Image(s) → DESIGN.md
@@ -37,7 +37,7 @@ This skill participates in the dev-flow workflow. See `references/contracts.md` 
 ## Prerequisites
 
 - **Vision-capable LLM**. This skill leans on the model's vision capability for typography identification, component recognition, and layout inference. Any current model that accepts image input qualifies, in whichever harness runs it.
-- **Python 3.10+** with Pillow + numpy + scikit-learn (only for `quantize_palette.py`).
+- **Python 3.9+** with Pillow + numpy + scikit-learn, for the two palette scripts (both run on 3.9.25, 2026-12-28).
 
 If neither vision nor Python is available, this skill cannot run — refuse and explain. Don't fabricate token values.
 
@@ -155,7 +155,7 @@ Slug each filename: lowercase, replace non-alphanumeric with hyphens, ensure uni
 - Confidence per section (palette: high; typography: medium-low; components: medium).
 - Sections you flagged as low-confidence and would benefit from human input.
 - Where the file was saved.
-- In dev-flow mode: the new phase and the next-step proposal (`design-md-to-app` to scaffold the codebase).
+- In dev-flow mode: the new phase and the next-step proposal (`wireframe-canvas`: every screen drawn and approved before `design-md-to-app` scaffolds).
 
 ## Important constraints
 

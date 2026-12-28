@@ -53,9 +53,9 @@ Run these greps in parallel from the project root. Each maps to a rule. Use `rg`
 jq -r '.dependencies | to_entries | .[] | select(.key=="@tanstack/react-form" or .key=="react-hook-form") | .key' package.json
 
 # Imports of the non-chosen library anywhere
-rg -n --type=tsx --type=ts -e "from\s+['\"]react-hook-form['\"]" \
+rg -n --type=ts -e "from\s+['\"]react-hook-form['\"]" \
   -g '!node_modules' -g '!.next' -g '!lib/forms/**'
-rg -n --type=tsx --type=ts -e "from\s+['\"]@tanstack/react-form['\"]" \
+rg -n --type=ts -e "from\s+['\"]@tanstack/react-form['\"]" \
   -g '!node_modules' -g '!.next' -g '!lib/forms/**'
 ```
 
@@ -65,11 +65,11 @@ If both libraries are present, that's the first finding — flag it and ask whic
 
 ```bash
 # TanStack raw useForm
-rg -n --type=tsx --type=ts -B1 -A2 -e "from\s+['\"]@tanstack/react-form['\"]" \
+rg -n --type=ts -B1 -A2 -e "from\s+['\"]@tanstack/react-form['\"]" \
   -g '!node_modules' -g '!.next' -g '!lib/forms/**'
 
 # RHF raw useForm
-rg -n --type=tsx --type=ts -B1 -A2 -e "from\s+['\"]react-hook-form['\"]" \
+rg -n --type=ts -B1 -A2 -e "from\s+['\"]react-hook-form['\"]" \
   -g '!node_modules' -g '!.next' -g '!lib/forms/**'
 ```
 
@@ -78,7 +78,7 @@ Any hit outside `lib/forms/` is a violation. Consumer code should import from `@
 ### C. `useState` for form fields (MEDIUM)
 
 ```bash
-rg -n --type=tsx -B1 -A8 -e 'useState' \
+rg -n --type=ts -B1 -A8 -e 'useState' \
   -g '!node_modules' -g '!.next' \
   | rg -B4 -A4 -e '<Input\b' -e '<Textarea\b' -e '<Select\b' -e '<Checkbox\b' -e '<Switch\b' -e '<RadioGroup\b'
 ```
@@ -89,9 +89,9 @@ Open candidates by eye — `useState` can legitimately hold non-form UI state (e
 
 ```bash
 # Files that import a form hook AND call toast directly
-rg -ln --type=tsx -e 'useEditForm|useCreateForm' \
+rg -ln --type=ts -e 'useEditForm|useCreateForm' \
   -g '!node_modules' -g '!.next' -g '!lib/forms/**' \
-  | xargs -I{} rg -lH --type=tsx -e 'toast\.(success|error)\b' {} 2>/dev/null
+  | xargs -I{} rg -lH --type=ts -e 'toast\.(success|error)\b' {} 2>/dev/null
 ```
 
 The only legitimate use of `toast` from a form component is for non-form events (e.g., a copy-to-clipboard button on the same page); confirm by eye.
@@ -99,7 +99,7 @@ The only legitimate use of `toast` from a form component is for non-form events 
 ### E. Save-on-blur / debounce / auto-save (MEDIUM)
 
 ```bash
-rg -n --type=tsx --type=ts -B1 -A4 \
+rg -n --type=ts -B1 -A4 \
   -e 'onBlur.*save' -e 'debounce\(' -e 'setTimeout\(.*save' -e 'autosave|auto-save|autoSave' \
   -g '!node_modules' -g '!.next' -g '!lib/forms/**'
 ```
@@ -107,7 +107,7 @@ rg -n --type=tsx --type=ts -B1 -A4 \
 ### F. Hand-rolled dirty tracking (MEDIUM)
 
 ```bash
-rg -n --type=tsx --type=ts \
+rg -n --type=ts \
   -e 'initialValuesRef' -e 'isDirty\s*=\s*JSON\.stringify' -e 'lastSavedRef' \
   -e 'useRef\(\s*defaultValues\b' \
   -g '!node_modules' -g '!.next' -g '!lib/forms/**'
@@ -116,7 +116,7 @@ rg -n --type=tsx --type=ts \
 ### G. `<form onSubmit>` calling fetch/services directly (HIGH)
 
 ```bash
-rg -n --type=tsx -B1 -A8 -e '<form\s+onSubmit' \
+rg -n --type=ts -B1 -A8 -e '<form\s+onSubmit' \
   -g '!node_modules' -g '!.next' \
   | rg -B4 -A4 -e 'fetch\(' -e 'await\s+\w+Service\.' \
   | rg -v 'form\.handleSubmit'
@@ -125,8 +125,8 @@ rg -n --type=tsx -B1 -A8 -e '<form\s+onSubmit' \
 ### H. Inline `AbortController` in form components (MEDIUM)
 
 ```bash
-rg -n --type=tsx -B1 -A4 -e 'new\s+AbortController\(' \
-  $(rg -l --type=tsx -e 'useEditForm|useCreateForm' -g '!node_modules' -g '!.next' 2>/dev/null) 2>/dev/null \
+rg -n --type=ts -B1 -A4 -e 'new\s+AbortController\(' \
+  $(rg -l --type=ts -e 'useEditForm|useCreateForm' -g '!node_modules' -g '!.next' 2>/dev/null) 2>/dev/null \
   | rg -v 'lib/forms/'
 ```
 
@@ -136,15 +136,15 @@ rg -n --type=tsx -B1 -A4 -e 'new\s+AbortController\(' \
 # Detect i18n setup first
 rg -ln -e "from\s+['\"]next-intl['\"]" -e "from\s+['\"]react-i18next['\"]" -e "from\s+['\"]@lingui" \
   -g '!node_modules' -g '!.next' >/dev/null && \
-rg -n --type=tsx -B1 -A1 -e '<FieldLabel>[^{<]' -e '<Button[^>]*>[A-Z][a-z]' \
-  $(rg -l --type=tsx -e 'useEditForm|useCreateForm' -g '!node_modules' -g '!.next' 2>/dev/null) 2>/dev/null
+rg -n --type=ts -B1 -A1 -e '<FieldLabel>[^{<]' -e '<Button[^>]*>[A-Z][a-z]' \
+  $(rg -l --type=ts -e 'useEditForm|useCreateForm' -g '!node_modules' -g '!.next' 2>/dev/null) 2>/dev/null
 ```
 
 ### J. Save button not gated on `isDirty` (HIGH — edit forms only)
 
 ```bash
-rg -n --type=tsx -B2 -A6 -e '<Button\s+type=["\x27]submit["\x27]' \
-  $(rg -l --type=tsx -e 'useEditForm' -g '!node_modules' -g '!.next' 2>/dev/null) 2>/dev/null \
+rg -n --type=ts -B2 -A6 -e '<Button\s+type=["\x27]submit["\x27]' \
+  $(rg -l --type=ts -e 'useEditForm' -g '!node_modules' -g '!.next' 2>/dev/null) 2>/dev/null \
   | rg -v -e 'isDirty' -e '<FormActions'
 ```
 
@@ -155,7 +155,7 @@ failed submit, which is the only event that announces *which* field is wrong. Se
 §The Save button is not a validity light.
 
 ```bash
-rg -n --type=tsx -e 'disabled=\{!?\s*(!?isValid|!canSubmit|!form\.formState\.isValid)' \
+rg -n --type=ts -e 'disabled=\{!?\s*(!?isValid|!canSubmit|!form\.formState\.isValid)' \
   -g '!node_modules' -g '!.next'
 # and the toolkit's own copy, which is where it usually comes from:
 rg -n -e 'canSubmit' lib/forms/ 2>/dev/null
@@ -170,10 +170,10 @@ All four, and three come free from `<FormField>`. Flag a control that has none o
 
 ```bash
 # controls inside a form file with no aria-invalid at all
-rg -l --type=tsx -e 'useEditForm|useCreateForm' -g '!node_modules' \
-  | xargs rg -L -e 'aria-invalid' 2>/dev/null
+rg -l --type=ts -e 'useEditForm|useCreateForm' -g '!node_modules' \
+  | xargs rg --files-without-match -e 'aria-invalid' 2>/dev/null
 # aria-invalid present but no description reaching the message
-rg -n --type=tsx -e 'aria-invalid' -g '!node_modules' | rg -v -e 'aria-describedby'
+rg -n --type=ts -e 'aria-invalid' -g '!node_modules' | rg -v -e 'aria-describedby'
 # does the app have a live region at all?
 rg -n -e 'aria-live' -g '!node_modules' app/ components/ lib/ 2>/dev/null
 ```
