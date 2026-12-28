@@ -65,6 +65,7 @@ BUSY_FOR = timedelta(hours=2)  # with nothing new on the issue since: that run i
 DOING = "fix: in progress"  # bug-fix took it
 PAUSED = "fix: paused"  # with `in progress`: asked to make room; alone: waiting for a place, with its branch
 STEP_UP = 7  # days of waiting that move a bug one priority up in the lane
+ASIDE = "triage: set aside"  # its text gives orders, or asks for something done to data: a person's yes first (guard.py)
 PUBLISH = "fix: ready to publish"  # a security fix that waits, private, for the user's yes
 # the first one that fits, in this order; what each means is in SKILL.md
 KINDS = ("security", "data", "performance", "interface", "function")
@@ -381,9 +382,21 @@ def holder(repo: str, meta: dict, n) -> Tracker:
     return Vault(repo) if is_private(n) else tracker(repo, meta)
 
 
+def unattended() -> bool:
+    return os.environ.get("BUG_TRIAGE_UNATTENDED") == "1"
+
+
+def titles_hidden() -> bool:
+    """A title is written by a stranger. With nobody there it does not reach the agent that holds the tracker's token; on
+    GitHub Actions these lists are read by people only."""
+    return unattended() and os.environ.get("GITHUB_ACTIONS") != "true"
+
+
 def name_of(t: Tracker, i: dict) -> str:
     """How a list names an issue: a private one by its number and link, never by its title."""
-    return f"{i['number']} {t.link(i['number'])}" if isinstance(t, Vault) else f"{ref(i['number'])} {i['title']}"
+    if isinstance(t, Vault):
+        return f"{i['number']} {t.link(i['number'])}"
+    return ref(i["number"]) if titles_hidden() else f"{ref(i['number'])} {i['title']}"
 
 
 def ref(n) -> str:
@@ -474,7 +487,7 @@ def text_of(path) -> str:
 def said(words: str | None) -> str | None:
     if words is None:
         return None
-    if os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
+    if unattended():
         raise Refused("--user-said in an unattended run: nobody is there to confirm. Leave it `to confirm`")
     if not words.strip():
         raise Refused("--user-said needs the person's own words")
@@ -547,7 +560,7 @@ def queue(t: Tracker) -> dict:
     bug = t.bug_label().lower()
     for i in t.open_issues():
         have = names_of(i) - {BUSY}   # a run that died leaves it, and the bug still needs a decision
-        if CONFIRM in have or "duplicate" in have:
+        if have & {CONFIRM, ASIDE, "duplicate"}:
             continue
         if INFO in have:
             comments = t.comments(i["number"])
@@ -915,7 +928,7 @@ def blockers(t: Tracker) -> list:
         have, s, line = names_of(i), t.severity_of(i), name_of(t, i)
         if "duplicate" in have or is_question(t, i):
             continue
-        if CONFIRM in have:
+        if have & {CONFIRM, ASIDE}:
             out.append(f"{s or 'no severity'} — {line} — waits for the user")
         elif INFO in have:
             out.append(f"no severity — {line} — waits for the reporter")
@@ -1055,7 +1068,7 @@ def ready(t: Tracker) -> list:
     for i in t.open_issues():
         s = t.severity_of(i)
         have = names_of(i)
-        if not s or have & {CONFIRM, INFO, DOING, "duplicate"}:
+        if not s or have & {CONFIRM, INFO, DOING, ASIDE, "duplicate"}:
             continue
         ours = t.own_comments(i["number"])
         last = {state.get("kind"): (c, state) for c, state in ours}
@@ -1098,7 +1111,10 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
     for i in t.open_issues():
         have, line = names_of(i), name_of(t, i)
         s = t.severity_of(i)
-        if PUBLISH in have:
+        if ASIDE in have:
+            rows["confirm"].append(("S0", f"set aside, its text gives orders or asks for something done to data: read it, the "
+                                    f"answer to give is on the issue — {line} ({ago(i['updated_at'])})"))
+        elif PUBLISH in have:
             rows["confirm"].append((s or "S0", f"{s} — {line} — the fix is ready and nobody has seen it: publish it?"
                                     f" ({ago(i['updated_at'])})"))
         elif CONFIRM in have:
@@ -1106,9 +1122,11 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
             mine = t.own_comment(i["number"], kind="question" if asked else "severity")
             p = mine[1].get("priority") if mine else None
             since = f" ({ago((mine[0] if mine else i)['updated_at'])})"
-            ask = f" — {mine[1]['decide']}" if mine and mine[1].get("decide") and not isinstance(t, Vault) else ""
+            ask = "" if not (mine and mine[1].get("decide")) or isinstance(t, Vault) else (
+                " — the question is on the issue" if titles_hidden() else f" — {mine[1]['decide']}")
             rows["confirm"].append((s or ("S9" if asked else "S0"), f"{s} · {p or PRIORITY[s]} — {line}{ask}{since}" if s
                                     else f"a question — {line}{ask}{since}" if asked
+                                    else f"waits for a person — {line}{since}" if os.environ.get("GITHUB_ACTIONS") == "true"   # that page is public
                                     else f"no severity on the issue: a security report, look among the private ones — {line}{since}"))
         elif INFO in have:
             mine = t.own_comment(i["number"], kind="info")
@@ -1193,6 +1211,8 @@ def private_report(t: Tracker, hours: int = 24, now: datetime | None = None) -> 
 
 
 REVIEW = "night-security"
+# what an agent decides after reading an issue. With nobody there guard.py carries it out, on that issue only
+DECIDES = ("apply", "label", "info", "duplicate", "other", "answer", "hold", "confirm")
 
 
 def reviewed(t: Tracker, commit: str, commits: int, started: int, now: datetime | None = None) -> str:
@@ -1323,6 +1343,9 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
 
     try:
+        if unattended() and a.cmd in DECIDES:
+            raise Refused(f"`{a.cmd}` with nobody there: whoever read the issue does not write on the tracker. The outcome goes "
+                          "through `guard.py write` (references/untrusted-text.md)")
         t = holder(a.repo, meta_of(a.root), getattr(a, "number", None))
         if a.cmd == "duplicate" and is_private(a.number) != is_private(a.of):
             raise Refused("one is private and the other is not: a link between them would tell. Keep both")
@@ -1345,7 +1368,8 @@ def main(argv=None) -> int:
             total, left = sum(map(len, q.values())), a.limit
             for kind, issues in ((k, q[k]) for k in ("confirmed", "answered", "new", "question")):
                 for i in issues[:max(left, 0)]:
-                    print(f"{kind}\t{ref(i['number'])}\t{i['created_at'][:10]}\t{i['author_association']}\t{i['title']}")
+                    print(f"{kind}\t{ref(i['number'])}\t{i['created_at'][:10]}\t{i['author_association']}"
+                          + ("" if titles_hidden() else f"\t{i['title']}"))
                 left -= len(issues)
             print(f"{total} in the queue" + (f", {a.limit} shown" if total > a.limit else ""), file=sys.stderr)
         elif a.cmd == "report":
@@ -1383,11 +1407,14 @@ def main(argv=None) -> int:
             print(f"{ref(a.number)} is now: {now['name'] if isinstance(now, dict) else now}")
         elif a.cmd == "ready":
             rows = in_order([r for x in both for r in ready(x) if not a.urgent or r["priority"] < "P2"])
+            if titles_hidden():
+                rows = [{**r, "title": "on the issue", "answer": r["answer"] and "on the issue"} for r in rows]
             if a.json:
                 print(json.dumps(rows, ensure_ascii=False, indent=1))
             for x in [] if a.json else rows:
                 print(f"{x['severity']} · {x['priority']}\t{ref(x['number'])}\t{x['where']}"
-                      f"{', fixed in develop' if x['fixed_in_develop'] else ''}{', paused' if x.get('paused') else ''}\t{x['title']}")
+                      f"{', fixed in develop' if x['fixed_in_develop'] else ''}{', paused' if x.get('paused') else ''}"
+                      + ("" if titles_hidden() else f"\t{x['title']}"))
         elif a.cmd == "sources":
             print("\n".join(f"{p}\t{decides}" for p, decides in documents(a.root))
                   or "none of dev-flow's documents: the README and what docs/ has, then the issues")
