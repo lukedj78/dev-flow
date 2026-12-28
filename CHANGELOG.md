@@ -14,6 +14,7 @@ What a bump means here:
 - **The light review was not started on delicate changes in unsuspected files.** Sixteen invented holes out of sixteen went unnoticed: a cookie made readable, orders given to outside agents, a lower total. It now reads what the changed lines do. On Mini Shop's 53 merged pull requests it starts on 39 instead of 36. It still misses some, so the author answers one question too.
 
 ### Changed
+- **Every sprint ends with a review and a retrospective** (`scrum/references/sprint-end.md`), short, on any tracker. The user is shown what can be done now that could not before, and says if it is right: what is wrong becomes a bug, what should be different becomes new work. The agents look at what went back, stalled or was asked twice, and make three proposals at most, for the project or for dev-flow. Nothing changes without a yes, and a proposal for dev-flow leaves out everything about the project, because this repository is public. The next sprint has already started: no answer holds it back, and silence approves nothing. Kept in `.workflow/sprints.md`. **Not tried yet** at the end of a real sprint.
 - **What the first trial on a real project showed outside `bug-fix` and `bug-triage`.**
   - "Fai tu" has its own record (`--delegated`), apart from a choice and from an assumption, and gives no access away.
   - How people sign in is asked before anything is drawn; `module-add auth` covers passkeys next to the code by email.
