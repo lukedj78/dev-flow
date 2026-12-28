@@ -10,6 +10,7 @@ What a bump means here:
 ## [Unreleased]
 
 ### Changed
+- **A branch is deleted right after its merge.** `git-flow` said it in two words, and the block it installs in `AGENTS.md` not at all: on the first real project every merged branch was still there. It is now a rule with its exceptions (long-lived branches, a release or hotfix before its back-merge, a branch another pull request is based on), `gitflow.py ready` prints the command or the reason to keep the branch, and the daily audit lists merged branches left for more than a day.
 - **`git-flow`'s gate runs on `pull_request`, no longer on `pull_request_target`**, which GitHub blocks by default on public repositories since 2026-12-02: there the required check never started and no pull request could be merged. The rules still come from the default branch. The price: a pull request that edits the workflow file itself could pass unjudged, so `gitflow.py ready` refuses any pull request that touches the enforcement files and leaves it to the user. Installed projects run `setup` again.
 
 ### Added

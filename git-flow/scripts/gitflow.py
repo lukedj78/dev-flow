@@ -254,9 +254,23 @@ def audit(cfg: dict, cwd: Path | None = None, now: float | None = None) -> list[
     if len(releases) > 1:
         out.append(f"{len(releases)} releases open at once ({', '.join(sorted(releases))}): finish one first")
     now = now or dt.datetime.now(dt.timezone.utc).timestamp()
+    # a branch with no work of its own yet sits on the first-parent line of develop or main: that one is not "merged"
+    trunk = revs("--first-parent", dev, main, cwd=cwd)
+    done = []
+    for b, when in sorted(branches.items()):
+        k, ref = kind(b, cfg), f"refs/remotes/origin/{b}"
+        if b == "HEAD" or k in ("main", "develop", "support") or now - when < 86400 \
+                or git("rev-parse", ref, cwd=cwd) in trunk:
+            continue
+        lines = [dev, main] if k in ("release", "hotfix") else [dev]
+        if not any(revs(ref, f"^{line}", cwd=cwd) for line in lines):
+            done.append(b)
+    if done:
+        out.append(f"{len(done)} branch(es) already merged and still there: {', '.join(done)}. Delete each one unless an "
+                   "open pull request is based on it (git push origin --delete <branch>)")
     for b, when in sorted(branches.items()):
         days = int((now - when) // 86400)
-        if b != "HEAD" and not protected(b, cfg) and days > cfg["stale_days"]:
+        if b != "HEAD" and b not in done and not protected(b, cfg) and days > cfg["stale_days"]:
             out.append(f"{b}: no commit for {days} days — merge it, split it or delete it")
     return out
 
@@ -600,6 +614,24 @@ def agent_refusals(repo: str, cfg: dict) -> list[str]:
     return no
 
 
+def after_merge(repo: str, number: int, cfg: dict) -> str:
+    """What happens to the head branch once this pull request is merged: deleted, or why it stays."""
+    head = gh(f"repos/{repo}/pulls/{number}")["head"]
+    name, k = head["ref"], kind(head["ref"], cfg)
+    if (head.get("repo") or {}).get("full_name", "").lower() != repo.lower():
+        return f"{name} belongs to a fork: its owner deletes it"
+    if k in ("main", "develop", "support"):
+        return f"{name} stays: it is a long-lived branch"
+    if k in ("release", "hotfix"):
+        return f"{name} stays until its tag and its back-merge are done, then: git push origin --delete {name}"
+    others = [p["number"] for p in gh(f"repos/{repo}/pulls?state=open&per_page=100") if p["number"] != number
+              and name in (p["base"]["ref"], p["head"]["ref"])]
+    if others:
+        return (f"{name} stays while {', '.join(f'#{n}' for n in others)} uses it: point a pull request based on it at "
+                f"this one's base first, then: git push origin --delete {name}")
+    return f"git push origin --delete {name}"
+
+
 def handover(repo: str, cfg: dict) -> str:
     """The commands for the user, whole: they may have no clone of the project on their computer."""
     name = repo.rsplit("/", 1)[-1]
@@ -646,6 +678,9 @@ def agents_block(cfg: dict) -> str:
   edit to `{PROJECT_DIR}/`, the workflow, the hooks or the rulesets: if a rule looks wrong, stop and ask the user.
 - Before merging any pull request: `python3 {SCRIPT} ready --repo <owner/name> --pr <n>`, and merge only when it
   exits 0, with the command it prints. Where GitHub enforces nothing, this is what stops a bad merge.
+- Right after the merge, delete the branch: `ready` also prints that command, or why the branch stays. `{m}`, `{d}` and
+  `support/*` are never deleted; `release/*` and `hotfix/*` only once tagged and back-merged; a branch another open
+  pull request is based on only after that one points elsewhere.
 - Turning the rulesets on: {"an agent may, only with `" + SCRIPT + " protect --repo <owner/name> --apply --agent`" if cfg.get("protections") == "agent" else "the user does it"}.
 
 Procedures: the `git-flow` skill. The rules as code: `{SCRIPT}`.
@@ -817,6 +852,8 @@ def main(argv: list[str] | None = None) -> int:
             return report(audit(cfg), "releases tagged, back-merges done, no stale branch")
         if a.cmd == "ready":
             no, sha = ready(a.repo, a.pr, cfg)
+            if not no:
+                print(f"after the merge: {after_merge(a.repo, a.pr, cfg)}")
             return report(no, f"gh pr merge {a.pr} --repo {a.repo} --merge --match-head-commit {sha}")
         if a.cmd == "protect":
             if not a.apply:

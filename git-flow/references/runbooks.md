@@ -2,7 +2,8 @@
 
 `main`, `develop` and the `v` prefix are the defaults: read the project's in `.github/git-flow/config.json`.
 Start each one with `git fetch origin --tags --prune` and a clean tree. **PR** means: push, open it with
-`gh pr create --base <target>`, wait for checks and review, `gh pr merge --merge`.
+`gh pr create --base <target>`, wait for checks and review, merge with the command `gitflow.py ready`
+prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
 
 ## Release
 
@@ -33,7 +34,7 @@ With `develop` as default, an issue closes when the work is integrated, not when
 2. If the fix is already on `develop`, take it with [cherry-pick](#cherry-pick). Otherwise write it here, with the
    test that fails without it. Only the fix: no clean-up, no dependency bump.
 3. Bump the patch version. PR → `main`, then tag `v1.2.1` as in Release step 7.
-4. [Back-merge](#back-merge): into the open release if there is one, else into `develop`.
+4. [Back-merge](#back-merge): into the open release if there is one, else into `develop`. Then delete `hotfix/1.2.1`.
 
 Two hotfixes at once: whichever merges second must first bring `main` in (`git merge origin/main` on its own branch)
 and take the next number. A hotfix with a database migration: the old code must still run on the new schema, and the
