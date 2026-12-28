@@ -169,7 +169,7 @@
  "skills": {
   "animated-icons": [
    "RA1 SKILL.md c66edf3e5d89",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "app-security": [
    "PE3 references/test-environment.md c799a81d64cf",
@@ -188,14 +188,14 @@
    "SC2 references/dynamic.md 61bf2687ae65",
    "TM1 scripts/test_attack_env.py e9f355690d98",
    "TM1 scripts/test_change_review.py e9f355690d98",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "app-verification": [
    "PE3 scripts/render_probe.mjs 3a0a60f764fb",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "babylon-3d": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "bug-fix": [
    "TM1 scripts/fix.py 26be9e522fd0"
@@ -210,17 +210,17 @@
    "TM1 scripts/test_ci_audit.py 64574bafc4be"
   ],
   "compliance-audit": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "composition-patterns-guide": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "coss-ui": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "data-fetching": [
-   "AR2 SKILL.md bafc084cdc08",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "AR2 SKILL.md aa0759148d5c",
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "design-md-to-app": [
    "AR2 assets/lint/lint-changed.mjs c4762be462dc",
@@ -229,14 +229,14 @@
    "P2 SKILL.md a206ccbfdd43",
    "PE3 references/env.template.ts d35c05384d64",
    "SC2 SKILL.md 171f631abad7",
-   "YR1 references/contracts.md d2b1c96003b6",
+   "YR1 references/contracts.md abfe1531487c",
    "YR4 SKILL.md 9d4efd9ca9da",
    "YR4 scripts/setup_design_lint.py 22584facd31e"
   ],
   "dev-flow": [
-   "AR1 references/resources.md 8d72bd5ed015",
-   "AR2 SKILL.md c6a205dd80f0",
-   "AR2 references/resources.md 8d72bd5ed015",
+   "AR1 references/resources.md bff0252d9e8c",
+   "AR2 SKILL.md 8ecaa92b5fc3",
+   "AR2 references/resources.md bff0252d9e8c",
    "AS1 references/before-you-build.md 5e9a9e1cbda5",
    "AS1 references/before-you-build.md bb6f9da0ad5d",
    "P1 scripts/test_research.py 19424ccb9ded",
@@ -244,16 +244,16 @@
    "PE3 scripts/test_update_meta.py 195017a2d724",
    "PE3 scripts/test_update_meta.py 428fdcd2100c",
    "PE3 scripts/test_update_meta.py fe328496e395",
-   "SC2 references/resources.md 8d72bd5ed015",
-   "SC2 references/resources.md ce3dfb6f0eea",
+   "SC2 references/resources.md bff0252d9e8c",
+   "SC2 references/resources.md fa03f023d090",
    "TM1 scripts/test_research.py 19424ccb9ded",
    "TT1 scripts/test_git_flow_gate.py e2902330a3ae",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "eve-agent": [
    "RA1 references/eve-capabilities.md 415beeb1315f",
    "RA1 references/eve-capabilities.md a0b77e2117d0",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "figma-to-design-md": [
    "E2 SKILL.md 5d4403c1b65d",
@@ -263,14 +263,14 @@
    "PE3 references/figma-api.md 7b0027106235",
    "PE3 references/figma-api.md f245db1dc6b9",
    "PE3 scripts/figma_api_fetch.py ac68812d0c01",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "forms": [
    "RA1 scripts/scaffold_lib_forms.py f290f3fbe177",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "founder-intelligence": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "git-flow": [
    "AR2 scripts/gitflow.py 8fbacd049217",
@@ -284,14 +284,14 @@
    "TM1 scripts/test_gitflow.py fa34bf106f26"
   ],
   "iframe-canvas": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "image-to-design-md": [
    "AR2 SKILL.md 426f5c83f205",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "launch-audit": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "module-add": [
    "AR1 SKILL.md 59662a811329",
@@ -312,16 +312,16 @@
    "PE3 scripts/test_observability.py 6d9770f372e3",
    "PE3 scripts/test_observability.py 73f0b939a9a6",
    "TM1 references/module-ci.md 070d410bbd17",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "monorepo-add-python-service": [
    "PE3 references/deploy-container.md 1a95217b749a",
    "PE3 references/service-layout.md 5286ba632e7a",
    "PE3 scripts/scaffold_python_service.sh e9cbb0224c4a",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "monorepo-add-shared-package": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "monorepo-bootstrap": [
    "PE3 references/structure.md 982701663b27",
@@ -335,31 +335,31 @@
    "PE3 scripts/init-monorepo.sh e71d0933ea33",
    "PE3 scripts/init-monorepo.sh e9cbb0224c4a",
    "TM1 scripts/check_boundaries.py eddc9ed4aa8e",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "monorepo-sync-types": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "prd-from-idea": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "prd-to-tasks": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "product-to-agent-skill": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "project-infra-setup": [
    "P6 references/provisioning.md 3d8f40a39761",
    "PE3 references/provisioning.md 06abd9de9c67",
    "PE3 references/provisioning.md 0b483686590f",
    "PE3 references/provisioning.md 430df310aa2c",
-   "TM1 references/provisioning.md 276cb237f4a2",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "TM1 references/provisioning.md 8a84ce09ad69",
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "promote-component": [
    "TM1 SKILL.md 24b6a32ee982",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "registry-intake": [
    "AS1 scripts/test_registry_intake.py 3e081d658eb0",
@@ -466,18 +466,18 @@
    "TM2 SKILL.md d1532cdf1a59",
    "TM2 SKILL.md eef2cdc24374",
    "TM2 scripts/test_registry_intake.py 72468c7bb603",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "release-intelligence": [
    "PE3 references/provider-launchdarkly.md 7c435b66b29b",
    "PE3 references/provider-launchdarkly.md 982e0539921a",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "release-testing": [
    "AR2 references/tester.md 3e75d06edbaf"
   ],
   "rn-add-screen": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "rn-backend": [
    "PE3 references/concepts.md 0d131f7aa984",
@@ -489,49 +489,49 @@
    "PE3 references/trpc.md 41ddc5d67fec"
   ],
   "rn-bootstrap": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "rn-eas-build-submit-update": [
    "PE3 references/eas-json.md 74dd9d08974a"
   ],
   "rn-eas-deploy": [
    "PE3 references/asc-cli.md dbb37fcbed57",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "rn-module-add": [
    "PE3 references/module-cms-sanity.md 00dd31f849f2",
    "PE3 references/module-cms-sanity.md 21a501d3d19a",
    "PE3 references/module-cms-sanity.md 36fc04c450f8",
    "PE3 references/module-cms-sanity.md 9f9a949e2dfa",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "rn-styling": [
    "TM1 references/nativewind-setup.md b65e18d328ff"
   ],
   "rn-upgrade": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "rn-write-tests": [
+   "PE3 references/maestro.md a05fa8611524",
    "PE3 references/maestro.md a38afbdedfc0",
-   "PE3 references/maestro.md b16d0a349d2b",
-   "PE3 references/maestro.md e07ecde1f709",
+   "PE3 references/maestro.md aebb4a5b0094",
    "PE3 references/maestro.md ef509133a43e",
    "SC2 references/maestro.md 1200e59ae66c",
    "TM2 references/maestro.md 1200e59ae66c",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "screenshot-to-page": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "scrum": [
    "P6 references/issue-standard.md a116593475d0",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "shadscan": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "spec-review": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "state-discipline": [
    "AR2 SKILL.md a2d7503f4eb9",
@@ -539,11 +539,11 @@
    "MP3 SKILL.md 4b3c17837ff8",
    "MP3 SKILL.md 8f2b717bb45d",
    "MP3 SKILL.md b623a3437ae4",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "transitions": [
-   "YR1 references/contracts.md d2b1c96003b6",
-   "YR4 SKILL.md ae5aca3de287"
+   "YR1 references/contracts.md abfe1531487c",
+   "YR4 SKILL.md 6b01f4d49494"
   ],
   "url-to-design-md": [
    "P5 references/review.md 86bef8808e35",
@@ -554,23 +554,23 @@
    "TT3 scripts/images.py 40999ae4beb6",
    "TT3 scripts/images.py 5206c06fc71a",
    "TT3 scripts/images.py a606a92a55d2",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "vercel-deploy": [
-   "YR1 SKILL.md d23b689e5627",
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 SKILL.md b80f144c844b",
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "vercel-doctor": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "vgpu-shaders": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "wireframe-canvas": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ],
   "write-tests": [
-   "YR1 references/contracts.md d2b1c96003b6"
+   "YR1 references/contracts.md abfe1531487c"
   ]
  }
 }

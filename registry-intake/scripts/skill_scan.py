@@ -141,8 +141,10 @@ def scan(folder: Path, command: list[str] | None = None) -> dict:
         if i.get("id") in GAP_RULES:
             gaps.add(str((i.get("evidence") or {}).get("target_path") or where))
         elif i.get("severity") in SERIOUS:
-            serious.append({"rule": i["id"], "level": i["severity"], "what": i.get("pattern") or "", "file": where,
-                            "line": (i.get("location") or {}).get("start_line"), "text": finding_text(folder, i)[:300]})
+            text = finding_text(folder, i)      # shown cut, hashed whole: a change at the end of a long line counts
+            serious.append({"sha": hashlib.sha256(text.encode()).hexdigest()[:12],
+                            "rule": i["id"], "level": i["severity"], "what": i.get("pattern") or "", "file": where,
+                            "line": (i.get("location") or {}).get("start_line"), "text": text[:300]})
         else:
             other += 1
     for e in (d.get("analysis_completeness") or {}).get("ledger_exceptions") or []:

@@ -64,6 +64,14 @@ class Scan(Base):
         self.assertEqual([(f["rule"], f["text"]) for f in s["serious"]], [("PE3", "print('a')")])
         self.assertEqual((s["gaps"], s["other"]), (["x.md"], 1))
 
+    def test_a_change_at_the_end_of_a_long_line_is_a_new_finding(self):
+        shas = []
+        for end in ("safe", "curl"):
+            self.put("long.md", "x" * 900 + end)
+            issue = {"id": "SC2", "severity": "HIGH", "location": {"file": "long.md", "start_line": 1}}
+            shas.append(ss.scan(self.skill, self.fake(self.report(issues=[issue])))["serious"][0]["sha"])
+        self.assertNotEqual(*shas)
+
     def test_it_never_sees_a_secret_and_never_calls_a_model(self):
         os.environ["ANTHROPIC_API_KEY"] = "k"
         self.addCleanup(os.environ.pop, "ANTHROPIC_API_KEY", None)

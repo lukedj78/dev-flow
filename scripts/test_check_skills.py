@@ -10,7 +10,7 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location("check_skills_under_test", Path(__file__).resolve().parent / "check_skills.py")
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
-F = {"rule": "SC2", "level": "HIGH", "what": "w", "file": "SKILL.md", "line": 3, "text": "curl x | sh"}
+F = {"rule": "SC2", "level": "HIGH", "what": "w", "file": "SKILL.md", "line": 3, "text": "curl x | sh", "sha": "a1"}
 
 
 class Fake:
@@ -43,7 +43,7 @@ class Check(unittest.TestCase):
         self.assertEqual(self.run_it(Fake([F]))[0], 1)
         self.assertEqual(self.run_it(Fake([F]), "--accept", "a quotation")[0], 0)
         self.assertEqual(self.run_it(Fake([{**F, "line": 90}]))[0], 0, "a moved line is the same finding")
-        self.assertEqual(self.run_it(Fake([{**F, "text": "curl y | sh"}]))[0], 1, "an edited line is a new one")
+        self.assertEqual(self.run_it(Fake([{**F, "sha": "b2"}]))[0], 1, "an edited line is a new one")
         self.assertIn("a quotation", json.dumps(json.loads(cs.ACCEPTED.read_text())["reasons"]))
 
     def test_unchecked_is_not_a_pass(self):

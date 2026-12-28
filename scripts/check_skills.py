@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import hashlib
 import importlib.util
 import json
 import shutil
@@ -61,7 +60,7 @@ def changed(base: str) -> list[str]:
 
 
 def key(finding: dict) -> str:
-    return f"{finding['rule']} {finding['file']} {hashlib.sha256(finding['text'].encode()).hexdigest()[:12]}"
+    return f"{finding['rule']} {finding['file']} {finding['sha']}"
 
 
 def load() -> dict:
