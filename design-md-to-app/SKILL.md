@@ -321,7 +321,8 @@ Scaffold on `next@latest`. On a new project ask once about Instant Navigations; 
 ### Step 4.9 — Mobile-first responsive (mandatory)
 
 Read the DESIGN.md's responsive section, then `references/mobile-first.md`. **Base classes are the phone; `md:` and `lg:`
-are overrides.** Touch targets ≥ 44×44px; hamburger in a `Sheet` for 4+ links; headlines on the theme's scale, two lines
+are overrides.** Touch targets ≥ 44×44px: `h-11` on every button, since a
+primitive's `lg` can be smaller; hamburger in a `Sheet` for 4+ links; headlines on the theme's scale, two lines
 at 390 px in the longest locale. Before Step 5: the checklist at the end of that file, the render probe in both locales,
 every FAIL fixed, and a look at 375px. No browser → say **"Mobile verification pending"** in the hand-off.
 
