@@ -115,6 +115,40 @@ class Read(Base):
         self.assertIn("format", text)
 
 
+    def reread(self, *swaps):
+        text = EXPORT.read_text()
+        for a, b in swaps:
+            self.assertIn(a, text)
+            text = text.replace(a, b, 1)
+        other = self.out / "other.md"
+        other.write_text(text)
+        code, printed = self.run_cli("read", other, "--out", self.out)
+        self.assertEqual(code, 0, printed)
+        return json.loads((self.out / "style.json").read_text()), printed
+
+    def test_what_the_export_disagrees_with_itself_about(self):
+        style, printed = self.reread(("Every page opens", "Lines in #e66f2, mats in #445231. Every page opens"),
+                                     ("### Layout", "```css\n  --radius-xl: 32px;\n```\n\n### Layout"))
+        self.assertEqual(style["doubts"], ["`#445231` is used and is not in the colour table",
+                                           "`#e66f2` is not a colour; the table has `#e66f27`",
+                                           "radii in its CSS and not in its table: 32px"])
+        self.assertIn("? `#e66f2`", printed)
+        self.staged()
+        self.assertIn("`#e66f2` is not a colour", (self.out / "design-source.md").read_text())
+
+    def test_a_font_and_weight_the_scale_states_are_facts(self):
+        self.reread(("| display | — | — |", f"| display | {FONT} | 400 |"))
+        self.refused("weight 400")
+        self.plan["typography"]["h1"].update(weight=None, changes={
+            "fontWeight": {"value": 600, "why": "a stronger title"}})
+        self.assertEqual(self.staged()["typography"]["h1"]["fontWeight"], 600)
+        self.assertIn("a stronger title", (self.out / "design-source.md").read_text())
+
+    def test_a_weight_the_source_font_does_not_have(self):
+        self.plan["typography"]["h1"]["weight"] = 700
+        self.refused("has weights 400, 600")
+
+
 class Build(Base):
     def test_text_is_corrected_on_the_worst_ground(self):
         c = self.staged()["colors"]
@@ -131,6 +165,16 @@ class Build(Base):
         self.staged()
         self.assertIn("`on-surface-variant` on `inverse-surface`",
                       (self.out / "DESIGN.md").read_text())
+
+    def test_what_would_disappear_becomes_a_rule(self):
+        self.plan["colors"]["outline"] = "Mist"
+        self.plan["components"]["button-soft"] = {"backgroundColor": "{colors.surface-container}",
+                                                  "textColor": "{colors.on-surface}"}
+        self.staged()
+        text = (self.out / "DESIGN.md").read_text()
+        self.assertIn("Don't place `button-soft` on `surface-container`: 1.0:1", text)
+        self.assertNotIn("Don't place `button-primary`", text)
+        self.assertIn("Don't draw the edge of a field or an outlined button in `outline`", text)
 
     def test_a_rule_we_do_not_follow_is_recorded_with_its_reason(self):
         self.plan["departures"] = [{"what": "filled button", "why": "it must be found"}]
@@ -161,6 +205,11 @@ class Build(Base):
                 self.plan["prose"]["overview"] = text
                 self.refused("brand term left")
 
+    def test_a_name_shortened_as_people_shorten_it(self):
+        style = {"name": "ORYX AI", "similar": [], "fonts": {"halberd-display-variable": {}}}
+        for text in ("The Oryx way", "ORYX", "Halberd Display"):
+            self.assertTrue(adopt_style.leaks(text, {**style, "name": "Oryx AI"}, []), text)
+
     def test_a_one_word_brand_is_not_a_common_word(self):
         self.assertEqual(adopt_style.leaks("a linear easing", {"name": "Linear", "similar": [],
                                                                "fonts": {}}, []), [])
@@ -175,7 +224,7 @@ class Build(Base):
         self.refused("`Helvetica Neue` is not in the Google Fonts catalogue")
 
     def test_a_weight_the_font_does_not_have(self):
-        self.plan["typography"]["h1"]["weight"] = 950
+        self.plan["typography"]["h1"]["changes"] = {"fontWeight": {"value": 950, "why": "test"}}
         self.refused("has no weight")
 
     def test_fonts_nobody_could_look_up(self):

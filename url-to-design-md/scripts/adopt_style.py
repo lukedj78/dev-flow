@@ -45,6 +45,8 @@ KEY = re.compile(r"[a-z][a-z0-9-]*\Z")
 REF = re.compile(r"\{([a-z]+)\.([a-z0-9-]+)\}\Z")
 
 TEXT_MIN = 4.5
+EDGE_MIN = 3.0          # WCAG 1.4.11, the edge that makes a control recognisable
+FILL_MIN = 1.3          # below this a filled button is not told apart from what it sits on
 # Consecutive words shared with the export before a passage counts as copied rather than restated.
 COPIED_WORDS = 10
 
@@ -111,6 +113,25 @@ def bullets(body):
     return dict(re.findall(r"^- \*\*(.+?):\*\* (.+)$", body, re.M))
 
 
+def doubts(text, colours, radii):
+    """Values the export disagrees with itself about. Found here because a person skims past them:
+    a real export wrote one colour with six digits in its table and with five everywhere else."""
+    out = []
+    known = {c["value"] for c in colours.values()}
+    written = {h.lower() for h in re.findall(r"#[0-9a-fA-F]+\b", text)}
+    for value in sorted(written):
+        if len(value) not in (4, 5, 7, 9):
+            near = [k for k in sorted(known) if k.startswith(value)]
+            out.append(f"`{value}` is not a colour" + (f"; the table has `{near[0]}`" if near else ""))
+        elif len(value) == 7 and value not in known:
+            out.append(f"`{value}` is used and is not in the colour table")
+    extra = sorted(set(re.findall(r"^\s*--radius-[a-z0-9-]+: (\S+);", text, re.M))
+                   - set(radii.values()), key=lambda v: float(re.sub(r"[^\d.]", "", v) or 0))
+    if radii and extra:
+        out.append(f"radii in its CSS and not in its table: {', '.join(extra)}")
+    return out
+
+
 def read_export(text):
     if not is_style_export(text):
         raise ValueError("not a style export: no `# <name> — Style Reference` title and no "
@@ -129,7 +150,8 @@ def read_export(text):
             continue
         name = heading.split(" — ")[0].strip()
         fonts[name] = {
-            "suggested": [s.strip() for s in facts.get("Substitute", "").split(",") if s.strip()],
+            "suggested": [s.strip() for s in re.split(r",| or ", facts.get("Substitute", ""))
+                          if s.strip()],
             "weights": facts["Weights"], "sizes": facts.get("Sizes", ""),
             "lineHeight": facts.get("Line height", ""),
             "letterSpacing": facts.get("Letter spacing", ""), "says": facts.get("Role", "")}
@@ -141,13 +163,16 @@ def read_export(text):
     title = re.search(r"^# (.+) — Style Reference\s*$", text, re.M).group(1)
     theme = re.search(r"^\*\*Theme:\*\* (.+)$", text, re.M)
     similar = re.findall(r"^- \*\*(.+?)\*\*", h2.get("Similar Brands", ""), re.M)
+    radius = {r["Element"]: r["Value"] for r in table(h3.get("Border Radius", ""))}
     return {
         "name": title, "theme": theme.group(1).strip() if theme else None,
         "colors": colours, "fonts": fonts, "steps": steps,
         "spacing": [r["Value"] for r in table(h3.get("Spacing Scale", "")) if r.get("Value")],
-        "radius": {r["Element"]: r["Value"] for r in table(h3.get("Border Radius", ""))},
+        "radius": radius,
+        "shadows": {r["Name"]: r["Value"] for r in table(h3.get("Shadows", ""))},
         "layout": bullets(h3.get("Layout", "")),
-        "similar": sorted({re.split(r" — ", s)[0].strip() for s in similar}),
+        "similar": sorted({re.split(r" — | \(", s)[0].strip() for s in similar}),
+        "doubts": doubts(text, colours, radius),
     }
 
 
@@ -172,6 +197,11 @@ def read(args):
     empty = [k for k in ("fonts", "steps", "spacing", "radius") if not style[k]]
     if empty:
         print(f"  not found in the export: {', '.join(empty)}")
+    if style["shadows"]:
+        print(f"  shadows, for the elevation prose (our tokens have no place for them): "
+              f"{'; '.join(style['shadows'].values())}")
+    for doubt in style["doubts"]:
+        print(f"  ? {doubt}")
     return 0
 
 
@@ -308,11 +338,21 @@ def build_tokens(style, plan, fetch=None):
         if font not in fonts:
             problems.append(f"fonts: no decision for `{font}`, used by {level}")
             continue
-        out = {"fontFamily": fonts[font].get("use"), "fontSize": step["size"],
-               "fontWeight": entry.get("weight"), "lineHeight": step["lineHeight"],
+        # When the scale says which font and weight a step has, that is a fact like its size.
+        if step.get("family") in style["fonts"] and step["family"] != font:
+            problems.append(f"{where}: the source sets `{entry['step']}` in `{step['family']}`")
+        stated = str(step.get("weight") or "")
+        weight = int(stated) if stated.isdigit() else entry.get("weight")
+        if entry.get("weight") not in (None, weight):
+            problems.append(f"{where}: the source gives `{entry['step']}` weight {weight}. "
+                            "Another one goes in `changes.fontWeight`, with a why")
+        if not stated.isdigit() and str(weight) not in re.findall(r"\d+", style["fonts"][font]["weights"]):
+            problems.append(f"{where}: `{font}` has weights {style['fonts'][font]['weights']} in the "
+                            f"source, not {weight}")
+        out = {"fontFamily": fonts[font].get("use"), "fontSize": step["size"], "fontWeight": weight, "lineHeight": step["lineHeight"],
                "letterSpacing": step["letterSpacing"]}
         for key, change in (entry.get("changes") or {}).items():
-            if key not in ("fontSize", "lineHeight", "letterSpacing", "textTransform"):
+            if key not in ("fontSize", "fontWeight", "lineHeight", "letterSpacing", "textTransform"):
                 problems.append(f"{where}.changes: `{key}` cannot be changed here")
                 continue
             value, _, why = pick(change, {}, f"{where}.{key}", problems)
@@ -423,6 +463,8 @@ def build_tokens(style, plan, fetch=None):
     unused = [n for n, v in style["colors"].items()
               if n not in [e for e in plan["colors"].values() if isinstance(e, str)]
               and n not in [e.get("from") for e in plan["colors"].values() if isinstance(e, dict)]]
+    order = make_design_md.SPEC_LEVELS.index
+    groups["typography"] = {k: typography[k] for k in sorted(typography, key=order)}
     return {"name": plan["name"], **groups, "components": components, "prose": prose,
             "changes": changes, "contradictions": plan.get("contradictions") or [],
             "departures": plan.get("departures") or [], "unusedColors": unused, "fonts": {f: {"use": fonts[f]["use"], "why": fonts[f].get("why", ""),
@@ -442,6 +484,26 @@ def text_limits(colours):
             if ratio < TEXT_MIN:
                 out.append(f"Don't set text in `{role}` on `{ground}`: {ratio}:1, "
                            f"below {TEXT_MIN}:1.")
+    return out
+
+
+def surface_limits(t):
+    """What disappears: a filled button on a ground of its own colour, a control edged in a line
+    meant for dividers. Both came out of real styles and both looked fine in a token table."""
+    c, out = t["colors"], []
+    for name, props in t["components"].items():
+        ref = REF.match(str(props.get("backgroundColor", "")))
+        if not name.startswith("button") or not ref:
+            continue
+        for ground in GROUNDS:
+            ratio = analyze.contrast(c[ref.group(2)], c[ground])
+            if ratio < FILL_MIN:
+                out.append(f"Don't place `{name}` on `{ground}`: {ratio}:1, it cannot be seen there.")
+    ratio = min(analyze.contrast(c["outline"], c[g]) for g in GROUNDS)
+    if ratio < EDGE_MIN:
+        ink = "on-surface-variant"
+        out.append(f"Don't draw the edge of a field or an outlined button in `outline` ({ratio}:1, "
+                   f"below {EDGE_MIN:g}:1): it is for dividers. Use `{ink}` or `on-surface`.")
     return out
 
 
@@ -480,7 +542,7 @@ def design_md(t):
         for k, v in t["typography"].items())
     dos = "\n".join(f"- **Do** {d}" for d in p["do"])
     donts = "\n".join([f"- **Don't** {d}" for d in p["dont"]]
-                      + [f"- {d}" for d in text_limits(c)])
+                      + [f"- {d}" for d in text_limits(c) + surface_limits(t)])
     return "\n".join(lines) + f"""
 
 # {t['name']}
@@ -544,6 +606,7 @@ def source_md(t, style, url):
         f"- {f}: kept, it is a free font." if v["use"] == f else
         f"- {f}: **{v['use']}** (the other option was {v['alternative']}). {v['why']}"
         for f, v in t["fonts"].items())
+    doubtful = "\n".join(f"- {d}" for d in style["doubts"]) or "- None found."
     unchecked = (f"\n**Not checked against Google Fonts** (unreachable): {', '.join(t['unreachable'])}.\n"
                  if t["unreachable"] else "")
     return f"""# Where this design came from, and how far we moved
@@ -560,6 +623,7 @@ redistributing it.
 {rows}
 
 Every colour, type, radius and spacing value not in this table is the source's own.
+Component paddings and sizes are not compared by the script: they may be the source's or ours.
 
 ## Rules of the source we do not follow
 
@@ -573,6 +637,10 @@ Every colour, type, radius and spacing value not in this table is the source's o
 
 {found}
 
+Values it is not consistent about, found by the script:
+
+{doubtful}
+
 ## Left out
 
 Colours of the source with no role here: {unused}.
@@ -583,6 +651,12 @@ def leaks(text, style, terms, kept=()):
     """Brand terms left in a text. Case matters for a one-word name: `Linear` is a brand and
     `linear` is an easing."""
     names = {style["name"], *style["similar"], *terms}
+    # `Acme AI` is called `Acme` in its own prose, and `acme-display-variable` is `Acme Display`.
+    names.add(style["name"].split()[0])
+    for font in set(style["fonts"]) - set(kept):
+        first = re.split(r"[-\s]", font)[0]
+        if len(first) >= 5:
+            names.add(first.capitalize())
     # A free font keeps its own name; a proprietary one was replaced and must be gone.
     for font in set(style["fonts"]) - set(kept):
         names.add(re.split(r" \(", font)[0].strip())
@@ -640,7 +714,7 @@ def preview(t):
         ground = value("backgroundColor", None)
         return (style_of(ref.group(2) if ref else "body-md", alt)
                 + f";background:{ground or 'transparent'};color:{value('textColor', c['on-surface'])}"
-                f";border:1px solid {ground or c['outline']};border-radius:{value('rounded', '0px')}"
+                f";border:1px solid {ground or value('textColor', c['on-surface'])};border-radius:{value('rounded', '0px')}"
                 f";padding:{value('padding', '12px 20px')}")
 
     def column(alt):
@@ -657,7 +731,7 @@ def preview(t):
                 f'Secondary text, corrected for contrast</p>'
                 f'{buttons}'
                 f'<span class="x" style="{style_of("body-md", alt)}">Error message</span>'
-                f'</div></section>')
+                f'</div><p>{buttons}</p></section>')
 
     swatches = "".join(f'<li><i style="background:{v}"></i><b>{e(k)}</b> {v}</li>'
                        for k, v in c.items())

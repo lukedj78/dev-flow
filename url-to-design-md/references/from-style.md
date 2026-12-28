@@ -27,6 +27,10 @@ puts it in a folder that ignores itself; leave no other copy in the repository.
 python3 url-to-design-md/scripts/adopt_style.py read <download.md> --out .workflow/design-source/style
 ```
 
+It also prints, with a `?`, what the export disagrees with itself about: a malformed colour, one
+missing from the table, radii that only its CSS knows. They land in the record by themselves; decide
+the ones you use.
+
 Exit `2` means the file is not an export, or its format changed. Say so; do not map it by eye.
 
 ## 2. Decide what each value becomes: `adopt.json`
@@ -64,12 +68,16 @@ so nothing of ours can pass for something that was read.
 - **Colours**: the nine roles above are required. `secondary`, `tertiary` and `inverse-surface` are
   optional and come with their ink. `{"value", "why", "from": "Ash"}` records a source colour you moved.
 - **Components**: declare at least `button-primary` and `card`; the preview draws the buttons you
-  declare. A button with no `backgroundColor` is an outlined one.
+  declare, on the card and on the page. A button with no `backgroundColor` is an outlined one.
+- **A colour that changes job** (a divider's brown used for muted text) is a departure: record it.
 - **Contrast**: do not fix it by hand. `build` moves an ink's lightness until it reads at 4.5:1 on
   every ground it can land on, and writes down the change.
 - **Fonts**: one recommended and one alternative, both on Google Fonts, for each font you replace.
   Prefer the pairs in `design-md-to-app/SKILL.md` §Font loading. The export's own suggestions are not
   safe: for Superlative they include Söhne and Helvetica Neue, which are commercial.
+- **Text larger than a heading**: a landing page does it and our scale cannot, because the next skill
+  maps levels by size. `build` refuses it: drop one of the two and record the departure.
+- **Weight**: leave it out when the scale states it; changing it goes in `changes.fontWeight`.
 - **Type**: a font's sizes and line heights are independent lists in the export, not pairs. Take the
   step from the scale and check it against the prose.
 - **Prose**: write it for this project. The name, the products, the photographs and the similar
