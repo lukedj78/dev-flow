@@ -139,6 +139,14 @@ class Reading(Base):
         tr.confirm(self.t, n, words="sì, prima")
         guard.fresh(self.t, n)
 
+    def test_a_text_that_breaks_the_reader_twice_waits_for_a_person(self):
+        n = self.hub.add()
+        kept = {"n": n, "digest": guard.digest(guard.written(self.t, n))}
+        self.assertIn("once more", guard.tried(self.t, kept, {}))
+        self.assertEqual(guard.pending(self.t)[0], [n])
+        self.assertIn("set aside", guard.tried(self.t, kept, {}))
+        self.assertEqual(guard.pending(self.t)[0], [])
+
     def test_without_the_reading_no_unattended_fix_starts(self):
         n = self.hub.add()
         tr.apply(self.t, n, "S3", "code", "unreleased", "why")
@@ -366,6 +374,13 @@ class Unattended(Base):
 
 
 class Page(unittest.TestCase):
+    def test_an_answer_with_the_key_does_not_leave_the_machine(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"MODEL": "abcd-efgh-ijkl-mnop"}):
+            for n, text in (("1.first.json", "x abcd-efgh-ijkl-mnop"), ("2.first.json", "fine"), ("fix.patch", "+ghp_" + "a" * 30)):
+                (Path(d) / n).write_text(text)
+            self.assertEqual(guard.keyless(Path(d), "MODEL"), ["1.first.json", "fix.patch"])
+            self.assertEqual([x.name for x in Path(d).iterdir()], ["2.first.json"])
+
     def test_a_secret_in_two_halves_is_a_secret(self):
         with self.assertRaisesRegex(tr.Refused, "secret"):
             guard.clean("ghp_" + "a" * 10 + "<!-- -->" + "b" * 12, "o/r")

@@ -593,9 +593,16 @@ def main(argv=None) -> int:
             kept = json.loads((a.out / f"{guard.name(a.bug)}.fix.kept.json").read_text("utf-8"))
             outcome.same(kept, a.bug, a.base, a.branch)
             if not (a.folder / "fix.json").is_file():   # the agent died: the bug goes back, with its place
-                print(drop(bugs(), kept["n"], "✗ `.fix.json`"))
+                b = bugs()
+                again = AGAIN in tr.names_of(b.issue(kept["n"]))
+                print(drop(b, kept["n"], "✗ `.fix.json`", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
                 return 0
-            print(outcome.propose(t, bugs(), kept, a.folder, a.root, lambda x: hit(x, GUARDS), meta))
+            try:
+                print(outcome.propose(t, bugs(), kept, a.folder, a.root, lambda x: hit(x, GUARDS), meta))
+            except Refused as e:   # the place is given back: otherwise three bad answers stop every other fix
+                b, note = bugs(), outcome.shown(str(e), t.code)
+                again = AGAIN in tr.names_of(b.issue(kept["n"]))
+                print(drop(b, kept["n"], f"✗ {note}", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
         elif a.cmd == "claim":
             b = bugs()
             print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root), ensure_ascii=False, indent=1))

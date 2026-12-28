@@ -51,6 +51,10 @@ shell and the network (`gh api`).
   [runs no workflow](https://docs.github.com/en/actions/concepts/security/github_token) until a person who can write presses *Approve workflows to run*: the code
   an agent left is not executed before somebody looked at it. In *Settings → Actions → General* the user allows Actions to create pull
   requests. A service outside Actions that builds every branch (Vercel, for example) does not wait: give its previews no real secret, or switch them off for `fix/*`.
+- **What signs the agent in, and what it costs** (read 2026-12-28). Claude Code: `CLAUDE_CODE_OAUTH_TOKEN`, made with `claude setup-token`,
+  [uses the plan the user already pays](https://code.claude.com/docs/en/github-actions) and its limits; `ANTHROPIC_API_KEY` is billed by use. Codex: an API key, billed by
+  use; OpenAI says [not to use a ChatGPT sign-in in the workflows of a public repository](https://learn.chatgpt.com/docs/auth/ci-cd-auth). GitHub's machines are
+  [free for public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions); a private one has a monthly allowance. Never add a paid key without the user's yes.
 - **The user pastes the secrets**, in the repository's *Settings → Secrets and variables → Actions*. Never in chat.
 - On a public repository anyone can open an issue, and so spend: set a cap on the key, or use the fixed hour alone.
 - The workflows start working once merged into the default branch.

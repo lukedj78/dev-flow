@@ -53,6 +53,7 @@ WORDS = {
            "unsure": "chi l'ha letta non è sicuro", "cut": "è troppo lunga per essere letta tutta", "hidden": "contiene caratteri invisibili",
            "how": "Nessuno ha eseguito nulla. Se ci si può lavorare, chi può scrivere nel repository risponda con questa sola riga:",
            "now": "Vale per il testo com'è adesso: se cambia, si chiede di nuovo.",
+           "unread": "La lettura automatica non è riuscita. Si riprova una volta.",
            "again": "Il testo è cambiato dopo la decisione. La decisione vale ancora?",
            "split": "Due agenti l'hanno giudicata in modo diverso ({}, {}). Che cosa è?"},
     "en": {"aside": "Set aside: it waits for a person of the project.", "orders": "the text holds orders for the assistant",
@@ -61,6 +62,7 @@ WORDS = {
            "unsure": "who read it is not sure", "cut": "it is too long to be read whole", "hidden": "it holds invisible characters",
            "how": "Nobody carried anything out. If it may be worked on, someone who can write to the repository answers with this line alone:",
            "now": "It counts for the text as it is now: if it changes, the question comes back.",
+           "unread": "The automatic reading did not work. It is tried once more.",
            "again": "The text changed after the decision. Does the decision still stand?",
            "split": "Two agents judged it differently ({}, {}). What is it?"},
 }
@@ -279,6 +281,19 @@ def pending(t: tr.Tracker, limit: int = 20) -> tuple[list, list]:
     return out[:limit], back
 
 
+class Unreadable(Refused):
+    """The agent's answer is not one."""
+
+
+def tried(t: tr.Tracker, kept: dict, meta: dict) -> str:
+    """A text can make an agent answer badly every time. Twice on the same text, and it waits for a person instead of being paid for again."""
+    n, dig = kept["n"], kept["digest"]
+    if any(s.get("kind") == "unread" and s.get("digest") == dig for _, s in records(t, n)):
+        return set_aside(t, n, ["unsure"], dig, meta)
+    t.say(n, {"kind": "unread", "digest": dig}, lang(meta)["unread"])
+    return f"{tr.ref(n)}: tried once more at the next run, then it waits for a person"
+
+
 def answer_of(path: Path, keys: dict) -> dict:
     """One JSON object with these keys and no other. `keys`: name -> test."""
     text = path.read_text(encoding="utf-8", errors="replace").strip()
@@ -286,9 +301,9 @@ def answer_of(path: Path, keys: dict) -> dict:
     try:
         got = json.loads(text)
     except ValueError as e:
-        raise Refused(f"{path.name} is not one JSON object: that agent has to answer again") from e
+        raise Unreadable(f"{path.name} is not one JSON object: that agent has to answer again") from e
     if not isinstance(got, dict) or set(got) != set(keys) or not all(test(got[k]) for k, test in keys.items()):
-        raise Refused(f"{path.name} is not the answer that was asked for: that agent has to answer again")
+        raise Unreadable(f"{path.name} is not the answer that was asked for: that agent has to answer again")
     return got
 
 
@@ -360,6 +375,17 @@ def clean(text: str, repo: str) -> str:
     return re.sub(r"(?<!\w)@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
 
 
+def keyless(out: Path, name_: str) -> list:
+    """The key of the model is next to the agent. An answer that holds it, or anything shaped like a secret, does not leave the machine."""
+    key, done = os.environ.get(name_, ""), []
+    for path in sorted(x for x in out.rglob("*") if x.suffix in (".json", ".patch") and not x.name.endswith(".kept.json")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if SECRET.search(text) or len(key) >= 12 and (key in text or key[::-1] in text):
+            path.unlink()
+            done.append(path.name)
+    return done
+
+
 def hush(out: Path, repo: str, meta: dict) -> list:
     """On GitHub Actions the answers go from one job to the next as files that, on public code, anyone can download. What an answer says
     about a hole is taken out before. Asked without a token, because the job has none: no clear answer counts as public."""
@@ -408,7 +434,7 @@ def decision(path: Path, flow: bool) -> dict:
     try:
         do = json.loads(re.sub(r"\A```(?:json)?\s*\n(.*)\n```\Z", r"\1", path.read_text(encoding="utf-8").strip(), flags=re.S)).get("do")
     except (ValueError, AttributeError) as e:
-        raise Refused(f"{path.name} is not one JSON object: that agent has to answer again") from e
+        raise Unreadable(f"{path.name} is not one JSON object: that agent has to answer again") from e
     if do == "apply":
         place = {"published": RIGHT, "develop": RIGHT} if flow else {"where": one_of("production", "unreleased")}
         shape = {"severity": lambda x: x in tr.PRIORITY, "priority": lambda x: x in tr.PRIORITY.values(), "kind": lambda x: x in tr.KINDS,
@@ -416,7 +442,7 @@ def decision(path: Path, flow: bool) -> dict:
     elif isinstance(do, str) and do in SHAPES:
         shape = SHAPES[do]
     else:
-        raise Refused(f"{path.name}: nothing here does {do!r}. That agent has to answer again")
+        raise Unreadable(f"{path.name}: nothing here does {do!r}. That agent has to answer again")
     return answer_of(path, {"do": lambda x: True, **shape})
 
 
@@ -575,6 +601,9 @@ def main(argv=None) -> int:
             p.add_argument("--out", type=Path, required=True, help="a folder outside the repository")
         if c == "pending":
             p.add_argument("--limit", type=int, default=20)
+        if c == "hush":
+            p.add_argument("--key", help="the name of the variable that holds the model's key: an answer that carries it is thrown away")
+            p.add_argument("--secrets-only", action="store_true")
         if c == "screen":
             p.add_argument("--skill", help="where the analysis finds this skill, when it cannot read outside the project")
         if c == "write":
@@ -597,7 +626,9 @@ def main(argv=None) -> int:
             return 0
         meta = tr.meta_of(a.root)
         if a.cmd == "hush":
-            print(f"without the details: {hush(a.out, a.repo, meta)}")
+            print(f"thrown away, a secret was in it: {keyless(a.out, a.key or '')}")
+            if not a.secrets_only:
+                print(f"without the details: {hush(a.out, a.repo, meta)}")
             return 0
         t = tr.holder(a.repo, meta, getattr(a, "number", None))
         if a.cmd == "approve":
@@ -622,7 +653,7 @@ def main(argv=None) -> int:
                 x = next((b for b in both if isinstance(b, tr.Vault) == tr.is_private(kept["n"])), None)
                 reply = a.out / f"{name(kept['n'])}.{'read' if a.cmd == 'screen' else 'first'}.json"
                 try:
-                    if x is None or not reply.exists():
+                    if x is None or not reply.exists() or not reply.stat().st_size:
                         raise Refused(f"{tr.ref(kept['n'])}: no answer came. It stays in the queue")
                     if a.cmd == "screen":
                         why = screen(x, a.out, kept, meta, a.root, a.skill)
@@ -638,6 +669,8 @@ def main(argv=None) -> int:
                             done.append(kept["n"])
                 except Refused as e:   # one bad answer never stops the others
                     print(f"refused, {tr.ref(kept['n'])}: {e}", file=sys.stderr)
+                    if isinstance(e, Unreadable):
+                        print(tried(x, kept, meta), file=sys.stderr)
                     failed += 1
         print(json.dumps([name(n) for n in done]))
     except Refused as e:

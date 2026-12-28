@@ -358,6 +358,12 @@ def agent(install: str, run: str, secret: str, packet: str, answer: str) -> list
             f"          {secret}: ${{{{ secrets.{secret} }}}}"]
 
 
+def no_key(secret: str, more: str = "", when: str = "") -> list:
+    """After the agent and before its answer becomes a file that others can download."""
+    return [f'      - run: {SCRIPT.format("bug-triage/scripts/guard.py", "hush")} --key {secret}{more}', *([f"        if: {when}"] if when else []),
+            "        env:", f"          {secret}: ${{{{ secrets.{secret} }}}}"]
+
+
 def triage_jobs(root: Path, install: str, run: str, read: str, secret: str, reply: str) -> list:
     """Who reads has no token and no way to act; who writes has no agent."""
     keys = [f"{x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), [])]
@@ -375,15 +381,15 @@ def triage_jobs(root: Path, install: str, run: str, read: str, secret: str, repl
     think = lambda who: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *published, *take("packets-triage"),  # noqa: E731
                          "      - run: cp -r \"$RUNNER_TEMP/dev-flow/bug-triage\" .bug-triage",
                          *agent(install, run, secret, OUT + "/${{ matrix.bug }}.triage.md", OUT + f"/${{{{ matrix.bug }}}}.{who}.json"),
-                         f'      - run: {SCRIPT.format(guard, "hush")}',
+                         *no_key(secret),
                          *put(f"{who}-${{{{ matrix.bug }}}}", "${{ runner.temp }}/out/${{ matrix.bug }}." + who + ".json", "success()")]
     settle = lambda more: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *take("packets-triage"), *take("first-*"), *take("second-*"),  # noqa: E731
                            *script(*tag, *go("write", versions + more))]
     return [
         *section("find", rights, [*checkout(), DEV_FLOW, *script('mkdir -p "' + OUT + '"', 'python3 "$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py" tidy --repo "$GITHUB_REPOSITORY"',
                  *go("pending")), *put("packets-read", "${{ runner.temp }}/out/")], when=reply, env=env, outputs=["bugs"]),
-        *section("read", [], [*take("packets-read"), *agent(install, read, secret, OUT + "/${{ matrix.bug }}.read.md", OUT + "/${{ matrix.bug }}.read.json"),
-                 *put("read-${{ matrix.bug }}", "${{ runner.temp }}/out/${{ matrix.bug }}.read.json")], ["find"], ran("find"), "needs.find.outputs.bugs"),
+        *section("read", [], [DEV_FLOW, *take("packets-read"), *agent(install, read, secret, OUT + "/${{ matrix.bug }}.read.md", OUT + "/${{ matrix.bug }}.read.json"),
+                 *no_key(secret, " --secrets-only"), *put("read-${{ matrix.bug }}", "${{ runner.temp }}/out/${{ matrix.bug }}.read.json", "success()")], ["find"], ran("find"), "needs.find.outputs.bugs"),
         *section("screen", rights, [*checkout(), DEV_FLOW, *take("packets-read"), *take("read-*"), *script(*go("screen", " --skill .bug-triage")),
                  *put("packets-triage", "${{ runner.temp }}/out/*.triage.*")], ["find", "read"], ran("find"), env=env, outputs=["bugs"]),
         *section("first", ["contents: read"], think("first"), ["screen"], ran("screen"), "needs.screen.outputs.bugs", minutes=30),
@@ -413,7 +419,8 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
                  *agent(install, run, secret, OUT + "/${{ matrix.bug.n }}.fix.md", "$RUNNER_TEMP/said.txt"),
                  "      - if: always()", "        run: |", f'          mkdir -p "{box}"', f'          if [ -f .fix.json ]; then mv .fix.json "{box}/fix.json"; fi',
                  f'          git add -A && git diff --cached --binary --no-renames --no-ext-diff > "{box}/fix.patch"',
-                 *put("fix-${{ matrix.bug.n }}", "${{ runner.temp }}/out/${{ matrix.bug.n }}/")],
+                 *no_key(secret, " --secrets-only", "always()"),
+                 *put("fix-${{ matrix.bug.n }}", "${{ runner.temp }}/out/${{ matrix.bug.n }}/", "success()")],
                  ["take"], ran, "needs.take.outputs.bugs", minutes=90),
         *section("propose", ["contents: write", "issues: write", "pull-requests: write"], [*checkout(token, "${{ matrix.bug.base }}"), DEV_FLOW, *take("packets"),
                  "      - uses: actions/download-artifact@v4", "        continue-on-error: true", "        with:", "          name: fix-${{ matrix.bug.n }}",

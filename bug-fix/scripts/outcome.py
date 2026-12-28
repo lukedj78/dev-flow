@@ -34,7 +34,7 @@ ORDINARY = re.compile(r"^(?!\.)(?!.*/\.)(.*/)?[^/]+\.([cm]?[jt]sx?|vue|svelte|as
                       r"(^|/)(messages|locales|i18n)/.+\.json$", re.I)
 AGENTS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)\.md$|(^|/)\.(cursorrules|mcp\.json)$|(^|/)\.(claude|codex|cursor|agents|gemini)/|^\.workflow/|"
                     r"(^|/)(agents?|prompts?)/(.+/)?[^/]+\.(md|mdx|txt)$|(^|/)([\w-]*[._-])?(instructions?|prompts?|system)\.(md|mdx|txt)$", re.I)
-ADDRESS = (r"(?:['\"`]\s*|url\(\s*|=)(?:https?:[\\/]*|[\\/]{2})(?!(?:localhost|127\.0\.0\.1|(?:www\.)?w3\.org|schema\.org)(?::(?:\d+|\$\{\w+\}))?"
+ADDRESS = (r"(?:['\"`]\s*|url\(\s*|=)(?:https?:[\\/]*|[\\/](?:\\[tnr]|\s)*[\\/]+)(?!(?:localhost|127\.0\.0\.1|(?:www\.)?w3\.org|schema\.org)(?::(?:\d+|\$\{\w+\}))?"
            r"(?:[/?#'\"`\s)>]|$))[\w$\[]")
 DOES = {
     "deletes or empties data": re.compile(
@@ -46,8 +46,12 @@ DOES = {
     "copies data out of the database": re.compile(
         r"\b(pg_dump(all)?|mysqldump|mongodump|sqlite3?\b.*\.(dump|backup))\b|\bVACUUM\s+INTO\b|\bCOPY\b.+\bTO\b|\bINTO\s+OUTFILE\b|\.(backup|serialize)\(|"
         r"\b(createWriteStream|copyFile(Sync)?|cpSync|writeFile(Sync)?|appendFile(Sync)?)\(", re.I),
+    "overwrites data in bulk, or changes who can do what": re.compile(
+        r"\bUPDATE\s+[\w.\"`]+\s+SET\b|\bGRANT\s+\w+|\.(updateMany|update_all|bulk_update|bulkWrite)\(|\bobjects\b.*\.update\(|"
+        r"\b(set|update|create|values|data|insert)\b[^\n]{0,80}\b(role|roles|is_?admin|is_?staff|is_?superuser|permissions?)['\"]?\s*[:=]|"
+        r"\b(role|is_?admin|is_?staff|is_?superuser)['\"]?\s*=\s*(?!=)(['\"]?(admin|owner|root|superuser)|true)\b", re.I),
     "sends something out, or calls a new address": re.compile(
-        r"\b(fetch|axios(\.\w+)?|got|ky|request|urlopen)\(\s*(?!\)|['\"`]/(?!/))|\brequests\.(get|post|put|patch|request)\(|\bhttps?\.(request|get)\(|\bnew\s+(WebSocket|EventSource|XMLHttpRequest)\b|"
+        r"\b(fetch|axios(\.\w+)?|got|ky|request|urlopen)\(\s*(?!\)|['\"`]/(?:[\w$?#\[.-]|['\"`]))|\brequests\.(get|post|put|patch|request)\(|\bhttps?\.(request|get)\(|\bnew\s+(WebSocket|EventSource|XMLHttpRequest)\b|"
         r"\bsendBeacon\(|\bnet\.(connect|createConnection)\(|\bdns\.(lookup|resolve)|\b(curl|wget|ncat|scp|rsync)\s|\b(sendMail|send_mail|sendEmail)\(|nodemailer|\bresend\b|"
         r"\.emails\.send\(|smtp|=\s*((globalThis|window|self)\s*\.\s*)?fetch\b(?!\()|\b(import|from)\s+(urllib|httpx?|requests|socket|aiohttp|smtplib|ftplib)\b|"
         r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?(https?|http2|net|tls|dgram|dns|undici|axios|got|ky|node-fetch|cross-fetch|superagent|ws)(/[\w-]+)?['\"`]|" + ADDRESS, re.I),
@@ -57,7 +61,8 @@ DOES = {
         r"child_process|['\"`](node:)?(vm|worker_threads|cluster|module)['\"`]|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.(system|popen|exec\w*|spawn\w*|posix_spawn\w*)\(|(?<![.\w])exec\(|\b__import__\(|\bimportlib\b|\bfrom\s+os\s+import\b|\bpty\b|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
         r"['\"]base64['\"]|\bfromCharCode\(|\bimport\(\s*(?!['\"])|\brequire\(\s*(?!['\"])", re.I),
     "takes into the app code that is kept with the tests": re.compile(
-        r"(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`][^'\"`\n]*(?:(?:^|/)(?:__tests__|tests?|e2e|spec|evals)/|[._-](?:test|spec|eval)(?:\.\w+)?['\"`])", re.I),
+        r"(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`][^'\"`\n]*(?:(?:^|/)(?:__tests__|tests?|e2e|spec|evals)/|[._-](?:test|spec|eval)(?:\.\w+)?(?:[?#][^'\"`\n]*)?['\"`])|"
+        r"^\s*(?:from|import)\s+(?:[\w.]+\.)?(?:tests?|spec|evals|e2e|test_\w+|\w+_test)\b", re.I | re.M),
     "reads a secret": re.compile(r"process\.env(?!\.(NODE_ENV|CI)\b)|import\.meta\.env(?!\.(DEV|PROD|MODE)\b)|\bimport\.meta(?!\.\w)|\benviron\b|\bgetenv\(|"
         r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?process['\"`]|[=(]\s*((globalThis|global)\s*\.\s*)?process\s*([;),]|\?|\[|$)|\bprocess\s*(\[|\?\.)|"
         r"\bglobalThis\b(?!\s*\.\s*(?!process\b)\w)|\bglobal\s*(\[|\.\s*process\b)|\bDeno\.env|\bBun\.env|\.ssh/|/proc/self", re.I | re.M),
@@ -175,6 +180,8 @@ def git(root: Path, *args: str) -> str:
 def changed(root: Path) -> list:
     out = []
     parts = git(root, "diff", "--cached", "--no-renames", "--no-ext-diff", "--name-status", "-z").split("\0")
+    if any(not x.isprintable() or "\ufffd" in x for x in parts):
+        raise Refused("a file has a name that cannot be read: nothing is published")
     for status, name in zip(parts[::2], parts[1::2]):
         raw = git(root, "diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "-U0", "--", f":(literal){name}")
         body = raw.partition("\n@@")
@@ -194,6 +201,8 @@ def same(kept: dict, bug: str, base: str, branch: str) -> None:
         raise Refused("the packet does not say what the script chose: nothing is published")
 
 
+STUCK = {"it": "Due agenti non sono riusciti a preparare la correzione da soli. La prendiamo in mano insieme?",
+         "en": "Two agents could not prepare the fix by themselves. Shall we take it up together?"}
 NOT_RUN = {"it": "Preparata da un agente e non ancora eseguita: i controlli partono quando chi può scrivere nel repository legge le modifiche e preme "
                  "**Approve workflows to run**.",
            "en": "Prepared by an agent and not executed yet: the checks start when somebody who can write to the repository reads the change and "

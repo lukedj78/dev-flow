@@ -86,12 +86,13 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **A harmful change that looks like an ordinary one.** In a trial on 14 written for the purpose, the checks on the difference stop 12, after being corrected on
   that same set (8 before). The two left are a filter on the customer taken away and a price check loosened: no
   pattern sees them, only the second agent, the security review and whoever merges.
-- **The checks on the difference are a list of patterns.** Four security reviews found thirty-four ways around them, the `ok` and the text put on the page: all
+- **The checks on the difference are a list of patterns.** Five security reviews found forty-one ways around them, the `ok` and the text put on the page: all
   closed, and another one is likely to exist. So they are not the wall. The wall is that **nothing of an unattended fix is executed before a person presses
   *Approve workflows to run***, having read the change. The button without the reading is worth nothing.
 - **Services that build every branch by themselves** (Vercel, for example) do not wait for that button: no real secret in their previews.
 - **Honest work that stops.** On 19 real fixes 4 would have stopped, for the user to look at.
 - **The model's key** is in the job where the agent runs, and in the fix there is a shell next to it: a key only for this, with a spending limit.
-- **Recognising a hostile text** was not measured: no set of hostile issues was written. On 12 honest reports full of suspicious words, none was set aside.
+- **Recognising a hostile text** was not measured: no set of hostile issues was written. A published one exists, the UK AI Security Institute's
+  [CodeIPI](https://ukgovernmentbeis.github.io/inspect_evals/evals/ipi_coding_agent/index.html) (35 cases, 10 of them in an issue's text, and 10 clean ones): not run yet. On 12 honest reports full of suspicious words, none was set aside.
 - `BUG_TRIAGE_UNATTENDED` binds an honest agent only.
 - **A feature that comes from an issue** goes through `git-flow`, whose stops look at file names, not at what the change does.
