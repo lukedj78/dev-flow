@@ -757,6 +757,7 @@ def check_lint_check_count(root: Path) -> None:
 VENDORED_SOURCE = [
     ("bug-triage/scripts/triage.py", "bug-fix/scripts/triage.py"),
     ("bug-triage/scripts/trackers.py", "bug-fix/scripts/trackers.py"),
+    ("bug-triage/scripts/guard.py", "bug-fix/scripts/guard.py"),
     # (tested source, the copy a skill hands to a project — or runs itself)
     ("agent-guards/src/guards.ts", "eve-agent/references/guards.template.ts"),
     # The lock and atomic write for .workflow/meta.json. Each skill installs standalone and cannot

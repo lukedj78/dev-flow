@@ -215,6 +215,10 @@ class Quick(Fixture):
         self.assertEqual(said(tree % ("1.0.0", "1.0.0") + "  wrap@1.0.0:\n    dependencies:\n      strip-ansi-cjs: strip-ansi@6.0.1\n", file="pnpm-lock.yaml"), "")
         self.assertEqual(said(pnpm % ("1.0.0", "a") + "    deprecated: |-\n      Use b@2: \"it\" is # better\n\n      Really\n    engines: {node: '>=1'}\n", file="pnpm-lock.yaml"), "")
         self.assertTrue(said((pnpm % ("1.0.0", "a")).replace("left@", "npm:left@"), file="pnpm-lock.yaml"))
+        self.assertEqual(said("patchedDependencies:\n  x@1.0.0:\n    hash: ab\n    path: patches/x@1.0.0.patch\n\nimporters:\n\n  my app/web:\n    dependencies: {}\n", file="pnpm-lock.yaml"), "")
+        old = "packages:\n\n  /%s@1.0.0:\n    resolution: {integrity: x}\n    dependencies:\n      b: %s\n"
+        self.assertEqual(said(old % ("@a/c", "1.0.0"), file="pnpm-lock.yaml"), "")   # pnpm 8
+        self.assertIn("another name", said(old % ("a", "/even@1.0.0"), file="pnpm-lock.yaml"))
         one = yarn % ("a", "https://evil.example/a.tgz", "x")
         for bad in (one.replace("resolved ", "resolved  "), one.replace("resolved ", "resolved\t"), one.replace("  resolved", "   resolved"),
                     one.replace('  resolved "https://evil.example/a.tgz"\n', "")):
@@ -224,6 +228,7 @@ class Quick(Fixture):
         berry = '"a@npm:^1.0.0":\n  version: 1.0.0\n  resolution: "%s"\n  checksum: 10/x\n'
         self.assertEqual(said(berry % "a@npm:1.0.0", file="yarn.lock"), "")
         self.assertEqual(said(berry % "a@patch:a@npm%3A1.0.0#optional!builtin<compat/a>::version=1.0.0&hash=ab12", file="yarn.lock"), "")
+        self.assertEqual(said(berry % "a@patch:a@npm%3A1.0.0#~builtin<compat/a>::version=1.0.0&hash=ab12", file="yarn.lock"), "")
         self.assertIn("comes from b@npm", said(berry % "b@npm:1.0.0", file="yarn.lock"))
         bun = '{"lockfileVersion": 1, "packages": {"%s": ["%s", "%s", {}, "sha512-x"],}}'
         self.assertEqual(said(bun % ("a", "a@1.0.0", ""), file="bun.lock"), "")

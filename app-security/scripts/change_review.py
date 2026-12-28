@@ -75,7 +75,7 @@ PNPM_PLAIN = {"integrity", "engines", "dependencies", "optionalDependencies", "p
               "hasBin", "bin", "deprecated", "bundledDependencies", "transitivePeerDependencies", "optional"}   # anything else may say where it comes from
 CJS = {f"{n}-cjs": n for n in ("string-width", "strip-ansi", "wrap-ansi")}   # aliases that half of the projects have, through one package
 # A line of pnpm's own YAML: `key:`, `key: value` or `- value`. Another way to write the same thing is not wrong, but nobody wrote it by accident
-PNPM_LINE = re.compile(r" *(?:('[^'\n]+'|[^\s'\"#&*!|>%@`?{}\[\],-][^\s'\"]*):(?: ('[^'\n]*'|\{\}|[^\s'\"#&*!|>%@`{}\[\]](?:[^\n#]|(?<! )#)*))?|- [^\n]*)")
+PNPM_LINE = re.compile(r" *(?:('[^'\n]+'|[^\s'\"#&*!|>%@`?{}\[\],-](?:[^\s'\":]|:(?! )| (?!#))*):(?: ('[^'\n]*'|\{\}|[^\s'\"#&*!|>%@`{}\[\]](?:[^\n#]|(?<! )#)*))?|- [^\n]*)")
 REGISTRY = re.compile(r"https://registry\.(?:npmjs\.org|yarnpkg\.com)/((?:@[\w.-]+(?:/|%2[fF]))?[\w.-]+)/-/([\w.+-]+)\.tgz(?:#\w+)?")
 QUICK_BYTES = 80_000   # about one read of an agent's tool. Above, it goes to the review, which knows how to say what it left out
 LINE = 1500   # and a longer line would be cut by the same tool
@@ -218,7 +218,7 @@ def lock_entries(file: str, text: str) -> dict[str, tuple[str, str, str, str]]:
             if name in CJS and ("resolved" in fields or address.startswith(f"{CJS[name]}@npm:")):
                 name = CJS[name]
             n, v = re.escape(name), re.escape(fields["version"])
-            if re.fullmatch(rf"{n}@patch:{n}@npm%3A{v}#optional!builtin<compat/{n}>(::version={v}&hash=\w+)?", address):
+            if re.fullmatch(rf"{n}@patch:{n}@npm%3A{v}#(?:optional!|~)builtin<compat/{n}>(::version={v}&hash=\w+)?", address):
                 address = ""   # Yarn's own patch, which comes with Yarn
             if re.fullmatch(rf"{re.escape(name)}@(npm:\d[\w.+-]*|workspace:[\w@./-]+)", address):
                 address = ""
@@ -228,9 +228,9 @@ def lock_entries(file: str, text: str) -> dict[str, tuple[str, str, str, str]]:
             for key, v in node.items():
                 if isinstance(v, dict):
                     alias(v, key)
-                elif isinstance(v, str) and key not in ("specifier", "deprecated", "integrity") and "@" in v.split("(")[0][1:] and not v.startswith("npm:"):   # `npm:` is what was asked for, not what is installed
+                elif isinstance(v, str) and key not in ("specifier", "deprecated", "integrity", "path") and "@" in v.split("(")[0][1:] and not v.startswith("npm:"):   # `npm:` is what was asked for, not what is installed
                     name = parent if key == "version" else key
-                    if name in CJS and re.fullmatch(rf"{CJS[name]}@\d[\w.+-]*", v):
+                    if name in CJS and re.fullmatch(rf"/?{CJS[name]}@\d[\w.+-]*", v):
                         continue
                     out[f"{name} is {v}"] = (name, "", f"{v}, under another name", "")
 
@@ -254,11 +254,12 @@ def lock_entries(file: str, text: str) -> dict[str, tuple[str, str, str, str]]:
                     else:
                         parent = key
                 got = [(name, version, "" if re.fullmatch(r"integrity: [\w+/=-]+", body) else body, body) for name, version, body in
-                       re.findall(r"^  '?(@?[^@'\s]+)@([^'\s]+?)'?:\n    resolution: \{([^{}\n]*)\}$", part, re.M)]
-                if len(got) != len(re.findall(r"resolution[\"']?\s*:", part, re.I)) or not got and re.search(r"^packages:\s*$", part, re.M):
+                       re.findall(r"^  '?/?(@?[^@'\s]+)@([^'\s]+?)'?:\n    resolution: \{([^{}\n]*)\}$", part, re.M)]
+                if len(got) != len(re.findall(r"(?<![\w-])resolution[\"']?\s*:", part, re.I)) or not got and re.search(r"^packages:\s*$", part, re.M):
                     raise ValueError("resolution")
             for entry in got:
                 key = f"{entry[0]}@{entry[1]}"
+                entry = (entry[0], re.sub(r"^(\d[\w.+-]*)\([^\s]*\)$", r"\1", entry[1]), *entry[2:])   # pnpm 8 adds the peers it was joined to
                 if not re.fullmatch(r"/?(@[\w.~-]+/)?[\w.~-]+", entry[0]):
                     raise ValueError(key)
                 if key in out and out[key] != entry:   # which one counts depends on who reads the file
