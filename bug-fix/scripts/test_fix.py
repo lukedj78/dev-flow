@@ -1,0 +1,252 @@
+"""Tests for fix.py: the proof on real git repositories, the gate against an in-memory GitHub."""
+from __future__ import annotations
+
+import base64
+import contextlib
+import copy
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fix  # noqa: E402
+import triage as tr  # noqa: E402
+
+PY = f'"{sys.executable}"'
+CFG = {"auto_merge": True, "checks": ["test"], "max_logic_lines": 50, "delicate": ["*tariff*"], "method": "squash"}
+
+
+class Proof(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(d.name)
+        self.sh("git", "init", "-q", "-b", "main")
+        self.write({"calc.py": "def add(a, b):\n    return a - b\n", "old.py": "x = 1\n"})
+        self.sh("git", "switch", "-qc", "fix/1-add")
+
+    def sh(self, *a):
+        subprocess.run([*a], check=True, capture_output=True, env={
+            **os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull})
+
+    def write(self, files):
+        for k, v in files.items():
+            Path(k).unlink() if v is None else Path(k).write_text(v)
+        self.sh("git", "add", "-A")
+        self.sh("git", "commit", "-qm", "c")
+
+    def prove(self):
+        return fix.prove("main", ["test_calc.py"], f"{PY} -B test_calc.py")
+
+    def test_red_without_the_fix_green_with_it_and_the_tree_comes_back(self):
+        self.write({"calc.py": "from helper import plus as add\n", "helper.py": "def plus(a, b):\n    return a + b\n",
+                    "old.py": None, "test_calc.py": "from calc import add\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        got = self.prove()
+        self.assertIn("wrong sum", got["out"])
+        self.assertEqual(fix.git("status", "--porcelain").strip(), "")
+        self.assertTrue(Path("helper.py").exists())
+        self.assertFalse(Path("old.py").exists())
+
+    def test_a_test_that_passes_anyway_proves_nothing(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", "test_calc.py": "import calc\n"})
+        with self.assertRaisesRegex(tr.Refused, "passes without the fix"):
+            self.prove()
+        self.assertIn("a + b", Path("calc.py").read_text())
+
+    def test_a_fix_that_does_not_fix(self):
+        self.write({"calc.py": "def add(a, b):\n    return a * b\n",
+                    "test_calc.py": "from calc import add\nassert add(1, 2) == 3\n"})
+        with self.assertRaisesRegex(tr.Refused, "does not pass with the fix"):
+            self.prove()
+
+    def test_uncommitted_work_is_never_touched(self):
+        self.write({"calc.py": "a = 1\n", "test_calc.py": "import calc\n"})
+        Path("calc.py").write_text("precious\n")
+        with self.assertRaisesRegex(tr.Refused, "commit first"):
+            self.prove()
+        self.assertEqual(Path("calc.py").read_text(), "precious\n")
+
+
+class Hub:
+    """One pull request (#9) that closes one triaged bug (#1), all green."""
+
+    def __init__(self):
+        self.contents = {fix.CONFIG: dict(CFG)}
+        self.files = [self.f("lib/cart.ts", 5, 2), self.f("lib/cart.test.ts", 12, 0)]
+        self.pr = {"state": "open", "head": {"sha": "abc", "repo": {"full_name": "o/r"}}, "base": {"ref": "main"},
+                   "body": "Closes #1", "mergeable": True, "draft": False}
+        self.issue = {"number": 1, "title": "t", "state": "open", "created_at": "x",
+                      "labels": [{"name": x} for x in ("bug", "severity: S2", "priority: P1", fix.DOING)]}
+        self.comments = {1: [], 9: []}
+        self.say(1, 'bug-triage {"kind": "severity", "severity": "S2", "priority": "P1", "evidence": "logs"}')
+        self.say(9, 'bug-fix {"kind": "proof", "sha": "abc"}')
+        self.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok"}')
+        self.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "success"}]
+        self.writes = []
+
+    @staticmethod
+    def f(name, add, rem, status="modified", patch=""):
+        return {"filename": name, "additions": add, "deletions": rem, "status": status, "patch": patch}
+
+    def say(self, n, mark, who="OWNER"):
+        self.comments[n].append({"id": len(self.comments[n]) + n * 100, "body": f"<!-- {mark} -->\ntext",
+                                 "author_association": who, "user": {"type": "User"}})
+
+    def __call__(self, method, path, body=None):
+        if method != "GET":
+            self.writes.append((method, path, body))
+        path, _, query = path[len("repos/o/r/"):].partition("?")
+        page1 = "page=2" not in query
+        if path.startswith("contents/"):
+            if path[9:] not in self.contents:
+                raise RuntimeError("gh api: HTTP 404")
+            return {"content": base64.b64encode(json.dumps(self.contents[path[9:]]).encode()).decode()}
+        if path == "pulls/9/files":
+            return self.files if page1 else []
+        if path == "pulls/9/merge":
+            return {"sha": "f" * 40}
+        if path == "pulls/9":
+            return copy.deepcopy(self.pr)
+        if path.endswith("check-runs"):
+            return {"check_runs": self.runs}
+        if path.endswith("/status"):
+            return {"state": "pending", "statuses": []}
+        if path == "labels":
+            return [{"name": x["name"]} for x in self.issue["labels"]]
+        if path == "issues":
+            return [self.issue]
+        if path == "issues/1":
+            return copy.deepcopy(self.issue)
+        if path.startswith("issues/comments/"):
+            for c in self.comments[1]:
+                if str(c["id"]) == path.rsplit("/", 1)[1]:
+                    c["body"] = body["body"]
+            return None
+        n = int(path.split("/")[1])
+        if path.endswith("/comments"):
+            if method == "POST":
+                self.comments[n].append({"id": 999 + len(self.comments[n]), "body": body["body"],
+                                         "author_association": "OWNER", "user": {"type": "User"}})
+            return self.comments[n]
+        if method == "POST":
+            self.issue["labels"] += [{"name": x} for x in body["labels"]]
+        if method == "DELETE":
+            from urllib.parse import unquote
+            gone = unquote(path.rsplit("/", 1)[1])
+            self.issue["labels"] = [x for x in self.issue["labels"] if x["name"] != gone]
+        return None
+
+
+class Gate(unittest.TestCase):
+    def setUp(self):
+        self.hub = Hub()
+        self.t = tr.Tracker("o/r", api=self.hub)
+
+    def expect(self, verdict, why=""):
+        got, reasons = fix.gate(self.t, 9)
+        self.assertEqual(got, verdict, reasons)
+        self.assertIn(why, "\n".join(reasons))
+        with contextlib.suppress(tr.Refused):
+            self.assertEqual(verdict, "merge", fix.merge(self.t, 9))
+
+    def test_green_proved_and_read_is_merged_at_that_commit(self):
+        self.expect("merge")
+        put = [w for w in self.hub.writes if w[0] == "PUT"]
+        self.assertEqual(put, [("PUT", "repos/o/r/pulls/9/merge", {"sha": "abc", "merge_method": "squash"})])
+        self.assertNotIn(fix.DOING, tr.names_of(self.hub.issue))
+
+    def test_without_the_users_standing_yes_nothing_merges(self):
+        del self.hub.contents[fix.CONFIG]
+        self.expect("user", "has not said yes")
+
+    def test_a_push_after_the_proof_or_the_review_voids_them(self):
+        self.hub.pr["head"]["sha"] = "new"
+        self.expect("fix", "no proof on this commit")
+
+    def test_a_proof_pasted_by_a_stranger_does_not_count(self):
+        self.hub.comments[9] = []
+        self.hub.say(9, 'bug-fix {"kind": "proof", "sha": "abc"}', who="NONE")
+        self.expect("fix", "no proof")
+
+    def test_the_second_agent(self):
+        self.hub.comments[9].pop()
+        self.expect("review", "no second agent")
+        self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "rules"}')
+        self.expect("user", "business rule")
+        self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "no"}')
+        self.expect("fix", "refused it")
+
+    def test_a_delicate_file_is_named_to_the_second_agent_and_ok_clears_it(self):
+        self.hub.files.append(self.hub.f("lib/tariffs.ts", 1, 1))
+        self.expect("merge")
+        self.hub.comments[9].pop()
+        self.expect("review", "rules change in lib/tariffs.ts")
+
+    def test_much_logic_is_the_users_and_much_style_is_not(self):
+        self.hub.files.append(self.hub.f("app/a.css", 900, 0))
+        self.expect("merge")
+        self.hub.files.append(self.hub.f("lib/engine.ts", 60, 0))
+        self.expect("user", "lines of logic")
+
+    def test_the_rules_and_the_tests_cannot_be_loosened(self):
+        ok = list(self.hub.files)
+        for bad in (self.hub.f(".github/workflows/ci.yml", 1, 1), self.hub.f(fix.CONFIG, 1, 1),
+                    self.hub.f("lib/a.test.ts", 0, 9), self.hub.f("lib/a.test.ts", 9, 0, patch="+  it.skip('x')"),
+                    self.hub.f("e2e/pay.spec.ts", 0, 0, status="removed")):
+            self.hub.files = ok + [bad]
+            self.expect("user")
+
+    def test_ci(self):
+        self.hub.runs = []
+        self.expect("fix", "has not run")
+        self.hub.runs = [{"id": 1, "name": "test", "status": "in_progress", "conclusion": None}]
+        self.expect("fix", "still running")
+        self.hub.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "skipped"}]
+        self.expect("fix", "skipped")
+        self.hub.runs = [{"id": 1, "name": "mac", "status": "completed", "conclusion": "cancelled"}]
+        self.expect("fix", "mac: cancelled, it gave no answer: re-run it, once")
+        self.hub.runs = [{"id": 2, "name": "test", "status": "completed", "conclusion": "success"},
+                         {"id": 1, "name": "test", "status": "completed", "conclusion": "failure"}]
+        self.expect("merge")
+
+    def test_git_flow_merges_to_develop_and_leaves_main_to_the_user(self):
+        self.hub.contents[".github/git-flow/config.json"] = {"main": "main", "develop": "develop"}
+        self.expect("user", "a release is the user's")
+        self.hub.pr["base"]["ref"] = "develop"
+        self.expect("merge")
+        self.assertEqual(self.hub.writes[-2][2]["merge_method"], "merge")
+
+    def test_one_bug_that_nobody_waits_on(self):
+        self.hub.pr["body"] = "Closes #1, fixes #2"
+        self.expect("fix", "exactly one issue")
+        self.hub.pr["body"] = "Closes #1"
+        self.hub.issue["labels"].append({"name": tr.CONFIRM})
+        self.expect("user", "waits for the user's answer")
+
+
+class TheBug(Gate):
+    def test_claim_takes_it_out_of_the_lane(self):
+        self.t.drop(1, self.hub.issue, [fix.DOING])
+        self.assertEqual(fix.claim(self.t, 1)["severity"], "S2")
+        with self.assertRaises(tr.Refused):
+            fix.claim(self.t, 1)
+
+    def test_one_more_agent_then_the_user(self):
+        self.assertIn("one more agent", fix.drop(self.t, 1, "tried x"))
+        fix.claim(self.t, 1)
+        with self.assertRaisesRegex(tr.Refused, "--ask"):
+            fix.drop(self.t, 1, "tried y")
+        fix.drop(self.t, 1, "tried y", ask="Is the old API still used?")
+        self.assertEqual(tr.names_of(self.hub.issue), {"bug", "severity: s2", tr.CONFIRM})
+        self.assertEqual(tr.ready(self.t), [])
+        self.assertEqual(self.t.own_comment(1, kind="severity")[1]["decide"], "Is the old API still used?")
+
+
+if __name__ == "__main__":
+    unittest.main()

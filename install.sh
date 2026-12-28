@@ -156,6 +156,7 @@ SKILLS=(
   project-infra-setup
   scrum
   bug-triage
+  bug-fix
   compliance-audit
   app-security
   app-verification

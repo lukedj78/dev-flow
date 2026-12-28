@@ -349,6 +349,27 @@ def ci_line(meta: dict, root: Path) -> str | None:
             "and brings it under 2 min at p50 without letting it lie: ci-speed/scripts/ci_audit.py <owner/repo>")
 
 
+def bugs_line(meta: dict, root: Path) -> str | None:
+    """From `module_added` on: how to see what waits for the user, and whether fixes may merge without them. Offline:
+    the queue is on the tracker, so this names the command. Reads the checkout's `.github/bug-fix.json`; the gate
+    reads the base branch's."""
+    phase = routing_phase(meta.get("phase"))
+    if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("module_added"):
+        return None
+    provider = (meta.get("tracker") or {}).get("provider") if isinstance(meta.get("tracker"), dict) else None
+    if provider not in (None, "github"):
+        return (f"Bugs: on {provider} — bug-triage decides, bug-fix opens the pull requests and never merges alone there "
+                "(bug-triage/references/other-trackers.md)")
+    try:
+        cfg = json.loads((root / ".github" / "bug-fix.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cfg = None
+    merges = isinstance(cfg, dict) and cfg.get("auto_merge") is True
+    return ("Bugs: what waits for the user — bug-triage/scripts/triage.py report --repo <owner/name>. " +
+            ("Proved fixes merge without them (.github/bug-fix.json)" if merges else
+             "Every fix waits for their merge: to let proved ones through, bug-fix §Once per project"))
+
+
 def git_line(meta: dict, root: Path) -> str | None:
     """Before the first code: that the choice is still open. After it: where work starts, if git-flow was chosen.
     Silent for `free` and for a project scaffolded before the question existed."""
@@ -713,6 +734,9 @@ def main() -> int:
         print(note)
         print()
     if (note := git_line(meta, root)):
+        print(note)
+        print()
+    if (note := bugs_line(meta, root)):
         print(note)
         print()
     if (note := ci_line(meta, root)):

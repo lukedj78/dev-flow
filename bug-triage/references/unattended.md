@@ -6,7 +6,7 @@
 2. **Triage** runs on a schedule, on a new issue, or both. Two runs that overlap do no harm: a decided issue leaves
    the queue, and a second `apply` on it is refused or changes nothing.
 3. **The second agent** is a subagent of the triage run: the job must be allowed to start one.
-4. **The fix** starts from `ready`. It is a separate job with separate rights.
+4. **The fix** starts from `ready` (`bug-fix/references/unattended.md`). It is a separate job with separate rights.
 5. **The user** reads one summary, answers the delicate ones, and from there works on it live with an agent.
 
 `dev-flow` stays the orchestrator: it proposes these jobs once the app is `deployed`, and the user turns them on.

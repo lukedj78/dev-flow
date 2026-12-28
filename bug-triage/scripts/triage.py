@@ -35,6 +35,7 @@ from pathlib import Path
 PRIORITY = {"S1": "P0", "S2": "P1", "S3": "P2", "S4": "P3"}
 SERIOUS = ("S1", "S2")
 CONFIRM, INFO = "triage: to confirm", "triage: needs info"
+DOING = "fix: in progress"  # bug-fix took it
 COLORS = {"S1": "b60205", "S2": "d93f0b", "S3": "fbca04", "S4": "c5def5"}
 EVIDENCE = ("reproduced", "logs", "code")
 STALE_DAYS = 20
@@ -125,23 +126,25 @@ class Tracker:
     def comments(self, n: int) -> list:
         return self.pages(f"issues/{n}/comments")
 
-    def own_comment(self, n: int, comments: list | None = None) -> tuple[dict, dict] | None:
-        """Our comment and the state it carries. Anyone can paste the marker, so the author must be able to write."""
+    def own_comment(self, n: int, comments: list | None = None, kind: str | None = None) -> tuple[dict, dict] | None:
+        """Our last comment (of that kind) and its state. Anyone can paste the marker: the author must be able to write."""
         for c in reversed(self.comments(n) if comments is None else comments):
             m = MARK.match(c["body"] or "")
             if m and (c.get("author_association") in TRUSTED or (c.get("user") or {}).get("type") == "Bot"):
                 try:
-                    return c, json.loads(m.group(1))
+                    state = json.loads(m.group(1))
                 except ValueError:
                     continue
+                if kind in (None, state.get("kind")):
+                    return c, state
         return None
 
     # --- writing ----------------------------------------------------------------------------------------------
     def say(self, n: int, state: dict, text: str) -> None:
         data = json.dumps(state, sort_keys=True).replace(">", "\\u003e")  # a `-->` in it would end the comment
         body = f"<!-- bug-triage {data} -->\n{text}"
-        mine = self.own_comment(n)
-        if mine and mine[1].get("kind") == state["kind"] == "severity":
+        mine = self.own_comment(n, kind="severity") if state["kind"] == "severity" else None
+        if mine:
             self.api("PATCH", f"repos/{self.repo}/issues/comments/{mine[0]['id']}", {"body": body})
         else:
             self.api("POST", f"repos/{self.repo}/issues/{n}/comments", {"body": body})
@@ -249,8 +252,8 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str, text: st
 def confirm(t: Tracker, n: int, severity: str | None = None, priority: str | None = None,
             on_github: bool = False, words: str | None = None) -> str:
     i = t.issue(n)
-    have, mine = t.severity_of(i), t.own_comment(n)
-    state = mine[1] if mine and mine[1].get("kind") == "severity" else {}
+    have, mine = t.severity_of(i), t.own_comment(n, kind="severity")
+    state = mine[1] if mine else {}
     if on_github:
         if CONFIRM in names_of(i):
             raise Refused(f"#{n} still has `{CONFIRM}`: nobody has confirmed it")
@@ -359,10 +362,10 @@ def ready(t: Tracker) -> list:
     for i in t.pages("issues?state=open&sort=created&direction=asc"):
         s = t.severity_of(i)
         have = names_of(i)
-        if "pull_request" in i or not s or have & {CONFIRM, INFO, "duplicate"}:
+        if "pull_request" in i or not s or have & {CONFIRM, INFO, DOING, "duplicate"}:
             continue
-        mine = t.own_comment(i["number"])
-        if not mine or mine[1].get("kind") != "severity":
+        mine = t.own_comment(i["number"], kind="severity")
+        if not mine:
             continue
         out.append({"number": i["number"], "title": i["title"], "severity": s,
                     "priority": t.priority_of(i) or mine[1]["priority"],
@@ -373,20 +376,22 @@ def ready(t: Tracker) -> list:
 
 def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
-    rows: dict = {"confirm": [], "decided": [], "duplicate": [], "closed": [], "waiting": []}
+    rows: dict = {"confirm": [], "doing": [], "decided": [], "duplicate": [], "closed": [], "waiting": []}
     for i in t.pages("issues?state=open&sort=created&direction=asc"):
         if "pull_request" in i:
             continue
         have, line = names_of(i), f"#{i['number']} {i['title']}"
         s = t.severity_of(i)
         if CONFIRM in have:
-            mine = t.own_comment(i["number"])
+            mine = t.own_comment(i["number"], kind="severity")
             p = mine[1].get("priority") if mine else None
             ask = f" — {mine[1]['decide']}" if mine and mine[1].get("decide") else ""
             rows["confirm"].append((s or "S0", f"{s} · {p or PRIORITY[s]} — {line}{ask}" if s
                                     else f"no severity on the issue: read the private advisory — {line}"))
         elif INFO in have:
             rows["waiting"].append(("", line))
+        elif DOING in have:
+            rows["doing"].append((s or "", f"{s} — {line}"))
         elif now - when(i["updated_at"]) <= timedelta(hours=hours):
             mine = t.own_comment(i["number"])
             if mine and now - when(mine[0]["updated_at"]) <= timedelta(hours=hours):
@@ -405,7 +410,7 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
             rows["closed"].append(("", f"#{i['number']} {i['title']} — {why}"))
     q = queue(t)
     rows["left"] = [("", f"#{i['number']} {i['title']}") for k in q for i in q[k]]
-    heads = [("confirm", "To confirm"), ("decided", f"Decided in the last {hours} hours"),
+    heads = [("confirm", "To confirm"), ("doing", "Being fixed"), ("decided", f"Decided in the last {hours} hours"),
              ("duplicate", "Possible duplicates, still open"), ("closed", f"Closed in the last {hours} hours"),
              ("waiting", "Waiting for the reporter"), ("left", "Still in the queue")]
     out = [f"## {head} ({len(rows[k])})\n" + "\n".join(f"- {x}" for _, x in sorted(rows[k], key=lambda r: r[0]))

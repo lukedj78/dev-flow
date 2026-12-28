@@ -1,0 +1,46 @@
+# The gate
+
+`fix.py gate P` only reads. Every rule looks at the commit that would be merged; `merge` passes that commit to GitHub,
+which refuses if someone pushed meanwhile.
+
+| Check | Fails to |
+|---|---|
+| `.github/bug-fix.json` on the **base** branch, with the user's yes | `user` |
+| Base is not git-flow's `main` | `user` |
+| Same repository, not a fork | `user` |
+| Files that judge the pull request: `.github/`, `.claude/`, git hooks, `CODEOWNERS` | `user` |
+| No test file removed, shortened, skipped or marked `only` | `user` |
+| Lines of logic, added plus removed, within `max_logic_lines` | `user` |
+| Exactly one `Closes #N`, a triaged bug not waiting for the user | `fix` or `user` |
+| Proof on this commit, when there is logic | `fix` |
+| Second agent's verdict on this commit | `review`; `rules` → `user`; `no` → `fix` |
+| Every check finished and green; the `checks` you named must have run and passed | `fix` |
+| No conflict, not a draft | `fix` |
+
+*Logic* is everything except tests, styles, images, Markdown and translation files. A **delicate** name (auth, payment,
+migration, schema, webhook, dependencies…, plus the project's own `delicate` globs) does not stop the merge by itself:
+the second agent is told, and must say whether a rule changes.
+
+## The file
+
+```json
+{ "auto_merge": true, "user_said": "sì, con la CI verde", "checks": ["test"],
+  "max_logic_lines": 120, "delicate": ["*tariff*"], "method": "squash" }
+```
+
+`checks` are the CI jobs by the name GitHub shows. Name the ones that run the tests: without them a repository whose
+only check is a bot would look green. The user changes the file through a pull request they merge; `auto_merge: false`
+turns the merges off at once. With git-flow the merge is always a merge commit.
+
+120 is a starting point, not a measurement. After twenty merged fixes look at which ones the user sent back or
+reverted, and move it.
+
+## What it cannot see
+
+- **Whether the second agent was independent**, and whether the author wrote its verdict. Marks count only from people
+  with write access, and an agent has it. Two identities, one per role, make it true.
+- **Whether the test failed for the right reason.** `prove` prints the failure; the second agent reads it.
+- **Whether CI is honest.** A job that always passes is green.
+- **GitHub's own rules stay above it.** If the branch needs an approval, an agent cannot approve its own pull request:
+  the merge is refused, and the pull request waits for the user. To let fixes through, a second identity approves, or
+  the user lowers the approvals on `develop` (`git-flow/references/enforcement.md` says what that costs).
