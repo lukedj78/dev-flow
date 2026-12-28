@@ -14,6 +14,11 @@ What a bump means here:
 - **`git-flow`'s gate runs on `pull_request`, no longer on `pull_request_target`**, which GitHub blocks by default on public repositories since 2026-12-02: there the required check never started and no pull request could be merged. The rules still come from the default branch. The price: a pull request that edits the workflow file itself could pass unjudged, so `gitflow.py ready` refuses any pull request that touches the enforcement files and leaves it to the user. Installed projects run `setup` again.
 
 ### Added
+- **The published version is checked by itself, and on request.** Nothing noticed that production was broken, which is what starts a hotfix. A few plain tests now run against the published address (`bug-triage/scripts/live.py`, `references/production-check.md`): what fails twice in a row becomes one issue, and the triage of the same night decides. No agent runs while everything works.
+  - **Optional, with the hours and days the user picks**: job `live` of the one question, proposed once the app is published, advised against on a prototype. `--when live="07:15,19:15 mon-fri"` works for every job. Always on GitHub Actions, from the published branch.
+  - **On request**: "controlla la produzione" runs it at once, scheduled or not.
+  - **It only reads**: a fixture stops every request that writes, except the sign-in of a test account. The issue carries no address and no secret, and a check that could not run opens nothing.
+  - **Written down for later**: an issue opened by an error tracker, and how long each run takes.
 - **The morning check of the board and the night test of the app join the question on automatic bugs.** One question, one yes, up to four jobs: the test two hours before the triage, the fixes one hour after, the board five. The last two are offered only where they fit and their skill is installed. `jobs.py decide --answer yes --jobs triage,fix,board,test`; an answer older than a job is not a yes for it, and `status` says so once.
   - On GitHub Actions neither can push. A script makes the board's plain moves, so a quiet morning starts no agent, and a day with nothing merged is not tested again.
   - **Not tried yet**: a real run of either; `scrum`'s and `release-testing`'s own rules for the night arrive with their pull requests.

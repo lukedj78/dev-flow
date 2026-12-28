@@ -1,7 +1,7 @@
 ---
 name: bug-triage
 description: >-
-  Take every bug found on a repository, by a person or by a test agent, from report to decision: one issue per bug, reproduced, severity S1–S4, priority, duplicates and missing information handled, then handed to the agents that fix, with nobody watching, night included. Doubts and serious bugs get a second agent's check; only what is truly delicate waits for the user, with the question to answer. Works on any GitHub repository, and on Linear or Jira in a dev-flow project. Triggers: "ho trovato un bug", "triage", "triage dei bug", "smista i bug", "classifica le issue", "coda dei bug", "quanto è grave", "a test failed, file it", "triage the bug queue", "nightly triage". Not for: fixing the bug (`bug-fix`), branches and hotfixes (`git-flow`), sprints and velocity (`scrum`), a production incident in progress (`release-intelligence`, `vercel-deploy` rollback), a new feature (`prd-from-idea` scope check), reviewing a diff (`spec-review`).
+  Take every bug found on a repository, by a person or by a test agent, from report to decision: one issue per bug, reproduced, severity S1–S4, priority, duplicates and missing information handled, then handed to the agents that fix, with nobody watching, night included. Doubts and serious bugs get a second agent's check; only what is truly delicate waits for the user, with the question to answer. Works on any GitHub repository, and on Linear or Jira in a dev-flow project. Triggers: "ho trovato un bug", "triage", "triage dei bug", "smista i bug", "classifica le issue", "coda dei bug", "quanto è grave", "a test failed, file it", "triage the bug queue", "nightly triage", "controlla la produzione", "is production broken". Not for: fixing the bug (`bug-fix`), branches and hotfixes (`git-flow`), sprints and velocity (`scrum`), a production incident in progress (`release-intelligence`, `vercel-deploy` rollback), a new feature (`prd-from-idea` scope check), reviewing a diff (`spec-review`).
 ---
 
 # bug-triage — from "it is broken" to a decision
@@ -27,6 +27,7 @@ GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the 
 
 | Asked | Mode |
 |---|---|
+| "Is production all right?", or check the published version | `references/production-check.md` §On request |
 | A bug was just found, by a person or by an agent that was testing | **Report**, then **Triage** that one |
 | "Triage the queue", a schedule, a new-issue event | **Triage** the whole `queue` |
 | The user answers a bug that waits for them | **Confirm** |
@@ -120,7 +121,7 @@ user.
 
 **Setting it up is a step you guide, not something the user remembers.** At the end of any run with the user there,
 `scripts/jobs.py status`: if it was never asked, ask the one question of `references/unattended.md` (what runs, where, when,
-what it spends; the morning check of the board and the night test of the app join it where they fit), record the answer, and on a yes create the jobs. Any code agent, any tracker; where each one can run:
+what it spends; the morning check of the board, the night test of the app and the check of the published version join it where they fit), record the answer, and on a yes create the jobs. Any code agent, any tracker; where each one can run:
 `references/schedulers.md`. No job without that yes.
 
 ## Handing over

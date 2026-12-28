@@ -25,14 +25,17 @@ Then one question, in the user's language, with your recommendation first:
 
 > **Attivo i lavori automatici sui bug?** Girerebbero su **<dove>**, ogni notte verso le 2: un agente classifica i bug,
 > anche a ogni nuova issue, e un altro li corregge. *E ogni mattina rimetto in pari la board. E ogni notte un agente
-> prova l'app come un cliente e apre le issue: è il più caro, perché avvia l'app e la usa.*
+> prova l'app come un cliente e apre le issue: è il più caro, perché avvia l'app e la usa. E ogni notte un test controlla
+> che la versione pubblicata funzioni: usa l'agente solo se trova un guasto.*
 > Ogni esecuzione consuma **<il tuo piano Claude, i crediti API…>**.
 > - **Sì, tutto** · **Tutto tranne la prova dell'app** · **Solo i bug** · **Solo il triage** · **Più avanti** (quando?) · **No**
 
-The two clauses in italics, and their answers, only for the jobs `status` names: `board` where `scrum` has set a board up,
-`test` where `release-testing` is installed; leave `test` out when there is no app to open. Any mix is an answer.
+The clauses in italics, and their answers, only for the jobs `status` names: `board` where `scrum` has set a board up,
+`test` where `release-testing` is installed; leave `test` out when there is no app to open; `live` once the app is
+published, and on a prototype recommend leaving it out. Any mix is an answer.
 
-Another place, another hour, or only the fixed hour are answers too. Say it when tasks live on the same tracker: every
+Another place, another hour, or only the fixed hour are answers too, and so are other hours or days for one job:
+`--when live="07:15,19:15 mon-fri"`, one `--when` per job. Say it when tasks live on the same tracker: every
 new task starts a run as well, which finds nothing and stops, but is not free. **Creating the jobs needs this yes in
 each project**; a yes given elsewhere, or silence, is not one. Record the words:
 
@@ -73,6 +76,8 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
   tracker, never the repository.
 - **The night test** (`release-testing`), two hours before the triage, so what it files is decided the same night: Issues
   write, Contents read, and what the app needs to start, with test accounts. On a day with nothing merged it stops.
+- **The check of the published version** (`references/production-check.md`), an hour before the triage: no agent. Contents
+  read, Issues write, and a test account.
 - **Token.** Triage: Issues read and write, Contents read; no push, no admin. On GitHub Actions the generated workflow
   has exactly that, so "triage never touches code" is a fact. Where the job acts as the user (Claude's scheduled
   tasks), it is only an instruction in the prompt: branch protection is what holds.
