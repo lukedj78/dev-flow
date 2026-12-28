@@ -232,7 +232,7 @@ The orchestrator routes through phases:
    scrum               → issues + sprint 1 on the tracker chosen in the PRD
 4. image-to-design-md  → DESIGN.md  (asks for reference screenshots)
    OR figma-to-design-md if you have a Figma URL
-   OR url-to-design-md    if you are starting from an existing site or app
+   OR url-to-design-md    if you are starting from an existing site or app, or a Refero style
 5. wireframe-canvas    → screen inventory + every screen on a Design canvas (desktop 1440 + phone 390), approved
    design-md-to-app    → full scaffold + /showcase  (phase=scaffolded; refused before the approval)
 6. screenshot-to-page  → /clients, /appointments, …  (phase=page_generated)
@@ -1055,7 +1055,7 @@ The skill validates the output against the Google spec before writing (frontmatt
 
 The skill is explicit about confidence: every guess is flagged in the prose. A 1-image input where text isn't visible produces a stub `typography:` block + a prominent note ("typography pending — supply a second image with visible text").
 
-### `url-to-design-md` — a live site or app → DESIGN.md
+### `url-to-design-md` — a live site, an app or a Refero style → DESIGN.md
 
 **Input**: a URL. A public site (`site` mode) or an app behind a login (`app` mode — the user signs in, the skill never handles credentials).
 **Output**: `.workflow/DESIGN.md` + `.workflow/design-source/` (snapshots, `tokens.json`, `shadcn.css`, the review page, the slides) + `design-source.md`, the record of what was changed and why.
@@ -1067,6 +1067,8 @@ The skill is explicit about confidence: every guess is flagged in the prose. A 1
 - **States**: focus read with the document actually focused (a background tab reports `outline: none`, which reads like a site with no focus ring); a ring is only accepted when the page declares a `:focus` rule, because otherwise it is the browser's own.
 - **The review step**: `brand-guide.html` opens offline and carries the decisions the measurement could not settle, each with the evidence, a recommendation and *what happens if nobody answers*. `render_decision.py` draws each one side by side. Nothing is written until the user approves.
 - **The gate**: `verify.py` reads the rebuilt controls' computed styles back and fails when one does not equal its token — a guide with one literal where a `var()` belongs looks perfect and has stopped representing the system.
+
+**From a Refero style** (`references/from-style.md`): the user picks a style on styles.refero.design and downloads its DESIGN.md. `scripts/adopt_style.py` converts it, corrects text contrast on the worst ground, checks the replacement fonts against Google Fonts, and refuses a brand name or a copied passage left behind. A second agent reviews the result; the user approves once, on a preview with both font options.
 
 Nothing observed is nothing written: an unmeasured shadcn slot keeps its framework default and is named in the theme's header. Logos, font files and photographs are never copied.
 
