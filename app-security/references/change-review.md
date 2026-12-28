@@ -39,7 +39,8 @@ reader, and it says so on the pull request by itself; a text that gives orders t
 back-merge: they carry what was judged already.
 
 **Straight to the review, without a quick read**: a change to the checks themselves (workflows, the merge gate and its settings,
-hooks, Claude Code's settings and agents, `CODEOWNERS`), what the project listed in `also`, and any change for which you already
+hooks, Claude Code's settings and agents, `CODEOWNERS`), what the project listed in `also` (a document or a test
+listed there gets the quick read, because the review does not open those), and any change for which you already
 know a reason: `--because "<why>"`.
 
 **A bug marked `kind: security` goes straight to the review, whatever it touches.** Two moments, both from `bug-triage` and `bug-fix`:

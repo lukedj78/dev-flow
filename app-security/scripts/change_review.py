@@ -61,7 +61,8 @@ that the packet asks for.
 # on two changes out of three.
 SKIP = re.compile(r"(^|/)(__tests__|__snapshots__)/|^(tests?|e2e)/|\.(test|spec)\.[a-z]+$|_test\.(go|py)$|(^|/)tests?/([^/]+/)*test_[^/]+\.py$|"
                   r"\.(md|rst|adoc|png|jpe?g|gif|webp|ico|pdf|woff2?|ttf|mp4|webm|snap|map)$|(^|/)LICENSE$|^\.workflow/(?!.*\.json$)", re.I)
-ORDERS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)\.md$|(^|/)(\.claude|\.cursor|agents?|prompts?|skills|instructions)/.*\.md$|instructions?\.md$|\.prompt\.md$", re.I)
+ORDERS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$|(^|/)(\.claude|\.cursor|\.clinerules|\.windsurf|agents?|prompts?|skills|instructions)/.*\.md$|"
+                    r"(prompt|instructions?)[^/]*\.md$", re.I)
 # What decides who checks a change: the reader of a change is not asked whether its own judges may be changed.
 CONTROLS = re.compile(r"^\.github/(workflows/|git-flow/|bug-fix\.json$|security-review\.json$|CODEOWNERS$)|(^|/)CODEOWNERS$|^\.githooks/|"
                       r"(^|/)\.claude/(agents/|hooks/|settings[^/]*\.json$)", re.I)
@@ -141,20 +142,25 @@ def text_at(root: Path, head: str, file: str) -> str:
 
 
 def touched(root: Path, base: str, head: str) -> list[str]:
-    return [f for f in git(root, "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}").split("\0") if f]
+    return [f for f in git(root, "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", f"{base}...{head}").split("\0") if f]
 
 
-def changed(root: Path, base: str, head: str) -> list[str]:
-    """The files of the change that can alter what the program does."""
-    return [f for f in touched(root, base, head) if ORDERS.search(f) or CONTROLS.search(f) or not SKIP.search(f)]
+def matters(file: str) -> bool:
+    return bool(ORDERS.search(file) or CONTROLS.search(file) or not SKIP.search(file))
 
 
-def direct(cfg: dict, files: list[str], every: list[str]) -> dict[str, list[str]]:
-    """{reason: files}: what goes to the review without a quick read. The project's own list counts for any file, documents too."""
+def changed(root: Path, base: str, head: str, also: list[str] = ()) -> list[str]:
+    """The files of the change that can alter what the program does, and those that the project listed."""
+    return [f for f in touched(root, base, head) if matters(f) or any(re.search(p, f, re.I) for p in also)]
+
+
+def direct(cfg: dict, files: list[str]) -> dict[str, list[str]]:
+    """{reason: files}: what goes to the review without a quick read. A document or a test in the project's own
+    list is only read: the review does not open that kind of file."""
     if cfg["review"] == "all":
         return {"every change is reviewed here": files} if files else {}
     out = {"it changes the checks themselves": [f for f in files if CONTROLS.search(f)],
-           **{f"the project's own list ({x})": [f for f in every if re.search(x, f, re.I)] for x in cfg["also"]}}
+           **{f"the project's own list ({x})": [f for f in files if matters(f) and re.search(x, f, re.I)] for x in cfg["also"]}}
     return {r: f for r, f in out.items() if f}
 
 
@@ -196,15 +202,34 @@ def lock_entries(file: str, text: str) -> dict[str, tuple[str, str, str, str]]:
             if not (named := re.fullmatch(r'"?(@?[^@"]+)@.*:', head)) or "version" not in fields:
                 raise ValueError(head[:80])
             name, address = named.group(1), fields.get("resolved") or fields.get("resolution") or ""
+            n, v = re.escape(name), re.escape(fields["version"])
+            if re.fullmatch(rf"{n}@patch:{n}@npm%3A{v}#optional!builtin<compat/{n}>(::version={v}&hash=\w+)?", address):
+                address = ""   # Yarn's own patch, which comes with Yarn
             if re.fullmatch(rf"{re.escape(name)}@(npm:\d[\w.+-]*|workspace:[\w@./-]+)", address):
                 address = ""
             out[head] = (name, "" if "workspace:" in head else fields["version"], address, fields.get("integrity") or fields.get("checksum") or "")
-    else:   # pnpm: one or more documents in a file, the newest ones in JSON
+    else:
+        def alias(node: dict, parent: str = "") -> None:   # `is-odd: is-even@1.0.0` installs one package under the name of another
+            for key, v in node.items():
+                if isinstance(v, dict):
+                    alias(v, key)
+                elif isinstance(v, str) and key not in ("specifier", "deprecated", "integrity") and re.match(r"/?@?[A-Za-z][^\s@(]*@", v):
+                    name = parent if key == "version" else key
+                    out[f"{name} is {v}"] = (name, "", f"{v}, under another name", "")
+
+        # pnpm: one or more documents in a file, the newest ones in JSON
         for part in re.split(r"^---$", text, flags=re.M):
             if part.lstrip().startswith("{"):
+                doc = json.loads(re.sub(r",(\s*[}\]])", r"\1", part))
+                alias(doc)
                 got = [(*re.fullmatch(r"(@?[^@]+)@(.*)", key).groups(), "" if set(e) <= PNPM_PLAIN else json.dumps(e, sort_keys=True), str(e.get("integrity") or ""))
-                       for key, e in (json.loads(re.sub(r",(\s*[}\]])", r"\1", part)).get("packages") or {}).items()]
+                       for key, e in (doc.get("packages") or {}).items()]
             else:
+                part = re.sub(r"^(    resolution: \{[^\n]*\})\n    version: \S+$", r"\1", part, flags=re.M)   # said again next to a git address
+                direct_ones = re.findall(r"^ +'?([^\s':]+)'?:\n +specifier: [^\n]*\n +version: '?([^\s']+)'?$", part, re.M)
+                if len(direct_ones) != len(re.findall(r"^\W*version[\"']?\s*:|[{,]\s*[\"']?version[\"']?\s*:", part, re.M)):
+                    raise ValueError("version")
+                alias(dict(enumerate({k: v} for k, v in direct_ones + re.findall(r"^ +'?([^\s':]+)'?: '?([^\s'{\[]+)'?$", part, re.M) if k != "version")))
                 got = [(name, version, "" if re.fullmatch(r"integrity: [\w+/=-]+", body) else body, body) for name, version, body in
                        re.findall(r"^  '?(@?[^@'\s]+)@([^'\s]+?)'?:\n    resolution: \{([^{}\n]*)\}$", part, re.M)]
                 if len(got) != len(re.findall(r"resolution[\"']?\s*:", part, re.I)) or not got and re.search(r"^packages:\s*$", part, re.M):
@@ -264,7 +289,7 @@ def quick_packet(root: Path, base: str, head: str, files: list[str]) -> tuple[st
             parts.append(f"{f}: a lock file, checked by a rule and not shown. {len(odd) or 'No'} package(s) from outside the public registry or changed in place.\n")
             continue
         # --text: a line of .gitattributes, or one odd byte, would otherwise replace the code with "Binary files differ"
-        got = subprocess.run(["git", "-C", str(root), "diff", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "-U12",
+        got = subprocess.run(["git", "-C", str(root), "diff", "--text", "--no-renames", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv", "--no-color", "-U12",
                               f"{base}...{head}", "--", f":(top,literal){f}"], capture_output=True)
         if got.returncode:
             raise CannotRun(f"git diff {f}: {got.stderr.decode(errors='replace')[:300]}")
@@ -436,8 +461,8 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
         raise CannotRun("--out must be outside the repository: what is written there may describe an open hole")
     cfg = config(root, base if night else chosen)
     every = [] if night or files else touched(root, base, head)
-    code = [] if night or files else changed(root, base, head)
-    reasons = {} if night or files else direct(cfg, code, every)
+    code = [] if night or files else changed(root, base, head, cfg["also"])
+    reasons = {} if night or files else direct(cfg, code)
     if because:
         reasons[because] = files or []
     repo = None if night or files else repo   # only a pull request has a merge to hold
@@ -456,7 +481,7 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
         (out / x).unlink(missing_ok=True)
     skill()   # missing or changed: said now, not after the quick read
     state = {"kind": "night" if night else "files" if files else "change", "pr": pr, "base": git(root, "rev-parse", base).strip(),
-             "head": sha, "repo": repo, "why": reasons, "whole": bool(files), "started": time.time(), "stage": "review", "files": every}
+             "head": sha, "repo": repo, "why": reasons, "whole": bool(files), "started": time.time(), "stage": "review", "files": every, "code": code}
     if code:
         text, state["end"], state["rule"] = quick_packet(root, base, head, code)
         if text and not reasons:
@@ -467,9 +492,9 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
             reasons["too large for a quick read"] = code
     if state["stage"] == "review":
         if review_packet(root, out, state):
-            # no quick read came before: what the review does not open, nobody has read. A rule judges the lock files
-            state["unopened"] = [f for f in not_opened(out, sorted({*code, *sum(reasons.values(), [])})) if not LOCK.search(f) or any(d.startswith(f + ": ") for d in state.get("rule", []))]
-        elif code or files:   # there was something to judge, and the review does not open that kind of file
+            # no quick read came before: what the review does not open, nobody has read
+            state["unopened"] = unread(out, state, sorted({*code, *(files or []), *sum(reasons.values(), [])}))
+        elif code or files or reasons:   # there was something to judge, and the review does not open that kind of file
             mark(repo, pr, sha, "failure")
             print(NOT_JUDGED, file=sys.stderr)
             return 2
@@ -557,14 +582,18 @@ def finish_quick(root: Path, out: Path, state: dict) -> int:
         return AGAIN
     clear = not doubts and not silent and not state["rule"]
     doubts = [*state["rule"], *doubts]
-    named = changed(root, state["base"], state["head"]) if silent else sorted({d.split(": ", 1)[0] for d in doubts})
+    named = {re.sub(r":\d[\d:-]*$", "", d.split(": ", 1)[0]).removeprefix("./") for d in doubts}
+    vague = silent or not named <= set(state["files"])   # it does not say which file of the change: then it is about each of them
+    named = sorted(named & set(state["files"]))
     remember("quick", seconds, 0 if clear else GO_ON, state["head"])
     print(f"took: {spoken(seconds)} ({round(seconds)} s)")
     if clear:
+        print("result: two readers, no doubt: the light review is not needed")
+        if not mark(state["repo"], state["pr"], state["head"], "success", "completed"):
+            return 2   # not finished: the next `finish` writes it again
         state["stage"] = "clear"
         (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
-        print("result: two readers, no doubt: the light review is not needed")
-        return 0 if mark(state["repo"], state["pr"], state["head"], "success", "completed") else 2
+        return 0
     if silent:
         doubts.append("a quick reader did not answer, twice")
     if doubts:
@@ -578,7 +607,7 @@ def finish_quick(root: Path, out: Path, state: dict) -> int:
         print(NOT_JUDGED, file=sys.stderr)
         return 2
     # A doubt about a file that the review does not open must not end in its "nothing found" on the others
-    state["unopened"] = [f for f in not_opened(out, named) if f in state["files"] or not text_at(root, state["head"], f)]
+    state["unopened"] = sorted({*not_opened(out, named), *(unread(out, state, state["code"]) if vague else [])})
     (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
     print("result: go on with the light security review, now")
     ask(root, out, state)
@@ -595,6 +624,12 @@ def packet_files(out: Path) -> list[dict]:
 def not_opened(out: Path, files: list[str]) -> list[str]:
     opened = {f["path"] for f in packet_files(out) if f.get("role") == "review"}
     return [f for f in files if f not in opened]
+
+
+def unread(out: Path, state: dict, files: list[str]) -> list[str]:
+    """Those that the review does not open, without the lock files that the rule found in order."""
+    odd = {d.split(": ", 1)[0] for d in state.get("rule", [])}
+    return [f for f in not_opened(out, files) if not LOCK.search(f) or f in odd]
 
 
 def left_out(out: Path) -> list[str]:
