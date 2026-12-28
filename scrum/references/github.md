@@ -30,6 +30,22 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 | Comment | `gh issue comment <n> --body-file <file>` |
 | Adopt | `gh issue list --repo O/N --state all --json number,title --limit 1000`, matched by title to `tasks.md`, then `meta_tracker.py record-issues`; an old `.workflow/github-issues.json` or a title-keyed map is folded in by `meta_tracker.py migrate` |
 
+## Moving and closing
+
+`flow.md` says when; `scripts/flow.py` does it, and refuses what the rules forbid.
+
+| | |
+|---|---|
+| Work begins | `flow.py <root> start 12` — refused when somebody has it |
+| Review, done, dropped | `flow.py <root> check --apply`, after opening, merging or closing the pull request |
+| Blocked | `flow.py <root> block 12 --waits-for "#15"`; `check --apply` takes the label off when #15 is done, and reads GitHub's own *blocked by* too |
+| A requirement changed | `changed.py <root> apply` (`--lang it` for a project in Italian) |
+| Backlog before planning | `backlog.py <root>`, then `backlog.md`. A part of a split issue: `gh api repos/O/N/issues/12/sub_issues -F sub_issue_id=<the part's id, not its number>` |
+| Close a sprint | `flow.py <root> close-sprint 3 --to 4` (milestone numbers) — moves what is open, then closes; refused when issues are open and no next sprint is named |
+
+GitHub closes an issue by itself only when the pull request targets the **default branch**; with git-flow and `main` as
+default nothing closes at the merge into `develop`, and `check --apply` does it.
+
 ## Velocity
 
 Sum the `estimate: N` labels of the issues closed in the last closed milestones

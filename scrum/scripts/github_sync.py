@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import meta_io  # noqa: E402
+import tasks_file  # noqa: E402
 from meta_tracker import legacy_shape, migrate, record_issues  # noqa: E402
 from task_key import task_key  # noqa: E402
 
@@ -98,7 +99,7 @@ def gh(*args):
 def _record(meta_path: Path, mapping: dict, repo: str) -> None:
     """The issue, and — when not yet recorded — that the project is on GitHub, in this repo."""
     with meta_io.locked(meta_path.parent):
-        meta = record_issues(meta_io.read_meta(meta_path), mapping)
+        meta = record_issues(meta_io.read_meta(meta_path), mapping, meta_path.parent.parent)
         t = meta["tracker"]
         t.setdefault("provider", "github")
         t.setdefault("project", {}).setdefault("repo", repo)
@@ -112,6 +113,8 @@ def main(argv=None):
     ap.add_argument("--milestone", help="the sprint's milestone, named by its goal; created when missing")
     ap.add_argument("--footer", default="", help="one line appended to every issue (e.g. a link to the design)")
     ap.add_argument("--pause", type=float, default=2.0, help="seconds between creations (GitHub content limits)")
+    ap.add_argument("--new", action="append", default=[], metavar="TASK_KEY",
+                    help="this task is new work, not an old one renamed: create it")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
 
@@ -143,6 +146,15 @@ def main(argv=None):
     tasks = [t for t in parse(tasks_path.read_text(encoding="utf-8")) if not t["done"]]
     todo = [t for t in tasks if task_key(t["line"]) not in issue_map]
     epics = list(dict.fromkeys(t["epic"] for t in tasks))
+    # an issue whose task line is gone and a new line that looks like it: one task renamed, not a second issue
+    seen = tasks_file.changes(a.root, t)
+    renamed = {x["to"]: x for x in seen["renamed"] + seen["maybe"] if x["to"] not in a.new}
+    held = [x for x in todo if task_key(x["line"]) in renamed]
+    todo = [x for x in todo if x not in held]
+    for x in held:
+        r = renamed[task_key(x["line"])]
+        print(f"⚠ not created: {x['title']!r} looks like {r['issue']} renamed. The same task: changed.py <root> link "
+              f"{r['issue'].lstrip('#')} {r['to']}. New work: run again with --new {r['to']}")
 
     r = gh("label", "list", "--repo", a.repo, "--json", "name", "--limit", "500")
     if r.returncode:
