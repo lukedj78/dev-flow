@@ -83,7 +83,7 @@ class Items(unittest.TestCase):
 
     def test_a_paid_item_is_not_a_broken_one(self):
         def get(url):
-            raise urllib.error.HTTPError(url, 402 if "pro" in url else 500, "no", None, None)
+            raise urllib.error.HTTPError(url, 402 if "pro" in url else 500, "no", None, io.BytesIO())
         found = c.check_items(BASE, ["pro-01", "down"], "1", get=get)
         self.assertEqual([(f["code"], f["level"]) for f in found], [("U9", "warn"), ("U8", "stop"), ("U9", "stop")])
         free = c.check_items(BASE, ["pro-01", "ok"], "1", get=lambda u: get(u) if "pro" in u else item("ok"))
