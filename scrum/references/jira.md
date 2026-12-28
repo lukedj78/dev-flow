@@ -75,8 +75,19 @@ site, by either way, and running those tools.
 
 - **Move**: `listJiraIssueTransitions`, then `transitionJiraIssue`. A transition's name is not the status it leads to:
   choose by the target, using the names in `scrum.states`. A team-managed project starts with To Do, In Progress and Done
-  only: ask once to add an *In Review* column on the board; until then the issue stays In Progress. Record the project's
-  own names in `scrum.states`.
+  only, and *In Review* is **one action for the user**, once per project: on the board, **+** after the last column, name it
+  *In Review* and drag it before *Done*. The column brings its status with it. Then check with `getJiraBoardConfig` that
+  the column has that status, and record the project's own names in `scrum.states`. Until then the issue stays In Progress.
+  **Why the skill does not do it** (checked 2026-12-28): no public API adds a column
+  ([JRACLOUD-94779](https://jira.atlassian.com/browse/JRACLOUD-94779), open), and the one that creates a project with its
+  columns is for the Enterprise plan. The workflow API could add the status alone, but **an issue in a status without a
+  column disappears from the board and from the backlog**: never do half of it.
+- **A changed requirement**: `scripts/changed.py <root> check` lists it; `getJiraIssue`, `editJiraIssue` for the
+  description, `addOrEditJiraIssueComment`, by `flow.md` §A requirement that changes; then `changed.py <root> told SHOP-12`.
+- **Blocked**: `labels = blocked AND statusCategory != Done`, plus each issue's *is blocked by* links.
+- **Backlog** (`backlog.md`): `project = SHOP AND sprint is EMPTY AND statusCategory = "To Do" ORDER BY priority DESC`; the
+  old ones add `AND updated <= -90d`. The parts of a split issue are issues of the same type, linked to it: a sub-task
+  cannot be put in a sprint without its parent.
 - **Start a sprint**: `manageJiraSprint` `start`, with both dates.
 - **Close a sprint**: first `addIssues` to the next sprint for everything not done; a done parent with an open sub-task
   blocks the close in Jira's own screen, so finish or move those too. Then `close`, which **cannot be undone**.

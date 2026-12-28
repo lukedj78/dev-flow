@@ -18,9 +18,11 @@ everywhere (`scrum.states.blocked_label`), since not every tracker has the state
 Who moves an issue and when: `flow.md`.
 
 ## Sprint planning
+0. Put the backlog in order: `backlog.md`.
 1. Determine the velocity target: `meta.json#scrum.velocity_target` if set, else the average completed points of the last 2-3 cycles, else ask the user for the first cycle.
-2. Pull issues from `Todo`/`Backlog` in priority order until the sum of estimates reaches the target (don't exceed by more than the smallest remaining item).
+2. Pull issues from `Todo`/`Backlog` in priority order until the sum of estimates reaches the target (don't exceed by more than the smallest remaining item). **An issue with no acceptance criteria is not ready**, and is not taken: fix the issue first (`flow.md` §Ready, and done).
 3. Assign them to the active cycle; leave the rest in the backlog.
+4. Write the sprint's **test book** from the criteria of its issues, `docs/test-book/sprint-<n>.md`, with the `release-testing` skill (§Draft). A feature that enters the sprint later extends the same book. It is run before the sprint is closed (`flow.md` §A sprint). Where that skill is not installed, skip this and say so once: the criteria on each issue are still checked before the merge.
 
 ## Velocity report (to chat)
 For the active/last cycle report: committed points, completed points, carry-over, blocked issues (by label), and the rolling velocity (last 3 cycles). No file is written.

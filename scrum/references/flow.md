@@ -11,16 +11,17 @@ tracker; each adapter (`linear.md`, `jira.md`, `github.md`) has its own way to m
 | Before the first change | In Progress | assign it. Already in progress by someone else: take another |
 | Pull request opened | In Review | the pull request names the issue (below). It stays here while it waits for the user |
 | Changes asked, work resumes | In Review | the pull request is still open; its own checks say the rest |
+| A criterion fails on the running app, before the merge | In Progress | the pull request goes back to draft; a comment says which criterion and what happens instead. No bug is opened (§Ready, and done) |
 | Merged into the branch the work goes to (`develop` with git-flow, else the default) | Done | every tracker, bug or task. What has shipped is told by the release, not by the board |
 | Merged, but it was a part (`Refs`) | stays In Progress | |
 | Pull request closed unmerged, or work dropped | Todo | a comment: what was tried, what is left |
-| Waiting on something outside | unchanged, plus the `blocked` label | a comment: what it waits for. Remove the label when it arrives |
+| Waiting on something | unchanged, plus the `blocked` label | a comment, `Waits for: …` (§Blocked). The label goes when it arrives |
 | Descoped | Backlog | the reason in a comment (`prd-from-idea/references/scope-check.md`), never deleted |
 
 Three rules keep it safe with other hands on the same board:
 
 - **Read the state, then move.** Someone, or an integration, may have been there first: then there is nothing to do.
-- **Forward only**, except the two rows that say Todo and Backlog.
+- **Forward only**, except the rows that say Todo and Backlog, and the criterion that fails.
 - **A reopened issue is a person's decision.** Never close it again because an old pull request was merged.
 
 **Naming the issue** is what lets anything else follow. GitHub: `Closes #12` in the description. Linear and Jira: the
@@ -29,6 +30,17 @@ A part of the work: `Refs #12`, `Part of LUC-12`. `Closes` works by itself only 
 default branch, so after a merge look, and close it if it is still open.
 
 Bugs: `bug-fix` makes these moves for the bug it holds.
+
+### Ready, and done
+
+The rule is the user's (2026-12-28): **an issue is ready when it has acceptance criteria**, so that whoever does it tests
+it as part of the work.
+
+- **Ready**: at least one criterion that can be checked on the running app, or by a command for work with no screen.
+  Without one, planning does not take it: write the criteria from the story first, and ask when the PRD does not say.
+- **Done**: before the merge each criterion is tried on the running app, and the pull request says how each one went.
+- **One that fails is still this issue's work**: back to In Progress with the comment, fixed, tried again. It opens no bug.
+- **A problem found after Done is a bug**: `bug-triage`.
 
 ## The net under it — `flow.py check`
 
@@ -48,6 +60,50 @@ that differ with the tracker's tools, by the three rules above. The first time o
 `flow.py <root> install` writes the short version of these rules in the project's `AGENTS.md`, so that an agent working
 without this skill follows them too. Setup and Adopt run it; Sync runs it when the block is missing.
 
+## Blocked
+
+The reason is a comment that starts with **`Waits for:`** (`Aspetta:` in Italian): the issues or pull requests (`#15,
+#16`), or words **with the day it is expected** (`the logo from the client, by 2027-01-15`). A label with no reason
+cannot be checked by anybody. GitHub: `flow.py block 12 --waits-for "#15"`.
+
+**At every Sync each blocked issue is read again**, against that reason:
+
+- everything it names is done → the label goes, with a comment, and the issue is ready for the next planning;
+- what it waited for was dropped, or the day has passed → look, and ask who knows, once, with the date;
+- words with no day → check what an agent can check (a version published, an account open), leave the rest;
+- no reason → write the one you can find in the issue, or ask.
+
+On GitHub `flow.py check` does the first by itself and lists the others. Blocked at two Syncs in a row for the same
+reason: it goes in the report's first lines, with what would free it.
+
+## A requirement that changes
+
+The order is always **PRD, then `tasks.md`, then the issue**: a story that changes in the PRD changes its tasks
+(`prd-to-tasks`, revise mode), and Sync carries that to the tracker. An issue must never go on asking for what is no
+longer wanted.
+
+`scripts/changed.py <root> check` compares each task with what its issue was told (`tracker.task_revs`). Estimate,
+priority and checkbox do not count: once the issue exists they belong to the tracker. Then, for each one (`apply` does it
+on GitHub):
+
+1. **A comment, always**: the text before, the text now.
+2. **The description, only where the old words still stand** exactly as they were written, once. A line a person changed,
+   added or ticked is theirs: it stays, and the comment says that it holds instead. In a body written to the project's
+   format the words are rarely identical: correct only passages this skill wrote and nobody touched since; in doubt,
+   the comment is enough.
+3. Record it: `changed.py <root> told <issue>` (Linear, Jira).
+
+| | |
+|---|---|
+| Not started, or waiting | as above |
+| In progress, in review | as above, and named to whoever is working on it: the report's first lines |
+| Closed | the issue is not touched. What changed is new work: a new task, then `told` |
+| Cut from `tasks.md` | the reason in a comment, out of its sprint, never closed or deleted. Under way: ask whether to stop |
+| Renamed | same text, new title: the issue follows. Only a similar title: decide, then `changed.py <root> link <issue> <task_key>`; `github_sync.py` does not create the second issue meanwhile |
+
+A project that was on the tracker before this has no record of what its issues were told: the first run starts from
+today's text and says how many.
+
 ## A sprint
 
 **Start**, on its first day: Linear starts the cycle by itself; Jira needs `start` with both dates; GitHub needs nothing.
@@ -55,12 +111,14 @@ without this skill follows them too. Setup and Adopt run it; Sync runs it when t
 **Close**, at the first Sync after its last day, without asking (the date was the agreement). Before that day, only if
 the user asks, even when everything is done.
 
-1. `flow.py check`, so that what is merged counts as done.
+1. `flow.py check`, so that what is merged counts as done. Then the sprint's test book, when there is one
+   (`docs/test-book/sprint-<n>.md`): run it with `release-testing` §Run. What fails is a bug. It informs the report and
+   never holds the closing back; if it was not run, the report says so.
 2. The velocity report (`scrum-model.md`), taken **before** anything moves: committed, done, carried over.
 3. What is still open goes to the next sprint, in the same state. Create that sprint first if it is missing. The same
    issue carried over for the second time is named to the user: too big, blocked, or no longer wanted.
 4. Close it with the tracker's own step. **Jira's close cannot be undone**: do step 3 first and read the sprint again.
-5. Plan the next one (`scrum-model.md` §Sprint planning).
+5. Put the backlog in order (`backlog.md`), then plan the next one (`scrum-model.md` §Sprint planning).
 
 ## A version
 
