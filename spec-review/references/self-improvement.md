@@ -27,7 +27,7 @@ What is already recorded, no new instrumentation:
 | rounds used against the cap | `#spec_review.rounds` |
 | the level each review closed at, and who decided | `#spec_review.level` |
 | what shipped and what broke after it | `#release.releases[]` events — `rollback:*`, `stage_refused:*` |
-| escaped defects | a bug triaged on the tracker (`scrum` Triage) that a review had seen the diff of |
+| escaped defects | a bug triaged on the tracker (`bug-triage`) that a review had seen the diff of |
 | the deterministic review score | `evals/review-quality/score_review.py` |
 
 **Reopened findings and escaped defects are the two that matter.** A finding that comes back means the

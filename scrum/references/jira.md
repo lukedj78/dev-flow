@@ -41,7 +41,7 @@ token is created by the user at id.atlassian.com → Security, and **never passe
 ## Priority and severity
 
 Jira's priority is native. A bug is the Bug issue type (or the `bug` label where the project has no such type), with
-the severity label and a priority: S1 → Highest, S2 → High, S3 → Medium, S4 → Low (`triage.md`).
+the severity label and a priority: S1 → Highest, S2 → High, S3 → Medium, S4 → Low (set by `bug-triage`).
 
 ## Velocity
 

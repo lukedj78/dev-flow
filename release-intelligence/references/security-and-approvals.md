@@ -129,7 +129,7 @@ What makes it trustworthy rather than decorative:
 
 ## What is deliberately not here
 
-- **No incident register of its own.** A bug goes to `scrum` Triage with a severity; a scope question
+- **No incident register of its own.** A bug goes to `bug-triage`; a scope question
   goes through `prd-from-idea/references/scope-check.md`. One register for work, and it is the tracker.
 - **No per-release secret storage.** If a release needs a new secret, that is `project-infra-setup`,
   which confirms each outward step and never puts a secret through chat.

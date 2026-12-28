@@ -116,7 +116,7 @@ If it fails, read the error:
 - **Schema drift**: the source file's signature doesn't match what the test assumed. Re-read source, re-write the relevant `it()` block.
 - **Test passes but coverage is wrong**: this skill doesn't gate on coverage — leave a comment if a branch wasn't hit and tell the user.
 
-If the failure is in the **source code** (e.g., the action throws unexpectedly), stop. Tests revealing real bugs is the point — surface the bug to the user, don't paper over it.
+If the failure is in the **source code** (e.g., the action throws unexpectedly), stop. Tests revealing real bugs is the point — surface the bug to the user and offer to file it (`bug-triage`, Report; an unattended run files it without asking). Don't paper over it.
 
 ### Step 8 — Update state and report
 

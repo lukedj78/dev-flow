@@ -20,7 +20,7 @@ move, and delegates to the specialist skills below. `phase` transitions are note
 | `dev-flow` | creates `.workflow/meta.json`, routes everything that follows |
 | `prd-from-idea` | `PROJECT.md` + `PRD.md`; sets `route_groups`, `forms=tanstack-form`, asks **"web + mobile?" → `framework=monorepo`**, **"need an agent? yes → `stack.agent=eve`"**, the PRD's **Scope rules** and the **tracker** (here Linear, for the loop below) |
 | `prd-to-tasks` | `tasks.md` — the issues that feed the loop |
-| `scrum` | the issues on the tracker, estimated and prioritised, and sprint 1; later, bugs through its Triage (S1–S4) |
+| `scrum` | the issues on the tracker, estimated and prioritised, and sprint 1; later, the bugs `bug-triage` has decided on |
 
 `phase: empty → prd_drafted`
 

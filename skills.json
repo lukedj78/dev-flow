@@ -1,11 +1,12 @@
 {
   "schema_version": "1.0",
   "generated_by": "scripts/build_skills_registry.py",
-  "skill_count": 62,
+  "skill_count": 63,
   "families": {
     "core": [
       "app-security",
       "app-verification",
+      "bug-triage",
       "ci-speed",
       "compliance-audit",
       "copywriting-italiano",
@@ -120,6 +121,24 @@
       ],
       "skill_md_lines": 198,
       "bundle": "dist/app-verification.skill"
+    },
+    {
+      "name": "bug-triage",
+      "family": "core",
+      "role": "operative",
+      "description": "Take every bug found on a repository, by a person or by a test agent, from report to decision: one issue per bug, reproduced, severity S1–S4, priority, duplicates and missing information handled, then handed to the agents that fix, with nobody watching, night included. Doubts and serious bugs get a ...",
+      "skill_file": "bug-triage/SKILL.md",
+      "references": [
+        "github.md",
+        "other-trackers.md",
+        "unattended.md"
+      ],
+      "scripts": [
+        "test_triage.py",
+        "triage.py"
+      ],
+      "skill_md_lines": 147,
+      "bundle": "dist/bug-triage.skill"
     },
     {
       "name": "ci-speed",
@@ -240,7 +259,7 @@
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 343,
+      "skill_md_lines": 344,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -421,8 +440,7 @@
         "issue-standard.md",
         "jira.md",
         "linear.md",
-        "scrum-model.md",
-        "triage.md"
+        "scrum-model.md"
       ],
       "scripts": [
         "github_sync.py",
@@ -434,7 +452,7 @@
         "test_jira_estimate.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 115,
+      "skill_md_lines": 111,
       "bundle": "dist/scrum.skill"
     },
     {

@@ -195,7 +195,8 @@ Read `.workflow/meta.json`. The next move per phase is §Stack-aware routing's t
 - **Inventory** — before building anything new, look for what already exists (Step 0, and each new capability).
 - **Wireframes** — every screen drawn and approved before any code, on every project with a UI.
 - **Infrastructure** — `project-infra-setup` before a module needs an account that does not exist yet.
-- **Project management** — every project runs with agile scrum on the tracker chosen at design time (Linear unless the project or client already uses Jira or GitHub); bugs go through `scrum` Triage, by severity.
+- **Project management** — every project runs with agile scrum on the tracker chosen at design time (GitHub unless the project or client already uses another).
+- **Bugs** — `bug-triage`, at any phase: whoever finds one (the user, a test agent, an audit) files it there; it gives severity and priority, with a second agent on doubts and serious ones. The agents' lane (`triage.py ready`) goes to the skill that owns the code, one pull request per bug, with no question to the user; only delicate bugs wait for the user, and no fix starts on them first. Once the app is `deployed`, propose running it unattended (`bug-triage/references/unattended.md`).
 - **Compliance** — `compliance-audit` any time, and as a pre-deploy gate.
 - **Cost/perf** — `vercel-doctor`, the pre-deploy gate for web projects on Vercel.
 - **Review** — `spec-review` on every change that lands, whatever the phase. **Who starts it follows `stack_config.review_policy`**: `on_merge` (the agent runs it as part of merging) or `on_request` (propose and ask, the default). A review that does not run is recorded with the user's words, and `show_state.py` reports a project where none ever did. Never blocks.

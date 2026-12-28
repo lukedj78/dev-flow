@@ -21,7 +21,7 @@ describes that the app no longer has is one of two things:
 |---|---|
 | the manual is wrong about how the feature works today | fix the manual |
 | the feature works, but the manual cannot drive it | fix the manual's harness (a script stays executable and named in SKILL.md) |
-| the feature is broken | **a product regression**: report it to the user; it never goes into the manual as the new truth |
+| the feature is broken | **a product regression**: file it (`bug-triage`, Report, key `verify/<feature>`) and name it in the report; it never goes into the manual as the new truth |
 
 ## The pass
 
