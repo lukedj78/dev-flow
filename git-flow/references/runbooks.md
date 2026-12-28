@@ -29,6 +29,29 @@ prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
 Issues: GitHub honours `Closes #n` [only on the default branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue).
 With `develop` as default, an issue closes when the work is integrated, not when it ships.
 
+## Update a feature
+
+`develop` moved on and the feature needs it. Never a pull request from `develop`: do it on the feature's own branch.
+
+| The feature branch | How |
+|---|---|
+| one person or agent works on it, and nobody has started reviewing | **rebase**: its commits go on top of the new `develop`, no extra merge in the history |
+| someone else has it, another branch or pull request starts from it, or its review has started | **merge** `develop` into it: nobody loses the commits they have, and the reviewer sees only what is new |
+| you do not know | merge: it is never wrong, only less tidy |
+
+```bash
+git fetch origin
+git rebase origin/develop && git push --force-with-lease --force-if-includes      # yours alone
+git merge origin/develop && git push                                              # shared, or under review
+```
+
+- Both options, never `--force`: together they refuse when someone else pushed in the meantime (`everyday-git.md`). Refused
+  means the branch is shared: look at their commits, and merge instead.
+- Test again afterwards: green before the update says nothing about the two together.
+- An environment that does not allow a force-push: merge.
+- **Only topic branches are rebased.** Never `main`, `develop`, `release/`, `support/` or `hotfix/`, and never a `backmerge/`:
+  the rebase drops the merge, and `main` is no longer contained in `develop` (tried on 2026-12-28).
+
 ## Hotfix
 
 1. `git switch -c hotfix/1.2.1 --no-track origin/main`.
