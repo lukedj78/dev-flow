@@ -18,7 +18,7 @@ This skill turns a PRD into a flat, ordered list of tasks small enough to be pic
 - The user asks to "make the issues", "split the PRD", "create the task list", "ticket this".
 - The orchestrator routes here from `prd_drafted` (optional next step before scaffolding).
 
-If `.workflow/tasks.md` already exists, enter **revise mode**: read the existing tasks and propose specific edits (add, remove, re-order, re-size) rather than overwriting. A **new** task cites the PRD story it serves, the `## Scope changes` row that let it in, or the debt-audit finding it fixes (`debt:<id>`, from `.workflow/debt/findings.json` — debt is work on what was already promised, not new scope) — a task that serves none is a scope change and passes `prd-from-idea/references/scope-check.md` first. A **cut** task is not deleted: it stays, struck through, `~~…~~ cut <date>: <reason>`, so what was planned remains readable.
+If `.workflow/tasks.md` already exists, enter **revise mode**: read the existing tasks and propose specific edits (add, remove, re-order, re-size) rather than overwriting. A **new** task cites the PRD story it serves, the `## Scope changes` row that let it in, or the debt-audit finding it fixes (`debt:<id>`, from `.workflow/debt/findings.json` — debt is work on what was already promised, not new scope) — a task that serves none is a scope change and passes `prd-from-idea/references/scope-check.md` first. A **cut** task is not deleted: it stays, struck through, `~~…~~ cut <date>: <reason>`, so what was planned remains readable. A task whose **requirement changes** keeps its title and changes its text: `scrum` then tells its issue at the next Sync. Never rewrite a done task into different work: that is a new task.
 
 ## Contract
 
