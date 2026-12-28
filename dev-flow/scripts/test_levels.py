@@ -76,7 +76,7 @@ class Levels(unittest.TestCase):
         for args in ((*THREE, *yes), ("--agent", "claude", *THREE), ("--agent", "claude", *THREE[:6], *yes), yes,
                      ("--agent", "claude", *THREE, "--as-session", *yes), ("--agent", "Claude Code", *THREE, *yes),
                      ("--as-session", "--user-said", "write to a@b.it"),
-                     ("--agent", "claude", "--light", "x; rm -rf /", "low", *THREE[3:], *yes),
+                     ("--agent", "claude", "--light", "x; id", "low", *THREE[3:], *yes),
                      ("--agent", "claude", "--light", "x", "$(id)", *THREE[3:], *yes)):
             self.assertEqual(self.run_it("decide", *args)[0], 2, args)
         self.assertNotIn("stack_config", json.loads(self.path.read_text()))
