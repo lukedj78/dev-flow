@@ -23,6 +23,9 @@ class Issues(tr.Tracker):
     def open_issues(self):
         return [{"number": n, "body": f"<!-- bug-report {k} -->\n{b}", "labels": []} for n, (_, k, b) in enumerate(self.made, 1)]
 
+    def closed_duplicates(self):
+        return []
+
     def bug_label(self):
         return "bug"
 
@@ -65,7 +68,7 @@ class Check(unittest.TestCase):
 
     def test_nothing_private_in_the_issue(self):
         with mock.patch.dict(os.environ, {"LIVE_PASSWORD": "hunter2hunter2"}):
-            self.go(*[{"a:home": "sent hunter2hunter2 for anna@example.com", "a:b": None}] * 2)
+            self.go(*[{"a:home": "sent hunter2hunter2 for anna@mail.it", "a:b": None}] * 2)
         body = self.t.made[0][2]
         self.assertIn("sent [hidden] for [email]", body)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import copy
+import io
 import json
 import os
 import subprocess
@@ -11,11 +12,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fix  # noqa: E402
 import triage as tr  # noqa: E402
 
+AT = "2026-12-28T03:00:00Z"
 PY = f'"{sys.executable}"'
 CFG = {"auto_merge": True, "checks": ["test"], "max_logic_lines": 50, "delicate": ["*tariff*"], "method": "squash"}
 
@@ -41,8 +44,20 @@ class Proof(unittest.TestCase):
         self.sh("git", "add", "-A")
         self.sh("git", "commit", "-qm", "c")
 
-    def prove(self):
-        return fix.prove("main", ["test_calc.py"], f"{PY} -B test_calc.py")
+    def prove(self, *shows, **kw):
+        shows = shows or ("wrong sum",)
+        return fix.prove("main", ["test_calc.py"], f"{PY} test_calc.py", list(shows), **kw)
+
+    def patch(self, name, old, new):
+        """A break, kept outside the repository."""
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        text = Path("calc.py").read_text()
+        Path("calc.py").write_text(text.replace(old, new))
+        out = Path(d.name, name)
+        out.write_text(fix.git("diff"))
+        fix.git("checkout", "--", "calc.py")
+        return str(out)
 
     def test_red_without_the_fix_green_with_it_and_the_tree_comes_back(self):
         self.write({"calc.py": "from helper import plus as add\n", "helper.py": "def plus(a, b):\n    return a + b\n",
@@ -64,6 +79,125 @@ class Proof(unittest.TestCase):
                     "test_calc.py": "from calc import add\nassert add(1, 2) == 3\n"})
         with self.assertRaisesRegex(tr.Refused, "does not pass with the fix"):
             self.prove()
+
+    def test_red_for_another_reason_is_not_a_proof(self):
+        # the fix renames the function: without it the test cannot even import
+        self.write({"calc.py": "def plus(a, b):\n    return a + b\n",
+                    "test_calc.py": "from calc import plus\nassert plus(1, 2) == 3, 'wrong sum'\n"})
+        with self.assertRaisesRegex(tr.Refused, "never got to the test"):
+            self.prove()
+        with self.assertRaisesRegex(tr.Refused, "says that the test never ran"):
+            self.prove("ImportError")
+        self.assertIn("a + b", Path("calc.py").read_text())
+
+    def test_a_build_that_prints_the_test_is_not_the_test(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", "test_calc.py":
+                    "from calc import add\nassert add(1, 2) == 3, 'calc.ts(1,1): error TS2554: Expected 1 arguments\\n3 | \\'wrong sum\\''\n"})
+        with self.assertRaisesRegex(tr.Refused, "never got to the test"):
+            self.prove()
+
+    def test_the_title_of_the_test_is_not_what_it_says(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", "test_calc.py": "from calc import add\n"
+                    "if add(1, 2) != 3:\n    print(' FAIL  test_calc.py > adds two numbers')\n    raise SystemExit('wrong sum')\n"})
+        with self.assertRaisesRegex(tr.Refused, "the title or a line of the test"):
+            self.prove("adds two numbers")
+        self.assertIn("wrong sum", self.prove()["out"])
+
+    def test_the_source_of_the_test_is_not_what_it_says(self):
+        # the fix adds a parameter: without it the call breaks, and Python prints the line of the test
+        self.write({"calc.py": "def add(a, b, c):\n    return a + b + c\n",
+                    "test_calc.py": "from calc import add\nassert add(1, 2, 0) == 3, 'wrong sum'\n"})
+        with self.assertRaisesRegex(tr.Refused, "a line of the test"):
+            self.prove()
+        said = ("  4|   expect(add(1, 2)).toBe(3)", "> 5 | test('adds two numbers'", "____ test_adds ____", "FAILED t.py::test_adds")
+        self.write({"test_calc.py": "from calc import add\ntry:\n    add(1, 2, 0)\nexcept TypeError:\n"
+                    f"    raise SystemExit('\\n'.join({said!r}))\n"})
+        for x in ("toBe(3)", "adds two numbers", "test_adds"):
+            with self.assertRaisesRegex(tr.Refused, "a line of the test"):
+                self.prove(x)
+
+    def test_an_error_of_the_app_is_not_an_error_of_the_build(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", "test_calc.py": "from calc import add\n"
+                    "if add(1, 2) != 3:\n    raise SystemExit('SyntaxError: Unexpected token < in ' + 'JSON at position 0')\n"})
+        self.assertIn("Unexpected token", self.prove("Unexpected token <")["out"])
+        with self.assertRaisesRegex(tr.Refused, "never ran"):
+            self.write({"calc.py": "def plus(a, b):\n    return a + b\n", "test_calc.py": "from calc import plus\nassert plus(1, 2) == 3\n"})
+            self.prove("cannot import name 'plus'")
+
+    def test_an_old_base_takes_out_the_fixes_of_others(self):
+        old = fix.git("rev-parse", "main").strip()
+        self.sh("git", "switch", "-q", "main")
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n"})
+        self.sh("git", "switch", "-qC", "fix/3-mine")
+        self.write({"old.py": "x = 2\n"})
+        tip = fix.git("rev-parse", "main").strip()
+        fix.fresh_base("main", tip)
+        with self.assertRaisesRegex(tr.Refused, "older"):
+            fix.fresh_base(old, tip)
+        fix.fresh_base("main", old)   # GitHub may know an older one than ours, after a merge into the branch
+        with self.assertRaisesRegex(tr.Refused, "fetch"):
+            fix.fresh_base("main", "a" * 40)
+
+    def test_what_it_shows_is_only_in_the_failure(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n",
+                    "test_calc.py": "from calc import add\nprint('adds two numbers')\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        with self.assertRaisesRegex(tr.Refused, "when the test passes too"):
+            self.prove("adds two numbers")
+        with self.assertRaisesRegex(tr.Refused, "--shows"):
+            self.prove(" ")
+
+    def test_a_test_that_passes_only_sometimes(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", ".gitignore": "seen\n",
+                    "test_calc.py": "import os\nfrom calc import add\nassert not os.path.exists('seen'), 'again'\n"
+                                    "open('seen', 'w').close()\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        with self.assertRaisesRegex(tr.Refused, "1 times yes and then no"):
+            self.prove(times=2)
+
+    def test_no_code_to_take_out_so_the_app_is_broken_on_purpose(self):
+        self.sh("git", "switch", "-q", "main")
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n"})
+        self.sh("git", "switch", "-qC", "fix/2-rule")
+        self.write({"PRD.md": "Adding adds.\n", "test_calc.py": "from calc import add\nassert add(2, 2) == 4, 'wrong sum'\n"})
+        with self.assertRaisesRegex(tr.Refused, "--break"):
+            self.prove()
+        minus, zero = self.patch("minus.patch", "a + b", "a - b"), self.patch("zero.patch", "a + b", "0")
+        times = self.patch("times.patch", "a + b", "a * b")   # 2 × 2 is 4 too: the test does not see it
+        with self.assertRaisesRegex(tr.Refused, "one break is not enough"):
+            self.prove(breaks=[minus])
+        with self.assertRaisesRegex(tr.Refused, "the same break twice"):
+            self.prove(breaks=[minus, minus])
+        with self.assertRaisesRegex(tr.Refused, "passes with times.patch too"):
+            self.prove(breaks=[minus, times])
+        got = self.prove(breaks=[minus, zero])
+        self.assertEqual(got["breaks"], 2)
+        self.assertEqual(got["out"].count("AssertionError: wrong sum"), 2)
+        self.assertIn("+    return a - b", got["out"])
+        Path("calc.py").rename("sum.py")
+        self.sh("git", "add", "-A")
+        moved = Path(minus).with_name("moved.patch")
+        moved.write_text(fix.git("diff", "--cached", "-M"))
+        fix.git("reset", "--hard", "-q", "HEAD")
+        with self.assertRaisesRegex(tr.Refused, "adds or moves a file"):
+            self.prove(breaks=[minus, str(moved)])
+        self.assertIn("a + b", Path("calc.py").read_text())
+        self.assertEqual(fix.git("status", "--porcelain").strip(), "")
+
+    def test_a_break_does_not_replace_the_proof_of_a_fix(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n",
+                    "test_calc.py": "from calc import add\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        minus = self.patch("minus.patch", "a + b", "a - b")
+        with self.assertRaisesRegex(tr.Refused, "without --break"):
+            self.prove(breaks=[minus, minus])
+
+    def test_the_second_agent_reads_the_failure_and_no_address(self):
+        got = {"tests": ["t.py"], "times": 40}
+        out = fix.excerpt("\n".join(["noise"] * 50 + ["to anna@mail.it: wrong sum ```", "end"]), "wrong sum")
+        text = fix.proof_text("run", got, out)
+        self.assertIn("wrong sum", text)
+        self.assertIn("✓ × 40", text)
+        self.assertNotIn("anna", text)
+        self.assertEqual(text.count("```"), 2)
+        self.assertLess(text.count("noise"), 6)
 
     def test_uncommitted_work_is_never_touched(self):
         self.write({"calc.py": "a = 1\n", "test_calc.py": "import calc\n"})
@@ -88,14 +222,15 @@ class Hub:
         self.say(9, 'bug-fix {"kind": "proof", "sha": "abc"}')
         self.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok"}')
         self.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "success"}]
-        self.writes = []
+        self.writes, self.commits = [], ["Check the owner"]
+        self.state, self.statuses = "success", []
 
     @staticmethod
     def f(name, add, rem, status="modified", patch=""):
         return {"filename": name, "additions": add, "deletions": rem, "status": status, "patch": patch}
 
     def say(self, n, mark, who="OWNER"):
-        self.comments[n].append({"id": len(self.comments[n]) + n * 100, "body": f"<!-- {mark} -->\ntext",
+        self.comments[n].append({"id": len(self.comments[n]) + n * 100, "body": f"<!-- {mark} -->\ntext", "created_at": AT,
                                  "author_association": who, "user": {"type": "User"}})
 
     def __call__(self, method, path, body=None):
@@ -107,6 +242,8 @@ class Hub:
             if path[9:] not in self.contents:
                 raise RuntimeError("gh api: HTTP 404")
             return {"content": base64.b64encode(json.dumps(self.contents[path[9:]]).encode()).decode()}
+        if path == "pulls/9/commits":
+            return [{"commit": {"message": x}} for x in self.commits] if page1 else []
         if path == "pulls/9/files":
             return self.files if page1 else []
         if path == "pulls/9/merge":
@@ -116,7 +253,7 @@ class Hub:
         if path.endswith("check-runs"):
             return {"check_runs": self.runs}
         if path.endswith("/status"):
-            return {"state": "pending", "statuses": []}
+            return {"state": self.state if self.statuses else "pending", "statuses": self.statuses}
         if path == "labels":
             return [{"name": x["name"]} for x in self.issue["labels"]]
         if path == "issues":
@@ -131,7 +268,7 @@ class Hub:
         n = int(path.split("/")[1])
         if path.endswith("/comments"):
             if method == "POST":
-                self.comments[n].append({"id": 999 + len(self.comments[n]), "body": body["body"],
+                self.comments[n].append({"id": 999 + len(self.comments[n]), "body": body["body"], "created_at": AT,
                                          "author_association": "OWNER", "user": {"type": "User"}})
             return self.comments[n]
         if method == "POST":
@@ -165,9 +302,63 @@ class Gate(unittest.TestCase):
         del self.hub.contents[fix.CONFIG]
         self.expect("user", "has not said yes")
 
+    def test_the_light_security_review_must_have_passed_on_this_commit(self):
+        self.hub.files = [self.hub.f("lib/auth/session.ts", 5, 2), self.hub.f("lib/cart.test.ts", 12, 0)]
+        self.expect("fix", "security-review")   # a delicate name is enough
+        self.hub.state, self.hub.statuses = "failure", [{"context": fix.SECURITY, "state": "failure"}]
+        self.expect("fix", "commit status: failure")
+        self.hub.state, self.hub.statuses = "success", [{"context": fix.SECURITY, "state": "success"}]
+        self.expect("merge")
+
+    def test_where_the_project_chose_the_review_every_fix_carries_its_answer(self):
+        choice = ".github/security-review.json"
+        self.hub.contents[choice] = {"review": "delicate"}
+        self.expect("fix", "security-review")
+        self.hub.contents[choice] = {"review": "off"}
+        self.assertEqual(fix.gate(self.t, 9)[0], "merge")
+        del self.hub.contents[choice]
+        self.hub.issue["labels"].append({"name": "kind: security"})
+        self.expect("fix", "security-review")
+
     def test_a_push_after_the_proof_or_the_review_voids_them(self):
         self.hub.pr["head"]["sha"] = "new"
         self.expect("fix", "no proof on this commit")
+
+    def test_a_verdict_is_on_the_commit_that_was_read(self):
+        head = "abc1234" + "0" * 33
+        fix.read_at("abc1234", head)
+        fix.read_at(head, head)
+        for other in ("def5678", "abc", ""):
+            with self.assertRaisesRegex(tr.Refused, "read what changed"):
+                fix.read_at(other, head)
+
+    def test_a_test_alone_needs_its_proof_and_words_alone_do_not(self):
+        self.hub.comments[9] = [c for c in self.hub.comments[9] if "proof" not in c["body"]]
+        self.hub.files = [self.hub.f("messages/it.json", 1, 1)]
+        self.expect("merge", "nothing to prove")
+        self.hub.files.append(self.hub.f("lib/cart.test.ts", 12, 0))
+        self.expect("fix", "--break")
+        self.hub.say(9, 'bug-fix {"kind": "proof", "sha": "abc", "breaks": 2}')
+        self.expect("merge", "proved")
+        self.hub.files.append(self.hub.f("lib/cart.ts", 3, 1))
+        self.expect("fix", "a fix to take out")
+
+    def test_what_has_no_lines_is_still_a_change(self):
+        self.hub.comments[9] = [c for c in self.hub.comments[9] if "proof" not in c["body"]]
+        moved = {**self.hub.f("app/api/old/route.ts", 0, 0, "renamed"), "previous_filename": "app/api/pay/route.ts"}
+        for x in (moved, self.hub.f("lib/engine.wasm", 0, 0), self.hub.f("requirements.txt", 1, 1)):
+            self.hub.files = [x]
+            self.expect("fix", "no proof")
+        self.hub.files = [self.hub.f("public/robots.txt", 1, 1), self.hub.f("public/a.woff2", 0, 0)]
+        self.expect("merge", "nothing to prove")
+        self.hub.files = [{**self.hub.f("lib/cart.test.ts.off", 0, 0, "renamed"), "previous_filename": "lib/cart.test.ts"}]
+        self.hub.say(9, 'bug-fix {"kind": "proof", "sha": "abc"}')
+        self.expect("user", "removes, shortens or skips tests: lib/cart.test.ts")
+
+    def test_a_test_that_is_only_removed_asks_no_proof(self):
+        self.hub.comments[9] = [c for c in self.hub.comments[9] if "proof" not in c["body"]]
+        self.hub.files = [self.hub.f("lib/cart.test.ts", 0, 9, "removed")]
+        self.expect("user", "removes")
 
     def test_a_proof_pasted_by_a_stranger_does_not_count(self):
         self.hub.comments[9] = []
@@ -184,6 +375,7 @@ class Gate(unittest.TestCase):
 
     def test_a_delicate_file_is_named_to_the_second_agent_and_ok_clears_it(self):
         self.hub.files.append(self.hub.f("lib/tariffs.ts", 1, 1))
+        self.hub.statuses = [{"context": fix.SECURITY, "state": "success"}]
         self.expect("merge")
         self.hub.comments[9].pop()
         self.expect("review", "rules change in lib/tariffs.ts")
@@ -244,7 +436,7 @@ class Elsewhere(tr.Tracker):
         return re.findall(r"(?i)closes (ABC-\d+)", body)
 
     def any_issue(self, n):
-        if n != "ABC-1":
+        if n != self.one["number"]:
             raise tr.Refused("no such issue")
         return self.one
 
@@ -288,11 +480,92 @@ class AnotherTracker(unittest.TestCase):
         self.assertIn("ABC-1 has to be moved to done by hand: Jira answered 503", said)
 
 
+class Private(unittest.TestCase):
+    """A security fix: proved and read before anyone sees it, let out on the user's yes, silent about what it is."""
+
+    def setUp(self):
+        self.hub = Hub()
+        self.t = tr.Tracker("o/r", api=self.hub)
+        self.hub.contents = {".github/git-flow/config.json": {"main": "main"}, fix.CONFIG: dict(CFG)}
+        self.hub.pr.update(body="A receipt opens for whoever bought it", title="Check who opens a receipt")
+        self.hub.pr["head"]["ref"] = "hotfix/1.0.3"
+        self.hub.comments[9] = []   # nothing in public
+        self.hub.statuses = [{"context": fix.SECURITY, "state": "success"}]
+        self.b = Elsewhere(labels=("bug", "severity: S1", "priority: P0", fix.DOING, tr.PUBLISH))
+        self.b.one["number"] = "sec:1"
+        self.said = self.b.comments("sec:1")
+        self.b.comments = lambda n: self.said
+        self.b.comment = lambda n, body: self.said.append({"id": 9, "body": body, "author_association": "OWNER"})
+
+    def mark(self, **kw):
+        fix.note(self.b, "sec:1", kw, "x")
+
+    def gate(self):
+        return fix.gate(self.t, 9, self.b, "sec:1")
+
+    def ready(self):
+        self.mark(kind="proof", sha="abc")
+        self.mark(kind="review", sha="abc", verdict="ok")
+
+    def test_a_security_fix_needs_its_own_review_whatever_it_touches(self):
+        self.ready()
+        self.hub.statuses = []
+        self.assertIn("security-review", "\n".join(self.gate()[1]))
+
+    def test_the_yes_comes_after_the_proof_and_the_second_agent(self):
+        with self.assertRaises(tr.Refused):
+            fix.publish(self.b, "sec:1", "sì")
+        self.ready()
+        self.assertEqual(self.gate()[0], "user")
+        self.assertIn("without saying", fix.publish(self.b, "sec:1", "sì"))
+        self.assertNotIn(tr.PUBLISH, tr.names_of(self.b.one))
+        self.assertEqual(self.gate()[0], "merge", self.gate())   # into main too: the yes was for this
+        fix.merge(self.t, 9, self.b, "sec:1")
+        self.assertEqual(self.b.moves, [("sec:1", "done")])
+        self.assertFalse([w for w in self.hub.writes if "comments" in w[1]])
+
+    def test_a_push_after_the_yes_needs_proof_and_review_again_not_a_new_yes(self):
+        self.ready()
+        fix.publish(self.b, "sec:1", "sì")
+        self.hub.pr["head"]["sha"] = "new"
+        self.assertEqual(self.gate()[0], "fix")
+        self.mark(kind="proof", sha="new")
+        self.mark(kind="review", sha="new", verdict="ok")
+        self.assertEqual(self.gate()[0], "merge")
+
+    def test_a_pull_request_that_tells_is_not_merged(self):
+        self.ready()
+        fix.publish(self.b, "sec:1", "sì")
+        for field, text in (("title", "Fix security hole in receipts"), ("body", "Closes sec:1"),
+                            ("body", "Chiude una falla"), ("title", "Fix XSS")):
+            before = self.hub.pr[field]
+            self.hub.pr[field] = text
+            self.assertIn("it tells", "\n".join(self.gate()[1]))
+            self.hub.pr[field] = before
+        self.hub.commits = ["fix vulnerability"]
+        self.assertIn("it tells", "\n".join(self.gate()[1]))
+
+    def test_the_command_line(self):
+        for bad in (["publish", "12", "--user-said", "ok"], ["gate", "9", "--private", "12"]):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(fix.main([*bad, "--repo", "o/r"]), 2)
+
+
 class TheBug(Gate):
     def test_claim_takes_it_out_of_the_lane(self):
         self.t.drop(1, self.hub.issue, [fix.DOING])
         self.assertEqual(fix.claim(self.t, 1)["severity"], "S2")
         with self.assertRaises(tr.Refused):
+            fix.claim(self.t, 1)
+
+    def test_a_hole_in_a_repository_that_was_opened_is_not_started(self):
+        row = {"number": 1, "kind": "security", "where": "production", "severity": "S1", "priority": "P0"}
+        self.t.drop(1, self.hub.issue, [fix.DOING])
+        with mock.patch.object(tr, "ready", return_value=[row]), mock.patch.object(tr, "code_is_public", return_value=True) as public:
+            with self.assertRaisesRegex(tr.Refused, "public now"):
+                fix.claim(self.t, 1)
+            self.assertNotIn(fix.DOING, tr.names_of(self.hub.issue))
+            public.return_value = False
             fix.claim(self.t, 1)
 
     def test_one_more_agent_then_the_user(self):

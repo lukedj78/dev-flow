@@ -54,12 +54,12 @@ class Jobs(unittest.TestCase):
 
     def test_a_yes_stays_open_until_every_trigger_exists(self):
         jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
-        self.assertIn("triage (new-issue, schedule); fix (schedule)", jobs.todo(self.root))
+        self.assertIn("triage (new-issue, schedule); fix (schedule, urgent)", jobs.todo(self.root))
         jobs.created(self.root, "triage", "link", ["schedule"])
         self.assertIn("triage (new-issue)", jobs.todo(self.root))
         jobs.created(self.root, "triage", "link", ["schedule", "new-issue"])
-        self.assertIn("fix (schedule)", jobs.todo(self.root))
-        jobs.created(self.root, "fix", "link", ["schedule"])
+        self.assertIn("fix (schedule, urgent)", jobs.todo(self.root))
+        jobs.created(self.root, "fix", "link", ["schedule", "urgent"])
         self.assertIsNone(jobs.todo(self.root))
         # the same answer again keeps them; another hour means they have to be changed
         jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
@@ -81,7 +81,7 @@ class Jobs(unittest.TestCase):
         triage, fix = jobs.show(self.root, "o/n")
         self.assertEqual((triage["cron"], fix["cron"]),
                          ("CRON_TZ=Europe/Rome 30 23 * * *", "CRON_TZ=Europe/Rome 30 0 * * *"))
-        self.assertEqual((triage["also_on"], fix["also_on"]), ("issue opened", None))
+        self.assertEqual((triage["also_on"], fix["also_on"]), (jobs.EVENTS["github"], jobs.AFTER_TRIAGE))
         self.assertIn("bug-triage/SKILL.md", triage["prompt"])
         self.assertIn("Never push code", triage["prompt"])
         self.assertIn(".github/bug-fix.json", fix["prompt"])
@@ -99,6 +99,7 @@ class Jobs(unittest.TestCase):
         self.assertIn("Jira Automation", jobs.show(self.root, "o/n")[0]["also_on"])
         self.assertIn("triage (new-issue, schedule)", jobs.todo(self.root))
         text = jobs.workflow(self.root, "triage", "i", 'a "$PROMPT"', "KEY")
+        self.assertIn("fetch-depth: 0", text)   # the release tags: both versions are tried
         self.assertNotIn("issues:\n    types", text)     # Jira's rule starts it through workflow_dispatch
         self.assertIn("steps.work", text)
         self.assertIn("JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}", text)
@@ -168,6 +169,24 @@ class Jobs(unittest.TestCase):
         self.assertIn("git log -1 --since='24 hours ago'", test)
         self.assertIn("fetch-depth: 0", test)
 
+    def test_the_security_review_reads_and_never_in_a_public_log(self):
+        self.board()
+        self.installed = ("security",)
+        self.assertIn("nightly security review", jobs.todo(self.root))
+        jobs.decide(self.root, "yes", "sì", jobs=["triage", "security"], **{**YES, "where": "github-actions"})
+        got = {x["job"]: x for x in jobs.show(self.root, "o/n")}["security"]
+        self.assertEqual((got["cron"].split()[2], got["also_on"]), ("23", None))
+        self.assertIn("app-security/SKILL.md", got["prompt"])
+        text = jobs.workflow(self.root, "security", "i", 'a "$PROMPT"', "KEY")
+        self.assertIn("  contents: read\n  issues: write\n  statuses: write\n", text)
+        self.assertLess(text.index("exit 1"), text.index("git log -1 --since"))
+        self.assertIn("--jq .private", text)
+        self.assertIn("fetch-depth: 0", text)
+        self.assertIn("persist-credentials: false", text)
+        self.installed = ()
+        with self.assertRaises(jobs.Refused):
+            jobs.decide(self.root, "yes", "sì", jobs=["security"], **YES)
+
     def test_the_published_version_is_proposed_once_there_is_one(self):
         (self.root / ".workflow").mkdir()
         path = self.root / ".workflow" / "meta.json"
@@ -188,7 +207,7 @@ class Jobs(unittest.TestCase):
         go()
         self.assertEqual(cron(), {"triage": "7 2 * * *", "fix": "7 3 * * *", "live": "7 1 * * *"})
         for job in (*BOTH, "live"):
-            jobs.created(self.root, job, "link", ["schedule", "new-issue"])
+            jobs.created(self.root, job, "link", ["schedule", "new-issue", "urgent"])
         go(live="07:15,19:15 mon-fri")
         self.assertEqual(cron()["live"], "15 7,19 * * 1-5")
         self.assertEqual(jobs.todo(self.root).split(". ")[0],      # only the job that moved has to be changed
@@ -237,6 +256,12 @@ class Jobs(unittest.TestCase):
         self.assertNotIn("BUG_FIX_TOKEN", triage)
         self.assertIn("types: [opened]", triage)
         self.assertNotIn("types: [opened]", fix)
+        self.assertIn("contains(github.event.issue.labels.*.name, 'triage: needs info')", triage)
+        self.assertNotIn("issue_comment", fix)
+        self.assertIn("  workflow_run:\n    workflows: [bug-triage]", fix)
+        self.assertIn("ready --urgent", fix)
+        jobs.decide(self.root, "yes", "sì, solo di notte", jobs=BOTH, urgent=False, **{**YES, "where": "github-actions"})
+        self.assertNotIn("workflow_run", go("fix"))
         self.assertIn("cron: '7 3 * * *'\n      timezone: \"Europe/Rome\"", fix)
         self.assertIn("BUG_FIX_TOKEN", fix)
         for bad in (("i", "agent -p", "KEY"), ("i", 'a "$PROMPT"', "sk-123"), ("i\nx", 'a "$PROMPT"', "KEY")):
@@ -248,8 +273,12 @@ class Jobs(unittest.TestCase):
             return
         for text in (triage, fix):
             steps = next(iter(yaml.safe_load(text)["jobs"].values()))["steps"]
-            self.assertEqual(steps[-1]["run"], 'agent -p "$PROMPT"')
-            self.assertEqual(steps[-1]["if"], "steps.work.outputs.any == 'yes'")
+            agent = steps[-2 if text is triage else -1]
+            self.assertEqual(agent["run"], 'agent -p "$PROMPT"')
+            self.assertEqual(agent["if"], "steps.work.outputs.any == 'yes'")
+        last = next(iter(yaml.safe_load(triage)["jobs"].values()))["steps"][-1]
+        self.assertIn("triage.py\" stop --repo", last["run"])
+        self.assertTrue(last["if"].startswith("always()"))   # also when the agent died
 
     def test_refusals(self):
         for bad in ({"at": "2"}, {"at": "24:00"}, {"tz": None}):

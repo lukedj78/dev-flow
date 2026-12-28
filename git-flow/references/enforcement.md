@@ -49,6 +49,23 @@ From [GitHub's documentation](https://docs.github.com/en/repositories/configurin
 A repository that becomes private on a free plan
 falls into this case: run `verify` after such a change.
 
+## Before a private repository becomes public
+
+It cannot be taken back: a copy made in the first minute stays. So first look, then show the user one list of what everyone would
+read, with what you found in each, and ask. Never do it as a step of something else.
+
+| Becomes readable | Look for |
+|---|---|
+| the code, `.workflow/` included | the PRD, business rules, prices, customers' names; keys (`app-security` scan) |
+| **the whole history**, every branch and tag | what was deleted is still there: keys, data, old names |
+| issues and pull requests, closed ones too, with every comment | security holes (`kind: security`), customers, internal talk |
+| [the history and logs of Actions](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility) | values printed by a job |
+| releases and their files, the wiki | builds with test keys, internal notes |
+
+By the same page, anyone can then fork it and the push rulesets are switched off: run `verify` after. A key that was ever in it is
+revoked before, not after. Open security issues move first (`bug-triage/references/security.md`). When the list is long, propose a new
+public repository with only the current code: the history stays private.
+
 ## The user's yes: what an agent may then do
 
 With `"protections": "agent"` the user has said yes once, for this repository. The agent then, without asking:

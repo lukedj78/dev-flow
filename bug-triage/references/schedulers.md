@@ -61,6 +61,15 @@ token once); on GitHub Actions `POST /repos/O/N/actions/workflows/bug-triage.yml
 and a token that has only Actions write there. The token goes in a header of the rule, marked hidden if Jira offers it `[VERIFY]`. An
 administrator of the Jira project makes the rule.
 
+**A reporter's reply** should start it too, or it waits for the night: `issue_comment` in the workflow, already written, which goes
+on only when the issue has `triage: needs info`; on Jira a second rule, *work item commented*; elsewhere the scheduler's comment
+event, if it has one. When it has none, the reply is read at the next fixed hour: say it.
+
+**An urgent bug starts the fixes** without waiting for the night: `show` prints it under the fix's `also_on`. On GitHub Actions the workflow already
+starts when `bug-triage` ends, and calls the agent only if `triage.py ready --urgent` finds a P0 or a P1. On a scheduler that can start a job through
+an address or a tool, the triage's last step does it, on the same condition `[VERIFY]`. Elsewhere it waits for the fixed hour:
+say it in the question, and record `--no-urgent`. A yes given before this existed does not cover it.
+
 Where a new issue cannot start it, say so **in the question**, propose the fixed hour, and record `--no-new-issues`.
 
 On Jira and Linear the job also needs the tracker's key: `references/other-trackers.md` §Once.
