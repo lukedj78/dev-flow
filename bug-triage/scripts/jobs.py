@@ -174,7 +174,8 @@ def decide(root: Path, answer: str, words: str, where: str | None = None, at: st
         same = all(old.get(k) == v for k, v in (("where", where), ("at", at), ("tz", tz)))
         record.update(where=where, at=at, tz=tz, created=old.get("created", {}) if same else {})
     save(root, record)
-    return f"{RECORD} written: {answer}{" (" + ", ".join(record["jobs"]) + ")" if jobs else ""}. {todo(root) or 'Nothing left to do'}"
+    which = f" ({', '.join(record['jobs'])})" if jobs else ""
+    return f"{RECORD} written: {answer}{which}. {todo(root) or 'Nothing left to do'}"
 
 
 def show(root: Path, repo: str) -> list:
@@ -223,7 +224,7 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
     lines += ["permissions:", "  contents: read"] + ([] if fixes else ["  issues: write"]) + \
              (["  pull-requests: read"] if job == "board" else [])
     lines += ["concurrency:", f"  group: {name}", "jobs:", f"  {job}:", "    runs-on: ubuntu-latest",
-              f"    timeout-minutes: {180 if job in ("fix", "test") else 60}", "    env:", f"      GH_TOKEN: {token}",
+              f"    timeout-minutes: {180 if job in ('fix', 'test') else 60}", "    env:", f"      GH_TOKEN: {token}",
               "      BUG_TRIAGE_UNATTENDED: '1'", *(f"      {x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), [])),
               "    steps:", "      - uses: actions/checkout@v6", "        with:"]
     lines += ["          fetch-depth: 0", f"          token: {token}"] if fixes else \
