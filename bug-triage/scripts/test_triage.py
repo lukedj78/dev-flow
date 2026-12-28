@@ -21,6 +21,7 @@ class Hub:
 
     def __init__(self, private=False, labels=("bug", "question")):
         self.private, self.labels, self.issues, self.comments, self.writes = private, list(labels), {}, {}, []
+        self.main: set | None = set()   # the commits the published branch has
 
     def add(self, title="t", labels=(), **kw):
         n = len(self.issues) + 1
@@ -47,6 +48,10 @@ class Hub:
         if path is None:
             return []
         rest = path[len("repos/o/r"):].strip("/")
+        if rest.startswith("compare/"):
+            if self.main is None:
+                raise RuntimeError("gh api: HTTP 404")
+            return {"status": "ahead" if rest.split("/")[1].split("...")[0] in self.main else "diverged"}
         if rest == "":
             return {"private": self.private}
         if rest == "labels":
@@ -244,6 +249,35 @@ class File(Base):
         self.assertIn("back in the queue", tr.file(self.t, "Pay fails", "again", "e2e/pay.spec.ts:card"))
         self.assertEqual(self.queued()["answered"], [1])
 
+    def test_three_reports_of_one_bug_end_in_one_issue_and_stay_there(self):
+        keys = ("customer-cart-empty", "test-book/cart-3", "live/cart.spec.ts:opens")
+        first, tester, live = (int(tr.file(self.t, k, "b", k)[1:].split()[0]) for k in keys)
+        self.apply(first, "S3")
+        tr.duplicate(self.t, tester, first, "same", second_agrees=True)
+        tr.duplicate(self.t, live, first, "same", second_agrees=True)
+        for k in keys:   # the next night
+            self.assertIn(f"#{first} already open", tr.file(self.t, k, "b", k))
+        self.assertEqual(len(self.hub.issues), 3)
+        self.hub.issues[first]["state"] = "closed"   # fixed, and it fails again: it came back
+        self.assertEqual(tr.file(self.t, "x", "b", keys[1]), "#4 created")
+        self.assertIn("#4 already open", tr.file(self.t, "x", "b", keys[1]))
+
+    def test_a_duplicate_of_a_duplicate_leads_to_the_one_that_is_open(self):
+        a, b, c = (int(tr.file(self.t, k, "b", k)[1:].split()[0]) for k in ("key-a", "key-b", "key-c"))
+        tr.duplicate(self.t, c, b, "same", second_agrees=True)
+        tr.duplicate(self.t, b, a, "same", second_agrees=True)
+        self.assertIn(f"#{a} already open", tr.file(self.t, "x", "b", "key-c"))
+        tr.info(self.t, a, "?")
+        self.assertIn(f"#{a} was waiting", tr.file(self.t, "x", "seen again", "key-c"))
+        self.assertEqual(self.queued()["answered"], [a])
+
+    def test_a_question_leaves_the_queue(self):
+        tr.file(self.t, "Why is the discount still valid?", "b", "staff-discount")
+        tr.other(self.t, 1, "question")
+        self.assertEqual((self.queued()["new"], self.hub.names(1)), ([], {"question"}))
+        typed = self.hub.add(type={"name": "Bug"})
+        self.assertIn("change it", tr.other(self.t, typed, "question"))
+
     def test_security_never_becomes_a_public_issue(self):
         with self.assertRaises(tr.Refused):
             tr.file(self.t, "Hole", "b", "sec/x", security=True)
@@ -290,6 +324,108 @@ class Out(Base):
             f.write_text("seen by mario.rossi@example.com")
             with self.assertRaises(tr.Refused):
                 tr.text_of(f)
+
+
+FLOW = {"main": "main", "develop": "develop"}
+
+
+class TwoVersions(Base):
+    """git-flow: the published release and develop are both tried, and the two answers decide."""
+
+    def put(self, severity, published, develop, fixed_by=None, **kw):
+        n = self.hub.add(f"bug {len(self.hub.issues) + 1}", ["bug"])
+        self.apply(n, severity, where=tr.placed(None, published, develop, fixed_by, FLOW), **kw)
+        return n
+
+    def test_both_answers_are_needed_and_where_follows(self):
+        for args in (("production", None, None), (None, "v1.0.0:broken", None), (None, None, "abc1234:broken"),
+                     (None, "v1.0.0", "abc1234:broken"), (None, "v1.0.0:broken", "develop:works"),
+                     (None, "v1.0.0:works", "abc1234:works"), (None, "none", "abc1234:works")):
+            with self.assertRaises(tr.Refused, msg=args):
+                tr.placed(*args, None, FLOW)
+        with self.assertRaises(tr.Refused):
+            tr.placed(None, "v1.0.0:broken", "abc1234:broken", "def5678", FLOW)
+        for published, develop, where in (("v1.0.0:broken", "abc1234:broken", "production"),
+                                          ("v1.0.0:broken", "abc1234:works", "production"),
+                                          ("v1.0.0:works", "abc1234:broken", "unreleased"),
+                                          ("none", "abc1234:broken", "unreleased")):
+            self.assertEqual(tr.placed(None, published, develop, None, FLOW)["where"], where)
+
+    def test_without_git_flow_there_is_one_line(self):
+        self.assertEqual(tr.placed("production", None, None, None, None), {"where": "production"})
+        for args in ((None, None, None, None), ("production", "v1:broken", "abc1234:broken", None)):
+            with self.assertRaises(tr.Refused):
+                tr.placed(*args, None)
+
+    def test_a_serious_bug_already_fixed_reaches_the_hotfix_with_its_commit(self):
+        n = self.put("S1", "v1.0.0:broken", "abc1234:works", "def5678")
+        (row,) = tr.ready(self.t)
+        self.assertEqual((row["number"], row["where"], row["fixed_in_develop"], row["fixed_by"]), (n, "production", True, "def5678"))
+        self.assertIn("v1.0.0 ✗ · develop abc1234 ✓ (def5678)", self.hub.comments[n][0]["body"])
+        self.assertEqual(tr.blockers(self.t), [])   # the release carries the fix
+
+    def test_a_minor_one_waits_for_the_release_and_closes_with_it(self):
+        n = self.put("S3", "v1.0.0:broken", "abc1234:works")
+        self.assertEqual(tr.ready(self.t), [])
+        self.assertIn("out with the next release", tr.report(self.t, now=tr.when(NOW)))
+        self.assertEqual(tr.sweep(self.t, "main"), [])
+        self.hub.main = None
+        self.assertIn("left open", tr.sweep(self.t, "main")[0])
+        self.hub.main = {"abc1234"}
+        self.assertIn("closed", tr.sweep(self.t, "main")[0])
+        self.assertEqual((self.hub.issues[n]["state"], self.hub.issues[n]["state_reason"]), ("closed", "completed"))
+
+    def test_a_minor_one_raised_by_a_person_is_for_the_hotfix(self):
+        n = self.put("S3", "v1.0.0:broken", "abc1234:works")
+        tr.confirm(self.t, n, severity="S2", words="a customer is stuck")
+        self.assertEqual([(x["number"], x["fixed_in_develop"]) for x in tr.ready(self.t)], [(n, True)])
+
+    def test_what_stops_a_release(self):
+        self.assertEqual(tr.blockers(self.t), [])
+        self.put("S3", "v1.0.0:works", "abc1234:broken")
+        self.assertEqual(tr.blockers(self.t), [])
+        a = self.put("S2", "v1.0.0:works", "abc1234:broken")
+        b = self.put("S1", "v1.0.0:broken", "abc1234:broken")
+        c = self.put("S4", "none", "abc1234:broken", needs_person="A or B?")
+        d, e = self.hub.add("new", ["bug"]), self.hub.add("asked", ["bug"])
+        tr.info(self.t, e, "?")
+        self.t.add(a, [self.t.ensure(tr.DOING)])
+        rows = tr.blockers(self.t)
+        self.assertEqual([re.search(r"#(\d+)", x).group(1) for x in rows], [str(x) for x in (a, b, c, e, d)])
+        self.assertIn("being fixed", rows[0])
+        self.assertIn("hotfix and back-merge first", rows[1])
+
+    def test_a_hotfixed_bug_closes_only_when_it_is_published(self):
+        n = self.put("S1", "v1.0.0:broken", "abc1234:broken")
+        self.t.add(n, [self.t.ensure(tr.DOING)])
+        with self.assertRaises(tr.Refused):
+            tr.shipped(self.t, n, "fee1dead", "main")
+        self.hub.main = {"fee1dead"}
+        tr.shipped(self.t, n, "fee1dead", "main")
+        self.assertEqual(self.hub.issues[n]["state"], "closed")
+        self.assertNotIn(tr.DOING, self.hub.names(n))
+
+    def test_the_command_reads_the_projects_branches(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "t.md").write_text("why")
+            n = self.hub.add(labels=["bug"])
+            call = ["apply", str(n), "--repo", "o/r", "--root", d, "--severity", "S3", "--evidence", "code",
+                    "--text-file", str(root / "t.md")]
+            with mock.patch.object(tr, "tracker", return_value=self.t), contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                (root / ".github" / "git-flow").mkdir(parents=True)
+                (root / ".github" / "git-flow" / "config.json").write_text(json.dumps({"main": "stable"}))
+                self.assertEqual(tr.flow_of(root), {"main": "stable", "develop": "develop"})
+                self.assertEqual(tr.main(call + ["--where", "production"]), 2)
+                self.assertEqual(tr.main(call + ["--published", "v1:works", "--develop", "abc1234:broken"]), 0)
+                self.assertEqual(tr.main(["blockers", "--repo", "o/r", "--root", d]), 0)
+                self.hub.add("new", ["bug"])
+                self.assertEqual(tr.main(["blockers", "--repo", "o/r", "--root", d]), 3)
 
 
 if __name__ == "__main__":

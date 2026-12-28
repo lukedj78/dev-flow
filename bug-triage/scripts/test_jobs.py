@@ -99,6 +99,7 @@ class Jobs(unittest.TestCase):
         self.assertIn("Jira Automation", jobs.show(self.root, "o/n")[0]["also_on"])
         self.assertIn("triage (new-issue, schedule)", jobs.todo(self.root))
         text = jobs.workflow(self.root, "triage", "i", 'a "$PROMPT"', "KEY")
+        self.assertIn("fetch-depth: 0", text)   # the release tags: both versions are tried
         self.assertNotIn("issues:\n    types", text)     # Jira's rule starts it through workflow_dispatch
         self.assertIn("steps.work", text)
         self.assertIn("JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}", text)

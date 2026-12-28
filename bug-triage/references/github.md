@@ -7,10 +7,12 @@ files, written in the project's language; one that holds an email address is ref
 |---|---|
 | Report | `file --title T --body-file B --key e2e/pay.spec.ts:card` |
 | What needs a decision | `queue --limit 20`: `confirmed` (a person removed the label), `answered` (the reporter replied), `new` |
-| Decide | `apply N --severity S3 --evidence reproduced --where production --text-file F [--priority P2] [--second S2] [--needs-person "…"]` |
+| Decide | `apply N --severity S3 --evidence reproduced --where production --text-file F [--priority P2] [--second S2] [--needs-person "…"]`; with git-flow, instead of `--where`: `--published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]` |
 | Ask the reporter | `info N --text-file F` |
 | Duplicate | `duplicate N --of M --text-file F --second-agrees` closes it; without the flag it is only marked |
-| Close what nobody answered | `tidy` |
+| Close what nobody answered, or what a release has now fixed | `tidy` |
+| What stops a release | `blockers`: exit 3 when there is something |
+| The hotfix is published | `shipped N --commit <its merge commit>` closes the issue |
 | Not a bug | `other N --label question`, a label the repository already has |
 | Security | `hold N` (below) |
 | The person's answer | `confirm N --user-said "…" [--severity S2] [--priority P1]`, or `confirm N --on-github` |

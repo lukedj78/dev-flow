@@ -302,7 +302,7 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
               "      BUG_TRIAGE_UNATTENDED: '1'", *(f"      {x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), [])),
               "    steps:", "      - uses: actions/checkout@v6", "        with:"]
     lines += ["          fetch-depth: 0", f"          token: {token}"] if fixes else \
-             ["          persist-credentials: false"] + (["          fetch-depth: 0"] if job == "test" else [])
+             ["          persist-credentials: false"] + (["          fetch-depth: 0"] if job in ("test", "triage") else [])
     lines += [f'      - run: git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow"']
     ask = 'python3 "$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py" {} --repo "$GITHUB_REPOSITORY"'
     first = (["todo=$(" + ask.format("ready") + ")", "left=$(" + ask.format("doing") + ")"] if fixes else

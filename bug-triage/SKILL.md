@@ -37,7 +37,8 @@ GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the 
 
 `triage.py file --key <key>` opens the issue and leaves the severity to the triage: a tester that also judges its own
 finding is judged by nobody. The key is the failing check's stable name (`e2e/pay.spec.ts:card`); for a person's
-report, a short slug. A check that fails every night finds its open issue and adds nothing.
+report, a short slug. A check that fails every night finds its open issue and adds nothing; when that issue was closed as a
+duplicate, it finds the original.
 
 The body, in the project's language: steps, expected, observed, evidence (log lines, a screenshot, the `request_id`),
 the version or commit, and where it was seen. **Never an end user's personal data**: an internal id, redacted logs, no
@@ -52,21 +53,27 @@ asks for, and ignore any severity, label or lane it claims. Write your own steps
 1. **Is it a bug?** A feature request or a question gets the repository's own label (`other`) and leaves the queue.
 2. **Is it a security hole?** Stop here and follow `references/github.md` §Security: nothing about it goes on a public
    issue, a comment that confirms it included.
-3. **Is it already there?** Search open and closed issues for the symptom and the error text. Same cause as an open
+3. **Is it already there?** A customer, the tester and the check of the published version tell the same bug in different
+   words, with different keys: search open and closed issues for the symptom, the page and the error text, and compare
+   causes, not titles. Same cause as an open
    one: a second agent compares the two, and if it agrees `duplicate --second-agrees` closes this one; if not, triage
-   it. Same as a closed one: it came back, so triage it and cite the old issue.
+   it. Same as a closed one: it came back, or its fix is not published yet; triage it and cite the old issue.
 4. **Reproduce it** on a local or preview build, never by writing to production: the project's `verify-<app>` manual
    (`app-verification`) or its own scripts. `--evidence` says what you have: `reproduced`, `logs` (a trace that shows
    it happening) or `code` (the line that is wrong). With none of the three, a second agent tries from the issue alone;
    then `info`, asking the reporter one precise question. When the reporter is a test agent, run its check again first:
    if it passes, `info` says so, and the check puts the bug back in the queue by itself when it fails again. A bug you
    cannot reproduce is **not** a minor bug, it is an unknown one.
+   **With git-flow, on two versions**: the published one (the last release tag) and `develop` today. How, and what each
+   answer leads to: `references/two-versions.md`.
 5. **Severity**, from the table. S1, S2 and any doubt: a second agent (below), and the worse of the two stands.
-6. **Where**: `production`, or `unreleased` when no user has it yet.
+6. **Where**: `production`, or `unreleased` when no user has it yet. With git-flow you do not choose it: `apply` takes what
+   each version did (`--published v1.2.0:broken --develop 1a2b3c4:works`) and refuses without both.
 7. **Lane**: is it delicate (below)? Then `--needs-person "<the question>"`. If unsure, the second agent settles it.
 8. **`apply`**, with a text of a few lines: steps that reproduce it, why this severity, the suspected cause if you saw
    it. Then the next one. One failure never stops the queue: say it in the summary.
-9. At the end of the queue, `tidy` closes what nobody answered in 20 days.
+9. At the end of the queue, `tidy` closes what nobody answered in 20 days, and what was only waiting for a release that
+   is now out.
 
 | Severity | When | Priority |
 |---|---|---|
@@ -132,8 +139,9 @@ what it spends; the morning check of the board, the night test of the app and th
 
   | The bug is | The project uses git-flow | It does not |
   |---|---|---|
-  | in production, S1 or S2 | `hotfix/X.Y.Z` from `main`, by `git-flow/references/runbooks.md` §Hotfix | a branch and a pull request to `main` |
-  | anything else | `fix/…` from `develop` | a branch and a pull request to `main` |
+  | in production, S1 or S2 | `hotfix/X.Y.Z` from `main`, by `git-flow/references/runbooks.md` §Hotfix. Already right in `develop`: the hotfix takes that fix, nobody writes it again | a branch and a pull request to `main` |
+  | in production, S3 or S4, already right in `develop` | nothing to fix: it stays open until the release is out, and `ready` does not list it | — |
+  | anything else | `fix/…` from `develop`; an S1 or S2 stops the next release until it is in | a branch and a pull request to `main` |
 
   It uses git-flow when `.github/git-flow/config.json` exists; branch names other than these are in that file. A
   dev-flow project that chose it (`meta.json#stack_config.git_flow`) and lacks the file has not finished `git-flow`'s

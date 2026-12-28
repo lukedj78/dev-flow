@@ -23,6 +23,9 @@ class Issues(tr.Tracker):
     def open_issues(self):
         return [{"number": n, "body": f"<!-- bug-report {k} -->\n{b}", "labels": []} for n, (_, k, b) in enumerate(self.made, 1)]
 
+    def closed_duplicates(self):
+        return []
+
     def bug_label(self):
         return "bug"
 

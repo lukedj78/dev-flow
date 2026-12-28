@@ -570,7 +570,9 @@ def users_call(repo: str, number: int, cfg: dict) -> tuple[list[str], list[str]]
     base, head = pr["base"]["ref"], pr["head"]
     k, must, look = kind(base, cfg), [], []
     if k in ("main", "support"):
-        return [f"it goes into {base}: that is a release."], []
+        serious = "" if not (head.get("ref") or "").startswith("release/") else (
+            " No serious bug may be open: `triage.py blockers` of bug-triage says it (release-readiness.md).")
+        return [f"it goes into {base}: that is a release.{serious}"], []
     if k not in ("develop", "release"):
         return [], []
     if ((head.get("repo") or {}).get("full_name") or "").lower() != repo.lower():
