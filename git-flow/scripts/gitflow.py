@@ -6,7 +6,8 @@
     pre-push          git hook: refuse a push to a long-lived branch
     hook              Claude Code PreToolUse hook: refuse the shortcuts before they run
     audit             what the gate cannot see: untagged releases, missing back-merges, stale branches
-    protect           print the GitHub rulesets; --apply creates or updates them
+    protect           print the GitHub rulesets; --apply creates or updates them (an agent adds --agent, and only
+                      where the project's config says the user gave it that step)
     verify            read the rulesets back from GitHub and say whether the flow is really enforced
 
 Exit codes: 0 allowed / clean, 1 refused / findings, 2 usage or could-not-check (also "block" for a hook).
@@ -15,6 +16,7 @@ A check that could not run is never reported as a pass. Python 3.9+, standard li
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import json
 import re
@@ -35,6 +37,7 @@ DEFAULTS = {
     "stabilise_prefixes": ["fix/", "chore/", "docs/", "test/", "ci/", "build/", "revert/"],
     "approvals": 1,
     "stale_days": 30,
+    "protections": "user",  # who turns the rulesets on: the user, or an agent the user gave this step to
 }
 PROJECT_DIR = ".github/git-flow"
 SCRIPT = f"{PROJECT_DIR}/gitflow.py"
@@ -360,8 +363,11 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
             if args[:2] == ["repo", "edit"]:
                 no.append("repository settings are the user's to change.")
         elif w[0].endswith("gitflow.py") or any(a.endswith("gitflow.py") for a in args[:2]):
-            if "--apply" in args:
-                no.append("protect --apply changes the repository's rules: the user runs it.")
+            if "--apply" in args and cfg.get("protections") != "agent":
+                no.append("protect --apply changes the repository's rules, and here the user kept that step: give them "
+                          "the command.")
+            elif "--apply" in args and "--agent" not in args:
+                no.append("add --agent: it applies the rules only as merged, and never loosens them.")
         if prog in ("rm", "mv", "sed", "tee", "cp", "truncate") and any(ENFORCEMENT.search(a) for a in args):
             no.append("those files are the git-flow enforcement: the user changes them, not an agent.")
     return list(dict.fromkeys(no))
@@ -439,18 +445,18 @@ def compare(want: list[dict], have: list[dict]) -> list[str]:
             if t == "pull_request":
                 if set(got.get("allowed_merge_methods") or ["merge", "squash", "rebase"]) != {"merge"}:
                     out.append(f"'{w['name']}' allows squash or rebase merges")
-                if got.get("required_approving_review_count", 0) < p["required_approving_review_count"]:
+                if got.get("required_approving_review_count", 0) < p.get("required_approving_review_count", 0):
                     out.append(f"'{w['name']}' requires fewer than {p['required_approving_review_count']} approval(s)")
                 for k in ("dismiss_stale_reviews_on_push", "require_last_push_approval", "require_code_owner_review",
                           "required_review_thread_resolution"):
-                    if p[k] and not got.get(k):
+                    if p.get(k) and not got.get(k):
                         out.append(f"'{w['name']}': {k} is off")
             if t == "required_status_checks":
                 live = {(c["context"], c.get("integration_id")) for c in got.get("required_status_checks") or []}
-                for c in p["required_status_checks"]:
-                    if (c["context"], c["integration_id"]) not in live:
+                for c in p.get("required_status_checks") or []:
+                    if (c["context"], c.get("integration_id")) not in live:
                         out.append(f"'{w['name']}' does not require '{c['context']}' from GitHub Actions")
-                if p["strict_required_status_checks_policy"] and not got.get("strict_required_status_checks_policy"):
+                if p.get("strict_required_status_checks_policy") and not got.get("strict_required_status_checks_policy"):
                     out.append(f"'{w['name']}' accepts a branch that is behind its base")
     return out
 
@@ -465,6 +471,51 @@ def verify(repo: str, cfg: dict) -> list[str]:
     if info.get("allow_merge_commit") is False:
         out.append("merge commits are disabled in the repository settings: nothing could be merged")
     return out
+
+
+def agent_refusals(repo: str, cfg: dict) -> list[str]:
+    """Why an agent may not turn the protections on. The user's yes covers the rules as merged, once and again after a
+    reviewed change that tightens them; it does not cover loosening, or undoing what a person changed by hand."""
+    if cfg.get("protections") != "agent":
+        return [f"{CONFIG} does not give this step to an agent: the user runs `protect --apply`."]
+    no, dev = [], cfg["develop"]
+    info = gh(f"repos/{repo}")
+    if info.get("default_branch") not in (cfg["main"], dev):
+        no.append(f"the default branch is {info.get('default_branch')}, neither {cfg['main']} nor {dev}: ask the user.")
+    try:
+        gh(f"repos/{repo}/contents/{WORKFLOW}?ref={dev}")
+        there = gh(f"repos/{repo}/contents/{CONFIG}?ref={dev}")
+    except CannotCheck as e:
+        raise CannotCheck(f"the gate is not readable on {dev}: merge the setup pull request first ({e})") from None
+    if {**DEFAULTS, **json.loads(base64.b64decode(there["content"]))} != cfg:
+        no.append(f"{CONFIG} here is not the one on {dev}: only merged rules are applied.")
+    ours = {w["name"]: w for w in rulesets(cfg)}
+    for r in gh(f"repos/{repo}/rulesets?per_page=100"):
+        if r["name"] not in ours:
+            continue
+        live = gh(f"repos/{repo}/rulesets/{r['id']}")
+        if live.get("enforcement") != "active" or live.get("bypass_actors") != []:
+            no.append(f"'{r['name']}' was switched off or given a bypass by someone (or this token cannot see the "
+                      "bypass list): ask the user before touching it.")
+        else:
+            no += [f"applying would loosen the live rules: {x}" for x in compare([live], [ours[r["name"]]])]
+    return no
+
+
+def handover(repo: str, cfg: dict) -> str:
+    """The commands for the user, whole: they may have no clone of the project on their computer."""
+    name = repo.rsplit("/", 1)[-1]
+    return (f"gh api -X PATCH repos/{repo} -f default_branch={cfg['develop']}\n"
+            f"gh repo clone {repo} {name}-protect -- -b {cfg['develop']}\n"
+            f"cd {name}-protect\n"
+            f"python3 {SCRIPT} protect --repo {repo} --apply")
+
+
+def default_branch(repo: str, cfg: dict) -> str | None:
+    if gh(f"repos/{repo}").get("default_branch") == cfg["develop"]:
+        return None
+    gh(f"repos/{repo}", "PATCH", {"default_branch": cfg["develop"]})
+    return f"default branch: {cfg['develop']}"
 
 
 def protect(repo: str, cfg: dict) -> list[str]:
@@ -495,6 +546,7 @@ def agents_block(cfg: dict) -> str:
 - A fix needed on another line is moved with `git cherry-pick -x`, never by merging `{d}` down.
 - A refusal from the gate, a hook or GitHub is answered by fixing the branch. No `--no-verify`, no `--admin`, no
   edit to `{PROJECT_DIR}/`, the workflow, the hooks or the rulesets: if a rule looks wrong, stop and ask the user.
+- Turning the rulesets on: {"an agent may, only with `" + SCRIPT + " protect --repo <owner/name> --apply --agent`" if cfg.get("protections") == "agent" else "the user does it"}.
 
 Procedures: the `git-flow` skill. The rules as code: `{SCRIPT}`.
 {END}
@@ -509,25 +561,27 @@ def confined(root: Path, rel: str) -> Path:
     return p
 
 
-def chosen(root: Path, user_said: str) -> dict:
+def chosen(root: Path, user_said: str, protections: str | None = None) -> dict:
     """What the user decided. On a dev-flow project it is already in meta.json, and only dev-flow writes that file."""
     meta = root / ".workflow" / "meta.json"
     if not meta.is_file():
         if not user_said.strip():
             raise SystemExit("--user-said is missing: git-flow is the user's choice")
-        return {"user_said": user_said.strip()}
+        return {"user_said": user_said.strip(), **({"protections": protections} if protections else {})}
     d = (json.loads(meta.read_text(encoding="utf-8")).get("stack_config") or {}).get("git_flow") or {}
     if d.get("model") != "git-flow":
         raise SystemExit("meta.json does not record git-flow as the user's choice. Ask, then: python3 "
-                         "dev-flow/scripts/git_flow.py decide <root> --model git-flow --user-said \"<their words>\"")
-    return {k: d[k] for k in ("main", "develop", "user_said") if d.get(k)}
+                         "dev-flow/scripts/git_flow.py decide <root> --model git-flow --protections agent|user --user-said \"<their words>\"")
+    by = (d.get("protections") or {}).get("by")
+    return {**{k: d[k] for k in ("main", "develop", "user_said") if d.get(k)}, **({"protections": by} if by else {})}
 
 
 def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
     notes = []
     existing = root / CONFIG
     if existing.is_file():
-        cfg = {**cfg, **json.loads(existing.read_text(encoding="utf-8"))}  # a re-run never loosens what was chosen
+        # a re-run never loosens what was chosen; who turns the protections on is the user's latest answer
+        cfg = {**cfg, **json.loads(existing.read_text(encoding="utf-8")), "protections": cfg["protections"]}
     settings = confined(root, ".claude/settings.json")
     try:
         data = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
@@ -581,8 +635,10 @@ def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
     elif cfg["approvals"]:
         notes.append("no --owners: nobody is asked to review a change to the enforcement files")
 
-    notes.append(f"nothing is enforced yet: merge these files into {cfg['develop']}, make it the default branch, "
-                 "then the user runs `protect --apply` and `verify`")
+    notes.append(f"nothing is enforced yet: merge these files into {cfg['develop']}, then "
+                 + ("the agent runs `protect --apply --agent`, which also makes it the default branch"
+                    if cfg["protections"] == "agent" else "the user makes it the default branch and runs `protect --apply`")
+                 + ", and `verify`")
     return notes
 
 
@@ -608,6 +664,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--owners", nargs="*", default=[], help="@user or @org/team reviewing the enforcement files")
     s.add_argument("--prefix", action="append", default=[], help="extra topic prefix, e.g. claude/")
     s.add_argument("--check", action="append", default=[], help="another required CI job, e.g. ci")
+    s.add_argument("--protections", choices=["agent", "user"],
+                   help="who turns the rulesets on; only without .workflow/meta.json, where dev-flow records it")
     g = sub.add_parser("gate")
     g.add_argument("--base", required=True)
     g.add_argument("--head", required=True)
@@ -620,12 +678,13 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--repo", required=True, help="owner/name")
         if name == "protect":
             p.add_argument("--apply", action="store_true")
+            p.add_argument("--agent", action="store_true", help="an agent is running it, with the user's recorded yes")
     a = ap.parse_args(argv)
 
     try:
         if a.cmd == "setup":
             cfg = {**DEFAULTS, "main": a.main, "develop": a.develop, "approvals": a.approvals,
-                   "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check, **chosen(a.root, a.user_said)}
+                   "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check, **chosen(a.root, a.user_said, a.protections)}
             for n in setup(a.root, cfg, a.owners, Path(__file__).resolve().parent.parent / "assets"):
                 print(f"• {n}")
             return 0
@@ -649,8 +708,22 @@ def main(argv: list[str] | None = None) -> int:
             if not a.apply:
                 print(json.dumps(rulesets(cfg), indent=2))
                 return 0
-            for name in protect(a.repo, cfg):
-                print(f"✓ {name}")
+            if a.agent:
+                no = agent_refusals(a.repo, cfg)
+                if no:
+                    return report(no, "")
+            try:
+                moved = default_branch(a.repo, cfg) if a.agent else None
+                if moved:
+                    print(f"✓ {moved}")
+                for name in protect(a.repo, cfg):
+                    print(f"✓ {name}")
+            except CannotCheck as e:
+                if not a.agent:
+                    raise
+                print(f"NOT APPLIED, or only in part: {e}\nIf this environment may not change the repository's settings, "
+                      f"give the user these commands, then run `verify`:\n\n{handover(a.repo, cfg)}", file=sys.stderr)
+                return 2
         return report(verify(a.repo, cfg), "enforced by GitHub, with no bypass")
     except (CannotCheck, ValueError, KeyError) as e:
         print(f"NOT CHECKED: {e}", file=sys.stderr)

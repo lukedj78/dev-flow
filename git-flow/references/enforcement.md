@@ -26,6 +26,23 @@ Only GitHub's rules bind everyone. The local layers save time by refusing early;
 | Merge with `--admin` | no bypass list, nothing to use |
 | Weaken `config.json` or the workflow through a pull request | it needs the code owner's approval (`--owners`, approvals ≥ 1) |
 
+## The user's yes: what an agent may then do
+
+With `"protections": "agent"` the user has said yes once, for this repository. The agent then, without asking:
+
+| It may | It may not, and asks |
+|---|---|
+| make `develop` the default branch, when it is still `main` | change any other repository setting |
+| create the five rulesets from the `config.json` merged on `develop` | apply a `config.json` that is not merged |
+| apply them again after a reviewed change that tightens them, or when one is missing | loosen a live rule, even if the merged file says so |
+| run `verify` and record it | delete a ruleset, add a bypass, or switch back on what a person switched off |
+
+`protect --apply --agent` checks all of this on GitHub before the first write. The agent hook lets only that form
+through; without the user's yes it refuses every `--apply`. The yes does not cover merges, releases or tags.
+
+It is a guard against mistakes, not a wall: an agent that can apply rulesets has admin rights, and could change them
+another way. Where that matters, choose `user` and give the agents an identity without admin rights.
+
 ## What remains, and who holds it
 
 - **An admin can edit or delete a ruleset.** No repository setting prevents it. So agents get an identity **without
@@ -49,8 +66,9 @@ Only GitHub's rules bind everyone. The local layers save time by refusing early;
 ## Fields worth knowing
 
 - `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,
-  `required_checks`, `stale_days`. The gate reads it from the default branch. A second `setup` keeps it as it is:
-  change it in a pull request, then the user runs `protect --apply` again.
+  `required_checks`, `stale_days`, `protections`. The gate reads it from the default branch. A second `setup` keeps it as it is:
+  change it in a pull request, then `protect --apply` runs again (by the user when it loosens something). Only `protections` follows the
+  latest recorded answer.
 - `main`, `release/*` and `support/*` need the branch up to date with its base; `develop` does not, or every merge
   would restart everyone else's checks. The project's own CI on `push` to `develop` catches two pull requests that
   only break together.
@@ -60,7 +78,9 @@ Only GitHub's rules bind everyone. The local layers save time by refusing early;
 ## Verified, and not
 
 `scripts/test_gitflow.py` runs the gate, the audit, the hooks and `setup` on real repositories with a real `origin`.
-The rulesets and the workflow were written from GitHub's documentation (2026-12-26) and **have not run on GitHub
-yet**: Step 2.7 of the skill, the refused throwaway pull request, is the proof on each project. One thing to watch
+The rulesets were written from GitHub's documentation (2026-12-26) and applied for the first time on a real repository
+on 2026-12-28: the user ran `protect --apply`, all five were created and `verify` came back clean. **Not run on GitHub
+yet**: `protect --apply --agent`, tested against an in-memory GitHub only. On each project the proof stays Step 2.7 of
+the skill, the refused throwaway pull request. One thing to watch
 there: that the ruleset lets the first push create a `release/` branch at a commit already on `develop`. The Actions
 app id (15368) was read from this repository's own check runs.

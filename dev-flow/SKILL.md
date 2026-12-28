@@ -336,7 +336,7 @@ an artifact — is **`references/scripts.md`**.
   `meta.json`; `set-phase` and `append-history --phase-after` hold the phase gates.
 - `scripts/data_residency.py <decide|add|check|render> <root>` — the residency decision and the sub-processor register.
 - `scripts/ui_library.py <decide|check|signals> <root>` — the component library the user chose, with their words.
-- `scripts/git_flow.py <decide|check> <root>` — git-flow or free, the user's choice before the scaffold.
+- `scripts/git_flow.py <decide|protections|verified|check> <root>` — git-flow or free, and who turns the protections on: the user's choice before the scaffold.
 - `scripts/board_check.py <record|waive|verify> <root>` — page = board: each built screen against its approved artboard.
 - `scripts/inventory.py <scan|record>` — the inventory step as a command.
 - `scripts/research.py <status|repos|reddit|thread|hn|post|read|papers>` — the outside half of the inventory.

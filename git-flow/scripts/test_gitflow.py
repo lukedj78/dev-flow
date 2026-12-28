@@ -4,7 +4,10 @@
 """
 from __future__ import annotations
 
+import base64
+import contextlib
 import copy
+import io
 import json
 import os
 import subprocess
@@ -12,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gitflow as gf  # noqa: E402
@@ -226,6 +230,17 @@ class Hooks(Repo):
             with self.subTest(c):
                 self.assertTrue(self.why(c))
 
+    def test_the_agent_applies_the_rules_only_where_the_user_gave_it_that_step(self) -> None:
+        def why(cfg: dict, tail: str) -> list[str]:
+            c = f"python3 .github/git-flow/gitflow.py protect --repo o/r {tail}"
+            return gf.hook_reasons({"tool_name": "Bash", "cwd": str(self.r), "tool_input": {"command": c}}, cfg)
+        given = {**CFG, "protections": "agent"}
+        self.assertTrue(why(CFG, "--apply --agent"))
+        self.assertTrue(why(given, "--apply"))
+        self.assertEqual(why(given, "--apply --agent"), [])
+        self.assertTrue(gf.hook_reasons({"tool_name": "Bash", "cwd": str(self.r), "tool_input": {
+            "command": "gh api -X DELETE repos/o/r/rulesets/4"}}, given))
+
     def test_refuses_commits_on_a_long_lived_branch(self) -> None:
         self.g("switch", "-q", "main")
         self.assertTrue(self.why("git commit -m x"))
@@ -289,6 +304,78 @@ class Server(unittest.TestCase):
                 change(live)
                 self.assertTrue(gf.compare(gf.rulesets(CFG), live))
 
+    def agent(self, cfg: dict, merged: dict | None = None, default: str = "main", change=None) -> tuple[int, list]:
+        """`protect --apply --agent` against an in-memory GitHub: the exit code and the writes."""
+        live = {} if change is None else {i: r for i, r in enumerate(copy.deepcopy(gf.rulesets(cfg)))}
+        if change:
+            change(live)
+        repo, writes = {"default_branch": default}, []
+
+        def gh(path: str, method: str = "GET", body: dict | None = None):
+            tail = path[len("repos/o/r"):]
+            if method != "GET":
+                writes.append((method, tail))
+                if method == "PATCH":
+                    repo.update(body)
+                else:
+                    live[int(tail.rsplit("/", 1)[1]) if method == "PUT" else len(live) + 100] = body
+                return None
+            if tail == "":
+                return repo
+            if tail.startswith("/contents/"):
+                if merged is None:
+                    raise gf.CannotCheck("404")
+                return {"content": base64.b64encode(json.dumps(merged).encode()).decode()}
+            if tail.startswith("/rulesets?"):
+                return [{"name": r["name"], "id": i} for i, r in live.items()]
+            return live[int(tail.rsplit("/", 1)[1])]
+        with mock.patch.object(gf, "gh", gh), mock.patch.object(gf, "load_config", lambda _: cfg), \
+                mock.patch.object(gf, "git", lambda *a, **k: "."), contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            return gf.main(["protect", "--repo", "o/r", "--apply", "--agent"]), writes
+
+    def test_an_agent_turns_the_protections_on(self) -> None:
+        cfg = {**CFG, "protections": "agent"}
+        code, writes = self.agent(cfg, cfg)
+        self.assertEqual(code, 0)
+        self.assertEqual([m for m, _ in writes], ["PATCH"] + ["POST"] * 5)
+        code, writes = self.agent(cfg, cfg, default="develop", change=lambda live: live.pop(1))
+        self.assertEqual((code, [m for m, _ in writes].count("POST"), ("PATCH", "") in writes), (0, 1, False))
+
+    def test_without_the_access_the_user_gets_whole_commands(self) -> None:
+        cfg = {**CFG, "protections": "agent"}
+
+        def denied(*_: object) -> None:
+            raise gf.CannotCheck("403")
+        err = io.StringIO()
+        with mock.patch.object(gf, "load_config", lambda _: cfg), mock.patch.object(gf, "git", lambda *a, **k: "."), \
+                mock.patch.object(gf, "agent_refusals", lambda *_: []), mock.patch.object(gf, "gh", denied), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(gf.main(["protect", "--repo", "o/shop", "--apply", "--agent"]), 2)
+        for part in ("default_branch=develop", "gh repo clone o/shop", "protect --repo o/shop --apply"):
+            self.assertIn(part, err.getvalue())
+
+    def test_an_agent_never_loosens_or_goes_past_the_yes(self) -> None:
+        cfg = {**CFG, "protections": "agent"}
+
+        def stricter(live: dict) -> None:
+            next(r for r in live[0]["rules"] if r["type"] == "pull_request")["parameters"][
+                "required_approving_review_count"] = 2
+        for name, args in {
+            "not given": (CFG, CFG),
+            "setup not merged": (cfg, None),
+            "config differs from the merged one": (cfg, {**cfg, "approvals": 2}),
+            "unknown default branch": (cfg, cfg, "trunk"),
+            "live is stricter": (cfg, cfg, "develop", stricter),
+            "a person switched it off": (cfg, cfg, "develop", lambda live: live[0].update(enforcement="disabled")),
+            "a person added a bypass": (cfg, cfg, "develop", lambda live: live[0].update(bypass_actors=[{"actor_id": 5}])),
+            "bypass not visible": (cfg, cfg, "develop", lambda live: live[0].pop("bypass_actors")),
+        }.items():
+            with self.subTest(name):
+                code, writes = self.agent(*args)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(writes, [])
+
     def test_the_check_names_match_the_workflow(self) -> None:
         flow = (Path(__file__).resolve().parent.parent / "assets" / "git-flow.yml").read_text()
         self.assertIn("name: git-flow (${{", flow)
@@ -328,6 +415,14 @@ class Setup(Repo):
         self.assertLess(push.index("gitflow.py"), push.index("pnpm test"))
         self.assertEqual(meta.read_text(), recorded)  # only dev-flow's own scripts write it
         self.assertEqual(json.loads((self.r / gf.CONFIG).read_text())["develop"], "dev")
+
+    def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
+        (self.r / ".workflow").mkdir()
+        for by in ("agent", "user"):
+            (self.r / ".workflow/meta.json").write_text(json.dumps({"stack_config": {"git_flow": {
+                "model": "git-flow", "user_said": "git flow", "protections": {"by": by}}}}))
+            self.run_setup()
+            self.assertEqual(json.loads((self.r / gf.CONFIG).read_text())["protections"], by)
 
     def test_setup_needs_the_users_choice(self) -> None:
         def run(*a: str) -> int:

@@ -9,7 +9,7 @@ How each `scrum` operation maps to GitHub when `meta.json#tracker.provider` is `
   sprint's last day and, in its description, the goal in a sentence, dates, load against capacity, priorities, stories,
   ceremonies, Definition of Done.
 - **Every issue carries `priority: Pn`** (P1–P3; P0 only for an S1 bug).
-- **Every body is written to the standard** (`issue-standard.md`), never left as the stub the script creates.
+- **Every body is written to the project's format** (`.workflow/issue-format.md`, else `issue-standard.md`), never left as the stub the script creates.
 - Size the sprints from the estimates and the capacity the user gives (hours per sprint, sprint length): pack in
   dependency order, setup and domain first; start a new sprint at the boundary between priority bands, so a release
   closes on a sprint boundary. Spare capacity in the last sprint of a release is kept for testing and review. Write

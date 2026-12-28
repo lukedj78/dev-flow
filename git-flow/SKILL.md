@@ -31,7 +31,8 @@ in the wild.
 
 On a dev-flow project the user usually chose already, before the scaffold: read `meta.json#stack_config.git_flow` and
 do not ask again. Otherwise recommend one with its reason, wait for the user's words, and record them with
-`dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`; `setup` refuses a
+`dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"` (git-flow: plus
+`--protections agent|user`, asked in the same question); `setup` refuses a
 dev-flow project without that record. In an autonomous run take `free` with `--assumed`. For `free`, stop here:
 install nothing; GitHub flow is the habit to suggest, with `main` protected (`docs/loop-engineering.md` §2).
 
@@ -47,18 +48,35 @@ Read `references/enforcement.md` first: it says what each layer stops and what i
    python3 <skills>/git-flow/scripts/gitflow.py setup <root> \
      --owners @<reviewer> --prefix claude/ --check <the CI job that must pass>
    ```
-   Without `.workflow/meta.json`, add `--user-said "<their words>"`. `--prefix` once per prefix the project's agents and bots use; `--check` once per required CI job, spelled as
+   Without `.workflow/meta.json`, add `--user-said "<their words>"` and `--protections agent|user`. `--prefix` once per prefix the project's agents and bots use; `--check` once per required CI job, spelled as
    the pull request shows it.
 4. Point the project's CI at the new branches: `pull_request` with no `branches` filter, `push` on `main` and `develop`.
 5. Open the pull request to `develop` and let the user merge it.
-6. **The user** makes `develop` the default branch (after checking that the host's production branch is set to
-   `main` by name) and runs, from an admin login:
-   ```bash
-   python3 .github/git-flow/gitflow.py protect --repo <owner/name>           # prints the rulesets
-   python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply
-   ```
+6. **Turn the protections on.** Who does it was decided with git-flow: `meta.json#stack_config.git_flow.protections`,
+   copied into `config.json`. Never ask it again. Missing on an older project: ask once and record it
+   (`dev-flow/scripts/git_flow.py protections`), then run `setup` again and merge that pull request.
+   First check that the host's production branch is set to `main` by name. Then:
+   - **`agent`**: run it yourself, without asking, and say it is done. It makes `develop` the default branch and applies
+     the rulesets as merged; it refuses to loosen them (`references/enforcement.md` §The user's yes).
+     ```bash
+     python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply --agent
+     ```
+     **The yes is not the access**: a cloud environment or a token without admin rights may be stopped even so. Do not
+     look for a way around it: hand over the commands below, already filled in, and say why.
+   - **`user`**: give them the commands in one message, once, filled in and ready to paste into a terminal where `gh` is
+     logged in as an admin. They need no clone of the project beforehand:
+     ```bash
+     gh api -X PATCH repos/<owner/name> -f default_branch=develop
+     gh repo clone <owner/name> <name>-protect -- -b develop
+     cd <name>-protect
+     python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply
+     ```
+   After a handover go on with other work. When the user says it is done, check it yourself with step 7; their pasted
+   output is a good sign, not the proof. If `verify` cannot see the bypass list with your token, say that this one line
+   rests on their output.
 7. Prove it: `gitflow.py verify --repo <owner/name>` exits 0, and a throwaway pull request from a `feature/` branch
-   to `main` is refused by GitHub. Close it.
+   to `main` is refused by GitHub. Close it. On a dev-flow project record it with
+   `dev-flow/scripts/git_flow.py verified <root> --repo <owner/name>`: until then `show_state.py` keeps naming the step.
 
 Done when `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**. On a private
 repository of a free plan GitHub has no rulesets: say so, and that the flow is then a convention.

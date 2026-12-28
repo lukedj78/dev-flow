@@ -52,7 +52,8 @@ class Case(unittest.TestCase):
 
 class Decide(Case):
     def test_records_the_words_and_keeps_the_digest_valid(self) -> None:
-        self.assertEqual(self.decide("--model", "git-flow", "--user-said", "git flow", "--develop", "dev"), 0)
+        self.assertEqual(self.decide("--model", "git-flow", "--user-said", "git flow", "--develop", "dev",
+                                     "--protections", "agent"), 0)
         d = self.meta()["stack_config"]["git_flow"]
         self.assertEqual((d["model"], d["develop"], d["user_said"]), ("git-flow", "dev", "git flow"))
         self.assertFalse(meta_io.edited_outside(self.meta()))
@@ -63,6 +64,33 @@ class Decide(Case):
         self.assertNotEqual(self.decide("--model", "git-flow", "--assumed", "large"), 0)
         self.assertEqual(self.decide("--model", "free", "--assumed", "autonomous run"), 0)
         self.assertTrue(gate.verify(self.root, self.meta())[0])
+
+    def run_it(self, *a: str) -> int:
+        return subprocess.run([sys.executable, str(HERE / "git_flow.py"), a[0], str(self.root), *a[1:]],
+                              capture_output=True, text=True).returncode
+
+    def test_who_turns_the_protections_on_is_part_of_the_choice(self) -> None:
+        self.assertNotEqual(self.decide("--model", "git-flow", "--user-said", "git flow"), 0)
+        self.assertNotEqual(self.run_it("protections", "--by", "agent", "--user-said", "tu"), 0)  # git-flow not chosen
+        self.assertEqual(self.decide("--model", "git-flow", "--user-said", "git flow, fai tu", "--protections", "agent"), 0)
+        self.assertEqual(self.meta()["stack_config"]["git_flow"]["protections"]["by"], "agent")
+        self.assertNotEqual(self.run_it("protections", "--by", "user", "--user-said", " "), 0)
+        self.assertEqual(self.run_it("protections", "--by", "user", "--user-said", "faccio io"), 0)
+        self.assertEqual(self.meta()["stack_config"]["git_flow"]["protections"]["by"], "user")
+        self.assertFalse(meta_io.edited_outside(self.meta()))
+
+    def test_verified_is_recorded_only_when_github_enforces_it(self) -> None:
+        self.decide("--model", "git-flow", "--user-said", "git flow", "--protections", "agent")
+        self.assertNotEqual(self.run_it("verified", "--repo", "o/r"), 0)  # not installed
+        self.install()
+        script = self.root / gate.INSTALLED[0]
+        script.write_text("raise SystemExit(1)")
+        self.assertEqual(self.run_it("verified", "--repo", "o/r"), 1)
+        self.assertNotIn("verified_at", self.meta()["stack_config"]["git_flow"]["protections"])
+        script.write_text("")
+        self.assertEqual(self.run_it("verified", "--repo", "o/r"), 0)
+        p = self.meta()["stack_config"]["git_flow"]["protections"]
+        self.assertTrue(p["verified_at"] and p["by"] == "agent")
 
     def test_free_does_not_switch_off_an_installed_git_flow(self) -> None:
         self.install()
@@ -83,7 +111,7 @@ class Door(Case):
             self.assertNotIn("git-flow", self.door(now, to))
 
     def test_a_chosen_git_flow_must_be_installed_from_the_first_page(self) -> None:
-        self.decide("--model", "git-flow", "--user-said", "git flow")
+        self.decide("--model", "git-flow", "--user-said", "git flow", "--protections", "user")
         self.assertNotIn("git-flow installed", self.door("design_extracted", "scaffolded"))
         self.assertIn("git-flow installed", self.door("scaffolded", "page_generated"))
         self.install()

@@ -369,8 +369,18 @@ def git_line(meta: dict, root: Path) -> str | None:
     if missing:
         return (f"Git: git-flow was chosen but {', '.join(missing)} is missing — nothing checks a pull request. "
                 "Run git-flow's setup")
-    return (f"Git: git-flow — branch from {dev}, pull request to {dev}; {main} takes only release/ and hotfix/ "
-            "(whether GitHub enforces it: gitflow.py verify --repo <owner/name>)")
+    p = chosen.get("protections") or {}
+    if p.get("verified_at"):
+        state = f"GitHub enforced it on {str(p['verified_at'])[:10]}; gitflow.py verify --repo <owner/name> says whether it still does"
+    elif p.get("by") == "agent":
+        state = ("protections NOT confirmed on GitHub: the user gave you this step, so do it without asking — git-flow "
+                 "§Step 2.6")
+    elif p.get("by") == "user":
+        state = "protections NOT confirmed on GitHub: the user kept this step — give them the command, git-flow §Step 2.6"
+    else:
+        state = ("who turns the protections on was never asked — ask once, then git_flow.py protections <root> "
+                 "--by agent|user --user-said \"<their words>\"")
+    return f"Git: git-flow — branch from {dev}, pull request to {dev}; {main} takes only release/ and hotfix/. {state}"
 
 
 def release_line(meta: dict) -> str | None:

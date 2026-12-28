@@ -230,9 +230,10 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    Record it with `scrum/scripts/meta_tracker.py <root>/.workflow/meta.json choose --provider linear|jira|github`.
    Only on an autonomous run (§Autonomous runs below — nobody can answer) is it taken without asking: GitHub, recorded
    as `Assumed:`.
-8c. **Come lavoriamo su Git: Git flow o liberi?** — ask it with `AskUserQuestion`, right after the tracker. The two
-   options, which one to recommend and why: `dev-flow/references/stack-decisions.md` §How the project uses Git. Record
-   it with `dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`; the scaffold
+8c. **Come lavoriamo su Git: Git flow o liberi?** — ask it with `AskUserQuestion`, right after the tracker. The
+   options (Git flow comes in two, by who turns GitHub's protections on, so that it is never asked later), which one to recommend and why: `dev-flow/references/stack-decisions.md` §How the project uses Git. Record
+   it with `dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"` (git-flow:
+   plus `--protections agent|user`); the scaffold
    is refused without it. On an autonomous run: `--model free --assumed "<why>"`, listed as `Assumed:`.
 
 If the user pastes a long brief, parse it and ask only the unanswered questions. Don't make them re-state things they already wrote.
