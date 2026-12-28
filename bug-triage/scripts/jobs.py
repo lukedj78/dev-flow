@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""jobs.py — what runs by itself in a project: triage, fixes, the morning check of the board, the night test of the app.
-Asked once, created on a yes, never forgotten.
+"""jobs.py — what runs by itself in a project: triage, fixes, the morning check of the board, the night test of the app,
+the check of the published version. Asked once, created on a yes, never forgotten.
 
     jobs.py status  [--root R]                           what is still to do (exit 1 when something is)
-    jobs.py decide  --answer yes --jobs triage,fix[,board][,test] --user-said "…" [--where claude|github-actions|<name>]
+    jobs.py decide  --answer yes --jobs triage,fix[,board][,test][,live] --user-said "…" [--where claude|github-actions|<name>]
                     [--at 02:07 --tz Europe/Rome] [--new-issues|--no-new-issues]
+                    [--when live="07:15,19:15 mon-fri"]  the hours and days of one job, instead of every night
                                                          the user's answer; a new answer replaces the old one
     jobs.py decide  --answer no --user-said "…"
     jobs.py decide  --answer later --until "after the ten-bug trial" --user-said "…"
     jobs.py show    --repo O/N                           each job, ready to create: name, prompt, schedule, access
     jobs.py workflow --job fix --install "npm install -g <cli>" --run '<cli> -p "$PROMPT"' --secret NAME
                                                          the same job as a GitHub Actions workflow, for any agent with a CLI
+    jobs.py workflow --job live --url https://… --install "npm ci && …" --run "<test command>" --junit live.xml
+                                                         no agent here: a plain test, always on GitHub Actions
     jobs.py created --job fix --ref <link or id> --on schedule [--on new-issue]
 
 The record is `.github/bug-jobs.json`. This script creates nothing: the agent does, whichever it is, with the scheduler
@@ -31,13 +34,15 @@ import triage as tr  # noqa: E402
 
 Refused = tr.Refused
 RECORD = ".github/bug-jobs.json"
-SKILL = {"triage": "bug-triage", "fix": "bug-fix", "board": "scrum", "test": "release-testing"}
-NAME = {**SKILL, "board": "board-check", "test": "night-test"}
+SKILL = {"triage": "bug-triage", "fix": "bug-fix", "board": "scrum", "test": "release-testing",
+         "live": "bug-triage"}
+NAME = {**SKILL, "board": "board-check", "test": "night-test", "live": "production-check"}
 ALWAYS = ("triage", "fix")
 # hours from the triage: what the test files is triaged the same night, the fix finds its lane full, the board the night's work
-AFTER = {"test": -2, "triage": 0, "fix": 1, "board": 5}
+AFTER = {"test": -2, "live": -1, "triage": 0, "fix": 1, "board": 5}
 WHAT = {"triage": "the automatic triage", "fix": "the automatic fixes", "board": "the morning check of the board",
-        "test": "the night test of the app"}
+        "test": "the night test of the app", "live": "the check of the published version"}
+DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 SOURCE = "https://github.com/lukedj78/dev-flow"
 PROMPTS = {
     "triage": "Use the `bug-triage` skill on the queue of `{repo}`, unattended: put `BUG_TRIAGE_UNATTENDED=1` in front "
@@ -92,12 +97,35 @@ def save(root: Path, record: dict) -> None:
     path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def tracker(root: Path) -> dict:
+def meta(root: Path) -> dict:
     try:
-        got = json.loads((root / ".workflow" / "meta.json").read_text(encoding="utf-8")).get("tracker")
-    except (OSError, ValueError, AttributeError):
+        got = json.loads((root / ".workflow" / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return {}
     return got if isinstance(got, dict) else {}
+
+
+def tracker(root: Path) -> dict:
+    got = meta(root).get("tracker")
+    return got if isinstance(got, dict) else {}
+
+
+def times(r: dict, job: str) -> str:
+    """The job's cron: its own hours when the user chose them, otherwise every day around the triage."""
+    own = (r.get("when") or {}).get(job)
+    if not own:
+        hour, minute = map(int, r["at"].split(":"))
+        return f"{minute} {(hour + AFTER[job]) % 24} * * *"
+    hours, _, days = own.partition(" ")
+    got = re.fullmatch(r"(?:([01]\d|2[0-3]):([0-5]\d))(?:,(?:[01]\d|2[0-3]):\2)*", hours)
+    day = "|".join(DAYS)
+    if not got or (days and not re.fullmatch(rf"(?:{day})(?:-(?:{day}))?(?:,(?:{day})(?:-(?:{day}))?)*", days)):
+        raise Refused(f"--when {job}={own!r}: write HH:MM, or 07:15,19:15 with the same minute, then the days if not all of "
+                      "them: mon-fri, or mon,thu")
+    numbers = re.sub(day, lambda m: str(DAYS.index(m.group())), days) if days else "*"
+    if any(int(a) > int(b) for a, b in re.findall(r"(\d)-(\d)", numbers)):
+        raise Refused(f"--when {job}={own!r}: the week starts on Sunday in cron, so write sat,sun rather than sat-sun")
+    return f"{int(got.group(2))} {','.join(str(int(x[:2])) for x in hours.split(','))} * * {numbers}"
 
 
 def provider(root: Path) -> str:
@@ -110,8 +138,10 @@ def rules(job: str) -> bool:
 
 
 def offered(root: Path) -> list:
-    """The jobs that make sense here: the board where scrum has set one up, the test on a dev-flow project."""
-    extra = {"board": bool(tracker(root).get("project")), "test": (root / ".workflow" / "meta.json").is_file()}
+    """The jobs that make sense here: the board where scrum has set one up, the test on a dev-flow project,
+    the check of the published version once there is one."""
+    extra = {"board": bool(tracker(root).get("project")), "test": (root / ".workflow" / "meta.json").is_file(),
+             "live": meta(root).get("phase") == "deployed"}
     return [*ALWAYS, *(job for job, fits in extra.items() if fits and rules(job))]
 
 
@@ -135,7 +165,7 @@ def todo(root: Path) -> str | None:
     for job in r["jobs"]:
         missing = wanted(r, job) - set((r.get("created") or {}).get(job, {}).get("on", []))
         if missing:
-            left.append(f"{job} ({', '.join(sorted(missing))})")
+            left.append(f"{job} ({', '.join(sorted(missing))}{', always on github-actions' if job == 'live' else ''})")
     lines = [f"the user said yes, still to create on {r['where']}: {'; '.join(left)}. "
              "bug-triage/references/unattended.md §Create them"] if left else []
     new = [x for x in offered(root) if x not in ALWAYS and x not in r.get("asked", [])]
@@ -146,33 +176,40 @@ def todo(root: Path) -> str | None:
 
 
 def decide(root: Path, answer: str, words: str, where: str | None = None, at: str | None = None, tz: str | None = None,
-           new_issues: bool = True, until: str | None = None, jobs: list | None = None) -> str:
+           new_issues: bool = True, until: str | None = None, jobs: list | None = None,
+           when: dict | None = None) -> str:
     words = tr.said(words)
     if tr.EMAIL.search(words):
         raise Refused("the words hold an email address, and this file is committed: leave it out")
     jobs, can = jobs or [], offered(root)
     if bool(jobs) != (answer == "yes"):
         raise Refused("--jobs goes with --answer yes: the ones the user said yes to, of " + ",".join(can))
-    if set(jobs) - set(can):
-        raise Refused(f"not offered here: {', '.join(sorted(set(jobs) - set(can)))}. This project can have {','.join(can)}: the "
+    if set(jobs) - set(can) - {"live"}:   # that one can be chosen before the first deploy, only not proposed
+        raise Refused(f"not offered here: {', '.join(sorted(set(jobs) - set(can) - {'live'}))}. This project can have {','.join(can)}: the "
                       "board needs scrum's Setup, and each job needs its skill installed")
-    record = {"answer": answer, "jobs": [x for x in SKILL if x in jobs], "asked": can, "user_said": words,
+    record = {"answer": answer, "jobs": [x for x in SKILL if x in jobs], "asked": sorted({*can, *jobs}, key=list(SKILL).index),
+              "user_said": words,
               "decided_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")}
     if answer == "later":
         if not (until or "").strip():
             raise Refused("--until is missing: what has to happen before asking again")
         record["until"] = until.strip()
     if jobs:
-        where = where or here()
+        where = where or here() or ("github-actions" if jobs == ["live"] else None)
+        if set(when or {}) - set(jobs):
+            raise Refused("--when names a job the user did not choose")
         if not where:
             raise Refused("--where is missing: the tool that will run the jobs, as the user was told")
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at or "") or not tz:
             raise Refused("--at HH:MM and --tz (Europe/Rome) are missing: the hour the user said yes to")
         old = load(root) if (root / RECORD).exists() else {}
         # what exists stays recorded, unless it runs somewhere else now or at another hour
-        record["new_issues"] = new_issues
-        same = all(old.get(k) == v for k, v in (("where", where), ("at", at), ("tz", tz)))
-        record.update(where=where, at=at, tz=tz, created=old.get("created", {}) if same else {})
+        record.update(new_issues=new_issues, where=where, at=at, tz=tz, when=when or {})
+        record["created"] = {job: ref for job, ref in (old.get("created") or {}).items()
+                             if job in jobs and old["tz"] == tz and times(old, job) == times(record, job)
+                             and (old["where"] == where or job == "live")}
+        for job in jobs:
+            times(record, job)
     save(root, record)
     which = f" ({', '.join(record['jobs'])})" if jobs else ""
     return f"{RECORD} written: {answer}{which}. {todo(root) or 'Nothing left to do'}"
@@ -184,19 +221,62 @@ def show(root: Path, repo: str) -> list:
         raise Refused("the user has not said yes to these jobs: ask first (references/unattended.md)")
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         raise Refused("--repo is owner/name")
-    hour, minute = map(int, r["at"].split(":"))
     tracker, out = provider(root), []
     for job in r["jobs"]:
-        skill, h = SKILL[job], (hour + AFTER[job]) % 24
+        skill, cron = SKILL[job], times(r, job)
+        if job == "live":
+            out.append({"job": job, "name": f"{NAME[job]} {repo}", "where": "github-actions", "repository": repo,
+                        "cron": f"CRON_TZ={r['tz']} {cron}", "environment": SECRETS.get(tracker, []),
+                        "agent": "none: `jobs.py workflow --job live`, references/production-check.md",
+                        "created": (r.get("created") or {}).get(job)})
+            continue
         out.append({
             "job": job, "name": f"{NAME[job]} {repo}", "where": r["where"], "repository": repo,
-            "schedule": f"every day at {h:02d}:{minute:02d}, {r['tz']}",
-            "cron": f"CRON_TZ={r['tz']} {minute} {h} * * *",
+            "cron": f"CRON_TZ={r['tz']} {cron}",
             "also_on": EVENTS.get(tracker, "issue created") if "new-issue" in wanted(r, job) else None,
             "connectors": [], "environment": SECRETS.get(tracker, []),
             "prompt": PROMPTS[job].format(repo=repo) + FALLBACK.format(source=SOURCE, skill=skill),
             "created": (r.get("created") or {}).get(job)})
     return out
+
+
+def head(root: Path, job: str) -> list:
+    """The top every workflow shares: its name, its hours, and the triage's extra trigger on GitHub."""
+    r = load(root)
+    lines = [f"name: {NAME[job]}", "on:", "  schedule:", f"    - cron: '{times(r, job)}'",
+             f"      timezone: {json.dumps(r['tz'])}", "  workflow_dispatch:"]
+    if "new-issue" in wanted(r, job) and provider(root) == "github":
+        lines += ["  issues:", "    types: [opened]"]
+    return lines
+
+
+def names_ok(secrets: list) -> None:
+    if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", x) for x in secrets):
+        raise Refused("--secret is the NAME of the repository secret, never its value")
+
+
+def live_workflow(root: Path, url: str, install: str, run: str, junit: str, secrets: list) -> str:
+    """The published version, tried by a plain test from the code that is published. No agent and no plan: Actions only."""
+    import live
+    if "live" not in load(root).get("jobs", []):
+        raise Refused("the user has not said yes to the live job")
+    names_ok(secrets)
+    if "\n" in install + run + junit or "'" in url + run + junit:
+        raise Refused("--install, --run and --junit are one line each, and --run has no single quote")
+    flow = (meta(root).get("stack_config") or {}).get("git_flow") or {}
+    published = flow.get("main") or "main" if flow.get("model") == "git-flow" else None
+    env = [f"          {x}: ${{{{ secrets.{x} }}}}" for x in [*SECRETS.get(provider(root), []), *secrets]]
+    script = '"$RUNNER_TEMP/dev-flow/bug-triage/scripts/live.py"'
+    command = (f"python3 {script} --repo \"$GITHUB_REPOSITORY\" --url '{live.address(url)}' --run '{run}' --junit '{junit}' "
+               '--link "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"')
+    return "\n".join([
+        *head(root, "live"), "permissions:", "  contents: read", "  issues: write", "concurrency:", f"  group: {NAME['live']}",
+        "jobs:", "  live:", "    runs-on: ubuntu-latest", "    timeout-minutes: 30", "    steps:",
+        "      - uses: actions/checkout@v6", "        with:", "          persist-credentials: false",
+        *([f"          ref: {json.dumps(published)}"] if published else []),
+        f'      - run: git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow"',
+        f"      - run: {json.dumps(install)}", f"      - run: {json.dumps(command)}", "        env:",
+        "          GH_TOKEN: ${{ github.token }}", *env])
 
 
 def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
@@ -207,21 +287,15 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
         raise Refused(f"the user has not said yes to the {job} job")
     if "$PROMPT" not in run:
         raise Refused('--run must pass "$PROMPT" to the agent')
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", secret):
-        raise Refused("--secret is the NAME of the repository secret, never its value")
+    names_ok([secret])
     if "\n" in install + run:
         raise Refused("--install and --run are one line each")
-    (spec,) = [x for x in show(root, "OWNER/REPO") if x["job"] == job]
     skill, name, flow = SKILL[job], NAME[job], "${{ runner.temp }}/dev-flow"
     prompt = PROMPTS[job].format(repo="${{ github.repository }}") + f" The skill is in {flow}/{skill}/SKILL.md."
     fixes = job == "fix"
     # a pull request opened with GITHUB_TOKEN starts no CI, so the gate would wait for checks that never run
     token = "${{ secrets.BUG_FIX_TOKEN }}" if fixes else "${{ github.token }}"
-    lines = [f"name: {name}", "on:", "  schedule:", f"    - cron: '{' '.join(spec['cron'].split()[1:])}'",
-             f"      timezone: {json.dumps(r['tz'])}", "  workflow_dispatch:"]
-    if "new-issue" in wanted(r, job) and provider(root) == "github":
-        lines += ["  issues:", "    types: [opened]"]
-    lines += ["permissions:", "  contents: read"] + ([] if fixes else ["  issues: write"]) + \
+    lines = head(root, job) + ["permissions:", "  contents: read"] + ([] if fixes else ["  issues: write"]) + \
              (["  pull-requests: read"] if job == "board" else [])
     lines += ["concurrency:", f"  group: {name}", "jobs:", f"  {job}:", "    runs-on: ubuntu-latest",
               f"    timeout-minutes: {180 if job in ('fix', 'test') else 60}", "    env:", f"      GH_TOKEN: {token}",
@@ -264,7 +338,9 @@ def main(argv=None) -> int:
     sub.add_parser("status")
     d = sub.add_parser("decide")
     d.add_argument("--answer", required=True, choices=("yes", "no", "later"))
-    d.add_argument("--jobs", type=lambda x: x.split(","), help="with --answer yes: triage,fix,board,test")
+    d.add_argument("--jobs", type=lambda x: x.split(","), help="with --answer yes: triage,fix,board,test,live")
+    d.add_argument("--when", action="append", default=[], metavar='JOB="HH:MM[,HH:MM] [mon-fri]"',
+                   help="the hours and days of one job; without it, every day around --at")
     d.add_argument("--user-said", required=True)
     d.add_argument("--where", help="claude, github-actions, or the name of another scheduler")
     d.add_argument("--at", metavar="HH:MM")
@@ -277,7 +353,10 @@ def main(argv=None) -> int:
     w.add_argument("--job", required=True, choices=tuple(SKILL))
     w.add_argument("--install", required=True, help="the command that installs the agent")
     w.add_argument("--run", required=True, help='the command that runs it without a person, with "$PROMPT" in it')
-    w.add_argument("--secret", required=True, help="the name of the variable and of the secret that signs it in")
+    w.add_argument("--secret", action="append", default=[],
+                   help="the name of the variable and of the secret that signs the agent in; for live, the test account's, repeatable")
+    w.add_argument("--url", help="live: the published address")
+    w.add_argument("--junit", help="live: the file where the test command writes its results")
     c = sub.add_parser("created")
     c.add_argument("--job", required=True, choices=tuple(SKILL))
     c.add_argument("--ref", required=True)
@@ -292,9 +371,17 @@ def main(argv=None) -> int:
             print((left or "nothing to do") + tool)
             return 1 if left else 0
         if a.cmd == "decide":
-            print(decide(a.root, a.answer, a.user_said, a.where, a.at, a.tz, a.new_issues, a.until, a.jobs))
+            print(decide(a.root, a.answer, a.user_said, a.where, a.at, a.tz, a.new_issues, a.until, a.jobs,
+                         dict(x.partition("=")[::2] for x in a.when)))
         elif a.cmd == "workflow":
-            print(workflow(a.root, a.job, a.install, a.run, a.secret))
+            if a.job == "live":
+                if not a.url or not a.junit:
+                    raise Refused("live needs --url and --junit")
+                print(live_workflow(a.root, a.url, a.install, a.run, a.junit, a.secret))
+            elif len(a.secret) != 1:
+                raise Refused("--secret, once: the one that signs the agent in")
+            else:
+                print(workflow(a.root, a.job, a.install, a.run, a.secret[0]))
         elif a.cmd == "show":
             print(json.dumps(show(a.root, a.repo), ensure_ascii=False, indent=1))
         else:

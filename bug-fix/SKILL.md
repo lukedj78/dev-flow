@@ -56,12 +56,14 @@ other question asked once (`bug-triage/references/unattended.md`).
 
    | | Then |
    |---|---|
-   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must exit 0 first; if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason |
+   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must exit 0 first; if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason. A hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `release-testing` is installed |
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |
    | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug |
 9. **After the merge**, delete the branch, unless another open pull request is based on it, and watch CI on the base branch.
-   Red because of this: revert first, through a pull request, then look again. Verify on the running app when the project has a `verify-<app>` manual. `fix.py merge` has closed the
+   Red because of this: revert first, through a pull request, then look again. Verify on the running app when the project has a `verify-<app>` manual.
+   A bug whose key starts with `test-book/`: the tester runs that case again (`release-testing`); `live/`: run the check of
+   the published version again once the fix is out (`bug-triage/references/production-check.md`). `fix.py merge` has closed the
    issue already, on every tracker: do what it says is left, if anything.
 
 The pull request says, in the project's language: what users saw, the cause sentence, the fix, how it was proved,

@@ -168,6 +168,63 @@ class Jobs(unittest.TestCase):
         self.assertIn("git log -1 --since='24 hours ago'", test)
         self.assertIn("fetch-depth: 0", test)
 
+    def test_the_published_version_is_proposed_once_there_is_one(self):
+        (self.root / ".workflow").mkdir()
+        path = self.root / ".workflow" / "meta.json"
+        path.write_text('{"phase": "module_added"}')
+        jobs.decide(self.root, "yes", "sì", jobs=["triage"], new_issues=False, **YES)
+        jobs.created(self.root, "triage", "link", ["schedule"])
+        self.assertIsNone(jobs.todo(self.root))
+        path.write_text('{"phase": "deployed"}')
+        self.installed = ("live",)
+        self.assertIn("never asked: the check of the published version", jobs.todo(self.root))
+        jobs.decide(self.root, "yes", "no, è un prototipo", jobs=["triage"], new_issues=False, **YES)
+        self.assertIsNone(jobs.todo(self.root))
+
+    def test_every_job_can_have_its_own_hours(self):
+        self.installed = ("live",)
+        go = lambda **when: jobs.decide(self.root, "yes", "sì", jobs=[*BOTH, "live"], when=when, **YES)  # noqa: E731
+        cron = lambda: {x["job"]: x["cron"].split(" ", 1)[1] for x in jobs.show(self.root, "o/n")}  # noqa: E731
+        go()
+        self.assertEqual(cron(), {"triage": "7 2 * * *", "fix": "7 3 * * *", "live": "7 1 * * *"})
+        for job in (*BOTH, "live"):
+            jobs.created(self.root, job, "link", ["schedule", "new-issue"])
+        go(live="07:15,19:15 mon-fri")
+        self.assertEqual(cron()["live"], "15 7,19 * * 1-5")
+        self.assertEqual(jobs.todo(self.root).split(". ")[0],      # only the job that moved has to be changed
+                         "the user said yes, still to create on claude: live (schedule, always on github-actions)")
+        go(live="04:00 mon,thu")
+        self.assertEqual(cron()["live"], "0 4 * * 1,4")
+        for bad in ("7:15", "07:15,19:30", "07:15 lun", "07:15 sat-sun", "* * * * *", ""):
+            if bad:
+                with self.assertRaises(jobs.Refused, msg=bad):
+                    go(live=bad)
+        with self.assertRaises(jobs.Refused):
+            jobs.decide(self.root, "yes", "sì", jobs=["triage"], when={"live": "07:15"}, **YES)
+
+    def test_the_production_workflow_has_no_agent(self):
+        go = lambda **x: jobs.live_workflow(self.root, **{**dict(  # noqa: E731
+            url="https://shop.example", install="npm ci", run="npx playwright test", junit="live.xml",
+            secrets=["LIVE_PASSWORD"]), **x})
+        with self.assertRaises(jobs.Refused):
+            go()
+        jobs.decide(self.root, "yes", "sì", jobs=["live"], at="02:07", tz="Europe/Rome")
+        self.assertEqual(self.record()["where"], "github-actions")
+        self.assertNotIn("ref:", go())
+        self.board("linear")
+        meta = json.loads((self.root / ".workflow" / "meta.json").read_text())
+        meta["stack_config"] = {"git_flow": {"model": "git-flow", "main": "main"}}
+        (self.root / ".workflow" / "meta.json").write_text(json.dumps(meta))
+        text = go()
+        self.assertIn('ref: "main"', text)                         # the tests of what is published, not of develop
+        self.assertIn("  contents: read\n  issues: write\n", text)
+        for name in ("LIVE_PASSWORD", "LINEAR_API_KEY"):
+            self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", text)
+        self.assertNotIn("PROMPT", text)
+        for bad in ({"url": "http://localhost:3000"}, {"url": "https://a.it/'; x"}, {"run": "a 'b'"}, {"secrets": ["p-1"]}):
+            with self.assertRaises(jobs.Refused):
+                go(**bad)
+
     def test_the_workflow_for_any_agent(self):
         with self.assertRaises(jobs.Refused):
             jobs.workflow(self.root, "triage", "i", 'a "$PROMPT"', "KEY")
