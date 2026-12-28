@@ -147,7 +147,8 @@ pull request first. Without dev-flow, `gitflow.py protect --apply` does it with 
 - Release, hotfix, back-merge, cherry-pick, support lines, reverts: follow the matching section of
   `references/runbooks.md` to its end. A hotfix is finished when it is published **and** back-merged.
 - **Tag and GitHub release are made by GitHub** when a release or hotfix is merged (`git-flow publish`, in the workflow): nobody
-  opens a page for it. Check that it happened; when it did not, `references/runbooks.md` §Publish by hand.
+  opens a page for it. The description comes from the version's section in
+  `CHANGELOG.md`, in plain words, and `ready` refuses a release without it. Check that it happened; when it did not, `references/runbooks.md` §Publish by hand.
 - Add, commit, amend, stash, force-push, and every way back from a mistake (reset, reflog, bisect):
   `references/everyday-git.md`. Read it before rewriting or discarding anything.
 - The model rule by rule, with what we changed from the original: `references/model.md`.
