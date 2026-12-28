@@ -24,13 +24,15 @@ any tracker (GitHub, Jira, Linear).
 Then one question, in the user's language, with your recommendation first:
 
 > **Attivo i lavori automatici sui bug?** Girerebbero su **<dove>**, ogni notte verso le 2: un agente classifica i bug,
-> anche a ogni nuova issue, e un altro li corregge. *E ogni mattina rimetto in pari la board. E ogni notte un agente
-> prova l'app come un cliente e apre le issue: è il più caro, perché avvia l'app e la usa. E ogni notte un test controlla
-> che la versione pubblicata funzioni: usa l'agente solo se trova un guasto.*
+> anche a ogni nuova issue, e un altro li corregge. *E ogni notte un agente prova l'app in sviluppo come un cliente e
+> apre le issue, così i bug saltano fuori subito e non il giorno della release: è il lavoro più caro, perché avvia l'app e la usa,
+> ma se in giornata non è cambiato niente si ferma subito. E ogni mattina rimetto in pari la board. E ogni notte un test
+> controlla che la versione pubblicata funzioni: usa l'agente solo se trova un guasto.*
 > Ogni esecuzione consuma **<il tuo piano Claude, i crediti API…>**.
-> - **Sì, tutto** · **Tutto tranne la prova dell'app** · **Solo i bug** · **Solo il triage** · **Più avanti** (quando?) · **No**
+> - **Sì, tutto (consigliato)** · **Tutto tranne la prova dell'app** · **Solo i bug** · **Solo il triage** · **Più avanti** (quando?) · **No**
 
-The clauses in italics, and their answers, only for the jobs `status` names: `board` where `scrum` has set a board up,
+**`test` is part of the set you recommend**, with its cost said: a bug found the night it enters `develop` is fixed that week;
+found at the release, it moves the release. The clauses in italics, and their answers, only for the jobs `status` names: `board` where `scrum` has set a board up,
 `test` where `release-testing` is installed; leave `test` out when there is no app to open; `live` once the app is
 published, and on a prototype recommend leaving it out. Any mix is an answer.
 
@@ -40,7 +42,7 @@ new task starts a run as well, which finds nothing and stops, but is not free. *
 each project**; a yes given elsewhere, or silence, is not one. Record the words:
 
 ```bash
-python3 <skills>/bug-triage/scripts/jobs.py decide --answer yes --jobs triage,fix,board \
+python3 <skills>/bug-triage/scripts/jobs.py decide --answer yes --jobs triage,fix,test,board \
     --where <claude|github-actions|…> --at 02:07 --tz Europe/Rome --user-said "<their words>"      # --no-new-issues: only the fixed hour
 python3 <skills>/bug-triage/scripts/jobs.py decide --answer later --until "<what has to happen>" --user-said "…"
 ```

@@ -140,7 +140,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 101,
+      "skill_md_lines": 109,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -154,6 +154,7 @@
         "other-trackers.md",
         "production-check.md",
         "schedulers.md",
+        "two-versions.md",
         "unattended.md"
       ],
       "scripts": [
@@ -166,7 +167,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 153,
+      "skill_md_lines": 161,
       "bundle": "dist/bug-triage.skill"
     },
     {

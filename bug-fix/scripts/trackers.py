@@ -92,6 +92,9 @@ class Elsewhere(tr.Tracker):
         default = {"todo": "Todo", "in_progress": "In Progress", "in_review": "In Review", "done": "Done"}
         return ((self.scrum.get("states") or {}).get(step) or default[step]).lower()
 
+    def closed_duplicates(self) -> list:
+        return [i for i in self.closed_issues("1970-01-02T00:00:00Z") if "duplicate" in tr.names_of(i)]
+
     def _open(self, issue: dict, n) -> dict:
         if issue["state"] != "open":
             raise tr.Refused(f"{tr.ref(n)} is closed; a bug that came back is a new issue that cites it")

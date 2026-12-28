@@ -15,6 +15,13 @@ What a bump means here:
 - **`git-flow`'s gate runs on `pull_request`, no longer on `pull_request_target`**, which GitHub blocks by default on public repositories since 2026-12-02: there the required check never started and no pull request could be merged. The rules still come from the default branch. The price: a pull request that edits the workflow file itself could pass unjudged, so `gitflow.py ready` refuses any pull request that touches the enforcement files and leaves it to the user. Installed projects run `setup` again.
 
 ### Added
+- **With git-flow every bug is tried on the published version and on `develop`.** The triage said only where a bug was, on the agent's word, and a bug already fixed in `develop` could be fixed twice. `triage.py apply` now takes what each version did (`--published v1.2.0:broken --develop 1a2b3c4:works`), refuses without both, and works out the rest (`bug-triage/references/two-versions.md`).
+  - **Already right in `develop`**: an S1 or S2 goes out as a hotfix that takes that same fix; an S3 or S4 waits for the release, is not offered to the agents, and `tidy` closes it when the release is out.
+  - **A serious bug stops the release**: `triage.py blockers` lists what does, and `git-flow` runs it before proposing a release and before publishing it. It was a sentence, with nothing to run.
+  - `triage.py shipped N --commit …` closes a bug once its hotfix is published: GitHub closes issues by itself only on the default branch.
+  - **The same failure no longer opens an issue every night**: a report whose issue was closed as a duplicate now leads to the original, as long as that is open. And `triage.py other` takes the bug label off, so a question leaves the queue.
+  - **The night test on `develop` is recommended** in the one question on automatic jobs, with its cost said. It still starts only with the user's yes in that project.
+  - Projects without git-flow change nothing. Issues triaged before this keep their answer. **Not tried yet** on a real project.
 - **The published version is checked by itself, and on request.** Nothing noticed that production was broken, which is what starts a hotfix. A few plain tests now run against the published address (`bug-triage/scripts/live.py`, `references/production-check.md`): what fails twice in a row becomes one issue, and the triage of the same night decides. No agent runs while everything works.
   - **Optional, with the hours and days the user picks**: job `live` of the one question, proposed once the app is published, advised against on a prototype. `--when live="07:15,19:15 mon-fri"` works for every job. Always on GitHub Actions, from the published branch.
   - **On request**: "controlla la produzione" runs it at once, scheduled or not.
