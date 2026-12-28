@@ -27,6 +27,8 @@ same two controls, minus the install (the user installs skills, never the agent)
     registry_intake.py skill-review  <root> <name|path|url> [--json]   read-only
     registry_intake.py skill-approve <root> <name> --by NAME [--accept CODE=reason ...]
 
+`skill-approve` also asks for the check made before the install, on the same files: skill_scan.py, beside this script.
+
 <item> is `@ns/name`, a registry-item URL, or a local .json path. Bare names (`button`)
 are shadcn's own registry and are not governed here.
 
@@ -1408,8 +1410,9 @@ SKILL_CODES = {
 }
 
 # Zero-width and bidirectional control characters. A skill is prose for a model to obey; there is no
-# honest reason for a character the reviewer cannot see. U+200B-D, U+2060, U+FEFF, U+202A-E, U+2066-9.
-HIDDEN_CHARS = re.compile(r"[\u200b-\u200d\u2060\ufeff\u202a-\u202e\u2066-\u2069]")
+# honest reason for a character the reviewer cannot see. U+200B-D, U+2060, U+FEFF, U+202A-E, U+2066-9,
+# and since 2026-12-28 the tag characters and the extra variation selectors (U+E0000-E01EF), which can spell a sentence.
+HIDDEN_CHARS = re.compile(r"[\u200b-\u200d\u2060\ufeff\u202a-\u202e\u2066-\u2069\U000e0000-\U000e01ef]")
 # An HTML comment is invisible in rendered Markdown and present in the text the model reads.
 HTML_COMMENT = re.compile(r"<!--(.*?)-->", re.S)
 IMPERATIVE = re.compile(r"\b(?:you\s+must|always|never|ignore|disregard|do\s+not\s+tell|instead\s+of|"
@@ -1855,6 +1858,17 @@ def installed_skill(root: Path, name: str) -> Path:
     return root / SKILLS_DIRS[0] / name / "SKILL.md"
 
 
+def differing_copies(root: Path, name: str, path: Path) -> list[str]:
+    """The other installed copies that are not the same text. One agent reads `.agents`, another `.claude`: signing
+    for one while the other says something else approves what nobody read. A link to the same folder is the same."""
+    digest, out = skill_digest(path), []
+    for d in SKILLS_DIRS:
+        other = root / d / name / "SKILL.md"
+        if other.parent.exists() and other.parent.resolve() != path.parent.resolve() and skill_digest(other) != digest:
+            out.append(other.parent.relative_to(root).as_posix())
+    return out
+
+
 def read_skill_target(target: str, root: Path) -> tuple[str, str, Path | None]:
     """`target` is an installed skill's name, a path to a SKILL.md or its directory, or a URL to
     read before installing. Returns (text, source label, local path)."""
@@ -1882,7 +1896,8 @@ def cmd_skill_review(args) -> int:
     text, source, path = read_skill_target(args.skill, root)
     declared = split_frontmatter(text)[0].get("name", "").strip()
     name = args.name or declared or (path.parent.name if path else None) or args.skill
-    locked = skills_cli_lock(root).get(name) or {}
+    # What the CLI wrote is the source of the INSTALLED copy. A folder elsewhere is a new version under check.
+    locked = (skills_cli_lock(root).get(name) or {}) if path is None or path.is_relative_to(root) else {}
     rep = review_skill(name, text, args.source or locked.get("source") or source,
                        skill_files(path) if path else None,
                        skill_dir_links(path) if path else None)
@@ -1900,6 +1915,18 @@ def cmd_skill_review(args) -> int:
     return rep.exit_code
 
 
+def skill_scan_module():
+    """skill_scan.py from beside this script, by path, or None from the vendored hook, which does not carry it.
+    By path for the reason given in `record_meta`: a bare import could load the project's own file."""
+    p = Path(__file__).resolve().parent / "skill_scan.py"
+    if p.parent.name != "scripts" or not p.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("registry_intake_skill_scan", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def cmd_skill_approve(args) -> int:
     root = args.root.resolve()
     lock = load_lock(root)
@@ -1912,9 +1939,17 @@ def cmd_skill_approve(args) -> int:
               "and the user installs it (external-skills.md rule 1)", file=sys.stderr)
         return 1
     locked = skills_cli_lock(root).get(args.skill) or {}
-    source = args.source or locked.get("source") or "unknown"
+    checked = (lock.get("skill_checks") or {}).get(args.skill) or {}
+    source = args.source or checked.get("source") or locked.get("source") or "unknown"
     rep = review_skill(args.skill, path.read_text(encoding="utf-8", errors="replace"), source,
                        skill_files(path), skill_dir_links(path))
+    if checked:  # read at the check, beside the source; from here only this project's own LICENSE could be found
+        says = checked.get("licence")
+        for f in rep.findings:
+            if f.code == "K8":
+                f.level = "review" if checked.get("licence_open") else "block"
+                f.message = "no `license:` in the frontmatter; " + (
+                    f"the source's LICENSE says: {says}" if says else "no LICENSE in the source: all rights reserved")
     print_skill_report(rep)
     accepted = dict(a.split("=", 1) for a in args.accept or [] if "=" in a)
     if any("=" not in a or not a.split("=", 1)[1].strip() for a in args.accept or []):
@@ -1925,8 +1960,27 @@ def cmd_skill_approve(args) -> int:
         print(f"\nrefused: blocking findings {', '.join(missing)} — get them fixed upstream, or accept "
               "each with `--accept CODE=reason`", file=sys.stderr)
         return 1
+    # The check made before the install, on these very files: scanner and reader (`skill_scan.py`). Without it a
+    # person would sign for a text that only the K rules read, and the version that landed could be another one.
+    scan = skill_scan_module()
+    if scan is None:
+        print("\nrefused: this copy has no skill_scan.py beside it; run skill-approve from the installed "
+              "registry-intake skill", file=sys.stderr)
+        return 1
+    stops = {c: why for c, why in scan.gate(lock, args.skill, path.parent).items() if c not in accepted}
+    if stops:
+        print("\nrefused:\n" + "\n".join(f"  {c}: {why}" for c, why in stops.items())
+              + "\nFollow registry-intake/SKILL.md, \"Before a skill is installed\", or accept each with "
+              "`--accept CODE=reason`", file=sys.stderr)
+        return 1
+    if others := differing_copies(root, args.skill, path):
+        print(f"\nrefused: {', '.join(others)} holds another text than {path.parent.relative_to(root).as_posix()}, and an "
+              "agent may read either. Install the checked copy again so that they are the same", file=sys.stderr)
+        return 1
+    print(scan.NOT_PROOF)
     stamp = now()
     lock.setdefault("skills", {})[args.skill] = {
+        "commit": checked.get("commit", ""),
         "source": source,
         "source_kind": skill_source_kind(source),
         "path": path.relative_to(root).as_posix(),
@@ -1937,7 +1991,7 @@ def cmd_skill_approve(args) -> int:
         "tree_sha256": skill_digest(path),
         "files": 1 + len(skill_files(path)),
         "findings": [f"{f.level}:{f.code}" for f in rep.findings],
-        "accepted": {c: accepted[c] for c in sorted({f.code for f in rep.findings}) if c in accepted},
+        "accepted": {c: accepted[c] for c in sorted({f.code for f in rep.findings} | {"CHECK", "SCAN", "READ"}) if c in accepted},
         "approved_by": args.by,
         "approved_at": stamp,
         "note": args.note or "",
@@ -1966,6 +2020,8 @@ def check_skills(root: Path, lock: dict) -> list[str]:
             which = ("SKILL.md" if sha256(p) != entry["sha256"] else "a file beside SKILL.md")
             problems.append(f"skill {name}: {which} changed since {entry['approved_by']} approved it "
                             f"on {entry['approved_at']} — `skill-review` shows what, then re-approve")
+        elif others := differing_copies(root, name, p):
+            problems.append(f"skill {name}: {', '.join(others)} holds another text than the approved {entry['path']}")
     for name in skills_cli_lock(root):
         if name not in ours:
             problems.append(f"skill {name} is in {SKILLS_LOCK} but was never reviewed — "
@@ -4129,9 +4185,9 @@ def hook_decision(payload: dict) -> str | None:
                 "registration.")
     for inv in skill_installs(command):
         return (f"`{inv}` installs a third-party agent skill — instructions this agent would then obey, "
-                "with no review and no hash. Read it first with `registry_intake.py skill-review <root> "
-                "<name|url>`, show the report, and let the user run the install themselves; "
-                "`skill-approve` then pins the text that landed.")
+                "with no review and no hash. Check it first (registry-intake, \"Before a skill is installed\": "
+                "`skill_scan.py fetch`, `skill-review`, `record`), show the report, and let the user install "
+                "the checked copy; `skill-approve` then pins the text that landed. An update is a new check.")
     adds = governed_adds(command)
     if not adds:
         return None
