@@ -24,6 +24,10 @@ Then say which of the two each criterion was. **A criterion in the second group 
 level 3 or worse** (`contracts.md`, "Intervention levels") — not as a punishment, but because nobody
 else can check it.
 
+**A criterion that fails is unfinished work, not a bug**: the pull request goes back to draft and the issue to in progress,
+with a comment saying what was seen, and nothing separate is opened. An issue with no criteria was never ready to start: write them first. What turns up
+after the issue is closed is a bug (`bug-triage`).
+
 Never write "lo sviluppo è finito" without that list. The sentence is worth exactly as much as the
 output under it.
 

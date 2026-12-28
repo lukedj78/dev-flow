@@ -1,0 +1,34 @@
+# The night run
+
+Optional. A test agent tries the app at night and files what it finds, so that the triage of the same night decides on it.
+It is the most expensive of the automatic jobs, because it starts the app and uses it.
+
+**One question for every automatic job, and it is `bug-triage`'s** (`bug-triage/references/unattended.md`): this run is the
+job `test` in it. Never ask separately. **It starts only with the user's yes in that project**; without it the tester
+works before each sprint closes, before each release, and when asked.
+
+## The rules, with nobody there
+
+1. **Nothing landed on the integration branch in the last 24 hours**: say so and stop.
+2. Work on that branch's last commit, on a build started here. Never production, never a shared database.
+3. **What to run**: the critical paths of `product.md`, then the current sprint's cases whose issue is closed, then a short
+   exploration (three areas) of what landed today. The whole application is for the release, not for every night.
+4. File through `bug-triage` §Report, by `tester.md`. Same keys as always: a failure that comes back every night finds its open
+   issue and adds nothing.
+5. **Write nothing in the repository**: no results, no edits to the books, no push. A release is judged only on a run made for
+   it. A case that is wrong or unclear goes in the report.
+6. A question for the user never stops the run: skip that case and put the question in the report.
+7. The app does not start: check whether it is the environment. If the last commit broke it, that is the bug to file, with the
+   key `test-book/app-does-not-start`. Otherwise say what is missing, and stop.
+
+**The report**: cases run, passed, failed with their issues, blocked with the reason, areas explored, questions.
+
+## What the job needs
+
+- **Read the code, write issues.** No push, no admin.
+- **What the app needs to start**: the variables that the *Launch* section of the `verify-<app>` manual names, with test values.
+  There is no standard list. Without a manual, write it first: a night spent finding out how the app starts tests nothing.
+- A browser the agent can drive, or an emulator for a mobile app.
+- The tracker's variables, on Jira and Linear, as for the triage.
+
+No production credential, ever, not even read-only. The first run is watched: nobody has seen this one work yet.

@@ -176,6 +176,8 @@ The manual's Evidence section names it for the routes a feature touches (`refere
 
 - **`write-tests`** — a proven journey, with its recipe, is the best starting point for a Playwright or e2e test that
   repeats it in CI. Propose it.
+- **`release-testing`** — its tester starts and drives the app with this manual; what has to be verified for a sprint or a
+  release is in its test book, not here.
 - **`wireframe-canvas`** — its screen inventory is what seeds the feature map; a project with one gets a map that
   already knows its screens and states.
 - **`superpowers:verification-before-completion`** — asks for proof before "done"; this manual is how that proof is

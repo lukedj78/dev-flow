@@ -15,7 +15,8 @@ prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
    push creates the branch, later changes need a PR.
 4. `git switch -c chore/bump-1.2.0 --no-track origin/release/1.2.0`, change the version and the changelog, PR into
    `release/1.2.0`.
-5. Test the release's preview. Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
+5. Test the release's preview: `book.py ready 1.2.0` lists the must-pass cases to run again on this code
+   (`release-testing`). Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
    moving meanwhile.
 6. With the user's go-ahead (the yes to the proposal, if nothing they approved changed since), PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
    is the deploy: follow `vercel-deploy` for staging it.
@@ -69,7 +70,9 @@ git merge origin/develop && git push                                            
 1. `git switch -c hotfix/1.2.1 --no-track origin/main`.
 2. If the fix is already on `develop`, take it with [cherry-pick](#cherry-pick). Otherwise write it here, with the
    test that fails without it. Only the fix: no clean-up, no dependency bump.
-3. Bump the patch version. PR → `main`; GitHub publishes `v1.2.1` by itself, as in Release step 7.
+3. Bump the patch version. An agent that did not write the fix tries it on the running app before it ships: the bug's case and the
+   critical paths, not the whole book (`release-testing`, `book.py ready 1.2.1` at exit 0). Production is down and the
+   rollback did not help: only the user may skip it, and it is done right after. PR → `main`; GitHub publishes `v1.2.1` by itself, as in Release step 7.
 4. [Back-merge](#back-merge): into the open release if there is one, else into `develop`. Then delete `hotfix/1.2.1`, if it is still there.
 
 Two hotfixes at once: whichever merges second must first bring `main` in (`git merge origin/main` on its own branch)
