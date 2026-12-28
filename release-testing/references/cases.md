@@ -23,8 +23,12 @@ The labels stay in English, because `book.py` reads them. The rest is in the pro
   project: leave the line out.
 - **Steps** are what a customer does, with no selector and no internal address. How to drive this app is in the
   `verify-<app>` manual, and it would be written twice.
+- **Given** can be prepared by whoever has only the app and the test database: "a discount that expired half an hour ago" says
+  how to get one (apply it while it is valid, then bring its date back).
 - **Expected** can be seen and has one reading: what is on the screen, and what is still true after a reload. "It works"
   is not a result. An amount is written as a number, worked out from the requirement.
+- **A file and a page do not answer alike**: a download that must not exist may be an empty 404, with no page of the app. Say which
+  answer is enough. A file's case also says its language, its columns and its decimal mark.
 - "A message" says whose: the app's own words, or the browser's bubble too, which changes with browser and language.
 - **A limit is tested at the limit**: "from €50 up" needs a case at exactly 50. Written once as "from" and once as "over", it is
   two requirements: ask which.
