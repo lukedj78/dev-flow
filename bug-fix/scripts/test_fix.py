@@ -241,7 +241,7 @@ class Hub:
         self.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok"}')
         self.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "success"}]
         self.writes, self.commits = [], ["Check the owner"]
-        self.state, self.statuses = "success", []
+        self.permission = "write"
 
     @staticmethod
     def f(name, add, rem, status="modified", patch=""):
@@ -249,7 +249,10 @@ class Hub:
 
     def say(self, n, mark, who="OWNER"):
         self.comments[n].append({"id": len(self.comments[n]) + n * 100, "body": f"<!-- {mark} -->\ntext", "created_at": AT,
-                                 "author_association": who, "user": {"type": "User"}})
+                                 "author_association": who, "user": {"type": "User", "login": who}})
+
+    def reviewed(self, state="success", sha="abc", who="OWNER"):
+        self.say(9, 'security-review ' + json.dumps({"sha": sha, "state": state}), who)
 
     def __call__(self, method, path, body=None):
         if method != "GET":
@@ -271,7 +274,9 @@ class Hub:
         if path.endswith("check-runs"):
             return {"check_runs": self.runs}
         if path.endswith("/status"):
-            return {"state": self.state if self.statuses else "pending", "statuses": self.statuses}
+            return {"state": "pending", "statuses": []}
+        if path.endswith("/permission"):
+            return {"permission": self.permission}
         if path == "labels":
             return [{"name": x["name"]} for x in self.issue["labels"]]
         if path == "issues":
@@ -323,10 +328,21 @@ class Gate(unittest.TestCase):
     def test_the_light_security_review_must_have_passed_on_this_commit(self):
         self.hub.files = [self.hub.f("lib/auth/session.ts", 5, 2), self.hub.f("lib/cart.test.ts", 12, 0)]
         self.expect("fix", "security-review")   # a delicate name is enough
-        self.hub.state, self.hub.statuses = "failure", [{"context": fix.SECURITY, "state": "failure"}]
-        self.expect("fix", "commit status: failure")
-        self.hub.state, self.hub.statuses = "success", [{"context": fix.SECURITY, "state": "success"}]
+        self.hub.reviewed("failure")
+        self.expect("fix", "is failure")
+        self.hub.reviewed()
         self.expect("merge")
+
+    def test_the_security_review_is_believed_only_from_who_can_write_and_for_this_commit(self):
+        self.hub.files = [self.hub.f("lib/auth/session.ts", 5, 2), self.hub.f("lib/cart.test.ts", 12, 0)]
+        self.hub.reviewed(sha="old")
+        self.hub.reviewed(who="NONE")
+        self.hub.reviewed(who="CONTRIBUTOR")
+        self.hub.permission = "read"
+        self.hub.reviewed(who="COLLABORATOR")
+        self.expect("fix", "no 'security-review'")
+        self.hub.permission = "write"
+        self.assertEqual(fix.gate(self.t, 9)[0], "merge")
 
     def test_where_the_project_chose_the_review_every_fix_carries_its_answer(self):
         choice = ".github/security-review.json"
@@ -394,9 +410,9 @@ class Gate(unittest.TestCase):
 
     def test_a_delicate_file_is_named_to_the_second_agent_and_ok_clears_it(self):
         self.hub.files.append(self.hub.f("lib/tariffs.ts", 1, 1))
-        self.hub.statuses = [{"context": fix.SECURITY, "state": "success"}]
+        self.hub.reviewed()
         self.expect("merge")
-        self.hub.comments[9].pop()
+        self.hub.comments[9].pop(1)
         self.expect("review", "rules change in lib/tariffs.ts")
 
     def test_much_logic_is_the_users_and_much_style_is_not(self):
@@ -509,7 +525,7 @@ class Private(unittest.TestCase):
         self.hub.pr.update(body="A receipt opens for whoever bought it", title="Check who opens a receipt")
         self.hub.pr["head"]["ref"] = "hotfix/1.0.3"
         self.hub.comments[9] = []   # nothing in public
-        self.hub.statuses = [{"context": fix.SECURITY, "state": "success"}]
+        self.hub.reviewed()
         self.b = Elsewhere(labels=("bug", "severity: S1", "priority: P0", fix.DOING, tr.PUBLISH))
         self.b.one["number"] = "sec:1"
         self.said = self.b.comments("sec:1")
@@ -528,7 +544,7 @@ class Private(unittest.TestCase):
 
     def test_a_security_fix_needs_its_own_review_whatever_it_touches(self):
         self.ready()
-        self.hub.statuses = []
+        self.hub.comments[9] = []
         self.assertIn("security-review", "\n".join(self.gate()[1]))
 
     def test_the_yes_comes_after_the_proof_and_the_second_agent(self):
@@ -547,6 +563,7 @@ class Private(unittest.TestCase):
         self.ready()
         fix.publish(self.b, "sec:1", "sì")
         self.hub.pr["head"]["sha"] = "new"
+        self.hub.reviewed(sha="new")
         self.assertEqual(self.gate()[0], "fix")
         self.mark(kind="proof", sha="new")
         self.mark(kind="review", sha="new", verdict="ok")

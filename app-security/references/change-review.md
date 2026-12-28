@@ -15,8 +15,12 @@ Right after the pull request is opened or gets new commits, **while the CI runs,
 one and then for the other. Not on a draft that is still changing every few minutes.
 
 **Run `start` on every pull request, also on the ones that look harmless**: it decides by itself, from names and changed
-lines, and writes on the commit that a review was not needed. Its guess can miss: if you know that a change touches who may
-see what, add `--because "<why>"`.
+lines, and writes on the pull request that a review was not needed. Not on a release or a back-merge: they carry what was judged already.
+
+**Its guess can miss, so the author answers too**, before `start`: *can this change let someone see, do or pay something they could
+not before?* If yes, or if you cannot say, add `--because "<why>"`. On twelve holes invented after the patterns were written, they
+caught six: an error page that shows the internals, or a limit raised to a billion, has no word that gives it away.
+Where that is not enough, `"review": "all"` reads every pull request with code in it.
 
 **A bug marked `kind: security` counts as delicate, whatever it touches.** Two moments, both from `bug-triage` and `bug-fix`:
 
@@ -88,8 +92,8 @@ recommendation.
 first reviewer, reads it like the first and its reply goes in `<out>/replies/verify.txt`. Then `finish` again. What it refutes no
 longer stops the merge, and stays in the report with the reason.
 
-**What stops the merge.** The outcome is a status, `security-review`, on that exact commit. Both ways an agent merges, git-flow's
-`ready` and bug-fix's `fix.py merge`, refuse any state that is not a success. They also refuse when there is no status at all: a
+**What stops the merge.** The outcome is written in one comment of the pull request, `security-review`, with the exact commit. Both ways an agent merges, git-flow's
+`ready` and bug-fix's `fix.py merge`, refuse anything that is not a success. They also refuse when there is no outcome at all: a
 review nobody started, or **a commit pushed after it**, a rebase and a merge of `develop` included. Where
 `.github/security-review.json` exists that holds for every pull request; elsewhere for those with a delicate name. So the last push comes first and the
 review after; then `start` again if anything is pushed. Without git-flow, run `change_review.py check --repo … --pr …` before the
@@ -98,7 +102,8 @@ merge. If the user decides to merge without it, or in spite of it, in their own 
 
 **What it does not stop: GitHub's merge button.** A person can press it with the review red or missing, and so can an agent that
 goes around the two scripts where git-flow's hook is not installed. Tell the user so when the file is added. Anyone who can write to
-the repository can also write that status: it records an answer, it does not prove one.
+the repository can also write that comment: it records an answer, it does not prove one. A comment from anyone else counts for
+nothing. If your tool must sign what it posts, put the signature in `COMMENT_FOOTER`.
 
 On a public repository this page wins over `spec-review/references/pr-documentation.md`: an open hole is not described in the
 pull request, nor in `.workflow/meta.json`. Its body can be completed after the review.
@@ -114,7 +119,7 @@ say it in the same message. When it ends after the CI, say that too: it is the o
 **No chat open** (a CI job, a scheduled agent): nobody can write there at that moment, so do not promise it. The start
 and the end go in the job's summary and on the pull request, and the next message to the user opens with them. **On a
 public pull request write only the line that `finish` prints for it**, and only once it passed. Before that not even "it found
-something": the status says "not passed yet", with the same words for a hole and for a review that broke.
+something": the comment says "not passed yet", with the same words for a hole and for a review that broke.
 
 ## The project's choice
 

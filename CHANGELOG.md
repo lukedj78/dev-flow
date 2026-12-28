@@ -9,6 +9,10 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed
+- **The light security review blocked every merge from a cloud session.** Its outcome was a commit status, which an agent's token often may not write. It is now one comment on the pull request, rewritten each time, believed only from who can write to the repository. git-flow's gate is version 2: installed projects need `setup` again.
+- **The light review was not started on delicate changes in unsuspected files.** Sixteen invented holes out of sixteen went unnoticed: a cookie made readable, orders given to outside agents, a lower total. It now reads what the changed lines do. On Mini Shop's 53 merged pull requests it starts on 39 instead of 36. It still misses some, so the author answers one question too.
+
 ### Changed
 - **What the first trial on a real project showed outside `bug-fix` and `bug-triage`.**
   - "Fai tu" has its own record (`--delegated`), apart from a choice and from an assumption, and gives no access away.

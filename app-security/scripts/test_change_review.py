@@ -173,16 +173,22 @@ class OnGitHub(Fixture):
     """What `ready` will read, on which commit, and in words that say nothing to a stranger."""
     def setUp(self) -> None:
         super().setUp()
-        self.wrote, self.refuse = [], False
+        self.wrote, self.comments, self.refuse = [], [], False
 
-        def gh(path, **fields):
-            if self.refuse:
+        def gh(path, method="GET", body=None):
+            if method != "GET" and self.refuse:
                 raise cr.CannotRun("403")
-            if fields:
-                self.wrote.insert(0, {"sha": path.rsplit("/", 1)[1], **fields})
+            if method == "PATCH":
+                next(c for c in self.comments if str(c["id"]) == path.rsplit("/", 1)[1])["body"] = body
+            elif method == "POST":
+                self.comments.append({"id": len(self.comments), "body": body, "user": {"login": "luca"}, "author_association": "OWNER"})
+            if method != "GET":
+                m = cr.MARK.match(body)
+                self.wrote.insert(0, {**json.loads(m.group(1)), "description": body.partition("\n")[2].partition(": ")[2]})
                 return None
-            sha = self.git("rev-parse", "HEAD")
-            return {"head": {"sha": sha}} if "/pulls/" in path else {"statuses": [w for w in self.wrote if w["sha"] == sha]}
+            if path.endswith("/permission"):
+                return {"permission": "read"}
+            return {"head": {"sha": self.git("rev-parse", "HEAD")}} if "/pulls/" in path else list(self.comments)
         p = mock.patch.object(cr, "gh", gh)
         p.start()
         self.addCleanup(p.stop)
@@ -211,8 +217,8 @@ class OnGitHub(Fixture):
 
     def test_not_needed_is_written_too(self):
         self.commit({"components/hero.tsx": "x"})
-        self.assertEqual(self.run_it("start", "--base", "main", "--repo", "o/r", "--out", str(self.out))[0], cr.NOTHING)
-        self.assertEqual((self.state(), self.wrote[0]["description"]), ("success", "Not needed for this change"))
+        self.assertEqual(self.run_it("start", "--base", "main", "--repo", "o/r", "--pr", "1", "--out", str(self.out))[0], cr.NOTHING)
+        self.assertEqual((self.state(), self.wrote[0]["description"]), ("success", "not needed for this change."))
 
     def test_a_commit_after_the_review_is_not_covered(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -223,11 +229,21 @@ class OnGitHub(Fixture):
             cr.main(["accept", "--repo", "o/r", "--pr", "1", "--user-said", "va bene così"])
             self.assertEqual(self.check(), 0)
 
+    def test_one_comment_and_only_from_who_can_write(self):
+        for who, role in (("eve", "NONE"), ("reader", "COLLABORATOR"), ("helper[bot]", "NONE")):
+            self.comments.append({"id": len(self.comments), "user": {"login": who}, "author_association": role, "body":
+                                  '<!-- security-review {"sha": "%s", "state": "success"} -->' % self.git("rev-parse", "HEAD")})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.check(), 1)
+            self.review(1)
+            self.review(0)
+        self.assertEqual(len(self.comments), 4)
+
     def test_a_status_that_cannot_be_written_is_said(self):
         self.refuse = True
         self.commit({"lib/session.ts": "x"})
         with self.answers(0):
-            self.assertIn("NOT written on GitHub", self.run_it("start", "--base", "main", "--repo", "o/r", "--out", str(self.out))[1])
+            self.assertIn("NOT written on GitHub", self.run_it("start", "--base", "main", "--repo", "o/r", "--pr", "1", "--out", str(self.out))[1])
 
     def test_the_night_and_whole_files_hold_no_merge(self):
         self.commit({"lib/x.ts": "x"})
