@@ -7,7 +7,7 @@
 <sub>The poster above is the interactive map (dark/light): [`docs/dev-flow-skill-map.html`](./docs/dev-flow-skill-map.html)</sub>
 
 > **A filesystem contract for agent-driven SDLC.**
-> One folder (`.workflow/`), one state file (`meta.json`), and **62 skills (18 core + 20 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
+> One folder (`.workflow/`), one state file (`meta.json`), and **63 skills (19 core + 20 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
 >
 > **v1.0.0** — install as a Claude Code plugin: `/plugin marketplace add lukedj78/dev-flow` then `/plugin install dev-flow@dev-flow`. Other runtimes (Codex · Copilot · Gemini · Cursor) use [`install.sh`](#1-install-the-skills). See the [CHANGELOG](./CHANGELOG.md).
 >
@@ -151,7 +151,7 @@ The `dist/` folder contains packaged `.skill` archives. Drag them into your Clau
 
 ```bash
 ls ~/.claude/skills/ | wc -l
-# Should print 62. Restart Claude Code if you don't see them in /skills.
+# Should print 63. Restart Claude Code if you don't see them in /skills.
 ```
 
 The **core happy-path** skills (the web flow most projects start with):
@@ -1301,6 +1301,13 @@ Inspired by the **[transitions.dev](https://transitions.dev/)** motion library (
 **Output**: `evals/skills/<skill>/` — a frozen plan, the arms, dev and held-out tasks, a rubric, and a `REPORT.md` that recommends **promote**, **trim** or **reject** with the paired difference from control and its 95% CI. The suite stays as the regression eval to rerun on a new model.
 
 **How it works**: preregister first — arms (control, the change, leave-one-out ablations, an empty no-skill placebo, an A/A copy that measures the noise floor) and tasks (real invocations, the description's `Triggers:`, and an overreach task from its `Not for:` that must be declined or routed). `scripts/run.sh` runs every arm blind from an empty folder with no settings, tools or session, k ≥ 2 times, then has judges from two model families score each answer; `scripts/score.py` turns that into a table where a **win** needs a CI above zero *and* a gain above the A/A gap, a missing answer scores 0, and judge disagreement and length bias are printed under it. Tune on the dev set only; read the held-out set once. If the placebo ties control, the skill should go. Method and harness ported from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT); a test runs the harness end to end against stub CLIs.
+
+### `git-flow` — a branching model that holds under many hands
+
+**Input**: a project that ships versioned releases, has several versions in the wild, or has many people and agents working at once; the user's choice, in their words.
+**Output**: `develop` as the integration branch, a required check on every pull request into a long-lived branch, GitHub rulesets with no bypass, a `pre-push` hook, an agent hook, a block in `AGENTS.md`, and runbooks for release, hotfix, back-merge, cherry-pick, support lines and reverts.
+
+**How it works**: opt-in per project, because the author of git-flow himself recommends GitHub flow for a continuously delivered web app. `prd-from-idea` asks *git-flow or free* next to the tracker, and dev-flow does not start the scaffold without the answer; a chosen git-flow must be installed before the first page. The model is [Vincent Driessen's](https://nvie.com/posts/a-successful-git-branching-model/), with each change from the original listed and explained. `scripts/gitflow.py` is the rules as code, copied into the project: only `release/X.Y.Z` and `hotfix/X.Y.Z` enter `main`, a hotfix may not carry unreleased work from `develop`, a release may not ship without everything already on `main`, and the last release must be tagged. The gate runs the default branch's copy, so a pull request cannot rewrite the check that judges it, and the check's name carries its base, so a green earned against `develop` does not open `main`. `verify` reads the live rulesets back and reports every loosening. What no layer can stop (an admin editing the rules, an agent using the user's own account) is written down, not hidden. Never changes `phase`.
 
 ### `vercel-doctor` — cost & performance pre-deploy gate
 

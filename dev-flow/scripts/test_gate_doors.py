@@ -87,7 +87,7 @@ class BothDoors(Fixture):
     def test_both_doors_open_when_every_gate_passes(self) -> None:
         for which in ("set-phase", "append-history"):
             with self.subTest(door=which):
-                self.write(phase="empty")
+                self.write(phase="empty", stack_config={"git_flow": {"model": "free", "user_said": "not under test here"}})
                 with mock.patch.dict(sys.modules, {g: stub(g, True) for g in GATES}):
                     rc, err = self.door(which, "deployed")
                 self.assertEqual(rc, 0, err)

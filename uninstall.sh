@@ -64,6 +64,7 @@ SKILLS=(
   release-intelligence
   ci-speed
   eval-skill
+  git-flow
   copywriting-italiano
 
   # Web stack

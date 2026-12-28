@@ -349,6 +349,30 @@ def ci_line(meta: dict, root: Path) -> str | None:
             "and brings it under 2 min at p50 without letting it lie: ci-speed/scripts/ci_audit.py <owner/repo>")
 
 
+def git_line(meta: dict, root: Path) -> str | None:
+    """Before the first code: that the choice is still open. After it: where work starts, if git-flow was chosen.
+    Silent for `free` and for a project scaffolded before the question existed."""
+    import git_flow_gate
+
+    chosen = git_flow_gate.decision(meta)
+    if chosen.get("model") not in git_flow_gate.MODELS:
+        phase = routing_phase(meta.get("phase"))
+        if phase in phases.PHASES and phases.PHASES.index("prd_drafted") <= phases.PHASES.index(phase) \
+                < phases.PHASES.index("monorepo_initialized"):
+            return ("Git: not decided — ask git-flow or free before the scaffold "
+                    "(references/stack-decisions.md §How the project uses Git)")
+        return None
+    if chosen["model"] != "git-flow":
+        return None
+    dev, main = chosen.get("develop") or "develop", chosen.get("main") or "main"
+    missing = git_flow_gate.missing(root)
+    if missing:
+        return (f"Git: git-flow was chosen but {', '.join(missing)} is missing — nothing checks a pull request. "
+                "Run git-flow's setup")
+    return (f"Git: git-flow — branch from {dev}, pull request to {dev}; {main} takes only release/ and hotfix/ "
+            "(whether GitHub enforces it: gitflow.py verify --repo <owner/name>)")
+
+
 def release_line(meta: dict) -> str | None:
     """The state of an opted-in release, or None. Silent on every project that never enabled the capability —
     `release-intelligence` is opt-in, and a note proposing it to a brochure site would be the thing it exists
@@ -673,6 +697,9 @@ def main() -> int:
         print(note)
         print()
     if (note := debt_line(meta, root)):
+        print(note)
+        print()
+    if (note := git_line(meta, root)):
         print(note)
         print()
     if (note := ci_line(meta, root)):

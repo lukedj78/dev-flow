@@ -331,8 +331,27 @@ def gate_refusal(root: Path, meta: dict, cur_idx: int, new_idx: int, current: st
         if refusal:
             return refusal
 
-    return (wireframes_refusal(root, meta, cur_idx, new_idx, current, requested)
-            or release_refusal(root, meta, cur_idx, new_idx, current, requested))
+    refusal = (wireframes_refusal(root, meta, cur_idx, new_idx, current, requested)
+               or release_refusal(root, meta, cur_idx, new_idx, current, requested))
+    if refusal:
+        return refusal
+
+    # How the project uses Git: asked before the first code, at the crossing only, so a project scaffolded before
+    # this gate existed is not stopped. Once git-flow is chosen, its files must be there from the first page on.
+    first_code = PHASES.index("monorepo_initialized")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import git_flow_gate
+
+    if cur_idx < first_code <= new_idx:
+        refusal = refused(git_flow_gate, "the user's choice between git-flow and free")
+        if refusal:
+            return refusal
+    if new_idx >= PHASES.index("page_generated"):
+        passed, why = git_flow_gate.verify_installed(root, meta)
+        if not passed:
+            return (f"Phase change refused: {current!r} → {requested!r} needs git-flow installed.\n  {why}\n"
+                    + git_flow_gate.remedy_installed(root) + "\n")
+    return None
 
 
 def unknown_phase_refusal(current: object, action: str) -> str:

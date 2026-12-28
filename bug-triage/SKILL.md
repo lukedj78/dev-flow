@@ -1,7 +1,7 @@
 ---
 name: bug-triage
 description: >-
-  Take every bug found on a repository, by a person or by a test agent, from report to decision: one issue per bug, reproduced, severity S1–S4, priority, duplicates and missing information handled, then handed to the agents that fix, with nobody watching, night included. Doubts and serious bugs get a second agent's check; only what is truly delicate waits for the user, with the question to answer. Works on any GitHub repository, and on Linear or Jira in a dev-flow project. Triggers: "ho trovato un bug", "triage", "triage dei bug", "smista i bug", "classifica le issue", "coda dei bug", "quanto è grave", "a test failed, file it", "triage the bug queue", "nightly triage". Not for: fixing the bug (the skill that owns the code), sprints and velocity (`scrum`), a production incident in progress (`release-intelligence`, `vercel-deploy` rollback), a new feature (`prd-from-idea` scope check), reviewing a diff (`spec-review`).
+  Take every bug found on a repository, by a person or by a test agent, from report to decision: one issue per bug, reproduced, severity S1–S4, priority, duplicates and missing information handled, then handed to the agents that fix, with nobody watching, night included. Doubts and serious bugs get a second agent's check; only what is truly delicate waits for the user, with the question to answer. Works on any GitHub repository, and on Linear or Jira in a dev-flow project. Triggers: "ho trovato un bug", "triage", "triage dei bug", "smista i bug", "classifica le issue", "coda dei bug", "quanto è grave", "a test failed, file it", "triage the bug queue", "nightly triage". Not for: fixing the bug (the skill that owns the code), branches and hotfixes (`git-flow`), sprints and velocity (`scrum`), a production incident in progress (`release-intelligence`, `vercel-deploy` rollback), a new feature (`prd-from-idea` scope check), reviewing a diff (`spec-review`).
 ---
 
 # bug-triage — from "it is broken" to a decision
@@ -124,11 +124,14 @@ user. How to schedule it, and the least access it needs: `references/unattended.
   (`write-tests`), the skill that owns the code, a pull request that cites the issue, verification on the app.
 - **Which branch**: decided by *where*, not by severity alone.
 
-  | The bug is | Project with `.github/git-flow/config.json` | Any other project |
+  | The bug is | The project uses git-flow | It does not |
   |---|---|---|
-  | in production, S1 or S2 | `hotfix/X.Y.Z` from `main`, by the project's git-flow runbook | a branch and a pull request to `main` |
+  | in production, S1 or S2 | `hotfix/X.Y.Z` from `main`, by `git-flow/references/runbooks.md` §Hotfix | a branch and a pull request to `main` |
   | anything else | `fix/…` from `develop` | a branch and a pull request to `main` |
 
+  It uses git-flow when `.github/git-flow/config.json` exists; branch names other than these are in that file. A
+  dev-flow project that chose it (`meta.json#stack_config.git_flow`) and lacks the file has not finished `git-flow`'s
+  setup: say so.
 - **Production is failing now**: say so first, and propose the rollback before any fix (`vercel-deploy` rollback
   runbook, `rn-eas-deploy` for an app). It is the user's call.
 - **Sprints**: in a project run with `scrum`, that skill places the triaged issue. It reads severity and priority and

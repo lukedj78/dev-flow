@@ -247,6 +247,8 @@ Then hand the user the rollback runbook from `references/rollback-runbook.md` �
 
 > After a rollback, Vercel turns **off** auto-assignment of production domains. Pushes to the production branch stop going live until you `vercel promote` a deployment.
 
+> **With git-flow** (`meta.json#stack_config.git_flow`): merging a `release/` or `hotfix/` branch into `main` is a push to the production branch, so on a Git-connected project it deploys. To keep this skill's staged step, turn off *Auto-assign Custom Production Domains* (Environments → Production → Branch Tracking) and promote after the smoke test. The production branch must be `main` by name, not "the default branch", which is `develop`.
+
 Someone who rolls back at 2am without knowing that spends the next hour wondering why their fix isn't deploying.
 
 ### Step 11 — Update meta.json + commit

@@ -82,6 +82,7 @@ class Fixture(unittest.TestCase):
         self.arg.write_text(ARGUMENT)
         self.meta_path = self.root / ".workflow/meta.json"
         self.meta_path.write_text(json.dumps({"phase": "design_extracted", "history": [],
+                                              "stack_config": {"git_flow": {"model": "free", "user_said": "not under test here"}},
                                               "stack": {"framework": "expo-rn", "data_residency": "none"}}))
 
     def tearDown(self) -> None:

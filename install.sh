@@ -165,6 +165,7 @@ SKILLS=(
   release-intelligence
   ci-speed
   eval-skill
+  git-flow
   copywriting-italiano
 
   # Web stack (Next.js 16 App Router + shadcn / Base UI / MUI)

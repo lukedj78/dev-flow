@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "generated_by": "scripts/build_skills_registry.py",
-  "skill_count": 62,
+  "skill_count": 63,
   "families": {
     "core": [
       "app-security",
@@ -13,6 +13,7 @@
       "dev-flow",
       "eval-skill",
       "founder-intelligence",
+      "git-flow",
       "prd-from-idea",
       "prd-to-tasks",
       "product-to-agent-skill",
@@ -136,7 +137,7 @@
         "test_triage.py",
         "triage.py"
       ],
-      "skill_md_lines": 144,
+      "skill_md_lines": 147,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -217,6 +218,8 @@
         "debt_tests.py",
         "design_lint_gate.py",
         "founder_gate.py",
+        "git_flow.py",
+        "git_flow_gate.py",
         "init_workflow.py",
         "inventory.py",
         "inventory_gate.py",
@@ -236,6 +239,7 @@
         "test_design_lint_gate.py",
         "test_founder_gate.py",
         "test_gate_doors.py",
+        "test_git_flow_gate.py",
         "test_history.py",
         "test_inventory.py",
         "test_meta_digest.py",
@@ -255,7 +259,7 @@
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 343,
+      "skill_md_lines": 344,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -297,6 +301,24 @@
       "bundle": "dist/founder-intelligence.skill"
     },
     {
+      "name": "git-flow",
+      "family": "core",
+      "role": "operative",
+      "description": "Give a project that needs it the git-flow branching model, and make it hold: `main` is production, work lands on `develop` through pull requests, `release/X.Y.Z` and `hotfix/X.Y.Z` are the only way into `main`, fixes move between lines with cherry-pick. Built on Vincent Driessen's original post and ...",
+      "skill_file": "git-flow/SKILL.md",
+      "references": [
+        "enforcement.md",
+        "model.md",
+        "runbooks.md"
+      ],
+      "scripts": [
+        "gitflow.py",
+        "test_gitflow.py"
+      ],
+      "skill_md_lines": 112,
+      "bundle": "dist/git-flow.skill"
+    },
+    {
       "name": "prd-from-idea",
       "family": "core",
       "role": "discovery",
@@ -310,7 +332,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 457,
+      "skill_md_lines": 461,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -835,7 +857,7 @@
         "rollback-runbook.md"
       ],
       "scripts": [],
-      "skill_md_lines": 319,
+      "skill_md_lines": 321,
       "bundle": "dist/vercel-deploy.skill"
     },
     {
