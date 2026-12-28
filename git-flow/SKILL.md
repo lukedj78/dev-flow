@@ -137,7 +137,8 @@ have to remember it: `show_state.py` compares the two copies. Without dev-flow, 
    `.workflow/meta.json` it still wants `--user-said` and `--protections`.
 2. **Tell the user what changes for them**, from the new keys `setup` prints and the diff of `AGENTS.md`: `merges` is who merges
    ordinary work, `publish` is who tags a release. A new `.github/security-review.json` means that from the merge on agents
-   do not merge without the security review's answer (`app-security`).
+   do not merge without the security review's answer (`app-security`). Run its `change_review.py setup --root <root>` in the same
+   pull request: it adds the reader that can only read.
 3. Pull request to `develop`. After the merge run `verify`. A project already protected stays so; a setting that is new here
    shows as missing, and Step 2.6 says who applies it. For `user`, clicking works too:
    `https://github.com/<owner/name>/settings`, *Pull Requests*: only *Allow merge commits* and *Automatically delete head branches* on.

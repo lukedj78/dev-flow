@@ -64,8 +64,8 @@ wait or to refuse: the gate looks at them.
 When the fix is unsound and also changes a rule, the verdict is `no`: name the rule in the text, so that it is not found only later.
 
 A doubt you can settle by running something is not a verdict: run it. In a dev-flow project a diff over 60 lines of
-logic also gets `spec-review`'s Risk axis, and one that touches sign-in, personal data or payments
-gets `app-security`'s light review (`change-review.md`). Write what you checked, not that it looks good.
+logic also gets `spec-review`'s Risk axis, and every one with code in it
+gets `app-security`'s quick read, with the light review on a doubt (`change-review.md`). Write what you checked, not that it looks good.
 
 **A bug you meet on the way** that is not this one: say it in your answer to whoever called you, with the steps, and it goes through
 `triage.py file`. It is not a reason for a `no`. A hole in security: `bug-triage/references/security.md`, never on the pull request.
