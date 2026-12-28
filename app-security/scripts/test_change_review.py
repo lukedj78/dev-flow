@@ -150,6 +150,31 @@ class Review(Fixture):
         self.assertRegex(two[0], r"^audit/[0-9a-f]{12}$")
 
 
+class Files(Fixture):
+    def test_whole_files_are_read_and_nothing_in_the_repository_moves(self):
+        self.commit({"app/[id]/a.ts": "1", "app/i/a.ts": "2", "lib/b.ts": "3"})
+        self.commit({"lib/b.ts": "4"})
+        (self.root / "lib/b.ts").write_text("not committed")
+        self.git("checkout", "-q", "--detach", "HEAD")
+        before = self.git("for-each-ref") + self.git("status", "--porcelain") + self.git("rev-parse", "HEAD")
+        with self.answers(0):
+            code, text = self.run_it("start", "--files", "app/[id]/a.ts", "lib/b.ts", "--because", "kind: security", "--out", str(self.out))
+        self.assertEqual(code, 0, text)
+        self.assertIn("why: kind: security", text)
+        base = json.loads((self.out / "state.json").read_text())["base"]
+        self.assertEqual(self.git("diff", "--name-status", base, "HEAD").split(), ["A", "app/[id]/a.ts", "A", "lib/b.ts"])
+        self.assertEqual(before, self.git("for-each-ref") + self.git("status", "--porcelain") + self.git("rev-parse", "HEAD"))
+
+    def test_a_file_that_is_not_there(self):
+        self.assertEqual(self.run_it("start", "--files", "nope.ts", "--out", str(self.out))[0], 2)
+
+    def test_a_security_bug_is_reviewed_whatever_it_touches(self):
+        self.commit({"components/hero.tsx": "x"})
+        with self.answers(0):
+            self.assertEqual(self.run_it("start", "--base", "main", "--out", str(self.out))[0], cr.NOTHING)
+            self.assertEqual(self.run_it("start", "--base", "main", "--because", "kind: security", "--out", str(self.out))[0], 0)
+
+
 class Night(Fixture):
     def test_a_day_with_nothing(self):
         self.git("checkout", "-q", "main")

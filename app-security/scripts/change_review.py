@@ -4,6 +4,7 @@
     change_review.py pick   --base origin/develop [--head HEAD]          does this change need it? exit 0 yes, 10 no
     change_review.py start  --base origin/develop --out DIR [--pr 12]    write the prompt, start the clock
     change_review.py start  --night --out DIR                            the same, on what landed in the last 24 hours
+    change_review.py start  --files app/a.ts lib/b.ts --out DIR          the same, on whole files, changed or not
     change_review.py finish --out DIR                                    judge DIR/replies/change.txt, stop the clock
 
 Between `start` and `finish` one agent that did not write the code answers DIR/packets/change.md
@@ -25,6 +26,7 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -134,8 +136,31 @@ def expected(kind: str) -> str:
         "no earlier review on this machine (references/change-review.md has what was measured)"
 
 
-def start(root: Path, base: str | None, head: str, out: Path, night: bool, pr: str | None) -> int:
-    if night:
+def without(root: Path, head: str, files: list[str]) -> str:
+    """A commit equal to `head` without `files`: next to it, those files are all new, so they are read whole. It hangs from
+    no branch, and git throws it away by itself."""
+    there = set(git(root, "ls-tree", "-r", "--name-only", "--full-tree", "-z", head).split("\0"))
+    missing = [f for f in files if f not in there]
+    if missing:
+        raise CannotRun(f"not in {head}: {', '.join(missing)} (paths start from the repository's root)")
+    who = {f"GIT_{x}_{y}": z for x in ("AUTHOR", "COMMITTER") for y, z in (("NAME", "review"), ("EMAIL", "review@localhost"))}
+    with tempfile.TemporaryDirectory() as d:
+        env = {**os.environ, **who, "GIT_INDEX_FILE": str(Path(d) / "index")}
+        sha = ""
+        for args in (["read-tree", head], ["rm", "-q", "-f", "--cached", "--", *(f":(top,literal){f}" for f in files)], ["write-tree"], None):
+            got = subprocess.run(["git", "-C", str(root), *(args or ["commit-tree", sha, "-m", "review"])], env=env, capture_output=True, text=True)
+            if got.returncode:
+                raise CannotRun(f"git {(args or ['commit-tree'])[0]}: {got.stderr.strip()[:300]}")
+            sha = got.stdout.strip()
+    return sha
+
+
+def start(root: Path, base: str | None, head: str, out: Path, night: bool = False, pr: str | None = None,
+          files: list[str] | None = None, because: str | None = None) -> int:
+    chosen = base or head   # whose choice counts: the branch the change goes into, or the code itself
+    if files:
+        base = without(root, head, files)
+    elif night:
         base = git(root, "rev-list", "-1", "--first-parent", "--before=24 hours ago", head).strip()
         if not base:   # a project born today: everything after its first commit. A shallow clone looks the same, and is not
             if git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
@@ -149,29 +174,31 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool, pr: s
     out = out.resolve()
     if out == root.resolve() or root.resolve() in out.parents:
         raise CannotRun("--out must be outside the repository: what is written there may describe an open hole")
-    cfg = config(root, base)
-    reasons = {} if night else why(root, base, head, cfg)
-    if cfg["review"] == "off" or not (night or reasons):
+    cfg = config(root, base if night else chosen)
+    reasons = {} if night or files else why(root, base, head, cfg)
+    if because:
+        reasons[because] = files or []
+    if cfg["review"] == "off" or not (night or files or reasons):
         print("switched off by the project" if cfg["review"] == "off" else "nothing delicate in this change")
         return NOTHING
     for d in ("packets", "replies"):
         (out / d).mkdir(parents=True, exist_ok=True, mode=0o700)
     (out / "replies" / "change.txt").unlink(missing_ok=True)
     got = node(skill() / "diff-review" / "build-packet.cjs", "--repo", str(root), "--base", base, "--head", head,
-               "--out", str(out / "packets" / "change.md"), "--meta", str(out / "meta.json"))
+               "--out", str(out / "packets" / "change.md"), "--meta", str(out / "meta.json"), *(["--no-merge-base"] if files else []))
     if got.returncode == NOTHING:
         print("only documents, tests or generated files: nothing to review")
         return NOTHING
     if got.returncode:
         raise CannotRun(f"build-packet: {(got.stderr or got.stdout).strip()[:500]}")
-    kind = "night" if night else "change"
+    kind = "night" if night else "files" if files else "change"
     state = {"kind": kind, "pr": pr, "base": git(root, "rev-parse", base).strip(), "head": git(root, "rev-parse", head).strip(),
              "why": reasons, "started": time.time()}
     (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
     print(f"start: {'night' if night else 'light'} security review of "
-          f"{'what landed in the last 24 hours' if night else f'pull request {pr}' if pr else 'this change'}")
-    for r, files in reasons.items():
-        print(f"why: {r} — {', '.join(files[:4])}{f' and {len(files) - 4} more' if len(files) > 4 else ''}")
+          f"{'what landed in the last 24 hours' if night else f'{len(files)} file(s), whole' if files else f'pull request {pr}' if pr else 'this change'}")
+    for r, touched in reasons.items():
+        print(f"why: {r}{' — ' if touched else ''}{', '.join(touched[:4])}{f' and {len(touched) - 4} more' if len(touched) > 4 else ''}")
     print(f"expected: {expected(kind)}")
     print(f"packet: {out / 'packets' / 'change.md'}")
     return 0
@@ -234,6 +261,8 @@ def main(argv=None) -> int:
     s = sub.add_parser("start")
     s.add_argument("--base")
     s.add_argument("--night", action="store_true", help="what landed in the last 24 hours, whatever it touches")
+    s.add_argument("--files", nargs="+", help="read these whole, changed or not: paths from the repository's root")
+    s.add_argument("--because", help="review it even if nothing in it looks delicate, and say this as the reason")
     s.add_argument("--pr", help="the pull request's number, for the announcement")
     f = sub.add_parser("finish")
     for x in (p, s):
@@ -247,7 +276,7 @@ def main(argv=None) -> int:
         if a.cmd == "finish":
             return finish(a.root, a.out)
         if a.cmd == "start":
-            return start(a.root, a.base, a.head, a.out, a.night, a.pr)
+            return start(a.root, a.base, a.head, a.out, a.night, a.pr, a.files, a.because)
         cfg = config(a.root, a.base)
         reasons = {} if cfg["review"] == "off" else why(a.root, a.base, a.head, cfg)
         for r, files in reasons.items():

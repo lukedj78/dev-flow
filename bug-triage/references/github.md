@@ -6,14 +6,18 @@ files, written in the project's language; one that holds an email address is ref
 | Step | Command |
 |---|---|
 | Report | `file --title T --body-file B --key e2e/pay.spec.ts:card` |
-| What needs a decision | `queue --limit 20`: `confirmed` (a person removed the label), `answered` (the reporter replied), `new` |
-| Decide | `apply N --severity S3 --evidence reproduced --where production --text-file F [--priority P2] [--second S2] [--needs-person "…"]`; with git-flow, instead of `--where`: `--published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]` |
+| What needs a decision | `queue --limit 20`: `confirmed` (a person removed the label), `answered` (the reporter replied), `new`, `question` |
+| Decide | `apply N --severity S3 --kind data [--area cart] --evidence reproduced --where production --text-file F [--priority P2] [--second S2] [--needs-person "…"]`; with git-flow, instead of `--where`: `--published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]` |
+| Being examined, or not any more | `start N` · `stop N`; without a number, `stop` clears every one |
+| Fixed already, not out yet | `apply` … `--fixed-by <commit> --release 1.0.2 --tell "<words for the reporter>"` |
+| Kind and area only | `label N --kind data --area cart` |
 | Ask the reporter | `info N --text-file F` |
 | Duplicate | `duplicate N --of M --text-file F --second-agrees` closes it; without the flag it is only marked |
 | Close what nobody answered, or what a release has now fixed | `tidy` |
 | What stops a release | `blockers`: exit 3 when there is something |
 | The hotfix is published | `shipped N --commit <its merge commit>` closes the issue |
-| Not a bug | `other N --label question`, a label the repository already has |
+| A question | `answer N --text-file F --source docs/PRD.md:41 [--user-said "…"]`, or `answer N --ask "…"` |
+| A request | `other N --label enhancement`, a label the repository already has |
 | Security | `file --security …`, and `hold N` when it is already on a public issue: `references/security.md` |
 | The person's answer | `confirm N --user-said "…" [--severity S2] [--priority P1]`, or `confirm N --on-github` |
 | The agents' lane | `ready [--json]` |
@@ -31,13 +35,11 @@ gh api -X GET search/issues -f q='repo:O/N is:issue "the error text"' --jq '.ite
 ## What the queue takes
 
 Open issues with no severity that carry the bug label or the Bug type, plus the ones nobody has classified at all (no
-label, no type, no milestone). An issue with other labels, a scrum task for example, is not read.
+label, no type, no milestone), and the ones labelled `question`. An issue with other labels, a scrum task for example, is not read.
 
 ## Labels
 
-The repository's own spelling wins (`severity::3`, `sev3`, `P2`…), then `meta.json#scrum`, then `severity: S3` and
-`priority: P2`, created when missing. Two are this skill's: `triage: to confirm` and `triage: needs info`. State lives
-in the labels, and in a comment that starts with a hidden marker; a marker written by someone without write access is
+All of them, with what each means: `references/labels.md`. State lives in the labels, and in a comment that starts with a hidden marker; a marker written by someone without write access is
 ignored.
 
 ## No answer

@@ -21,6 +21,17 @@ python3 <skills>/app-security/scripts/change_review.py pick --base origin/develo
 Exit 0: delicate, and it prints which files and why. Exit 10: nothing delicate, say nothing and go on. It reads names
 and changed lines, so it can miss: if you know that a change touches who may see what, review it anyway.
 
+**A bug marked `kind: security` counts as delicate, whatever it touches.** Two moments, both from `bug-triage` and `bug-fix`:
+
+- **At the end of the triage**, on the files the hole goes through, because the same mistake is often made elsewhere. There is
+  no change to read yet, so it reads whole files:
+  `change_review.py start --files <path> <path> --because "kind: security" --out <folder>`. Name the files that do the same
+  job as the faulty one too, up to about ten.
+- **On its fix**: `start --base … --pr … --because "kind: security"`.
+
+What these find is filed with the key that `finish` prints. It begins with `audit/`, and a bug with such a key starts no other
+review: otherwise one hole would call the next without end.
+
 ## Steps
 
 1. **Start.** `change_review.py start --base origin/develop --pr <N> --out <folder outside the repository>`. It writes

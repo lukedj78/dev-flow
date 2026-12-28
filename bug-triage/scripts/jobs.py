@@ -64,9 +64,9 @@ FALLBACK = (" If the skill is not among yours, clone {source} outside the reposi
             "`{skill}/SKILL.md`.")
 
 
-EVENTS = {"github": "issue opened",
-          "jira": "a Jira Automation rule, work item created, that calls this job (references/schedulers.md)",
-          "linear": "Linear's issue-created event, where the scheduler listens to it (references/schedulers.md)"}
+EVENTS = {"github": "issue opened, and issue comment created where the scheduler has it (references/schedulers.md)",
+          "jira": "a Jira Automation rule, work item created or commented, that calls this job (references/schedulers.md)",
+          "linear": "Linear's issue and comment created events, where the scheduler listens to it (references/schedulers.md)"}
 
 
 SECRETS = {"jira": ["JIRA_EMAIL", "JIRA_API_TOKEN"], "linear": ["LINEAR_API_KEY"]}
@@ -250,7 +250,7 @@ def head(root: Path, job: str) -> list:
     lines = [f"name: {NAME[job]}", "on:", "  schedule:", f"    - cron: '{times(r, job)}'",
              f"      timezone: {json.dumps(r['tz'])}", "  workflow_dispatch:"]
     if "new-issue" in wanted(r, job) and provider(root) == "github":
-        lines += ["  issues:", "    types: [opened]"]
+        lines += ["  issues:", "    types: [opened]", "  issue_comment:", "    types: [created]"]
     return lines
 
 
@@ -302,7 +302,11 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
     lines = head(root, job) + ["permissions:", "  contents: read"] + ([] if fixes else ["  issues: write"]) + \
              (["  pull-requests: read"] if job == "board" else []) + \
              (["  statuses: write"] if job == "security" else ["  statuses: read"] if job == "triage" else [])
-    lines += ["concurrency:", f"  group: {name}", "jobs:", f"  {job}:", "    runs-on: ubuntu-latest",
+    # of all the comments, only the reply somebody is waiting for
+    reply = ["    if: \"github.event_name != 'issue_comment' || (!github.event.issue.pull_request && github.event.comment.user.type "
+             "!= 'Bot' && contains(github.event.issue.labels.*.name, 'triage: needs info'))\""]
+    lines += ["concurrency:", f"  group: {name}", "jobs:", f"  {job}:",
+              *(reply if any("issue_comment" in x for x in lines) else []), "    runs-on: ubuntu-latest",
               f"    timeout-minutes: {180 if job in ('fix', 'test') else 60}", "    env:", f"      GH_TOKEN: {token}",
               "      BUG_TRIAGE_UNATTENDED: '1'", *(f"      {x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), [])),
               "    steps:", "      - uses: actions/checkout@v6", "        with:"]
@@ -326,6 +330,8 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
     when = ["        if: steps.work.outputs.any == 'yes'"]
     lines += [f"      - run: {json.dumps(install)}", *when, f"      - run: {json.dumps(run)}", *when, "        env:",
               f"          {secret}: ${{{{ secrets.{secret} }}}}", f"          PROMPT: {json.dumps(prompt)}"]
+    if job == "triage":   # an agent that died half way must not leave a bug marked as being examined
+        lines += ["      - run: " + ask.format("stop"), "        if: always() && steps.work.outputs.any == 'yes'"]
     return "\n".join(lines)
 
 
