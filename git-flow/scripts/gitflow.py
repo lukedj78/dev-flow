@@ -56,6 +56,9 @@ CONFIG = f"{PROJECT_DIR}/config.json"
 WORKFLOW = ".github/workflows/git-flow.yml"
 ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status posted by hand
 RULESET = "git-flow: "
+# One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
+# compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
+VERSION = 1
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -921,12 +924,30 @@ def chosen(root: Path, user_said: str, protections: str | None = None) -> dict:
     return {**{k: d[k] for k in ("main", "develop", "user_said") if d.get(k)}, **({"protections": by} if by else {})}
 
 
+def installed_version(script: Path) -> int:
+    """The version of a copy of this file; 0 for one older than the numbers."""
+    m = re.search(r"^VERSION = (\d+)", script.read_text(encoding="utf-8"), re.M)
+    return int(m.group(1)) if m else 0
+
+
 def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
     notes = []
     existing = root / CONFIG
-    if existing.is_file():
+    update = existing.is_file()
+    if update:
+        had = installed_version(root / SCRIPT) if (root / SCRIPT).is_file() else 0
+        if had > VERSION:
+            raise SystemExit(f"refused: the project has git-flow version {had}, this skill is {VERSION}: update the skill first")
+        old = json.loads(existing.read_text(encoding="utf-8"))
+        new = {k: v for k, v in cfg.items() if k not in old}
+        ignored = [x for k in ("topic_prefixes", "required_checks") for x in cfg[k] if x not in old.get(k, cfg[k])]
         # a re-run never loosens what was chosen; who turns the protections on is the user's latest answer
-        cfg = {**cfg, **json.loads(existing.read_text(encoding="utf-8")), "protections": cfg["protections"]}
+        cfg = {**cfg, **old, "protections": cfg["protections"]}
+        notes.append(f"git-flow version {had} -> {VERSION}" if had < VERSION else f"git-flow is already version {VERSION}")
+        if new:
+            notes.append(f"new in {CONFIG}, tell the user what each one changes: {json.dumps(new, ensure_ascii=False)}")
+        if ignored:
+            notes.append(f"{CONFIG} was kept as it is, so these did nothing: {', '.join(ignored)}. Change them in that file")
     settings = confined(root, ".claude/settings.json")
     try:
         data = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
@@ -981,7 +1002,8 @@ def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
     elif cfg["approvals"]:
         notes.append("no --owners: nobody is asked to review a change to the enforcement files")
 
-    notes.append(f"nothing is enforced yet: merge these files into {cfg['develop']}, then "
+    notes.append(f"merge these files into {cfg['develop']}, then `verify`: it names what GitHub still lacks" if update else
+                 f"nothing is enforced yet: merge these files into {cfg['develop']}, then "
                  + ("the agent runs `protect --apply --agent`, which also makes it the default branch"
                     if cfg["protections"] == "agent" else "the user makes it the default branch and runs `protect --apply`")
                  + ", and `verify`")
