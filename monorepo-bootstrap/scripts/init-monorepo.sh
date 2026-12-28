@@ -2,8 +2,8 @@
 # init-monorepo.sh — scaffold the turborepo monorepo root
 #
 # Writes: pnpm-workspace.yaml, turbo.json, root package.json, packages/typescript-config/,
-# .gitignore, .npmrc, README.md, empty apps/ directories,
-# and the shared, api and design package skeletons.
+# .gitignore, .npmrc, README.md, and empty apps/ + packages/ directories.
+# Then the skeletons of packages/shared, packages/api and (with mobile) packages/design.
 # No tsconfig.base.json at root — see packages/typescript-config/ below (Turborepo's own pattern).
 # Idempotent: re-running detects existing files and skips them.
 #
