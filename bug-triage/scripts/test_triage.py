@@ -408,6 +408,57 @@ class Security(Base):
         self.assertIn("NOT CHECKED", err.getvalue())
 
 
+class NightReview(unittest.TestCase):
+    """The report says that the security review ran, and how long it took. Never what it found."""
+
+    def setUp(self):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root, self.statuses = Path(d.name), {"b" * 40: [], "a" * 40: []}
+        (self.root / ".github").mkdir()
+        self.job('["triage", "security"]')
+        self.t = tr.Tracker("o/r", api=self.api)
+        self.now = tr.when(NOW)
+
+    def job(self, jobs):
+        (self.root / ".github" / "bug-jobs.json").write_text('{"jobs": %s}' % jobs)
+
+    def api(self, method, path, body=None):
+        path = path[len("repos/o/r/"):].split("?")[0]
+        if method == "POST":
+            self.statuses[path.split("/")[1]].append({**body, "created_at": self.now.strftime("%Y-%m-%dT%H:%M:%SZ")})
+        elif path == "commits":
+            return [{"sha": x} for x in self.statuses]
+        elif path.endswith("/statuses"):
+            return self.statuses[path.split("/")[1]]
+        else:
+            return {"sha": next(x for x in self.statuses if x.startswith(path.split("/")[1]))}
+
+    def ran(self, commit, minutes, hour):
+        self.now = self.now.replace(hour=hour)
+        return tr.reviewed(self.t, commit, 5, int(self.now.timestamp()) - minutes * 60, self.now)
+
+    def test_when_it_ran_how_long_and_the_time_before(self):
+        self.assertIn("no trace", tr.review_lines(self.t, self.root, 24, self.now))
+        self.ran("aaaaaaa", 3, 1)
+        self.ran("bbbbbbb", 9, 2)
+        said = tr.review_lines(self.t, self.root, 24, self.now)
+        self.assertIn("5 commits read in 9 min, up to bbbbbbbbb (the time before: 5 commits read in 3 min)", said)
+        late = self.now.replace(month=12, day=30)
+        self.assertIn("no trace", tr.review_lines(self.t, self.root, 24, late))
+
+    def test_nothing_is_asked_without_the_job(self):
+        self.job('["triage"]')
+        self.t.api = None
+        self.assertEqual(tr.review_lines(self.t, self.root), "")
+        self.assertEqual(tr.review_lines(self.t, self.root / "none"), "")
+
+    def test_the_start_is_a_real_one(self):
+        with self.assertRaises(tr.Refused):
+            tr.reviewed(self.t, "aaaaaaa", 5, 12, self.now)
+
+
 FLOW = {"main": "main", "develop": "develop"}
 
 

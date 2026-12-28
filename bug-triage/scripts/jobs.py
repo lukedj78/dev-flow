@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """jobs.py — what runs by itself in a project: triage, fixes, the morning check of the board, the night test of the app,
-the check of the published version. Asked once, created on a yes, never forgotten.
+the nightly security review, the check of the published version. Asked once, created on a yes, never forgotten.
 
     jobs.py status  [--root R]                           what is still to do (exit 1 when something is)
-    jobs.py decide  --answer yes --jobs triage,fix[,board][,test][,live] --user-said "…" [--where claude|github-actions|<name>]
+    jobs.py decide  --answer yes --jobs triage,fix[,board][,test][,security][,live] --user-said "…" [--where claude|github-actions|<name>]
                     [--at 02:07 --tz Europe/Rome] [--new-issues|--no-new-issues]
                     [--when live="07:15,19:15 mon-fri"]  the hours and days of one job, instead of every night
                                                          the user's answer; a new answer replaces the old one
@@ -35,13 +35,13 @@ import triage as tr  # noqa: E402
 Refused = tr.Refused
 RECORD = ".github/bug-jobs.json"
 SKILL = {"triage": "bug-triage", "fix": "bug-fix", "board": "scrum", "test": "release-testing",
-         "live": "bug-triage"}
-NAME = {**SKILL, "board": "board-check", "test": "night-test", "live": "production-check"}
+         "security": "app-security", "live": "bug-triage"}
+NAME = {**SKILL, "board": "board-check", "test": "night-test", "security": "night-security", "live": "production-check"}
 ALWAYS = ("triage", "fix")
-# hours from the triage: what the test files is triaged the same night, the fix finds its lane full, the board the night's work
-AFTER = {"test": -2, "live": -1, "triage": 0, "fix": 1, "board": 5}
+# hours from the triage: what the review and the test file is triaged the same night, the fix finds its lane full, the board the night's work
+AFTER = {"security": -3, "test": -2, "live": -1, "triage": 0, "fix": 1, "board": 5}
 WHAT = {"triage": "the automatic triage", "fix": "the automatic fixes", "board": "the morning check of the board",
-        "test": "the night test of the app", "live": "the check of the published version"}
+        "test": "the night test of the app", "security": "the nightly security review", "live": "the check of the published version"}
 DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 SOURCE = "https://github.com/lukedj78/dev-flow"
 PROMPTS = {
@@ -56,6 +56,9 @@ PROMPTS = {
     "test": "Use the `release-testing` skill on `{repo}`, unattended, by its `references/unattended.md`. If nothing landed "
             "on the integration branch in the last 24 hours, say so and stop. Never push code, never test on production. "
             "Finish with the report.",
+    "security": "Use the `app-security` skill on `{repo}`, unattended, by its `references/unattended.md`. If nothing landed on "
+                "the integration branch in the last 24 hours, say so and stop. Read only: never push code, never start the full "
+                "audit or Strix. Finish with the report.",
 }
 FALLBACK = (" If the skill is not among yours, clone {source} outside the repository and follow its "
             "`{skill}/SKILL.md`.")
@@ -138,9 +141,10 @@ def rules(job: str) -> bool:
 
 
 def offered(root: Path) -> list:
-    """The jobs that make sense here: the board where scrum has set one up, the test on a dev-flow project,
-    the check of the published version once there is one."""
-    extra = {"board": bool(tracker(root).get("project")), "test": (root / ".workflow" / "meta.json").is_file(),
+    """The jobs that make sense here: the board where scrum has set one up, the test and the security review on a
+    dev-flow project, the check of the published version once there is one."""
+    ours = (root / ".workflow" / "meta.json").is_file()
+    extra = {"board": bool(tracker(root).get("project")), "test": ours, "security": ours,
              "live": meta(root).get("phase") == "deployed"}
     return [*ALWAYS, *(job for job, fits in extra.items() if fits and rules(job))]
 
@@ -296,19 +300,23 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
     # a pull request opened with GITHUB_TOKEN starts no CI, so the gate would wait for checks that never run
     token = "${{ secrets.BUG_FIX_TOKEN }}" if fixes else "${{ github.token }}"
     lines = head(root, job) + ["permissions:", "  contents: read"] + ([] if fixes else ["  issues: write"]) + \
-             (["  pull-requests: read"] if job == "board" else [])
+             (["  pull-requests: read"] if job == "board" else []) + \
+             (["  statuses: write"] if job == "security" else ["  statuses: read"] if job == "triage" else [])
     lines += ["concurrency:", f"  group: {name}", "jobs:", f"  {job}:", "    runs-on: ubuntu-latest",
               f"    timeout-minutes: {180 if job in ('fix', 'test') else 60}", "    env:", f"      GH_TOKEN: {token}",
               "      BUG_TRIAGE_UNATTENDED: '1'", *(f"      {x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), [])),
               "    steps:", "      - uses: actions/checkout@v6", "        with:"]
     lines += ["          fetch-depth: 0", f"          token: {token}"] if fixes else \
-             ["          persist-credentials: false"] + (["          fetch-depth: 0"] if job in ("test", "triage") else [])
+             ["          persist-credentials: false"] + (["          fetch-depth: 0"] if job in ("test", "security", "triage") else [])
     lines += [f'      - run: git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow"']
     ask = 'python3 "$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py" {} --repo "$GITHUB_REPOSITORY"'
     first = (["todo=$(" + ask.format("ready") + ")", "left=$(" + ask.format("doing") + ")"] if fixes else
              [ask.format("tidy"), "todo=$(" + ask.format("queue") + ")", "left="])
-    if job == "test":   # a day with nothing new is not tested again. The checkout is the default branch
+    if job in ("test", "security"):   # a day with nothing new is not tested again. The checkout is the default branch
         first = ["todo=$(git log -1 --since='24 hours ago' --format=%h)", "left="]
+    if job == "security":   # the log of a public repository is public, and so would be whatever the agent finds
+        first = ["""if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != "true" ]; then""",
+                 '  echo "::error::a public repository: run this review where the log is private"; exit 1; fi', *first]
     if job == "board":   # the plain moves need no agent. A tracker that cannot be read fails the run, which GitHub reports
         first = ['found=$(python3 "$RUNNER_TEMP/dev-flow/scrum/scripts/flow.py" . --repo "$GITHUB_REPOSITORY" check --apply)',
                  'echo "$found"', "left=",
@@ -338,7 +346,7 @@ def main(argv=None) -> int:
     sub.add_parser("status")
     d = sub.add_parser("decide")
     d.add_argument("--answer", required=True, choices=("yes", "no", "later"))
-    d.add_argument("--jobs", type=lambda x: x.split(","), help="with --answer yes: triage,fix,board,test,live")
+    d.add_argument("--jobs", type=lambda x: x.split(","), help="with --answer yes: triage,fix,board,test,security,live")
     d.add_argument("--when", action="append", default=[], metavar='JOB="HH:MM[,HH:MM] [mon-fri]"',
                    help="the hours and days of one job; without it, every day around --at")
     d.add_argument("--user-said", required=True)

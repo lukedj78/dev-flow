@@ -169,6 +169,24 @@ class Jobs(unittest.TestCase):
         self.assertIn("git log -1 --since='24 hours ago'", test)
         self.assertIn("fetch-depth: 0", test)
 
+    def test_the_security_review_reads_and_never_in_a_public_log(self):
+        self.board()
+        self.installed = ("security",)
+        self.assertIn("nightly security review", jobs.todo(self.root))
+        jobs.decide(self.root, "yes", "sì", jobs=["triage", "security"], **{**YES, "where": "github-actions"})
+        got = {x["job"]: x for x in jobs.show(self.root, "o/n")}["security"]
+        self.assertEqual((got["cron"].split()[2], got["also_on"]), ("23", None))
+        self.assertIn("app-security/SKILL.md", got["prompt"])
+        text = jobs.workflow(self.root, "security", "i", 'a "$PROMPT"', "KEY")
+        self.assertIn("  contents: read\n  issues: write\n  statuses: write\n", text)
+        self.assertLess(text.index("exit 1"), text.index("git log -1 --since"))
+        self.assertIn("--jq .private", text)
+        self.assertIn("fetch-depth: 0", text)
+        self.assertIn("persist-credentials: false", text)
+        self.installed = ()
+        with self.assertRaises(jobs.Refused):
+            jobs.decide(self.root, "yes", "sì", jobs=["security"], **YES)
+
     def test_the_published_version_is_proposed_once_there_is_one(self):
         (self.root / ".workflow").mkdir()
         path = self.root / ".workflow" / "meta.json"
