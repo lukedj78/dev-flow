@@ -3,14 +3,22 @@
 
     triage.py file    --repo O/N --title T --body-file B --key K   a tester, person or agent, reports a bug once per key
     triage.py queue   --repo O/N [--limit 20]            what still needs a decision, oldest first (reads only)
-    triage.py apply   N --repo O/N --severity S3 --evidence reproduced --where production --text-file F
+    triage.py start   N --repo O/N                       the examination begins: `triage: in progress`, off by itself at the end
+    triage.py stop    [N] --repo O/N                     it ends with no decision; without N, every one a run left behind
+    triage.py apply   N --repo O/N --severity S3 --kind data [--area cart [--new-area]]
+                      --evidence reproduced --where production --text-file F
                       [--priority P2] [--second S2] [--needs-person "what has to be decided"]
                       with git-flow, instead of --where, what each version did:
                       --published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]
+                      fixed already and waiting for a version: --fixed-by <commit> --release 1.2.1 --tell "for the reporter"
+    triage.py label   N --repo O/N --kind data [--area cart]   only the kind and the area, on a bug already decided or closed
     triage.py info    N --repo O/N --text-file F         ask the reporter for what is missing
     triage.py duplicate N --of M --repo O/N --text-file F [--second-agrees]
     triage.py tidy    --repo O/N                         close what nobody answered in 20 days
-    triage.py other   N --repo O/N --label question      not a bug: an existing label takes it out of the queue
+    triage.py other   N --repo O/N --label enhancement   not a bug: an existing label takes it out of the queue
+    triage.py answer  N --repo O/N --text-file F --source docs/PRD.md:41 [--user-said "…"]
+                                                         a question: answered with the line that says so, and closed
+    triage.py answer  N --repo O/N --ask "the question, and what I would do"   nothing written says it: the user decides
     triage.py hold    N --repo O/N                       security: a person looks at it, nothing is said in public
     triage.py confirm N --repo O/N (--user-said "…" | --on-github) [--severity S2] [--priority P1]
     triage.py ready   --repo O/N [--json]                the agents' lane: what a fix can start on, worst first
@@ -48,8 +56,14 @@ from pathlib import Path
 PRIORITY = {"S1": "P0", "S2": "P1", "S3": "P2", "S4": "P3"}
 SERIOUS = ("S1", "S2")
 CONFIRM, INFO = "triage: to confirm", "triage: needs info"
+BUSY = "triage: in progress"  # somebody is examining it
+BUSY_FOR = timedelta(hours=2)  # with nothing new on the issue since: that run is dead
 DOING = "fix: in progress"  # bug-fix took it
 PUBLISH = "fix: ready to publish"  # a security fix that waits, private, for the user's yes
+# the first one that fits, in this order; what each means is in SKILL.md
+KINDS = ("security", "data", "performance", "interface", "function")
+TAG = re.compile(r"(kind|area)\s*(?:::?|/)\s*(.+)", re.I)
+AREA = re.compile(r"[^\W_]+(?:-[^\W_]+)*")
 COLORS = {"S1": "b60205", "S2": "d93f0b", "S3": "fbca04", "S4": "c5def5"}
 EVIDENCE = ("reproduced", "logs", "code")
 STALE_DAYS = 20
@@ -109,6 +123,16 @@ class Tracker:
 
     def bug_label(self) -> str:
         return self._own([self.scrum.get("bug_label"), "bug", "type: bug", "type::bug", "kind/bug"], "bug")
+
+    def kind_label(self, k: str) -> str:
+        return self._own([f"kind: {k}", f"kind:{k}", f"kind/{k}", f"kind::{k}"], f"kind: {k}")
+
+    def areas(self) -> dict[str, str]:
+        """The parts of the app this project already names, and the label each one has."""
+        return areas_in(self.labels.values())
+
+    def question_label(self) -> str:
+        return self._own(["question", "type: question", "type::question", "kind/question"], "question")
 
     def _own(self, names: list, default: str) -> str:
         for n in names:
@@ -275,6 +299,12 @@ class Vault(Tracker):
         self.add(n, [self.ensure(self.code[:50], "bfd4f2")])
         return f"{self.ID}{n}"
 
+    def areas(self) -> dict[str, str]:
+        """The labels here belong to every project of the owner: only the ones on this project's own issues count, and the
+        names its public repository uses, written the way a new label is."""
+        there = {a: f"area: {a}" for a in areas_in(Tracker(self.code, api=self.api).labels.values())}
+        return {**there, **areas_in(x["name"] for i in self.open_issues() for x in i["labels"])}
+
     def link(self, n: str) -> str:
         return f"https://github.com/{self.repo}/issues/{n[len(self.ID):]}"
 
@@ -338,6 +368,23 @@ def names_of(issue: dict) -> set:
     return {x["name"].lower() for x in issue.get("labels", [])}
 
 
+def tag(label: str) -> tuple[str, str] | None:
+    """(kind | area, its name) of a label, however the repository spells it. `kind/bug` is not one of our kinds."""
+    m = TAG.fullmatch(label)
+    if not m:
+        return None
+    what, name = m.group(1).lower(), re.sub(r"\s+", "-", m.group(2).strip().lower())
+    return (what, name) if what == "area" or name in KINDS else None
+
+
+def areas_in(labels) -> dict[str, str]:
+    return {t[1]: x for x in labels for t in [tag(x)] if t and t[0] == "area"}
+
+
+def tag_of(issue: dict, what: str) -> str | None:
+    return next((t[1] for x in issue["labels"] for t in [tag(x["name"])] if t and t[0] == what), None)
+
+
 def when(stamp: str) -> datetime:
     return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
@@ -370,9 +417,20 @@ def flow_of(root: Path) -> dict | None:
     return {"main": cfg.get("main", "main"), "develop": cfg.get("develop", "develop")}
 
 
-def placed(where: str | None, published: str | None, develop: str | None, fixed_by: str | None, flow: dict | None) -> dict:
+def placed(where: str | None, published: str | None, develop: str | None, fixed_by: str | None, flow: dict | None,
+           release: str | None = None, tell: str | None = None) -> dict:
     """Where the bug is. With git-flow it is not an opinion: it follows from what the two versions did."""
+    coming = {}
+    if release or tell:
+        if not (release and tell and tell.strip() and fixed_by) or where == "unreleased" or EMAIL.search(tell):
+            raise Refused("a bug users have, whose fix is merged and not out yet, takes three things: --fixed-by <commit>, "
+                          "--release <the version it comes with>, --tell \"<what to say to the reporter once it is out>\"")
+        if not re.fullmatch(r"v?\d+(\.\d+)+[\w.+-]*", release):
+            raise Refused(f"{release!r} is not a version")
+        coming = {"release": release, "tell": tell.strip(), "fixed_in": fixed_by, "fixed_by": fixed_by}
     if not flow:
+        if coming and where and re.fullmatch(r"[0-9a-f]{7,40}", fixed_by):
+            return {"where": where, **coming}
         if published or develop or fixed_by:
             raise Refused("--published, --develop and --fixed-by are for a project with .github/git-flow/config.json: "
                           "here there is one line, use --where")
@@ -391,13 +449,15 @@ def placed(where: str | None, published: str | None, develop: str | None, fixed_
     there, here = bool(old) and old.group(2) == "broken", new.group(2) == "broken"
     if not there and not here:
         raise Refused("it works on both versions, so it is not reproduced: ask the reporter (`info`)")
-    if fixed_by and here:
+    if coming and not there:
+        raise Refused("--release is for a bug the published version has")
+    if fixed_by and here and not coming:
         raise Refused("--fixed-by with --develop broken: that commit did not fix it")
     out = {"where": "production" if there else "unreleased", "published": published, "develop": develop}
     if not here:   # broken for users, already right in develop
         out["fixed_in"] = fixed_by or new.group(1)
         out["fixed_by"] = fixed_by
-    return out
+    return {**out, **coming}
 
 
 def contains(t: Tracker, branch: str, commit: str) -> bool:
@@ -409,11 +469,11 @@ def contains(t: Tracker, branch: str, commit: str) -> bool:
 
 # --- the commands ---------------------------------------------------------------------------------------------
 def queue(t: Tracker) -> dict:
-    """new · answered (the reporter replied) · confirmed (a person removed `to confirm` on GitHub)."""
-    out: dict = {"new": [], "answered": [], "confirmed": []}
+    """new · answered (the reporter replied) · confirmed (a person removed `to confirm` on GitHub) · question (to answer)."""
+    out: dict = {"new": [], "answered": [], "confirmed": [], "question": []}
     bug = t.bug_label().lower()
     for i in t.open_issues():
-        have = names_of(i)
+        have = names_of(i) - {BUSY}   # a run that died leaves it, and the bug still needs a decision
         if CONFIRM in have or "duplicate" in have:
             continue
         if INFO in have:
@@ -424,6 +484,8 @@ def queue(t: Tracker) -> dict:
         elif t.severity_of(i):
             if not t.priority_of(i) and t.own_comment(i["number"]):
                 out["confirmed"].append(i)
+        elif is_question(t, i):
+            out["confirmed" if t.own_comment(i["number"], kind="question") else "question"].append(i)
         else:
             kind = ((i.get("type") or {}).get("name") or "").lower()
             if bug in have or kind == "bug" or not (have or kind or i.get("milestone")):
@@ -431,14 +493,126 @@ def queue(t: Tracker) -> dict:
     return out
 
 
+def is_question(t: Tracker, i: dict) -> bool:
+    have = names_of(i)
+    return t.question_label().lower() in have and t.bug_label().lower() not in have and not t.severity_of(i)
+
+
+def cited(source: str, root: Path) -> str:
+    """The line an answer rests on, read here and not retyped. Only from a file git already has: an issue may be public."""
+    m = re.fullmatch(r"([^:]+):(\d+)", source)
+    if not m:
+        raise Refused("--source is file:line, the line that answers")
+    r = subprocess.run(["git", "-C", str(root), "ls-files", "--error-unmatch", "--", m.group(1)], capture_output=True)
+    if r.returncode:
+        raise Refused(f"{m.group(1)} is not a file of this repository: only what is written there can answer")
+    lines = (root / m.group(1)).read_text(encoding="utf-8").splitlines()
+    quote = lines[int(m.group(2)) - 1].strip() if 0 < int(m.group(2)) <= len(lines) else ""
+    if not quote:
+        raise Refused(f"{source} is empty")
+    if EMAIL.search(quote):
+        raise Refused(f"{source} holds an email address")
+    return quote
+
+
+def answer(t: Tracker, n, text: str | None, source: str | None, root: Path, ask: str | None = None,
+           words: str | None = None) -> str:
+    i = t.issue(n)
+    if t.severity_of(i):
+        raise Refused(f"{ref(n)} is a triaged bug: its question is `confirm`")
+    asked = t.own_comment(n, kind="question")
+    off = [INFO, BUSY, t.bug_label()]
+    if ask is not None:
+        if not ask.strip() or EMAIL.search(ask):
+            raise Refused("--ask is one line, the question and what you would do, with no email address in it")
+        if CONFIRM in names_of(i):
+            raise Refused(f"{ref(n)} was asked already: it waits for the user")
+        t.say(n, {"kind": "question", "decide": ask}, f"**?** {ask}")
+        t.add(n, [t.ensure(t.question_label(), "d876e3"), t.ensure(CONFIRM, "d93f0b")])
+        t.drop(n, i, off)
+        return f"{ref(n)} waits for the user: {ask}"
+    if not (text and source):
+        raise Refused("--text-file and --source file:line, or --ask when nothing written answers it")
+    if words is None and CONFIRM in names_of(i):
+        raise Refused(f"{ref(n)} waits for the user's answer")
+    if words is None and not asked and i.get("state_reason") == "reopened":
+        raise Refused(f"{ref(n)} was reopened: the last answer was not enough. --ask")
+    quote = cited(source, root)
+    t.say(n, {"kind": "answer", "source": source}, f"{text}\n\n> {quote}\n\n`{source}`")
+    t.add(n, [t.ensure(t.question_label(), "d876e3")])
+    t.drop(n, i, [*off, CONFIRM])
+    t.move(n, "done")
+    return f"{ref(n)} answered from {source}, and closed"
+
+
+def busy(i: dict, now: datetime | None = None) -> bool:
+    return BUSY in names_of(i) and (now or datetime.now(timezone.utc)) - when(i["updated_at"]) < BUSY_FOR
+
+
+def start(t: Tracker, n, now: datetime | None = None) -> str:
+    """Whoever looks at the issue sees that it is being examined, and a second run leaves it alone."""
+    i = t.issue(n)
+    if busy(i, now):
+        raise Refused(f"another run is examining {ref(n)}: take the next one. If you know that run is dead: `stop {n}`, then start")
+    if t.severity_of(i) and t.priority_of(i) and CONFIRM not in names_of(i):
+        raise Refused(f"{ref(n)} is already triaged")
+    t.drop(n, i, [BUSY])   # left by a dead run: off and on again, so that the two hours start now
+    t.add(n, [t.ensure(BUSY, "fef2c0")])
+    return f"{ref(n)} is being examined"
+
+
+def stop(t: Tracker, n=None, dead_only: bool = False, now: datetime | None = None) -> list:
+    out = []
+    for i in [t.any_issue(n)] if n else t.open_issues():
+        if BUSY in names_of(i) and not (dead_only and busy(i, now)):
+            t.drop(i["number"], i, [BUSY])
+            out.append(i["number"])
+    return out
+
+
+def tags(t: Tracker, i: dict, kind: str | None, area: str | None, new_area: bool, users_have_it: bool) -> tuple[list, list]:
+    """The labels to add and the ones they replace. An issue has one kind and at most one area."""
+    add, old = [], []
+    if kind == "security" and users_have_it and not isinstance(t, Vault) and code_is_public(t):
+        raise Refused(f"a hole users have, and the code is public: the label would tell everyone. `hold {i['number']}`, then "
+                      f"`file --security --key issue-{i['number']}` (references/security.md)")
+    if area:
+        area, known = re.sub(r"\s+", "-", area.strip().lower()), t.areas()
+        if not AREA.fullmatch(area) or len(area) > 30:
+            raise Refused(f"{area!r} is not an area: one or two words, as the users of the app call that part")
+        if area not in known and not new_area:
+            raise Refused(f"no area {area!r} here. Take one of these when it fits: {', '.join(sorted(known)) or '(none yet)'}. "
+                          "Only when none does: --new-area")
+    for what, name in (("kind", kind), ("area", area)):
+        if name:
+            label = t.kind_label(name) if what == "kind" else known.get(name, f"area: {name}")
+            add.append(t.ensure(label, "1d76db" if what == "kind" else "bfdadc"))
+            old += [x["name"] for x in i["labels"] if (tag(x["name"]) or ("",))[0] == what and x["name"].lower() != add[-1].lower()]
+    return add, old
+
+
+def label(t: Tracker, n, kind: str | None, area: str | None, new_area: bool = False) -> str:
+    if not (kind or area):
+        raise Refused("--kind or --area")
+    i = t.any_issue(n)
+    mine = t.own_comment(n, kind="severity")
+    unreleased = bool(mine) and mine[1].get("where") == "unreleased"
+    add, old = tags(t, i, kind, area, new_area, i["state"] == "open" and not unreleased)
+    t.add(n, add)
+    t.drop(n, i, old)
+    return f"{ref(n)} {', '.join(add)}"
+
+
 def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, text: str, priority: str | None = None,
-          user_said: str | None = None, needs_person: str | None = None, second: str | None = None) -> str:
+          user_said: str | None = None, needs_person: str | None = None, second: str | None = None,
+          kind: str | None = None, area: str | None = None, new_area: bool = False) -> str:
     place = where if isinstance(where, dict) else {"where": where}
     i = t.issue(n)
     have = t.severity_of(i)
     if have and have != severity and not user_said:
         raise Refused(f"{ref(n)} already has {have}: a person changes it with `confirm {n} --severity {severity}`")
     if have and have == severity and t.priority_of(i):
+        t.drop(n, i, [BUSY])
         return f"{ref(n)} already triaged: {have} · {t.priority_of(i)}"
     if have and not user_said and (CONFIRM in names_of(i) or t.own_comment(n)):
         raise Refused(f"{ref(n)} is {have} already: it is waiting for a person, or confirmed (`confirm {n} --on-github`)")
@@ -447,25 +621,32 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
                       "its own severity; pass it with --second")
     if second and second < severity:  # "S1" < "S2": a smaller number is worse
         raise Refused(f"the second agent says {second}: the worse of the two stands, so --severity {second}")
+    add, old = tags(t, i, kind, area, new_area, place["where"] == "production")
     p = priority or PRIORITY[severity]
     waits = bool(needs_person) and not user_said
     t.ensure(t.severity_label(severity), COLORS[severity])
     t.ensure(t.bug_label(), "d73a4a")
-    line = f"**{severity} · {p}** · {place['where']}" + (f" · `{CONFIRM}`" if waits else "")
+    line = " · ".join([f"**{severity} · {p}**", place["where"], *(tag(x)[1] for x in add)]) + (f" · `{CONFIRM}`" if waits else "")
     if place.get("develop"):
         sign = lambda x: x.replace(":broken", " ✗").replace(":works", " ✓")  # noqa: E731
         line += f"\n\n{sign(place['published'])} · develop {sign(place['develop'])}" + (
             f" ({place['fixed_by']})" if place.get("fixed_by") else "")
+    if place.get("release"):
+        (t.api or gh_api)("GET", f"repos/{t.code}/commits/{place['fixed_by']}")   # a wrong one would wait for ever
+        line += f"\n\n✓ {place['fixed_by']} → {place['release']}"
     state = {"kind": "severity", "severity": severity, "priority": p, "evidence": evidence, **place,
              "decide": needs_person if waits else None, "second": second}
     t.say(n, state, f"{line}\n\n" + (f"**?** {needs_person}\n\n" if state["decide"] else "") + text)
-    add = [t.bug_label(), t.severity_label(severity)]
+    add += [t.bug_label(), t.severity_label(severity)]
     add.append(t.ensure(CONFIRM, "d93f0b") if waits else t.ensure(t.priority_label(p), "d93f0b"))
     t.add(n, add)
-    t.drop(n, i, [INFO, CONFIRM] if not waits else [INFO])
+    t.drop(n, i, [INFO, BUSY, t.question_label(), *old] + ([] if waits else [CONFIRM]))
     if have and have != severity:
         t.drop(n, i, [t.severity_label(have)])
-    return f"{ref(n)} {severity} · {p}" + (" — proposed, waits for a person" if waits else "")
+    # what that review finds is filed as audit/…: it must not start another one
+    look = kind == "security" and not (key_of(i) or "").startswith("audit/")
+    return f"{ref(n)} {severity} · {p}" + (" — proposed, waits for a person" if waits else "") + (
+        "\nnow the light review of `app-security`, once, on the files this hole goes through" if look else "")
 
 
 def confirm(t: Tracker, n: int, severity: str | None = None, priority: str | None = None,
@@ -493,7 +674,7 @@ def confirm(t: Tracker, n: int, severity: str | None = None, priority: str | Non
     t.ensure(t.severity_label(s), COLORS[s])
     t.add(n, [t.bug_label(), t.severity_label(s), t.ensure(t.priority_label(p), "d93f0b")])
     old = [t.severity_label(x) for x in PRIORITY if x != s] + [t.priority_label(x) for x in PRIORITY.values() if x != p]
-    t.drop(n, i, old + [CONFIRM])
+    t.drop(n, i, old + [CONFIRM, BUSY])
     return f"{ref(n)} {s} · {p} — confirmed"
 
 
@@ -503,6 +684,7 @@ def info(t: Tracker, n: int, text: str) -> str:
         raise Refused(f"{ref(n)} already has a severity")
     t.say(n, {"kind": "info"}, text)
     t.add(n, [t.ensure(INFO, "d4c5f9")])
+    t.drop(n, i, [BUSY])
     return f"{ref(n)} waits for the reporter"
 
 
@@ -511,10 +693,11 @@ def duplicate(t: Tracker, n: int, of: int, text: str, second_agrees: bool = Fals
         raise Refused("an issue is not a duplicate of itself")
     i = t.issue(n)
     if t.any_issue(of)["state"] != "open":
-        raise Refused(f"{ref(of)} is not an open issue: a bug that came back is triaged, and cites the old one")
+        raise Refused(f"{ref(of)} is not an open issue. Its fix is merged and not out yet: `apply` with --fixed-by, --release "
+                      "and --tell. It came back: triage it, and cite the old one")
     t.say(n, {"kind": "duplicate", "of": of}, f"{ref(of)}\n\n{text}")
     t.add(n, [t.ensure("duplicate", "cfd3d7")])
-    t.drop(n, i, [INFO])
+    t.drop(n, i, [INFO, BUSY])
     if not second_agrees:
         return f"{ref(n)} marked as a duplicate of {ref(of)}, still open"
     t.close(n, "duplicate")
@@ -549,11 +732,30 @@ def shipped(t: Tracker, n: int, commit: str, main: str) -> str:
 
 
 def waits_for_release(state: dict, severity: str) -> bool:
-    """Broken for users, right in develop, not serious enough for a hotfix: nobody fixes it again."""
-    return bool(state.get("fixed_in")) and severity not in SERIOUS
+    """Broken for users and fixed: in a version that is about to go out, or in develop and not serious enough for a hotfix.
+    Nobody fixes it again."""
+    return bool(state.get("release")) or bool(state.get("fixed_in")) and severity not in SERIOUS
 
 
-def sweep(t: Tracker, main: str) -> list:
+def is_out(t: Tracker, release: str, commit: str) -> str | None:
+    """The published version that has the commit: the one promised, or the latest if that one was skipped."""
+    api, tags = t.api or gh_api, [release, release[1:] if release[0] == "v" else f"v{release}"]
+    try:
+        tags.append(api("GET", f"repos/{t.code}/releases/latest")["tag_name"])
+    except RuntimeError as e:
+        if "404" not in str(e):
+            raise
+    for x in tags:
+        try:
+            if contains(t, x, commit):
+                return x
+        except RuntimeError as e:   # no such tag yet
+            if "404" not in str(e):
+                raise
+    return None
+
+
+def sweep(t: Tracker, main: str | None) -> list:
     """Close what was only waiting for the release, now that the release is out."""
     out = []
     for i in t.open_issues():
@@ -563,7 +765,11 @@ def sweep(t: Tracker, main: str) -> list:
         mine = t.own_comment(i["number"], kind="severity")
         if mine and mine[1].get("fixed_in"):
             try:
-                if contains(t, main, mine[1]["fixed_in"]):
+                if mine[1].get("release"):
+                    if tag_ := is_out(t, mine[1]["release"], mine[1]["fixed_in"]):
+                        t.say(i["number"], {"kind": "shipped", "release": tag_}, mine[1]["tell"])
+                        out.append(shipped(t, i["number"], mine[1]["fixed_in"], tag_))
+                elif main and contains(t, main, mine[1]["fixed_in"]):
                     out.append(shipped(t, i["number"], mine[1]["fixed_in"], main))
             except RuntimeError as e:   # one commit GitHub no longer knows must not stop the night's triage
                 out.append(f"{ref(i['number'])} left open, could not tell whether its fix is published: {e}")
@@ -575,7 +781,7 @@ def blockers(t: Tracker) -> list:
     out = []
     for i in t.open_issues():
         have, s, line = names_of(i), t.severity_of(i), name_of(t, i)
-        if "duplicate" in have:
+        if "duplicate" in have or is_question(t, i):
             continue
         if CONFIRM in have:
             out.append(f"{s or 'no severity'} — {line} — waits for the user")
@@ -599,14 +805,16 @@ def other(t: Tracker, n: int, label: str) -> str:
     if label.lower() == t.bug_label().lower() or label.lower() in (CONFIRM, INFO):
         raise Refused(f"{label!r} would keep it in the triage")
     t.add(n, [t.labels[label.lower()]])
-    t.drop(n, i, [t.bug_label()])   # with it the issue would stay in the queue, and stop a release as never triaged
+    t.drop(n, i, [t.bug_label(), BUSY, INFO])   # with it the issue would stay in the queue, and stop a release as never triaged
     typed = ((i.get("type") or {}).get("name") or "").lower() == "bug"
-    return f"{ref(n)} is not a bug: {label}" + (". Its type is still Bug: change it, or it stays in the queue" if typed else "")
+    todo = ". Now `answer` it" if label.lower() == t.question_label().lower() else ""
+    return f"{ref(n)} is not a bug: {label}{todo}" + (". Its type is still Bug: change it, or it stays in the queue" if typed else "")
 
 
 def hold(t: Tracker, n: int) -> str:
-    t.issue(n)
+    i = t.issue(n)
     t.add(n, [t.ensure(CONFIRM, "d93f0b")])
+    t.drop(n, i, [BUSY])
     return f"{ref(n)} waits for a person; now `file --security --key issue-{n}`: the details go there, never on this issue"
 
 
@@ -670,7 +878,8 @@ def ready(t: Tracker) -> list:
                     "priority": t.priority_of(i) or mine[1]["priority"],
                     "evidence": mine[1].get("evidence"), "where": mine[1].get("where"),
                     "fixed_in_develop": bool(mine[1].get("fixed_in")), "fixed_by": mine[1].get("fixed_by"),
-                    "answer": mine[1].get("answer")})
+                    "answer": mine[1].get("answer"), "kind": tag_of(i, "kind"),
+                    "area": None if isinstance(t, Vault) else tag_of(i, "area")})
     return in_order(out)
 
 
@@ -685,33 +894,44 @@ def doing(t: Tracker) -> list:
 
 def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
-    rows: dict = {"confirm": [], "doing": [], "decided": [], "duplicate": [], "closed": [], "waiting": []}
+    rows: dict = {k: [] for k in ("confirm", "doing", "decided", "idle", "release", "duplicate", "closed", "waiting", "left")}
+    ago = lambda stamp: lasted(now - when(stamp))  # noqa: E731
     for i in t.open_issues():
         have, line = names_of(i), name_of(t, i)
         s = t.severity_of(i)
         if PUBLISH in have:
-            rows["confirm"].append((s or "S0", f"{s} — {line} — the fix is ready and nobody has seen it: publish it?"))
+            rows["confirm"].append((s or "S0", f"{s} — {line} — the fix is ready and nobody has seen it: publish it?"
+                                    f" ({ago(i['updated_at'])})"))
         elif CONFIRM in have:
-            mine = t.own_comment(i["number"], kind="severity")
+            asked = is_question(t, i)
+            mine = t.own_comment(i["number"], kind="question" if asked else "severity")
             p = mine[1].get("priority") if mine else None
+            since = f" ({ago((mine[0] if mine else i)['updated_at'])})"
             ask = f" — {mine[1]['decide']}" if mine and mine[1].get("decide") and not isinstance(t, Vault) else ""
-            rows["confirm"].append((s or "S0", f"{s} · {p or PRIORITY[s]} — {line}{ask}" if s
-                                    else f"no severity on the issue: a security report, look among the private ones — {line}"))
+            rows["confirm"].append((s or ("S9" if asked else "S0"), f"{s} · {p or PRIORITY[s]} — {line}{ask}{since}" if s
+                                    else f"a question — {line}{ask}{since}" if asked
+                                    else f"no severity on the issue: a security report, look among the private ones — {line}{since}"))
         elif INFO in have:
-            rows["waiting"].append(("", line))
+            mine = t.own_comment(i["number"], kind="info")
+            rows["waiting"].append(("", f"{line} ({ago((mine[0] if mine else i)['updated_at'])})"))
         elif DOING in have:
-            rows["doing"].append((s or "", f"{s} — {line}"))
-        elif now - when(i["updated_at"]) <= timedelta(hours=hours):
-            mine = t.own_comment(i["number"])
-            if mine and now - when(mine[0]["updated_at"]) <= timedelta(hours=hours):
-                if "duplicate" in have:
-                    rows["duplicate"].append(("", f"{line} → {ref(mine[1].get('of'))}"))
-                elif s:
-                    rows["decided"].append((s, f"{s} · {t.priority_of(i) or '?'} — {line}"
-                                            + (" — already right in develop, out with the next release"
-                                               if waits_for_release(mine[1], s) else "")))
+            quiet = now - when(i["updated_at"]) > timedelta(days=1)
+            rows["doing"].append((s or "", f"{s} — {line} ({ago(i['updated_at'])}"
+                                  + (": the run on it may have stopped, the next one takes it over)" if quiet else ")")))
+        elif mine := t.own_comment(i["number"]):
+            since = f" ({ago(mine[0]['updated_at'])})"
+            if "duplicate" in have:
+                rows["duplicate"].append(("", f"{line} → {ref(mine[1].get('of'))}{since}"))
+            elif s and t.priority_of(i):
+                state = (t.own_comment(i["number"], kind="severity") or mine)[1]
+                kind = ("release" if waits_for_release(state, s) else
+                        "decided" if now - when(mine[0]["updated_at"]) <= timedelta(hours=hours) else "idle")
+                comes = f" — in {state['release']}" if state.get("release") else ""
+                rows[kind].append((s, f"{s} · {t.priority_of(i)} — {line}{comes}{since}"))
     since = (now - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    for i in t.closed_issues(since):
+    month = (now - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    closed = [i for i in t.closed_issues(month) if i["closed_at"] >= month]
+    for i in closed:
         if i["closed_at"] < since:
             continue
         mine = t.own_comment(i["number"])
@@ -720,13 +940,38 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
                    else f"no answer in {STALE_DAYS} days")
             rows["closed"].append(("", f"{name_of(t, i)} — {why}"))
     q = queue(t)
-    rows["left"] = [("", name_of(t, i)) for k in q for i in q[k]]
-    heads = [("confirm", "To confirm"), ("doing", "Being fixed"), ("decided", f"Decided in the last {hours} hours"),
-             ("duplicate", "Possible duplicates, still open"), ("closed", f"Closed in the last {hours} hours"),
-             ("waiting", "Waiting for the reporter"), ("left", "Still in the queue")]
-    out = [f"## {head} ({len(rows[k])})\n" + "\n".join(f"- {x}" for _, x in sorted(rows[k], key=lambda r: r[0]))
+    left = [i for k in q for i in q[k]]
+    rows["busy"] = [("", f"{name_of(t, i)} ({ago(i['updated_at'])})") for i in left if busy(i, now)]
+    for i in left:
+        why = (" — the user has answered: write it in the PRD, then `answer`" if i in q["confirmed"] and is_question(t, i)
+               else " — a question to answer" if i in q["question"] else "")
+        if not busy(i, now):
+            rows["left"].append(("", name_of(t, i) + why + (" — a run began it and stopped" if BUSY in names_of(i) else "")
+                                 + f" ({ago(i['created_at'] if i in q['new'] else i['updated_at'])})"))
+    rows["map"] = [] if isinstance(t, Vault) else clusters(t.open_issues() + closed)
+    # every issue that waits, for whom, and for how long: what nobody moves has to be seen
+    heads = [("confirm", "To confirm: waits for you"), ("busy", "Being examined"), ("doing", "Being fixed"), ("decided", f"Decided in the last {hours} hours"),
+             ("idle", "Decided earlier: waits for an agent to fix it"), ("release", "Fixed already: waits for the release"),
+             ("duplicate", "Possible duplicates: wait for a second agent"), ("closed", f"Closed in the last {hours} hours"),
+             ("waiting", "Waits for the reporter"), ("left", "Still in the queue: waits for the triage"), ("map", "Where the bugs are, open and closed in the last 30 days")]
+    out = [f"## {head}" + (f" ({len(rows[k])})" if k != "map" else "") + "\n" + "\n".join(f"- {x}" for _, x in sorted(rows[k], key=lambda r: r[0]))
            for k, head in heads if rows[k]]
     return "\n\n".join(out) or "Nothing to triage."
+
+
+def lasted(d: timedelta) -> str:
+    hours = int(d.total_seconds() // 3600)
+    return "less than an hour" if hours < 1 else f"{hours} h" if hours < 48 else f"{hours // 24} days"
+
+
+def clusters(issues: list) -> list:
+    from collections import Counter
+    out = []
+    for what in ("kind", "area"):
+        n = Counter(filter(None, (tag_of(i, what) for i in issues if "duplicate" not in names_of(i))))
+        if n:
+            out.append(("", f"{what}: " + " · ".join(f"{k} {v}" for k, v in sorted(n.items(), key=lambda x: (-x[1], x[0])))))
+    return out
 
 
 def private_report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
@@ -807,7 +1052,13 @@ def main(argv=None) -> int:
     c.add_argument("--key", required=True, help="what found it, stable across runs: e2e/pay.spec.ts:card")
     c.add_argument("--security", action="store_true", help="a hole: on public code it goes to the private repository")
     c.add_argument("--published", metavar="TAG:works|none", help="with --security: no user has it, so it is a normal issue")
-    c = cmd("apply")
+    cmd("start")
+    c = cmd("stop", False)
+    c.add_argument("number", type=issue_id, nargs="?")
+    for c in (cmd("label"), cmd("apply")):
+        c.add_argument("--kind", choices=KINDS, required=c.prog.endswith("apply"))
+        c.add_argument("--area", help="the part of the app; an area the project already has")
+        c.add_argument("--new-area", action="store_true", help="none of those fits")
     c.add_argument("--severity", required=True, choices=list(PRIORITY))
     c.add_argument("--priority", choices=list(PRIORITY.values()))
     c.add_argument("--evidence", required=True, choices=EVIDENCE)
@@ -817,6 +1068,8 @@ def main(argv=None) -> int:
     c.add_argument("--published", metavar="TAG:broken|works", help="git-flow: the last release, or `none`")
     c.add_argument("--develop", metavar="COMMIT:broken|works", help="git-flow: the integration branch today")
     c.add_argument("--fixed-by", metavar="COMMIT", help="the commit on develop that already fixed it")
+    c.add_argument("--release", metavar="VERSION", help="the fix is merged and comes with this version: nobody fixes it again")
+    c.add_argument("--tell", metavar="WORDS", help="with --release: what the reporter reads once it is out")
     c.add_argument("--text-file", required=True)
     c.add_argument("--user-said")
     cmd("info").add_argument("--text-file", required=True)
@@ -827,6 +1080,11 @@ def main(argv=None) -> int:
     cmd("tidy", False)
     cmd("other").add_argument("--label", required=True)
     cmd("hold")
+    c = cmd("answer")
+    c.add_argument("--text-file")
+    c.add_argument("--source", metavar="FILE:LINE", help="the line of the repository that answers; it is quoted")
+    c.add_argument("--ask", metavar="QUESTION", help="nothing written answers it: the user does, once")
+    c.add_argument("--user-said")
     c = cmd("confirm")
     who = c.add_mutually_exclusive_group(required=True)
     who.add_argument("--user-said")
@@ -850,7 +1108,7 @@ def main(argv=None) -> int:
         if a.cmd == "duplicate" and is_private(a.number) != is_private(a.of):
             raise Refused("one is private and the other is not: a link between them would tell. Keep both")
         both = [t]
-        if a.cmd in ("queue", "ready", "doing", "tidy", "blockers"):
+        if a.cmd in ("queue", "ready", "doing", "tidy", "blockers") or a.cmd == "stop" and not a.number:
             try:
                 both = [x for x in (vault_of(t), t) if x]
             except (Refused, RuntimeError) as e:
@@ -859,12 +1117,12 @@ def main(argv=None) -> int:
             else:
                 unread = False
         if a.cmd == "queue":
-            q = {"new": [], "answered": [], "confirmed": []}
+            q: dict = {"new": [], "answered": [], "confirmed": [], "question": []}
             for x in both:
                 for kind, issues in queue(x).items():
                     q[kind] += [{**i, "title": "a security report, private"} if x is not t else i for i in issues]
             total, left = sum(map(len, q.values())), a.limit
-            for kind, issues in ((k, q[k]) for k in ("confirmed", "answered", "new")):
+            for kind, issues in ((k, q[k]) for k in ("confirmed", "answered", "new", "question")):
                 for i in issues[:max(left, 0)]:
                     print(f"{kind}\t{ref(i['number'])}\t{i['created_at'][:10]}\t{i['author_association']}\t{i['title']}")
                 left -= len(issues)
@@ -879,6 +1137,12 @@ def main(argv=None) -> int:
             rows = [r for x in both for r in blockers(x)] + ["security reports — not checked, see above"] * unread
             print("\n".join(rows) or "no bug stops a release")
             return 3 if rows else 0
+        elif a.cmd == "start":
+            print(start(t, a.number))
+        elif a.cmd == "stop":
+            print("\n".join(f"{ref(n)} is no longer being examined" for x in both for n in stop(x, a.number)) or "nothing to stop")
+        elif a.cmd == "label":
+            print(label(t, a.number, a.kind, a.area, a.new_area))
         elif a.cmd == "reviewed":
             print(reviewed(t, a.commit, a.commits, a.started))
         elif a.cmd == "shipped":
@@ -901,19 +1165,22 @@ def main(argv=None) -> int:
         elif a.cmd == "apply":
             if a.needs_person is not None and (not a.needs_person.strip() or EMAIL.search(a.needs_person)):
                 raise Refused("--needs-person is the question to answer, with no email address in it")
-            place = placed(a.where, a.published, a.develop, a.fixed_by, flow_of(a.root))
+            place = placed(a.where, a.published, a.develop, a.fixed_by, flow_of(a.root), a.release, a.tell)
             print(apply(t, a.number, a.severity, a.evidence, place, text_of(a.text_file), a.priority,
-                        said(a.user_said), a.needs_person, a.second))
+                        said(a.user_said), a.needs_person, a.second, a.kind, a.area, a.new_area))
         elif a.cmd == "info":
             print(info(t, a.number, text_of(a.text_file)))
         elif a.cmd == "duplicate":
             print(duplicate(t, a.number, a.of, text_of(a.text_file), a.second_agrees))
         elif a.cmd == "tidy":
             flow = flow_of(a.root)
-            gone = [f"{ref(n)} closed: no answer in {STALE_DAYS} days" for x in both for n in tidy(x)]
-            print("\n".join(gone + [r for x in both if flow for r in sweep(x, flow["main"])]) or "nothing to close")
+            gone = [f"{ref(n)}: a run began it and stopped, back in the queue" for x in both for n in stop(x, dead_only=True)]
+            gone += [f"{ref(n)} closed: no answer in {STALE_DAYS} days" for x in both for n in tidy(x)]
+            print("\n".join(gone + [r for x in both for r in sweep(x, flow["main"] if flow else None)]) or "nothing to close")
         elif a.cmd == "other":
             print(other(t, a.number, a.label))
+        elif a.cmd == "answer":
+            print(answer(t, a.number, text_of(a.text_file) if a.text_file else None, a.source, a.root, a.ask, said(a.user_said)))
         elif a.cmd == "hold":
             print(hold(t, a.number))
         else:

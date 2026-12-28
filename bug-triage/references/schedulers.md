@@ -61,6 +61,10 @@ token once); on GitHub Actions `POST /repos/O/N/actions/workflows/bug-triage.yml
 and a token that has only Actions write there. The token goes in a header of the rule, marked hidden if Jira offers it `[VERIFY]`. An
 administrator of the Jira project makes the rule.
 
+**A reporter's reply** should start it too, or it waits for the night: `issue_comment` in the workflow, already written, which goes
+on only when the issue has `triage: needs info`; on Jira a second rule, *work item commented*; elsewhere the scheduler's comment
+event, if it has one. When it has none, the reply is read at the next fixed hour: say it.
+
 Where a new issue cannot start it, say so **in the question**, propose the fixed hour, and record `--no-new-issues`.
 
 On Jira and Linear the job also needs the tracker's key: `references/other-trackers.md` §Once.

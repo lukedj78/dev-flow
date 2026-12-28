@@ -4,7 +4,8 @@
 
 1. **Test agents** run when they run, and `file` what fails. They hold no opinion on severity.
 2. **Triage** runs at a fixed hour, on a new issue, and whenever the user asks. Two runs that overlap do no harm: a
-   decided issue leaves the queue, and a second `apply` on it is refused or changes nothing.
+   decided issue leaves the queue, one being examined is refused to a second run for two hours (`start`), and a second `apply` changes
+   nothing.
 3. **The second agent** is a subagent of the triage run, or a new session: the job must be allowed to start one.
 4. **The fix** starts from `ready` (`bug-fix/references/unattended.md`), an hour after the triage. A separate job.
 5. **The user** reads one summary, answers the delicate ones, and from there works on it live with an agent.
@@ -24,7 +25,7 @@ any tracker (GitHub, Jira, Linear).
 Then one question, in the user's language, with your recommendation first:
 
 > **Attivo i lavori automatici sui bug?** Girerebbero su **<dove>**, ogni notte verso le 2: un agente classifica i bug,
-> anche a ogni nuova issue, e un altro li corregge. *E ogni notte un agente prova l'app in sviluppo come un cliente e
+> anche a ogni nuova issue e appena chi l'ha segnalata risponde, e un altro li corregge. *E ogni notte un agente prova l'app in sviluppo come un cliente e
 > apre le issue, così i bug saltano fuori subito e non il giorno della release: è il lavoro più caro, perché avvia l'app e la usa,
 > ma se in giornata non è cambiato niente si ferma subito. E ogni notte un agente rilegge le
 > novità cercando falle di sicurezza: è uno solo, di solito

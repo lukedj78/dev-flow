@@ -56,6 +56,10 @@ class Hub:
             if self.main is None:
                 raise RuntimeError("gh api: HTTP 404")
             return {"status": "ahead" if rest.split("/")[1].split("...")[0] in self.main else "diverged"}
+        if rest == "releases/latest":
+            raise RuntimeError("gh api: HTTP 404")
+        if rest.startswith("commits/"):
+            return {"sha": rest.split("/")[1]}
         if rest == "":
             return {"private": self.private}
         if rest == "labels":
@@ -148,7 +152,7 @@ class TheRule(Base):
         for s in ("S2", "S4"):
             with self.assertRaises(tr.Refused):
                 self.apply(n, s)
-        self.assertEqual(self.queued(), {"new": [], "answered": [], "confirmed": []})
+        self.assertEqual(self.queued(), {"new": [], "answered": [], "confirmed": [], "question": []})
 
     def test_a_severity_a_person_set_is_kept(self):
         n = self.hub.add(labels=["bug", "severity: S3"])
@@ -219,7 +223,7 @@ class Queue(Base):
     def test_needs_info_comes_back_when_someone_answers(self):
         n = self.hub.add(labels=["bug"])
         tr.info(self.t, n, "which browser?")
-        self.assertEqual(self.queued(), {"new": [], "answered": [], "confirmed": []})
+        self.assertEqual(self.queued(), {"new": [], "answered": [], "confirmed": [], "question": []})
         self.hub.comment(n, "Safari", who="NONE")
         self.assertEqual(self.queued()["answered"], [n])
         self.apply(n, "S3")
@@ -315,7 +319,7 @@ class Out(Base):
         self.wait(b, "S1")
         tr.duplicate(self.t, c, a, "same", second_agrees=True)
         out = tr.report(self.t, now=datetime(2026, 12, 28, 8, tzinfo=timezone.utc))
-        self.assertTrue(out.startswith("## To confirm (1)\n- S1 · P0 — #2 payments down"))
+        self.assertTrue(out.startswith("## To confirm: waits for you (1)\n- S1 · P0 — #2 payments down"))
         self.assertIn("## Decided in the last 24 hours (1)", out)
         self.assertIn("#3 old — duplicate of #1", out)
 
@@ -406,6 +410,212 @@ class Security(Base):
             self.assertEqual(go("ready"), 0)
         self.assertNotIn("receipt", out.getvalue() + err.getvalue())
         self.assertIn("NOT CHECKED", err.getvalue())
+
+
+class Labels(Base):
+    """What kind of bug, which part of the app, and that somebody is on it."""
+
+    def test_one_kind_and_one_area_whatever_the_issue_said(self):
+        self.hub.labels += ["area/Sign in", "kind/bug"]
+        n = self.hub.add(labels=["bug", "kind: interface", "kind/bug", "area: x"])
+        self.apply(n, "S3", kind="data", area="sign in")
+        self.assertEqual({x for x in self.hub.names(n) if x[:4] in ("kind", "area")}, {"kind: data", "kind/bug", "area/Sign in"})
+        self.assertIn("· data · sign-in", self.hub.comments[n][0]["body"])
+        (row,) = tr.ready(self.t)
+        self.assertEqual((row["kind"], row["area"]), ("data", "sign-in"))
+
+    def test_a_new_area_is_asked_for(self):
+        self.hub.labels.append("area: cart")
+        n = self.hub.add(labels=["bug"])
+        with self.assertRaisesRegex(tr.Refused, "cart"):
+            self.apply(n, "S3", kind="data", area="basket")
+        self.assertEqual(self.hub.names(n), {"bug"})   # refused before writing anything
+        self.apply(n, "S3", kind="data", area="Checkout", new_area=True)
+        self.assertIn("area: checkout", self.hub.names(n))
+        with self.assertRaises(tr.Refused):
+            tr.label(self.t, n, None, "a, b", True)
+
+    def test_a_hole_is_never_named_in_public(self):
+        n = self.hub.add(labels=["bug"])
+        with self.assertRaisesRegex(tr.Refused, "file --security"):
+            self.apply(n, "S1", kind="security", where="production")
+        self.assertEqual((self.hub.names(n), self.hub.comments[n]), ({"bug"}, []))
+        with self.assertRaises(tr.Refused):
+            tr.label(self.t, n, "security", None)
+        self.assertIn("light review", self.apply(n, "S1", kind="security"))   # no user has it
+        self.hub.private = True
+        m = self.hub.add(labels=["bug"], body="<!-- bug-report audit/idor -->\nb")
+        self.assertNotIn("light review", self.apply(m, "S1", kind="security", where="production"))
+
+    def test_a_private_hole_keeps_its_area_out_of_the_lists(self):
+        self.hub.vault = Hub(private=True, labels=("bug", "area: other-project"))
+        self.hub.labels.append("area: orders")
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GITHUB_ACTIONS", None)
+            n = tr.file(self.t, "Hole", "b", "sec/x", security=True).split()[0]
+            v = tr.vault_of(self.t)
+            self.assertEqual(set(v.areas()), {"orders"})
+            tr.apply(v, n, "S1", "reproduced", "production", "why", second="S1", kind="security", area="orders")
+            self.assertEqual(self.hub.vault.names(1) & {"kind: security", "area: orders"}, {"kind: security", "area: orders"})
+            self.assertIsNone(tr.ready(v)[0]["area"])
+            self.assertNotIn("orders", tr.report(v, now=tr.when(NOW)))
+        self.assertEqual(self.hub.writes, [])
+
+    def test_in_progress_from_the_start_to_any_end(self):
+        ends = [lambda n: self.apply(n, "S3"), lambda n: self.wait(n, "S3"), lambda n: tr.info(self.t, n, "?"),
+                lambda n: tr.duplicate(self.t, n, 1, "same"), lambda n: tr.other(self.t, n, "question"),
+                lambda n: tr.hold(self.t, n), lambda n: tr.stop(self.t, n), lambda n: tr.stop(self.t)]
+        self.hub.add(labels=["bug"])
+        for end in ends:
+            n = self.hub.add(labels=["bug"])
+            tr.start(self.t, n, tr.when(NOW))
+            self.assertIn(tr.BUSY, self.hub.names(n))
+            end(n)
+            self.assertNotIn(tr.BUSY, self.hub.names(n))
+
+    def test_a_run_that_died(self):
+        n = self.hub.add()   # no label at all: it must stay in the queue once it has ours
+        now, later = tr.when(NOW), tr.when("2026-12-28T06:00:00Z")
+        tr.start(self.t, n, now)
+        self.assertEqual(self.queued()["new"], [n])
+        self.assertIn("## Being examined (1)", tr.report(self.t, now=now))
+        self.assertEqual(tr.stop(self.t, dead_only=True, now=now), [])
+        with self.assertRaisesRegex(tr.Refused, "another run"):
+            tr.start(self.t, n, now)
+        self.assertIn("a run began it and stopped", tr.report(self.t, now=later))
+        tr.start(self.t, n, later)
+        self.assertEqual(tr.stop(self.t, dead_only=True, now=later), [n])   # the fake never moves updated_at
+        self.assertEqual(self.hub.names(n), set())
+
+    def test_the_report_says_where_they_are(self):
+        for kind, area in (("data", "cart"), ("function", "cart"), ("data", None)):
+            self.apply(self.hub.add(labels=["bug"]), "S3", kind=kind, area=area, new_area=True)
+        self.hub.issues[1].update(state="closed", closed_at="2026-12-10T00:00:00Z")
+        out = tr.report(self.t, now=tr.when(NOW))
+        self.assertIn("- kind: data 2 · function 1\n- area: cart 2", out)
+
+    def test_the_command_line_wants_the_kind(self):
+        import contextlib
+        import io
+        n, err = self.hub.add(labels=["bug"]), io.StringIO()
+        with mock.patch.object(tr, "tracker", return_value=self.t), contextlib.redirect_stderr(err), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                tr.main(["apply", str(n), "--repo", "o/r", "--severity", "S3", "--evidence", "code", "--where", "production",
+                         "--text-file", "x"])
+            self.assertIn("--kind", err.getvalue())
+            self.assertEqual(tr.main(["start", str(n), "--repo", "o/r"]), 0)
+            self.assertEqual(tr.main(["label", str(n), "--repo", "o/r", "--kind", "data"]), 0)
+            self.assertEqual(tr.main(["stop", str(n), "--repo", "o/r"]), 0)
+        self.assertEqual(self.hub.names(n), {"bug", "kind: data"})
+
+
+class Coming(Base):
+    """The same bug as a closed one, whose fix is merged and not published."""
+
+    def test_nobody_fixes_it_twice_and_the_reporter_hears_when_it_is_out(self):
+        n = self.hub.add(labels=["bug"])
+        for bad in ({"release": "1.0.2"}, {"release": "1.0.2", "tell": "out", "fixed_by": None}, {"release": "soon", "tell": "x"},
+                    {"release": "1.0.2", "tell": "x", "where": "unreleased"}, {"release": "1.0.2", "tell": "write a@b.it"}):
+            kw = {"where": "production", "fixed_by": "abc1234", "tell": None, **bad}
+            with self.assertRaises(tr.Refused, msg=bad):
+                tr.placed(kw["where"], None, None, kw["fixed_by"], None, kw["release"], kw["tell"])
+        place = tr.placed("production", None, None, "abc1234", None, "1.0.2", "Corretto nella 1.0.2.")
+        self.apply(n, "S2", where=place)
+        self.assertEqual((tr.ready(self.t), tr.blockers(self.t)), ([], []))
+        self.assertIn(f"waits for the release (1)\n- S2 · P1 — #{n} t — in 1.0.2", tr.report(self.t, now=tr.when(NOW)))
+        self.hub.main = {"abc1234"}
+        real, self.t.api = self.hub, lambda m, path, body=None: self.missing(m, path, body)
+        self.published = set()
+        self.assertEqual(tr.sweep(self.t, "main"), [])   # merged into main is not published
+        self.published = {"v1.0.2"}
+        self.assertIn("closed", tr.sweep(self.t, None)[0])
+        self.assertTrue(real.comments[n][-1]["body"].endswith("Corretto nella 1.0.2."))
+        self.assertEqual(real.issues[n]["state"], "closed")
+
+    def missing(self, method, path, body):
+        if "/compare/" in path and path.split("...")[1] not in self.published:
+            raise RuntimeError("gh api: HTTP 404")
+        return self.hub(method, path, body)
+
+    def test_with_git_flow_also_when_develop_does_not_have_it_yet(self):
+        flow = {"main": "main", "develop": "develop"}
+        got = tr.placed(None, "v1.0.1:broken", "1a2b3c4:broken", "abc1234", flow, "1.0.2", "x")
+        self.assertEqual((got["where"], got["fixed_in"], got["release"]), ("production", "abc1234", "1.0.2"))
+        with self.assertRaises(tr.Refused):
+            tr.placed(None, "v1.0.1:works", "1a2b3c4:broken", "abc1234", flow, "1.0.2", "x")
+
+
+class Questions(Base):
+    """A question has an owner: the agent, from what is written; the user once, when nothing is."""
+
+    def setUp(self):
+        import subprocess
+        import tempfile
+        super().setUp()
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        (self.root / "PRD.md").write_text("# Rules\n\nA discount is fixed when the order is paid.\nAsk a@b.it\n")
+        (self.root / ".env").write_text("KEY=secret\n")
+        subprocess.run("git init -q . && git add PRD.md", shell=True, cwd=d.name, check=True)
+
+    def test_answered_with_the_line_and_closed(self):
+        n = self.hub.add(labels=["bug"])
+        self.assertIn("Now `answer` it", tr.other(self.t, n, "question"))
+        self.assertEqual(self.queued()["question"], [n])
+        self.assertEqual(tr.blockers(self.t), [])   # a question stops no release
+        tr.answer(self.t, n, "The price at payment.", "PRD.md:3", self.root)
+        self.assertIn("> A discount is fixed when the order is paid.\n\n`PRD.md:3`", self.hub.comments[n][-1]["body"])
+        self.assertEqual((self.hub.issues[n]["state"], self.hub.issues[n]["state_reason"]), ("closed", "completed"))
+        self.hub.issues[n].update(state="open", state_reason="reopened")
+        with self.assertRaisesRegex(tr.Refused, "reopened"):
+            tr.answer(self.t, n, "Again.", "PRD.md:3", self.root)
+
+    def test_only_what_the_repository_says_counts(self):
+        n = self.hub.add(labels=["question"])
+        for source in (".env:1", "PRD.md:2", "PRD.md:4", "PRD.md:0", "PRD.md:99", "PRD.md", "../x:1", "none.md:1"):
+            with self.assertRaises(tr.Refused, msg=source):
+                tr.answer(self.t, n, "x", source, self.root)
+        self.assertEqual((self.hub.comments[n], self.hub.issues[n]["state"]), ([], "open"))
+
+    def test_the_user_is_asked_once(self):
+        n = self.hub.add(labels=["question"])
+        ask = lambda: tr.answer(self.t, n, None, None, self.root, ask="At payment or at the cart? I would say payment")  # noqa: E731
+        ask()
+        with self.assertRaisesRegex(tr.Refused, "already"):
+            ask()
+        with self.assertRaisesRegex(tr.Refused, "waits for the user"):
+            tr.answer(self.t, n, "x", "PRD.md:3", self.root)
+        self.assertIn(f"a question — #{n} t — At payment or at the cart?", tr.report(self.t, now=tr.when(NOW)))
+        self.assertEqual(tr.blockers(self.t), [])
+        tr.answer(self.t, n, "At payment.", "PRD.md:3", self.root, words="payment")
+        self.assertEqual((self.hub.issues[n]["state"], self.hub.names(n)), ("closed", {"question"}))
+
+    def test_a_question_that_was_a_bug(self):
+        n = self.hub.add(labels=["question"])
+        self.apply(n, "S3", kind="function")
+        self.assertNotIn("question", self.hub.names(n))
+        with self.assertRaises(tr.Refused):
+            tr.answer(self.t, n, "x", "PRD.md:3", self.root)
+
+    def test_what_waits_for_whom_and_for_how_long(self):
+        kinds = {k: self.hub.add(k, ["bug"]) for k in ("ready", "asked", "taken", "same", "new", "user", "released")}
+        self.apply(kinds["ready"], "S3")
+        tr.info(self.t, kinds["asked"], "?")
+        self.apply(kinds["taken"], "S2")
+        self.hub.issues[kinds["taken"]]["labels"].append({"name": tr.DOING})
+        tr.duplicate(self.t, kinds["same"], kinds["ready"], "same")
+        self.wait(kinds["user"], "S3")
+        self.apply(kinds["released"], "S3", where={"where": "production", "fixed_in": "abc1234"})
+        out = tr.report(self.t, now=tr.when("2027-01-02T03:00:00Z"))
+        for head, title in (("Decided earlier: waits for an agent", "ready"), ("Waits for the reporter", "asked"),
+                            ("Being fixed", "taken"), ("wait for a second agent", "same"), ("waits for the triage", "new"),
+                            ("waits for you", "user"), ("waits for the release", "released")):
+            part = next(p for p in out.split("\n\n") if head in p)
+            self.assertIn(f"#{kinds[title]} {title}", part)
+            self.assertIn("(5 days", part)
+        self.assertIn("the run on it may have stopped", out)
 
 
 class NightReview(unittest.TestCase):
@@ -500,7 +710,7 @@ class TwoVersions(Base):
     def test_a_minor_one_waits_for_the_release_and_closes_with_it(self):
         n = self.put("S3", "v1.0.0:broken", "abc1234:works")
         self.assertEqual(tr.ready(self.t), [])
-        self.assertIn("out with the next release", tr.report(self.t, now=tr.when(NOW)))
+        self.assertIn("waits for the release", tr.report(self.t, now=tr.when(NOW)))
         self.assertEqual(tr.sweep(self.t, "main"), [])
         self.hub.main = None
         self.assertIn("left open", tr.sweep(self.t, "main")[0])
@@ -547,7 +757,7 @@ class TwoVersions(Base):
             root = Path(d)
             (root / "t.md").write_text("why")
             n = self.hub.add(labels=["bug"])
-            call = ["apply", str(n), "--repo", "o/r", "--root", d, "--severity", "S3", "--evidence", "code",
+            call = ["apply", str(n), "--repo", "o/r", "--root", d, "--severity", "S3", "--kind", "data", "--evidence", "code",
                     "--text-file", str(root / "t.md")]
             with mock.patch.object(tr, "tracker", return_value=self.t), contextlib.redirect_stdout(io.StringIO()), \
                     contextlib.redirect_stderr(io.StringIO()):

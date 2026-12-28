@@ -20,7 +20,7 @@ import os
 import re
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
 import triage as tr
@@ -216,12 +216,17 @@ class Jira(Elsewhere):
             self._labels = {x.lower(): x for x in out}
         return self._labels
 
+    def areas(self) -> dict:
+        """The labels of a Jira site are shared by every project: only the ones on this project's issues count."""
+        since = (datetime.now(timezone.utc) - timedelta(days=180)).strftime("%Y-%m-%d")
+        return tr.areas_in(x["name"] for i in self.open_issues() + self.closed_issues(since) for x in i["labels"])
+
     def ensure(self, name: str, color: str = "") -> str:
         return name   # a label exists there as soon as an issue carries it
 
     @property
     def known(self) -> dict:
-        names = [tr.CONFIRM, tr.INFO, tr.DOING, "fix: second try", CLOSED, *map(self.severity_label, tr.PRIORITY),
+        names = [tr.CONFIRM, tr.INFO, tr.BUSY, tr.DOING, "fix: second try", CLOSED, *map(self.severity_label, tr.PRIORITY),
                  *map(self.priority_label, tr.PRIORITY.values())]
         return {self.slug(x).lower(): x for x in names}
 
