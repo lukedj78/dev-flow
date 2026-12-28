@@ -699,6 +699,8 @@ def agents_block(cfg: dict) -> str:
 - When the last issue planned for a version is on `{d}`, check that it is ready (the `git-flow` skill,
   `references/release-readiness.md`) and propose the release to the user: what is in, what is out, how each check
   stands. No release branch, tag or merge into `{m}` before their yes.
+- To bring `{d}` into your task's branch: rebase and `--force-with-lease` if only you work on it and its review has not
+  started; otherwise merge `{d}` into it. Never rebase any other kind of branch.
 - Merge commits only: no squash, no rebase merge, no force-push on a long-lived branch.
 - A fix needed on another line is moved with `git cherry-pick -x`, never by merging `{d}` down.
 - A refusal from the gate, a hook or GitHub is answered by fixing the branch. No `--no-verify`, no `--admin`, no
