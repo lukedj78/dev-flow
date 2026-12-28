@@ -72,4 +72,5 @@ reported, not asked.
 
 ## After it
 
-Continue with `runbooks.md` §Release from step 3. When it is live, say so in one line, with the tag.
+Continue with `runbooks.md` §Release from step 3. When it is live, say so in one line, with the link to the
+release GitHub published.

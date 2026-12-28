@@ -144,13 +144,16 @@ pull request first. Without dev-flow, `gitflow.py protect --apply` does it with 
   `develop`, or the user asks, go through `references/release-readiness.md`, propose the release in a few lines, wait
   for the yes.
 - Release, hotfix, back-merge, cherry-pick, support lines, reverts: follow the matching section of
-  `references/runbooks.md` to its end. A hotfix is finished when it is tagged **and** back-merged.
+  `references/runbooks.md` to its end. A hotfix is finished when it is published **and** back-merged.
+- **Tag and GitHub release are made by GitHub** when a release or hotfix is merged (`git-flow publish`, in the workflow): nobody
+  opens a page for it. Check that it happened; when it did not, `references/runbooks.md` §Publish by hand.
 - Add, commit, amend, stash, force-push, and every way back from a mistake (reset, reflog, bisect):
   `references/everyday-git.md`. Read it before rewriting or discarding anything.
 - The model rule by rule, with what we changed from the original: `references/model.md`.
 - Production is down: roll back first (`vercel-deploy`), then cut the hotfix. The hotfix is the fast path; there is
   no faster one.
-- Publishing the tag, merging into `main` and anything that deploys need the user's go-ahead for that release.
+- Merging into `main` publishes the version, and anything that deploys goes live: both need the user's go-ahead for that
+  release. One yes covers the merge, the tag, the release and the back-merge.
 
 ### After the merge, the branch goes
 
@@ -193,7 +196,7 @@ whoever merges and from wherever, also where the agent's environment may not del
   "well-defined points". **Rebase when the branch is only yours, merge when it is shared or under review**
   (`references/runbooks.md` §Update a feature). Into `develop` it always enters with a merge commit.
 - **Conflicts go to whoever wrote the change** (`dev-flow/references/merge-conflicts.md`).
-- **One owner per release**: one person or agent cuts it, collects the fixes, tags and back-merges. One release
+- **One owner per release**: one person or agent cuts it, collects the fixes, checks that it was published and back-merges. One release
   open at a time.
 - Before merging agents' work, the parallel build policy applies as is (`dev-flow/references/policies.md`).
 

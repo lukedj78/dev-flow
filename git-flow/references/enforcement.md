@@ -7,6 +7,7 @@ Only GitHub's rules bind everyone. The local layers save time by refusing early;
 | **Rulesets** (`gitflow.py protect`) | everyone who pushes, admins included: the bypass list is empty | direct and forced pushes, deleting `main`/`develop`/`support`, squash and rebase merges, merging without the checks or the approval, moving a release tag |
 | **The gate** (`.github/workflows/git-flow.yml`, required) | every pull request into a long-lived branch | wrong source, wrong version, unreleased work smuggled into a hotfix or release, a release missing something from `main`, an untagged predecessor |
 | **Audit** (same workflow, daily) | nobody; reports | a missing tag or back-merge, a release tag on a stray commit, several releases open, stale branches |
+| **Publish** (same workflow, after a merge into `main` or `support/`) | nobody; does the last step | a forgotten tag, a tag on the wrong commit. It refuses what did not come from a release or hotfix pull request |
 | **Agent hook** (`.claude/settings.json`) | Claude Code sessions in the repository | the same things before they run, `--no-verify`, `--admin`, API calls and edits that change the rules |
 | **`pre-push`** | clones that enabled it | pushes to a long-lived branch |
 
@@ -80,15 +81,17 @@ another way. Where that matters, choose `user` and give the agents an identity w
 - **The agent hook reads command text.** A script that pushes gets past it and meets the ruleset. It fails closed
   (`onFailure: "block"`, Claude Code ≥ 2.1.295; older versions let a crashed hook through). Other runtimes have no
   hook: `AGENTS.md` and GitHub are their layers.
-- **The tag** is pushed by a person or agent and can be put on the wrong commit; the audit names it, and it cannot be
-  moved afterwards.
+- **The publish job writes with GitHub's own token**, `contents: write` for that job only, and runs only code already merged.
+  What it creates [starts no other workflow](https://docs.github.com/en/actions/tutorials/authenticate-with-github_token): a
+  project that deploys or publishes a package on a tag or a release must do it on the push to `main` instead.
+- **A tag made by hand** can still land on the wrong commit; the audit names it, and it cannot be moved afterwards.
 - **Merge queue** is not wired: the gate does not run on `merge_group`, so a queue would wait forever.
 - **Disabling Actions** or the workflow leaves the required check pending: merges stop, they do not slip through.
 
 ## Fields worth knowing
 
 - `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,
-  `required_checks`, `stale_days`, `protections`. The gate reads it from the default branch. A second `setup` keeps it as it is:
+  `required_checks`, `stale_days`, `protections`, `publish`. The gate reads it from the default branch. A second `setup` keeps it as it is:
   change it in a pull request, then `protect --apply` runs again (by the user when it loosens something). Only `protections` follows the
   latest recorded answer.
 - `main`, `release/*` and `support/*` need the branch up to date with its base; `develop` does not, or every merge
@@ -102,7 +105,7 @@ another way. Where that matters, choose `user` and give the agents an identity w
 `scripts/test_gitflow.py` runs the gate, the audit, the hooks and `setup` on real repositories with a real `origin`.
 The rulesets were written from GitHub's documentation (2026-12-26) and applied for the first time on a real repository
 on 2026-12-28: the user ran `protect --apply`, all five were created and `verify` came back clean. **Not run on GitHub
-yet**: `protect --apply --agent`, tested against an in-memory GitHub only. On each project the proof stays Step 2.7 of
+yet**: `protect --apply --agent` and the publish job, tested with real git and an in-memory GitHub only. On each project the proof stays Step 2.7 of
 the skill, the refused throwaway pull request. One thing to watch
 there: that the ruleset lets the first push create a `release/` branch at a commit already on `develop`. The Actions
 app id (15368) was read from this repository's own check runs.

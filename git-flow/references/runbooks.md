@@ -19,15 +19,27 @@ prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
    moving meanwhile.
 6. With the user's go-ahead (the yes to the proposal, if nothing they approved changed since), PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
    is the deploy: follow `vercel-deploy` for staging it.
-7. Tag the merge commit, not your local branch:
-   ```bash
-   git fetch origin && git tag -a v1.2.0 -m "v1.2.0" origin/main && git push origin v1.2.0
-   ```
-   `-s` instead of `-a` if the project signs tags. A pushed release tag is never moved: a wrong one costs a version.
+7. **GitHub tags and publishes it by itself**: the `git-flow publish` job starts at the merge, puts `v1.2.0` on the merge
+   commit and creates the GitHub release, with notes made from the merged pull requests. The yes of step 6 covers it. Check that
+   it did, do not assume it: `gh api repos/<owner/name>/releases/tags/v1.2.0 --jq .html_url`. Otherwise
+   [Publish by hand](#publish-by-hand). A release tag is never moved: a wrong one costs a version.
 8. [Back-merge](#back-merge). Then delete `release/1.2.0`, if GitHub has not done it at the merge.
 
 Issues: GitHub honours `Closes #n` [only on the default branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue).
 With `develop` as default, an issue closes when the work is integrated, not when it ships.
+
+## Publish by hand
+
+Only when the job is red or did not start. Read its log first: it names the reason.
+
+- **A lost run**: re-run it, or start it again on `main` (`gh workflow run git-flow.yml --ref main`) while the release is still
+  the last commit there. It finishes what is missing and never publishes twice.
+- **"does not come from a release or hotfix pull request"**: right to refuse. Find out how that commit reached `main`.
+- **GitHub refuses it to the workflow, or the version was merged before the workflow existed**: the log prints one line,
+  `gh release create …`, with the commit filled in; without a log, `--target` is the release's merge commit. It makes tag and release
+  together. If your environment may not publish tags, give the user that line, once.
+- **`"publish": false` in `config.json`**, for a project whose tags are signed by a person: `git fetch origin && git tag -s v1.2.0
+  -m "v1.2.0" <merge commit> && git push origin v1.2.0`, by that person.
 
 ## Update a feature
 
@@ -57,7 +69,7 @@ git merge origin/develop && git push                                            
 1. `git switch -c hotfix/1.2.1 --no-track origin/main`.
 2. If the fix is already on `develop`, take it with [cherry-pick](#cherry-pick). Otherwise write it here, with the
    test that fails without it. Only the fix: no clean-up, no dependency bump.
-3. Bump the patch version. PR → `main`, then tag `v1.2.1` as in Release step 7.
+3. Bump the patch version. PR → `main`; GitHub publishes `v1.2.1` by itself, as in Release step 7.
 4. [Back-merge](#back-merge): into the open release if there is one, else into `develop`. Then delete `hotfix/1.2.1`, if it is still there.
 
 Two hotfixes at once: whichever merges second must first bring `main` in (`git merge origin/main` on its own branch)
@@ -113,7 +125,7 @@ Only for a version someone is still owed fixes on. Write down until when.
 
 ```bash
 git push origin "v1.4.2^{commit}:refs/heads/support/1.4"
-git switch -c hotfix/1.4.3 --no-track origin/support/1.4       # then PR into support/1.4, tag v1.4.3 on it
+git switch -c hotfix/1.4.3 --no-track origin/support/1.4       # then PR into support/1.4: GitHub publishes v1.4.3
 ```
 
 Fix the oldest supported line that has the bug first when you can, then carry it to the newer ones, each with its own

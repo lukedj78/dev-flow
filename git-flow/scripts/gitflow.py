@@ -10,6 +10,7 @@
                       rulesets, and can be run again (an agent adds --agent, and only where the project's config
                       says the user gave it that step)
     enforceable       before the setup: can GitHub enforce rules on this repository at all? (works anywhere)
+    publish           after a release or hotfix is merged: its tag and its GitHub release (run by the workflow, on GitHub)
     ready             may this pull request be merged? The only stop left where GitHub cannot enforce the rules
     verify            read the settings and the rulesets back from GitHub and say whether the flow is really enforced
 
@@ -28,6 +29,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 DEFAULTS = {
@@ -42,6 +44,7 @@ DEFAULTS = {
     "approvals": 1,
     "stale_days": 30,
     "protections": "user",  # who turns the rulesets on: the user, or an agent the user gave this step to
+    "publish": True,  # GitHub tags and publishes a merged release by itself; false when a person signs the tags
 }
 PROJECT_DIR = ".github/git-flow"
 SCRIPT = f"{PROJECT_DIR}/gitflow.py"
@@ -657,6 +660,57 @@ def after_merge(repo: str, number: int, cfg: dict) -> str:
     return f"git push origin --delete {name}"
 
 
+def released(repo: str, sha: str, base: str) -> str | None:
+    """The branch whose merged pull request made this commit. GitHub may link the two a few seconds late."""
+    for wait in (0, 5, 10, 20):
+        time.sleep(wait)
+        for p in gh(f"repos/{repo}/commits/{sha}/pulls"):
+            if p.get("merged_at") and p.get("merge_commit_sha") == sha and p["base"]["ref"] == base:
+                return p["head"]["ref"]
+    return None
+
+
+def publish(repo: str, sha: str, base: str, cfg: dict, cwd: Path | None = None) -> tuple[list[str], str]:
+    """(why nothing was published, what was). Safe to run again: it finishes what is missing and moves nothing."""
+    if not cfg.get("publish", True):
+        return [], "publishing is off in config.json: a person tags this release"
+    where = kind(base, cfg)
+    if where not in ("main", "support"):
+        return [f"{base} receives no release: run it on {cfg['main']} or on a support line."], ""
+    head = released(repo, sha, base)
+    k = kind(head, cfg) if head else None
+    if where == "support" and head and k != "hotfix":
+        return [], f"{head} is not a version: nothing to publish"
+    v = version(head.split("/", 1)[1]) if k in ("release", "hotfix") else None
+    if v is None:
+        return [f"{sha[:9]} on {base} does not come from a release/X.Y.Z or hotfix/X.Y.Z pull request"
+                f"{f' but from {head}' if head else ''}: not tagged. Find out how it got there."], ""
+    tag = f"{cfg['tag_prefix']}{dotted(v)}"
+    there = git("rev-parse", f"refs/tags/{tag}^{{commit}}", cwd=cwd) if exists(f"refs/tags/{tag}", cwd) else None
+    if there and there != sha:
+        return [f"{tag} is already on {there[:9]}. A release tag never moves: this needs the next version."], ""
+    above = [t for n, t in tags_on(sha, cfg, cwd).items() if n > v]
+    if above:
+        return [f"{tag} is not above {', '.join(above)}, already released here."], ""
+    by_hand = (f"If GitHub refuses it to the workflow, one line from an account that can write: gh release create {tag} --repo "
+               f"{repo} --target {sha} --title {tag} --generate-notes")
+    try:
+        if not there:
+            git("-c", "user.name=github-actions[bot]",
+                "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "tag", "-a", tag, "-m", tag, sha, cwd=cwd)
+            git("push", "origin", f"refs/tags/{tag}", cwd=cwd)
+        try:
+            gh(f"repos/{repo}/releases/tags/{tag}")
+        except CannotCheck:
+            # no target_commitish: the tag is there, and naming a commit whose workflows differ from the default branch's
+            # is refused to GITHUB_TOKEN (docs.github.com/en/rest/releases/releases, read 2026-12-28)
+            gh(f"repos/{repo}/releases", "POST", {"tag_name": tag, "name": tag, "generate_release_notes": True,
+                                                  "make_latest": "true" if where == "main" else "false"})
+    except CannotCheck as e:
+        raise CannotCheck(f"{tag} not published, or only in part: {e}. {by_hand}") from None
+    return [], f"{tag} published on {sha[:9]}"
+
+
 def handover(repo: str, cfg: dict) -> str:
     """One line for the user, whole: no clone needed beforehand, and safe to paste again."""
     return (f'd=$(mktemp -d) && gh repo clone {repo} "$d" -- -q -b {cfg["develop"]} && '
@@ -694,8 +748,8 @@ def agents_block(cfg: dict) -> str:
 - `{m}` is production: every commit on it is a tagged release. `{d}` is where work is integrated.
 - Start every task from an up-to-date `origin/{d}`, on its own branch ({', '.join('`' + p + '`' for p in cfg['topic_prefixes'][:4])}…),
   in its own worktree when several agents work at once. The pull request's base is `{d}`, never `{m}`.
-- Only `release/X.Y.Z` (cut from `{d}`) and `hotfix/X.Y.Z` (cut from `{m}`) enter `{m}`. After the merge:
-  tag `{t}X.Y.Z`, then back-merge `{m}` into `{d}` through `backmerge/X.Y.Z`.
+- Only `release/X.Y.Z` (cut from `{d}`) and `hotfix/X.Y.Z` (cut from `{m}`) enter `{m}`. After the merge
+  {"GitHub tags and publishes `" + t + "X.Y.Z` by itself (check that it did)" if cfg.get("publish", True) else "tag `" + t + "X.Y.Z`"}, then back-merge `{m}` into `{d}` through `backmerge/X.Y.Z`.
 - When the last issue planned for a version is on `{d}`, check that it is ready (the `git-flow` skill,
   `references/release-readiness.md`) and propose the release to the user: what is in, what is out, how each check
   stands. No release branch, tag or merge into `{m}` before their yes.
@@ -756,7 +810,8 @@ def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
     if Path(__file__).resolve() != dst.resolve():
         shutil.copyfile(__file__, dst)
     confined(root, CONFIG).write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    flow = (assets / "git-flow.yml").read_text(encoding="utf-8")
+    flow = (assets / "git-flow.yml").read_text(encoding="utf-8").replace(
+        'branches: [main, "support/**"]', f'branches: [{json.dumps(cfg["main"])}, "support/**"]')
     confined(root, WORKFLOW).write_text(flow, encoding="utf-8")
 
     entries = data.setdefault("hooks", {}).setdefault("PreToolUse", [])
@@ -838,6 +893,10 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("pre-push", "hook", "audit"):
         sub.add_parser(name).add_argument("rest", nargs="*")
     sub.add_parser("enforceable").add_argument("--repo", required=True, help="owner/name")
+    b = sub.add_parser("publish")
+    b.add_argument("--repo", required=True, help="owner/name")
+    b.add_argument("--sha", required=True, help="the merge commit on main or on a support line")
+    b.add_argument("--base", required=True, help="the branch it is on")
     m = sub.add_parser("ready")
     m.add_argument("--repo", required=True, help="owner/name")
     m.add_argument("--pr", required=True, type=int)
@@ -879,6 +938,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2 if no else 0
         if a.cmd == "audit":
             return report(audit(cfg), "releases tagged, back-merges done, no stale branch")
+        if a.cmd == "publish":
+            return report(*publish(a.repo, a.sha, a.base, cfg))
         if a.cmd == "ready":
             no, sha = ready(a.repo, a.pr, cfg)
             if not no:
