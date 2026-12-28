@@ -65,9 +65,11 @@ with `AskUserQuestion`:
 > **Come lavoriamo su Git: Git flow o liberi?**
 > - **Git flow, le protezioni le attivi tu**: `main` è solo produzione, il lavoro si raccoglie su `develop` con le pull
 >   request, release e hotfix hanno la loro strada. Appena il controllo è installato rendo `develop` il ramo predefinito
->   e accendo su GitHub le regole che bloccano push diretti e merge senza controlli verdi, senza chiederti altro.
+>   e accendo su GitHub le regole che bloccano push diretti e merge senza controlli verdi e la cancellazione dei rami
+>   già uniti, senza chiederti altro.
 > - **Git flow, le protezioni le attivo io**: lo stesso, ma l'ultimo passo resta a te: ti do il comando pronto.
-> - **Liberi**: nessuna regola imposta. Un branch per attività e pull request su `main`, come sempre.
+> - **Liberi**: nessuna regola imposta. Un branch per attività e pull request su `main`, come sempre. Su GitHub accendo
+>   solo la cancellazione dei rami già uniti.
 
 Put the recommended one first, with its reason in the description. **Git flow** when the brief shows versioned
 releases, store releases, client acceptance before going live, more than one version supported, or several people or
@@ -86,7 +88,9 @@ Between the two Git flow options, put the first ahead when the agents already wo
 Record it: `python3 dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`, with
 `--protections agent|user` for git-flow, which is refused without it. **The protections are never a second question**:
 what the answer lets an agent do, and what it does not, is in `git-flow/references/enforcement.md` §The user's yes.
-`show_state.py` names the step until `git_flow.py verified` has seen it enforced. A project that chose git-flow
+**Neither are the repository's settings**: the same yes covers them, and `git_flow.py repo <root> --repo <owner/name>
+--apply` sets them the moment the repository exists, whoever created it (`git-flow/SKILL.md` §The repository's settings).
+`show_state.py` names the step until that command has read them back. A project that chose git-flow
 earlier is asked once: `git_flow.py protections <root> --by agent|user --user-said "<their words>"`.
 It writes `stack_config.git_flow`. In an autonomous run take **free** with `--assumed "<why>"` and list it among the
 assumptions; git-flow is never assumed.

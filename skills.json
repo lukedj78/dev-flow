@@ -342,7 +342,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 183,
+      "skill_md_lines": 210,
       "bundle": "dist/git-flow.skill"
     },
     {
