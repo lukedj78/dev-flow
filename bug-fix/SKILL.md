@@ -102,7 +102,8 @@ The pull request says, in the project's language: what users saw, the cause sent
 
 ## When a more urgent bug arrives
 
-Three fixes at once, or `at_once` in `.github/bug-fix.json`. One that is proved and only waits for its review or its merge leaves its place. **Only the priority decides who goes first and who stops**; the
+Three fixes at once, or `at_once` in `.github/bug-fix.json`. One that is proved and only waits for its review or its merge leaves its place, and its files stop nobody: whoever
+merges second brings the base in and proves again. **Only the priority decides who goes first and who stops**; the
 severity breaks a tie, then the older bug.
 
 | The bug | With every place taken |

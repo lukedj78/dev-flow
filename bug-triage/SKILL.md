@@ -73,7 +73,8 @@ First `start N`: whoever looks at the issue sees that it is being examined. Ever
 bug in the queue, `stop N`.
 
 1. **Is it a bug?** A question is yours to answer (below). The reporter says it is solved, or never was, and you find nothing either:
-   `other --label invalid`, which closes it. A feature request gets the repository's own label (`other`): with
+   ask a second agent, without your answer. It finds nothing too: `other --label <invalid, or this repository's word> --second-agrees
+   --text-file F` says why and closes it. A feature request gets the repository's own label (`other`): with
    `scrum` it passes the scope check and goes to the backlog, without it stays there, labelled.
 2. **Is it a security hole?** In a private repository, the normal case, it is a bug like the others, and these steps go on. Only
    on public code nothing about it goes on the issue, not even a comment that confirms it: `references/security.md`.

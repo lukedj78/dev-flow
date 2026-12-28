@@ -647,7 +647,9 @@ def main(argv=None) -> int:
             b, sha = bugs(), git("-C", str(a.root), "rev-parse", "HEAD").strip()
             read_at(a.sha, sha)
             note(b, secret, {"kind": "review", "sha": sha, "verdict": a.verdict}, f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
-            if a.verdict != "no":
+            if a.verdict == "no":
+                turns.closing(b, secret, done=False)
+            else:
                 b.add(secret, [b.ensure(tr.PUBLISH, "0e8a16")])
             print(f"recorded on {secret} for {sha[:9]}" + ("" if a.verdict == "no" else ": now the user, `fix.py publish`"))
         elif a.cmd == "publish":
@@ -657,6 +659,9 @@ def main(argv=None) -> int:
             read_at(a.sha, pull.sha)
             pull.say({"kind": "review", "sha": pull.sha, "verdict": a.verdict},
                      f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
+            if a.verdict == "no":
+                for n in pull.bugs(bugs()):
+                    turns.closing(bugs(), n, done=False)
             print(f"recorded on {pull.sha[:9]}" + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
         elif a.cmd == "gate":
             verdict, why = gate(t, a.number, bugs(), secret)

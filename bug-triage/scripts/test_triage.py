@@ -396,8 +396,12 @@ class File(Base):
     def test_a_report_with_nothing_wrong_behind_it_does_not_stay_open(self):
         self.hub.labels.append("invalid")
         tr.file(self.t, "The typo is back", "b", "typo")
-        self.assertIn("closed", tr.other(self.t, 1, "invalid"))
-        self.assertEqual(self.hub.issues[1]["state"], "closed")
+        tr.other(self.t, 1, "invalid")   # one agent alone closes nothing
+        self.assertEqual(self.hub.issues[1]["state"], "open")
+        tr.file(self.t, "The other typo is back", "b", "typo-2")
+        self.assertIn("closed", tr.other(self.t, 2, "invalid", "the word is right in both versions"))
+        self.assertEqual((self.hub.issues[2]["state"], self.hub.issues[2]["state_reason"]), ("closed", "not_planned"))
+        self.assertIn("two agents agree", tr.report(self.t, 24))
 
     def test_a_hole_on_private_code_is_a_normal_issue(self):
         self.hub.private = True

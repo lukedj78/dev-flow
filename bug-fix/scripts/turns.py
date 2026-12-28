@@ -49,7 +49,7 @@ class Work:
         self.files = set(self.state.get("files") or [])
 
     def place(self) -> tuple:
-        """Who keeps a file two fixes need: what never waits, then what is almost done or was paused already, then the priority."""
+        """Who keeps a file two fixes need: what never waits, then what was paused already, then the priority. A proved fix holds nobody."""
         return not self.urgent, not self.closing, not self.rested, self.priority, self.severity, tr.age(self.n)
 
     def write(self, **more) -> None:
@@ -140,18 +140,20 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
     if not me:
         raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`: `claim` it first. If you had, somebody took it back: stop, and look at the issue")
     if files:
-        me.write(files=sorted(me.files | set(files)))
+        if me.closing and set(files) - me.files:   # new files: it is being worked on again, `prove` will say when it is done
+            me.closing = False
+        me.write(files=sorted(me.files | set(files)), closing=me.closing)
         me.files |= set(files)
     if me.closing:
         if me.asked:
             t.drop(n, me.i, [tr.PAUSED])
         return True, "almost done: finish it"
-    held_by = set().union(*(w.files for w in working if w.n != n))
+    held_by = set().union(*(w.files for w in working if w.n != n and not w.closing))
     waiting = [r for r in tr.in_order([r for b in boards for r in tr.ready(b)]) if r["priority"] < me.priority and (
         never_waits(r, git_flow) or r["priority"] == "P1" and not held_by & set(r.get("files") or []))]   # that one could not start
     others = [w for w in working if w.n != n and not w.asked]
     if me.asked and not me.urgent:
-        held = any(me.files & w.files and w.place() < me.place() for w in others)
+        held = any(me.files & w.files and not w.closing and w.place() < me.place() for w in others)
         if waiting or held or full(others, slots(root)):
             return False, "a more urgent bug needs the place. Commit, push, then `pause`"
         t.drop(n, me.i, [tr.PAUSED])   # who asked is done already
@@ -163,14 +165,15 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
             continue
         what = f"{tr.ref(w.n)} is changing {', '.join(sorted(both))} too"
         if me.urgent:
-            note = f". {what}: whoever merges second brings the other's change in"
+            note += f". {what}: whoever merges second brings the other's change in"
         elif w.closing:   # proved, it only misses its review: pausing for it would cost more than a merge
-            note = f". {what}, and is about to be merged: go on, and bring the base in again before you prove"
+            note += (f". {what}, and is proved: it waits for its review or its merge. Go on. If it is merged first, bring the base in "
+                     "before you prove; if not, whoever merges second does it")
         elif w.place() < me.place():
             return False, f"{what}, and it comes first. `pause`, and take the next one"
         elif not w.asked:
             w.ask_to_pause()
-            note = f". {what}, and was asked to pause"
+            note += f". {what}, and was asked to pause"
     if waiting and not me.urgent:
         row = waiting[0]
         name = f"{tr.ref(row['number'])} ({row['priority']}) waits and nobody has it"
@@ -209,8 +212,8 @@ def pause(t: tr.Tracker, n, text: str, branch: str) -> None:
     t.drop(n, i, [tr.DOING])
 
 
-def closing(t: tr.Tracker, n) -> None:
-    """Proved and in review: from here it is quicker to finish than to stop."""
+def closing(t: tr.Tracker, n, done: bool = True) -> None:
+    """Proved and in review: from here it is quicker to finish than to stop. `done=False`: the review refused it, it is work again."""
     w = Work(t, t.any_issue(n))
     if w.comment:
-        w.write(closing=True)
+        w.write(closing=done)
