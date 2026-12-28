@@ -94,12 +94,17 @@ agent-run `npx skills add`, `skills update` and `gh skill install`** — and the
 and records the text:
 
 ```bash
-S=registry-intake/scripts/registry_intake.py
-python3 $S skill-review  <root> <owner-url-or-name>    # read-only, before you install
-# …the user installs it…
-python3 $S skill-approve <root> <name> --by <you>      # records source + sha256 in registry-lock.json
-python3 $S check         <root>                        # says if the text moved, or nobody reviewed it
+S=registry-intake/scripts/registry_intake.py; T=registry-intake/scripts/skill_scan.py
+python3 $T fetch  <owner/repo> --skill <name>         # a copy outside the project, at one commit
+python3 $S skill-review <root> <folder>               # our rules
+python3 $T prompt <folder>                            # for a separate agent with no tools; save its answer
+python3 $T record <root> <folder> --read answer.json --source <owner/repo> --commit <sha>   # + Nvidia's SkillSpector
+# …the user installs the checked copy: npx skills add <folder> --copy
+python3 $S skill-approve <root> <name> --by <you>     # refused if the files are not the ones checked
+python3 $S check         <root>                       # says if the text moved, or nobody reviewed it
 ```
+
+An update goes through the same steps. A clean result does not prove that a skill is safe.
 
 The review reports what the rows above are checked by hand for: an unrestricted `allowed-tools`,
 an install piped into a shell, a skill that asks the agent to save itself, instructions to act
