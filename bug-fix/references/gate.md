@@ -26,12 +26,14 @@ the second agent is told, and must say whether a rule changes.
 
 ```json
 { "auto_merge": true, "user_said": "sì, con la CI verde", "checks": ["test"],
-  "max_logic_lines": 120, "delicate": ["*tariff*"], "method": "squash" }
+  "max_logic_lines": 120, "delicate": ["*tariff*"], "method": "squash",
+  "at_once": 3 }
 ```
 
 `checks` are the CI jobs by the name GitHub shows. Name the ones that run the tests: without them a repository whose
 only check is a bot would look green. The user changes the file through a pull request they merge; `auto_merge: false`
 turns the merges off at once. With git-flow the merge is always a merge commit.
+`at_once` is how many fixes go on together (`setup --at-once`): each one spends the plan and its own CI. Missing, it is 3.
 
 120 is a starting point, not a measurement. After twenty merged fixes look at which ones the user sent back or
 reverted, and move it.

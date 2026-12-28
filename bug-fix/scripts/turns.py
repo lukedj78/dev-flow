@@ -1,0 +1,174 @@
+"""turns.py — several fixes at once: who starts, who makes room, and how the work comes back. Used by fix.py.
+
+Everything is on the issue (a label and a comment), so it holds for any agent and on GitHub, Jira and Linear alike. An agent
+cannot be interrupted from outside: it asks `fix.py turn N` between one step and the next, and pauses itself.
+
+Only the priority decides who goes first and who is paused; the severity breaks a tie, then the older bug.
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import timedelta
+from pathlib import Path
+
+import triage as tr
+
+AT_ONCE = 3
+TOGETHER = timedelta(minutes=5)   # two claims this close are a race, an older one is a run that ended
+CONFIG = ".github/bug-fix.json"
+
+
+def slots(root: Path) -> int:
+    path = root / CONFIG
+    n = json.loads(path.read_text(encoding="utf-8")).get("at_once", AT_ONCE) if path.exists() else AT_ONCE
+    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+        raise tr.Refused(f"{CONFIG}: at_once is a number from 1")
+    return n
+
+
+def record(state: dict, text: str) -> str:
+    return f"<!-- bug-triage {json.dumps(state, sort_keys=True).replace('>', chr(92) + 'u003e')} -->\n{text}"
+
+
+class Work:
+    """A bug an agent has taken."""
+
+    def __init__(self, t: tr.Tracker, i: dict, git_flow: bool = False):
+        self.t, self.n, self.i = t, i["number"], i
+        ours = t.own_comments(self.n)
+        self.comment, self.state = next(((c, s) for c, s in reversed(ours) if s.get("kind") == "claim"), (None, {}))
+        self.rested = any(s.get("kind") == "paused" for _, s in ours)
+        self.priority = t.priority_of(i) or "P3"
+        self.severity = t.severity_of(i) or "S4"
+        where = next((s.get("where") for _, s in reversed(ours) if s.get("kind") == "severity"), None)
+        self.urgent = never_waits({"priority": self.priority, "severity": self.severity, "where": where}, git_flow)
+        self.asked = tr.PAUSED in tr.names_of(i)
+        self.closing = bool(self.state.get("closing"))
+        self.files = set(self.state.get("files") or [])
+
+    def place(self) -> tuple:
+        """Who keeps a file two fixes need: what never waits, then what is almost done or was paused already, then the priority."""
+        return not self.urgent, not self.closing, not self.rested, self.priority, self.severity, tr.age(self.n)
+
+    def write(self, **more) -> None:
+        self.state.update(more)
+        if self.comment:
+            text = f"`{tr.DOING}`" + "".join(f"\n- `{x}`" for x in self.state.get("files") or [])
+            self.t.edit_comment(self.n, self.comment["id"], record(self.state, text))
+
+    def ask_to_pause(self) -> None:
+        self.t.add(self.n, [self.t.ensure(tr.PAUSED, "e4e669")])
+        self.asked = True
+
+
+def at_work(boards: list, git_flow: bool) -> list:
+    return [Work(t, i, git_flow) for t in boards for i in t.open_issues() if tr.DOING in tr.names_of(i)]
+
+
+def never_waits(row: dict, git_flow: bool) -> bool:
+    """P0, or a hotfix: it starts whatever else is going on."""
+    return row["priority"] == "P0" or git_flow and row["where"] == "production" and row["severity"] in tr.SERIOUS
+
+
+def room(row: dict, boards: list, root: Path) -> str:
+    """Refused when the bug has to wait. When somebody has to make room for it, they are asked to."""
+    git_flow = tr.flow_of(root) is not None
+    working, urgent = at_work(boards, git_flow), never_waits(row, git_flow)
+    if row.get("files") and not urgent:
+        for w in working:
+            if both := w.files & set(row["files"]):
+                raise tr.Refused(f"{tr.ref(row['number'])} was paused because {tr.ref(w.n)} is changing {', '.join(sorted(both))}, "
+                                 "and it still is: take the next one")
+    busy = [w for w in working if not w.asked]
+    limit = slots(root)
+    if urgent or len(busy) < limit:
+        return ""
+    if row["priority"] == "P1":
+        # never the one that is almost done, and never the same one twice
+        free = [w for w in busy if w.priority > "P1" and not (w.closing or w.rested or w.urgent)]
+        if free:
+            w = max(free, key=lambda w: (w.priority, w.severity, tr.age(w.n)))
+            w.ask_to_pause()
+            return f"{tr.ref(w.n)} ({w.priority}) was asked to pause and make room"
+    raise tr.Refused(f"{len(busy)} fixes are going on and the project runs {limit} at once (`at_once` in {CONFIG}): "
+                     f"{tr.ref(row['number'])} starts when one ends")
+
+
+def take(t: tr.Tracker, n, files: list) -> None:
+    """The label alone is not a lock. Of two agents that claim together, the first comment wins; the other one is told."""
+    token = uuid.uuid4().hex[:12]
+    t.comment(n, record({"kind": "claim", "token": token, "files": files}, f"`{tr.DOING}`"))
+    ours, claims = t.own_comments(n), []
+    for c, s in ours:
+        if s.get("kind") in ("paused", "dropped"):
+            claims = []
+        elif s.get("kind") == "claim":
+            claims.append((c, s))
+    mine = next((c for c, s in claims if s.get("token") == token), None)
+    if not mine:
+        raise RuntimeError(f"the claim on {tr.ref(n)} cannot be read back: run it again")
+    first = next(s for c, s in claims if tr.when(mine["created_at"]) - tr.when(c["created_at"]) <= TOGETHER)
+    if first["token"] != token:
+        raise tr.Refused(f"another agent took {tr.ref(n)} a moment before: take the next one")
+
+
+def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool, str]:
+    """Between two steps: (go on?, why). `files` are the ones the fix is going to change."""
+    git_flow = tr.flow_of(root) is not None
+    working = at_work(boards, git_flow)
+    me = next((w for w in working if w.n == n), None)
+    if not me:
+        raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`: somebody took it back. Stop, and look at the issue")
+    if files:
+        me.write(files=sorted(me.files | set(files)))
+        me.files |= set(files)
+    if me.closing:
+        if me.asked:
+            t.drop(n, me.i, [tr.PAUSED])
+        return True, "almost done: finish it"
+    if me.asked and not me.urgent:
+        return False, "a more urgent bug needs the place. Commit, push, then `pause`"
+    note = ""
+    for w in working:
+        both = me.files & w.files if w.n != n else set()
+        if not both:
+            continue
+        what = f"{tr.ref(w.n)} is changing {', '.join(sorted(both))} too"
+        if me.urgent:
+            note = f". {what}: whoever merges second brings the other's change in"
+        elif w.place() < me.place():
+            return False, f"{what}, and it comes first. `pause`, and take the next one"
+        elif not w.asked:
+            w.ask_to_pause()
+            note = f". {what}, and was asked to pause"
+    for row in tr.in_order([r for b in boards for r in tr.ready(b)]):
+        now = never_waits(row, git_flow)
+        if row["priority"] < me.priority and (now or row["priority"] == "P1" and not me.rested) and not me.urgent:
+            return False, (f"{tr.ref(row['number'])} ({row['priority']}) waits and nobody has it. If you can start another agent, "
+                           f"have it `claim {row['number']}` and go on; if you are alone, `pause` and take it yourself")
+    return True, "go on" + note
+
+
+def pause(t: tr.Tracker, n, text: str, branch: str) -> None:
+    """What the next agent needs: where the work is and where it stopped."""
+    i = t.issue(n)
+    if tr.DOING not in tr.names_of(i):
+        raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`")
+    if not tr.is_private(n):   # the branch of a security fix stays on this machine
+        from urllib.parse import quote
+        try:
+            (t.api or tr.gh_api)("GET", f"repos/{t.code}/branches/{quote(branch, safe='')}")
+        except RuntimeError as e:
+            raise tr.Refused(f"the branch {branch} is not on GitHub: commit and push it first, or the work is lost") from e
+    w = Work(t, i)
+    t.say(n, {"kind": "paused", "branch": branch, "files": sorted(w.files)}, f"`{tr.PAUSED}` · `{branch}`\n\n{text}")
+    t.add(n, [t.ensure(tr.PAUSED, "e4e669")])
+    t.drop(n, i, [tr.DOING])
+
+
+def closing(t: tr.Tracker, n) -> None:
+    """Proved and in review: from here it is quicker to finish than to stop."""
+    w = Work(t, t.any_issue(n))
+    if w.comment:
+        w.write(closing=True)

@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fix  # noqa: E402
 import triage as tr  # noqa: E402
 
+AT = "2026-12-28T03:00:00Z"
 PY = f'"{sys.executable}"'
 CFG = {"auto_merge": True, "checks": ["test"], "max_logic_lines": 50, "delicate": ["*tariff*"], "method": "squash"}
 
@@ -97,7 +98,7 @@ class Hub:
         return {"filename": name, "additions": add, "deletions": rem, "status": status, "patch": patch}
 
     def say(self, n, mark, who="OWNER"):
-        self.comments[n].append({"id": len(self.comments[n]) + n * 100, "body": f"<!-- {mark} -->\ntext",
+        self.comments[n].append({"id": len(self.comments[n]) + n * 100, "body": f"<!-- {mark} -->\ntext", "created_at": AT,
                                  "author_association": who, "user": {"type": "User"}})
 
     def __call__(self, method, path, body=None):
@@ -135,7 +136,7 @@ class Hub:
         n = int(path.split("/")[1])
         if path.endswith("/comments"):
             if method == "POST":
-                self.comments[n].append({"id": 999 + len(self.comments[n]), "body": body["body"],
+                self.comments[n].append({"id": 999 + len(self.comments[n]), "body": body["body"], "created_at": AT,
                                          "author_association": "OWNER", "user": {"type": "User"}})
             return self.comments[n]
         if method == "POST":
@@ -365,7 +366,7 @@ class TheBug(Gate):
             fix.claim(self.t, 1)
 
     def test_a_hole_in_a_repository_that_was_opened_is_not_started(self):
-        row = {"number": 1, "kind": "security", "where": "production", "severity": "S1"}
+        row = {"number": 1, "kind": "security", "where": "production", "severity": "S1", "priority": "P0"}
         self.t.drop(1, self.hub.issue, [fix.DOING])
         with mock.patch.object(tr, "ready", return_value=[row]), mock.patch.object(tr, "code_is_public", return_value=True) as public:
             with self.assertRaisesRegex(tr.Refused, "public now"):

@@ -22,7 +22,7 @@
     triage.py answer  N --repo O/N --ask "the question, and what I would do"   nothing written says it: the user decides
     triage.py hold    N --repo O/N                       security: a person looks at it, nothing is said in public
     triage.py confirm N --repo O/N (--user-said "…" | --on-github) [--severity S2] [--priority P1]
-    triage.py ready   --repo O/N [--json]                the agents' lane: what a fix can start on, worst first
+    triage.py ready   --repo O/N [--json] [--urgent]     the agents' lane: what a fix can start on, by priority; only P0 and P1
     triage.py doing   --repo O/N                         taken by a fix and not finished
     triage.py blockers --repo O/N                        what stops a release; exit 3 when there is something (reads only)
     triage.py shipped N --repo O/N --commit C            its fix is in the published version: close it
@@ -61,6 +61,8 @@ CONFIRM, INFO = "triage: to confirm", "triage: needs info"
 BUSY = "triage: in progress"  # somebody is examining it
 BUSY_FOR = timedelta(hours=2)  # with nothing new on the issue since: that run is dead
 DOING = "fix: in progress"  # bug-fix took it
+PAUSED = "fix: paused"  # with `in progress`: asked to make room; alone: waiting for a place, with its branch
+STEP_UP = 7  # days of waiting that move a bug one priority up in the lane
 PUBLISH = "fix: ready to publish"  # a security fix that waits, private, for the user's yes
 # the first one that fits, in this order; what each means is in SKILL.md
 KINDS = ("security", "data", "performance", "interface", "function")
@@ -198,17 +200,20 @@ class Tracker:
         return [int(x) for x in re.findall(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", body, re.I)]
 
     def own_comment(self, n: int, comments: list | None = None, kind: str | None = None) -> tuple[dict, dict] | None:
-        """Our last comment (of that kind) and its state. Anyone can paste the marker: the author must be able to write."""
-        for c in reversed(self.comments(n) if comments is None else comments):
+        """Our last comment (of that kind) and its state."""
+        return next((x for x in reversed(self.own_comments(n, comments)) if kind in (None, x[1].get("kind"))), None)
+
+    def own_comments(self, n: int, comments: list | None = None) -> list:
+        """(comment, state), oldest first. Anyone can paste the marker: the author must be able to write."""
+        out = []
+        for c in self.comments(n) if comments is None else comments:
             m = MARK.match(c["body"] or "")
             if m and (c.get("author_association") in TRUSTED or (c.get("user") or {}).get("type") == "Bot"):
                 try:
-                    state = json.loads(m.group(1))
+                    out.append((c, json.loads(m.group(1))))
                 except ValueError:
                     continue
-                if kind in (None, state.get("kind")):
-                    return c, state
-        return None
+        return out
 
     # --- writing ----------------------------------------------------------------------------------------------
     def say(self, n: int, state: dict, text: str) -> None:
@@ -780,7 +785,7 @@ def shipped(t: Tracker, n: int, commit: str, main: str) -> str:
     if not contains(t, main, commit):
         raise Refused(f"{commit} is not in {main}: the fix is not published yet")
     t.move(n, "done")
-    t.drop(n, i, [DOING, PUBLISH, CONFIRM])
+    t.drop(n, i, [DOING, PAUSED, PUBLISH, CONFIRM])
     return f"{ref(n)} closed: {commit} is in {main}"
 
 
@@ -923,21 +928,33 @@ def ready(t: Tracker) -> list:
         have = names_of(i)
         if not s or have & {CONFIRM, INFO, DOING, "duplicate"}:
             continue
-        mine = t.own_comment(i["number"], kind="severity")
+        ours = t.own_comments(i["number"])
+        last = {state.get("kind"): (c, state) for c, state in ours}
+        mine = last.get("severity")
         if not mine or waits_for_release(mine[1], s):
             continue
+        stopped = last["paused"][1] if PAUSED in have and "paused" in last else None
         out.append({"number": i["number"], "title": "a security report, private" if isinstance(t, Vault) else i["title"],
                     **({"private": True, "link": t.link(i["number"])} if isinstance(t, Vault) else {}), "severity": s,
                     "priority": t.priority_of(i) or mine[1]["priority"],
                     "evidence": mine[1].get("evidence"), "where": mine[1].get("where"),
                     "fixed_in_develop": bool(mine[1].get("fixed_in")), "fixed_by": mine[1].get("fixed_by"),
                     "answer": mine[1].get("answer"), "kind": tag_of(i, "kind"),
-                    "area": None if isinstance(t, Vault) else tag_of(i, "area")})
+                    "area": None if isinstance(t, Vault) else tag_of(i, "area"), "since": mine[0].get("created_at"),
+                    **({"paused": True, "branch": stopped["branch"], "files": stopped["files"]} if stopped else {})})
     return in_order(out)
 
 
-def in_order(rows: list) -> list:
-    return sorted(rows, key=lambda x: (x["severity"], x["priority"], age(x["number"])))
+def in_order(rows: list, now: datetime | None = None) -> list:
+    """The priority decides, the severity breaks a tie, then the older bug. A bug that waits goes up one step a week, as far as
+    just behind the P1s: otherwise a P3 could wait for ever."""
+    now = now or datetime.now(timezone.utc)
+
+    def place(x: dict) -> tuple:
+        p = int(x["priority"][1])
+        weeks = (now - when(x["since"])).days // STEP_UP if x.get("since") else 0
+        return min(p, max(1, p - weeks)), p, x["severity"], age(x["number"])
+    return sorted(rows, key=place)
 
 
 def doing(t: Tracker) -> list:
@@ -947,7 +964,7 @@ def doing(t: Tracker) -> list:
 
 def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
-    rows: dict = {k: [] for k in ("confirm", "doing", "decided", "idle", "release", "duplicate", "closed", "waiting", "left")}
+    rows: dict = {k: [] for k in ("confirm", "doing", "decided", "idle", "paused", "release", "duplicate", "closed", "waiting", "left")}
     ago = lambda stamp: lasted(now - when(stamp))  # noqa: E731
     for i in t.open_issues():
         have, line = names_of(i), name_of(t, i)
@@ -969,8 +986,12 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
             rows["waiting"].append(("", f"{line} ({ago((mine[0] if mine else i)['updated_at'])})"))
         elif DOING in have:
             quiet = now - when(i["updated_at"]) > timedelta(days=1)
+            line += " — asked to pause for a more urgent one" if PAUSED in have else ""
             rows["doing"].append((s or "", f"{s} — {line} ({ago(i['updated_at'])}"
                                   + (": the run on it may have stopped, the next one takes it over)" if quiet else ")")))
+        elif PAUSED in have:
+            mine = t.own_comment(i["number"], kind="paused")
+            rows["paused"].append((s or "", f"{s} · {t.priority_of(i)} — {line} ({ago((mine[0] if mine else i)['updated_at'])})"))
         elif mine := t.own_comment(i["number"]):
             since = f" ({ago(mine[0]['updated_at'])})"
             if "duplicate" in have:
@@ -1003,7 +1024,8 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
                                  + f" ({ago(i['created_at'] if i in q['new'] else i['updated_at'])})"))
     rows["map"] = [] if isinstance(t, Vault) else clusters(t.open_issues() + closed)
     # every issue that waits, for whom, and for how long: what nobody moves has to be seen
-    heads = [("confirm", "To confirm: waits for you"), ("busy", "Being examined"), ("doing", "Being fixed"), ("decided", f"Decided in the last {hours} hours"),
+    heads = [("confirm", "To confirm: waits for you"), ("busy", "Being examined"), ("doing", "Being fixed"),
+             ("paused", "Paused: goes on when a fix ends"), ("decided", f"Decided in the last {hours} hours"),
              ("idle", "Decided earlier: waits for an agent to fix it"), ("release", "Fixed already: waits for the release"),
              ("duplicate", "Possible duplicates: wait for a second agent"), ("closed", f"Closed in the last {hours} hours"),
              ("waiting", "Waits for the reporter"), ("left", "Still in the queue: waits for the triage"), ("map", "Where the bugs are, open and closed in the last 30 days")]
@@ -1146,7 +1168,9 @@ def main(argv=None) -> int:
     who.add_argument("--on-github", action="store_true")
     c.add_argument("--severity", choices=list(PRIORITY))
     c.add_argument("--priority", choices=list(PRIORITY.values()))
-    cmd("ready", False).add_argument("--json", action="store_true")
+    c = cmd("ready", False)
+    c.add_argument("--json", action="store_true")
+    c.add_argument("--urgent", action="store_true", help="only P0 and P1")
     cmd("doing", False)
     cmd("visibility", False)
     cmd("blockers", False)
@@ -1214,12 +1238,12 @@ def main(argv=None) -> int:
             now = t.any_issue(a.number)["status"]
             print(f"{ref(a.number)} is now: {now['name'] if isinstance(now, dict) else now}")
         elif a.cmd == "ready":
-            rows = in_order([r for x in both for r in ready(x)])
+            rows = in_order([r for x in both for r in ready(x) if not a.urgent or r["priority"] < "P2"])
             if a.json:
                 print(json.dumps(rows, ensure_ascii=False, indent=1))
             for x in [] if a.json else rows:
                 print(f"{x['severity']} · {x['priority']}\t{ref(x['number'])}\t{x['where']}"
-                      f"{', fixed in develop' if x['fixed_in_develop'] else ''}\t{x['title']}")
+                      f"{', fixed in develop' if x['fixed_in_develop'] else ''}{', paused' if x.get('paused') else ''}\t{x['title']}")
         elif a.cmd == "file":
             print(file(t, a.title, text_of(a.body_file), a.key, a.security, a.published))
         elif a.cmd == "apply":
