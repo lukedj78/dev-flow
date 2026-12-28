@@ -15,6 +15,11 @@ on:
     types: [opened, reopened, synchronize, edited, ready_for_review]
   schedule:
     - cron: "17 5 * * *"
+  # a release or a hotfix has landed: its tag and its GitHub release, made here, so that nobody has to
+  push:
+    branches: [main, "support/**"]
+  # the same by hand, on main, when a run was lost
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -57,3 +62,26 @@ jobs:
         with:
           fetch-depth: 0
       - run: python3 -I .github/git-flow/gitflow.py audit
+
+  # The one job that may write. It runs what is already merged, never a pull request's code.
+  publish:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    name: git-flow publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    concurrency:
+      group: git-flow-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Tag and publish the version that was merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
+        run: |
+          python3 -I .github/git-flow/gitflow.py publish --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --base "$BASE"
