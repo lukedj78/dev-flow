@@ -68,7 +68,7 @@ class Check(unittest.TestCase):
 
     def test_nothing_private_in_the_issue(self):
         with mock.patch.dict(os.environ, {"LIVE_PASSWORD": "hunter2hunter2"}):
-            self.go(*[{"a:home": "sent hunter2hunter2 for anna@example.com", "a:b": None}] * 2)
+            self.go(*[{"a:home": "sent hunter2hunter2 for anna@mail.it", "a:b": None}] * 2)
         body = self.t.made[0][2]
         self.assertIn("sent [hidden] for [email]", body)
 

@@ -87,7 +87,9 @@ EVIDENCE = ("reproduced", "logs", "code")
 STALE_DAYS = 20
 KEY = re.compile(r"\A<!-- bug-report (\S+) -->")
 MARK = re.compile(r"\A<!-- bug-triage (\{.*?\}) -->")
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", re.I)
+# an address that can be somebody's: the domains reserved for examples (RFC 2606) belong to nobody
+EMAIL = re.compile(r"[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.(?:example|test|invalid))(?![\w-]|\.\w))"
+                   r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.I)
 TRIED = re.compile(r"([\w./+-]+):(broken|works)")
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 
@@ -764,17 +766,18 @@ def confirm(t: Tracker, n: int, severity: str | None = None, priority: str | Non
     return f"{ref(n)} {s} · {p} — confirmed"
 
 
-def info(t: Tracker, n: int, text: str) -> str:
+def info(t: Tracker, n: int, text: str, outside: bool = False) -> str:
+    """`outside`: the reporter does not read this tracker, so somebody has to carry the question to them."""
     i = t.issue(n)
     if t.severity_of(i):
         raise Refused(f"{ref(n)} already has a severity")
-    t.say(n, {"kind": "info"}, text)
+    t.say(n, {"kind": "info", **({"outside": True} if outside else {})}, text)
     t.add(n, [t.ensure(INFO, "d4c5f9")])
     t.drop(n, i, [BUSY])
-    return f"{ref(n)} waits for the reporter"
+    return f"{ref(n)} waits for the reporter" + (": the report asks the user to carry the question" if outside else "")
 
 
-def duplicate(t: Tracker, n: int, of: int, text: str, second_agrees: bool = False) -> str:
+def duplicate(t: Tracker, n: int, of: int, text: str, second_agrees: bool = False, adds: str | None = None) -> str:
     if n == of:
         raise Refused("an issue is not a duplicate of itself")
     i = t.issue(n)
@@ -784,6 +787,8 @@ def duplicate(t: Tracker, n: int, of: int, text: str, second_agrees: bool = Fals
     t.say(n, {"kind": "duplicate", "of": of}, f"{ref(of)}\n\n{text}")
     t.add(n, [t.ensure("duplicate", "cfd3d7")])
     t.drop(n, i, [INFO, BUSY])
+    if adds:   # whoever fixes reads the original only
+        t.comment(of, f"{ref(n)} → {ref(of)}\n\n{adds}")
     if not second_agrees:
         return f"{ref(n)} marked as a duplicate of {ref(of)}, still open"
     t.close(n, "duplicate")
@@ -798,6 +803,8 @@ def tidy(t: Tracker, now: datetime | None = None) -> list:
             continue
         comments = t.comments(i["number"])
         mine = t.own_comment(i["number"], comments)
+        if mine and mine[1].get("outside"):
+            continue   # silence here says nothing: they were never asked on this page
         if (mine and comments[-1]["id"] == mine[0]["id"]
                 and now - when(mine[0]["created_at"]) > timedelta(days=STALE_DAYS)):
             t.close(i["number"], "not_planned")
@@ -1011,7 +1018,11 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
                                     else f"no severity on the issue: a security report, look among the private ones — {line}{since}"))
         elif INFO in have:
             mine = t.own_comment(i["number"], kind="info")
-            rows["waiting"].append(("", f"{line} ({ago((mine[0] if mine else i)['updated_at'])})"))
+            since = f" ({ago((mine[0] if mine else i)['updated_at'])})"
+            if mine and mine[1].get("outside"):
+                rows["confirm"].append(("S8", f"a question to carry to who reported it, who does not read this page — {line}{since}"))
+            else:
+                rows["waiting"].append(("", line + since))
         elif DOING in have:
             quiet = now - when(i["updated_at"]) > timedelta(days=1)
             line += " — asked to pause for a more urgent one" if PAUSED in have else ""
@@ -1175,11 +1186,14 @@ def main(argv=None) -> int:
     c.add_argument("--tell", metavar="WORDS", help="with --release: what the reporter reads once it is out")
     c.add_argument("--text-file", required=True)
     c.add_argument("--user-said")
-    cmd("info").add_argument("--text-file", required=True)
+    c = cmd("info")
+    c.add_argument("--text-file", required=True)
+    c.add_argument("--outside", action="store_true", help="the reporter does not read this tracker: the user carries the question")
     c = cmd("duplicate")
     c.add_argument("--of", type=issue_id, required=True)
     c.add_argument("--text-file", required=True)
     c.add_argument("--second-agrees", action="store_true", help="a second agent, on its own, found the same cause")
+    c.add_argument("--adds-file", help="what this report has and the original lacks: another way in, a version, a step")
     cmd("tidy", False)
     cmd("other").add_argument("--label", required=True)
     cmd("hold")
@@ -1285,9 +1299,10 @@ def main(argv=None) -> int:
             print(apply(t, a.number, a.severity, a.evidence, place, text_of(a.text_file), a.priority,
                         said(a.user_said), a.needs_person, a.second, a.kind, a.area, a.new_area))
         elif a.cmd == "info":
-            print(info(t, a.number, text_of(a.text_file)))
+            print(info(t, a.number, text_of(a.text_file), a.outside))
         elif a.cmd == "duplicate":
-            print(duplicate(t, a.number, a.of, text_of(a.text_file), a.second_agrees))
+            print(duplicate(t, a.number, a.of, text_of(a.text_file), a.second_agrees,
+                            text_of(a.adds_file) if a.adds_file else None))
         elif a.cmd == "tidy":
             flow = flow_of(a.root)
             gone = [f"{ref(n)}: a run began it and stopped, back in the queue" for x in both for n in stop(x, dead_only=True)]

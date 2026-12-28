@@ -60,14 +60,16 @@ bug in the queue, `stop N`.
 3. **Is it already there?** A customer, the tester and the check of the published version tell the same bug in different
    words, with different keys: search open and closed issues for the symptom, the page and the error text, and compare
    causes, not titles. Same cause as an open
-   one: a second agent compares the two, and if it agrees `duplicate --second-agrees` closes this one; if not, triage
-   it. Same as a closed one: when its fix is merged and not out yet, `apply` with `--fixed-by`, `--release 1.0.2` and `--tell
+   one: ask a second agent whether another issue has the same cause, and whether one fix would cover both, **without naming the one
+   you found**. If it finds the same, `duplicate --second-agrees` closes this one; if not, triage it. What this report has and
+   the original lacks (another way in, a version) goes there with `--adds-file`: whoever fixes reads only the original. Same as a closed one: when its fix is merged and not out yet, `apply` with `--fixed-by`, `--release 1.0.2` and `--tell
    "<words for the reporter>"`: nobody fixes it twice, and `tidy` says those words and closes it once that version is out.
    Otherwise it came back: triage it and cite the old issue.
 4. **Reproduce it** on a local or preview build, never by writing to production: the project's `verify-<app>` manual
    (`app-verification`) or its own scripts. `--evidence` says what you have: `reproduced`, `logs` (a trace that shows
    it happening) or `code` (the line that is wrong). With none of the three, a second agent tries from the issue alone;
-   then `info`, asking the reporter one precise question. When the reporter is a test agent, run its check again first:
+   then `info`, asking the reporter one precise question; `--outside` when they do not read the tracker (a customer who wrote to
+   the shop): the report asks the user to carry it, and it is not closed for silence. When the reporter is a test agent, run its check again first:
    if it passes, `info` says so, and the check puts the bug back in the queue by itself when it fails again. A bug you
    cannot reproduce is **not** a minor bug, it is an unknown one.
    **With git-flow, on two versions**: the published one (the last release tag) and `develop` today. How, and what each
@@ -85,13 +87,18 @@ bug in the queue, `stop N`.
 
 | Severity | When | Priority |
 |---|---|---|
-| **S1** | broken for everyone, data lost or exposed, a security hole | P0 |
+| **S1** | the whole product is broken for everyone, data lost or exposed, a security hole | P0 |
 | **S2** | an important feature does not work and there is no way around it | P1 |
 | **S3** | there is a way around it | P2 |
 | **S4** | cosmetic, copy | P3 |
 
 Severity is how broken it is; priority is how soon. The table's priority is the default. Move it by one for a reason
-you write down: a cosmetic error on the payment page is S4 and P2.
+you write down: a cosmetic error on the payment page is S4 and P2. Lowering an S1 or S2 is a doubt: ask the second agent that too.
+
+- **One feature broken for everyone** is not S1: S2, or S3 when there is a way around it.
+- **A wrong amount** is S2 when the customer pays it, S3 when only a page shows it or it is off by a cent of rounding.
+- **Certain, but far** (it breaks at the 9,000th order): the severity it will have on that day; how far it is moves the priority.
+- **Only a test fails now and then**, and the app is right: S4. It stops everyone's merges, so P2.
 
 ## A question
 
@@ -115,7 +122,8 @@ It never waits for somebody to notice it. `queue` lists it, after the bugs.
 
 For an S1 or S2, a doubt on severity or lane, a duplicate, a bug that does not reproduce. It is a check only if it is
 independent: a fresh subagent (or a new session) that gets the issue number, the repository and this skill, **not your
-answer or your reasons**. It returns severity, where, delicate or not, one line of why.
+answer or your reasons**. It returns severity, where, delicate or not, one line of why. It tries on its own copy of the app, with
+its own database: on yours it finds what you left there. A different bug it meets goes through `file`, as a new issue.
 
 - Severities differ: the worse stands. No third opinion.
 - One of the two says *delicate* and names the bullet below: it is delicate. A vague unease is not a bullet.
@@ -133,6 +141,11 @@ not a meeting. `triage.py ready` lists it, worst first, for the agent that fixes
 - the fix **changes the rules** of payments, sign-in, permissions or personal data. A typo on the payment page does not;
 - data was **lost, exposed or written wrong** and has to be repaired, or people have to be told;
 - the fix needs a change that cannot be undone: a destructive migration, a break in a public API.
+
+**What the triage may choose by itself**: the means, when a document already fixes the result. Name the line: "PRD, US-4: an accepted card
+makes an order; so when the numbers run out they get longer". When no line fixes it and people would notice the difference in what
+they pay, see, access, receive or keep, it is the first bullet, however obvious one answer looks. "No decision is needed" with no line behind it does not count,
+and the agent that reads the fix sends it back.
 
 A security hole is not here: its fix is prepared without asking, and the user says yes to publishing it.
 

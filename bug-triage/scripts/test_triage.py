@@ -203,6 +203,20 @@ class TheRule(Base):
         with self.assertRaises(tr.Refused):
             tr.duplicate(self.t, b, c, "closed one")
 
+    def test_what_a_duplicate_adds_reaches_the_original(self):
+        a, b = (self.hub.add(labels=["bug"]) for _ in range(2))
+        tr.duplicate(self.t, b, a, "same", adds="It also happens after a purchase")
+        self.assertIn("after a purchase", self.hub.comments[a][-1]["body"])
+
+    def test_a_reporter_who_is_not_here_is_asked_by_the_user(self):
+        n = self.hub.add("no email", ["bug"])
+        tr.info(self.t, n, "which browser?", outside=True)
+        self.hub.comments[n][0]["created_at"] = "2026-12-01T00:00:00Z"
+        self.assertEqual(tr.tidy(self.t, now=tr.when(NOW)), [])
+        self.assertTrue(tr.report(self.t, now=tr.when(NOW)).startswith("## To confirm: waits for you (1)\n- a question to carry"))
+        self.hub.comment(n, "Safari")
+        self.assertEqual(self.queued()["answered"], [n])
+
     def test_tidy_closes_only_what_nobody_answered(self):
         old, answered, fresh = (self.hub.add(labels=["bug"]) for _ in range(3))
         for n in (old, answered, fresh):
@@ -361,9 +375,15 @@ class Out(Base):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "x.md"
-            f.write_text("seen by mario.rossi@example.com")
+            f.write_text("seen by mario.rossi@mail.it")
             with self.assertRaises(tr.Refused):
                 tr.text_of(f)
+            f.write_text("the demo account ada@example.com, or q@shop.test")   # reserved: nobody's
+            self.assertIn("ada@", tr.text_of(f))
+            for real in ("a@example.com.evil.org", "a@myexample.com", "a@example.it"):
+                f.write_text(real)
+                with self.assertRaises(tr.Refused):
+                    tr.text_of(f)
 
 
 class Security(Base):
