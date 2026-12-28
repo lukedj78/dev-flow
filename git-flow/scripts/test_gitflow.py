@@ -228,6 +228,27 @@ class Shortcuts(Repo):
         self.assertIn("pushed directly", " ".join(gf.audit(CFG, self.r)))
 
 
+    def test_audit_lists_merged_branches_and_only_those(self) -> None:
+        later = lambda: gf.dt.datetime.now(gf.dt.timezone.utc).timestamp() + 2 * 86400  # noqa: E731
+        self.branch("feature/done", "develop", "a.txt")
+        self.merge("feature/done", "develop")
+        self.branch("feature/open", "develop", "b.txt")
+        self.branch("feature/just-cut", "develop")
+        self.branch("support/1.1", "v1.1.0")
+        self.branch("hotfix/1.1.1", "main", "hot.txt")
+        self.merge("hotfix/1.1.1", "main")
+        self.tag("v1.1.1")
+        self.assertNotIn("already merged", " ".join(gf.audit(CFG, self.r)))  # a day to do it
+        [found] = [x for x in gf.audit(CFG, self.r, now=later()) if "already merged" in x]
+        self.assertIn("1 branch(es) already merged and still there: feature/done.", found)
+        self.branch("backmerge/1.1.1", "develop")
+        self.g("merge", "-q", "--no-ff", "-m", "Back-merge v1.1.1", "origin/main")
+        self.g("push", "-q", "origin", "backmerge/1.1.1")
+        self.merge("backmerge/1.1.1", "develop")
+        [found] = [x for x in gf.audit(CFG, self.r, now=later()) if "already merged" in x]
+        self.assertIn("backmerge/1.1.1, feature/done, hotfix/1.1.1.", found)
+
+
 class Hooks(Repo):
     def why(self, command: str) -> list[str]:
         return gf.hook_reasons({"tool_name": "Bash", "cwd": str(self.r), "tool_input": {"command": command}}, CFG)
@@ -436,6 +457,24 @@ class Server(unittest.TestCase):
                           "edits the rules": ask(gate, ci, files=(gf.CONFIG,))}.items():
             with self.subTest(name):
                 self.assertTrue(got)
+
+    def test_after_a_merge_the_branch_goes_unless_it_must_stay(self) -> None:
+        def ask(head: str, others: tuple = (), repo: str = "o/r") -> str:
+            def gh(path: str):
+                if "?" in path:
+                    return [{"number": 3, "base": {"ref": "develop"}, "head": {"ref": head}},
+                            *({"number": n, "base": {"ref": b}, "head": {"ref": h}} for n, b, h in others)]
+                return {"head": {"ref": head, "repo": {"full_name": repo}}}
+            with mock.patch.object(gf, "gh", gh):
+                return gf.after_merge("o/r", 3, CFG)
+        for head in ("feature/a", "backmerge/1.2.0"):
+            self.assertEqual(ask(head, ((4, "develop", "feature/b"),)), f"git push origin --delete {head}")
+        for name, got in {"stacked": ask("feature/a", ((4, "feature/a", "feature/b"),)), "main": ask("main"),
+                          "same head twice": ask("feature/a", ((4, "main", "feature/a"),)), "develop": ask("develop"),
+                          "support": ask("support/1.4"), "release": ask("release/1.2.0"), "hotfix": ask("hotfix/1.2.1"),
+                          "fork": ask("feature/a", repo="x/r")}.items():
+            with self.subTest(name):
+                self.assertFalse(got.startswith("git push"))
 
     def test_an_agent_never_loosens_or_goes_past_the_yes(self) -> None:
         cfg = {**CFG, "protections": "agent"}

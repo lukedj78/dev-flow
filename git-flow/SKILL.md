@@ -125,7 +125,7 @@ becomes the default branch, because the gate runs from there. Then:
 
 - Before every merge: `gitflow.py ready --repo <owner/name> --pr <n>`, and merge with the command it prints.
 - A task: `git fetch origin && git switch -c feature/x --no-track origin/develop`, small commits, pull request with
-  `--base develop`, merged with a merge commit, branch deleted.
+  `--base develop`, merged with a merge commit, branch deleted at once (below).
 - **The agent says when a version is ready, the user does not have to work it out**: when the last planned issue lands on
   `develop`, or the user asks, go through `references/release-readiness.md`, propose the release in a few lines, wait
   for the yes.
@@ -135,6 +135,24 @@ becomes the default branch, because the gate runs from there. Then:
 - Production is down: roll back first (`vercel-deploy`), then cut the hotfix. The hotfix is the fast path; there is
   no faster one.
 - Publishing the tag, merging into `main` and anything that deploys need the user's go-ahead for that release.
+
+### After the merge, the branch goes
+
+Part of the merge, not a clean-up for later: whoever merges deletes the branch right away. Its commits are in the target
+branch, and GitHub can restore it from the pull request. `ready` prints the command, or why the branch stays:
+
+| Branch | Delete it |
+|---|---|
+| `feature/`, `fix/`, `chore/`… and `backmerge/` | right after its merge |
+| `release/X.Y.Z`, `hotfix/X.Y.Z` | after the merge into `main`, the tag **and** the back-merge |
+| one that another open pull request is based on | after moving that one: `gh api -X PATCH repos/<owner/name>/pulls/<m> -f base=<this one's base>` |
+| one with commits after the merge, or not merged | no: ask whoever works on it |
+| `main`, `develop`, `support/X.Y` | never (a support line: the user, at the end of support) |
+
+`git push origin --delete <branch>`, then remove its worktree and the local copy (`git branch -d`). The first time on an
+older project, delete what is already merged: the daily audit lists it. If this environment may not delete branches, give
+the user the one command with all the names. GitHub can also do it alone, with *Automatically delete head branches* in
+the repository's settings: the user's choice, because it is a setting, and good where people merge from the website.
 
 ## Several people, several agents
 

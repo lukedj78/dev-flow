@@ -57,7 +57,7 @@ does everything except the merge. If the project has no CI, or CI does not run t
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |
    | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug |
-9. **After the merge**, watch CI on the base branch. Red because of this: revert first, through a pull request, then
+9. **After the merge**, delete the branch, unless another open pull request is based on it, and watch CI on the base branch. Red because of this: revert first, through a pull request, then
    look again. Verify on the running app when the project has a `verify-<app>` manual. With git-flow the issue closes
    when it reaches the default branch; without, `Closes #N` does it.
 
