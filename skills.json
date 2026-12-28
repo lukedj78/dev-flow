@@ -151,7 +151,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 159,
+      "skill_md_lines": 162,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -164,6 +164,7 @@
         "github.md",
         "labels.md",
         "other-trackers.md",
+        "own-tests.md",
         "production-check.md",
         "rules.md",
         "schedulers.md",
@@ -174,14 +175,16 @@
       "scripts": [
         "jobs.py",
         "live.py",
+        "own_tests.py",
         "test_jobs.py",
         "test_live.py",
+        "test_own_tests.py",
         "test_trackers.py",
         "test_triage.py",
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 202,
+      "skill_md_lines": 207,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -361,7 +364,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 266,
+      "skill_md_lines": 272,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -489,7 +492,7 @@
         "book.py",
         "test_book.py"
       ],
-      "skill_md_lines": 137,
+      "skill_md_lines": 138,
       "bundle": "dist/release-testing.skill"
     },
     {

@@ -68,6 +68,16 @@ class Proof(unittest.TestCase):
         self.assertTrue(Path("helper.py").exists())
         self.assertFalse(Path("old.py").exists())
 
+    def test_a_test_that_was_already_red_is_the_proof_as_it_is(self):
+        # the project's own test found the bug on the shared branch: nothing to add to it
+        self.sh("git", "switch", "-q", "main")
+        self.write({"test_calc.py": "from calc import add\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        self.sh("git", "switch", "-qc", "fix/2-add")
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n"})
+        self.assertIn("wrong sum", self.prove()["out"])
+        with self.assertRaisesRegex(tr.Refused, "already red"):
+            fix.prove("main", ["test_gone.py"], f"{PY} test_calc.py", ["wrong sum"])
+
     def test_a_test_that_passes_anyway_proves_nothing(self):
         self.write({"calc.py": "def add(a, b):\n    return a + b\n", "test_calc.py": "import calc\n"})
         with self.assertRaisesRegex(tr.Refused, "passes without the fix"):
