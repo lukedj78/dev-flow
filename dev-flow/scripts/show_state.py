@@ -382,6 +382,17 @@ def bugs_line(meta: dict, root: Path) -> str | None:
              "Every fix waits for their merge: to let proved ones through, bug-fix §Once per project"))
 
 
+def security_line(meta: dict, root: Path) -> str | None:
+    """From the first code on: nobody notices a light review that never started unless the project says it wants one."""
+    phase = routing_phase(meta.get("phase"))
+    if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("scaffolded") \
+            or (root / ".github" / "security-review.json").exists():
+        return None
+    return ("Security review of pull requests: .github/security-review.json is missing, so one that never started can go "
+            "unnoticed — propose it to the user in one line, then app-security/scripts/change_review.py setup --root <root>, "
+            "in a small pull request")
+
+
 JOBS_SCRIPT = Path(__file__).resolve().parents[2] / "bug-triage" / "scripts" / "jobs.py"
 GITFLOW_SCRIPT = Path(__file__).resolve().parents[2] / "git-flow" / "scripts" / "gitflow.py"
 
@@ -817,8 +828,11 @@ def main() -> int:
         print(note)
         print()
     if (note := test_book_line(meta, root)):
-        print()
         print(note)
+        print()
+    if (note := security_line(meta, root)):
+        print(note)
+        print()
     if (note := bugs_line(meta, root)):
         print(note)
         print()

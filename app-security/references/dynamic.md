@@ -6,7 +6,8 @@ sensitive data or takes payments. It is never part of a default run, a gate or a
 
 [Strix](https://github.com/usestrix/strix) (`strix-agent` on PyPI, Apache-2.0) runs AI agents inside a
 Docker sandbox. Flags and environment variables below were read from the published 1.8.1 wheel, and models and
-durations from [its documentation](https://docs.strix.ai/llms-full.txt), on 2026-12-28. **No run was made yet.**
+durations from [its documentation](https://docs.strix.ai/llms-full.txt), on 2026-12-28. **No run was made yet**: it was installed and
+started with the settings of step 4, which it accepts, up to its first call to the model.
 
 ## 1. Authorization — first, and said out loud
 
@@ -28,7 +29,8 @@ The rules behind that sentence, none of which a user's "just run it" overrides:
 
 ## 2. Prerequisites
 
-- **Docker running** (`docker info` answers), with room for Strix's sandbox image: about 11 GB. In a cloud agent, the
+- **Docker running** (`docker info` answers), with room for Strix's sandbox image: about 11 GB. Pull it first,
+  `docker pull ghcr.io/usestrix/strix-sandbox:1.4.2`: when the download fails, Strix still prints "Docker image ready" and goes on. In a cloud agent, the
   network must allow `ghcr.io`, `pkg-containers.githubusercontent.com` and the model provider's host.
 - **A model provider key, on the user's account.** Strix needs `STRIX_LLM` (the model name) and usually
   `LLM_API_KEY`. It does **not** use the Claude subscription; it can use a ChatGPT subscription through
