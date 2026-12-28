@@ -11,7 +11,7 @@ Unit and end-to-end tests find bugs too. **One issue per cause, never one per te
 | the published version | `production-check.md` |
 
 **A revert is an ordinary pull request**: `git revert -m 1 <merge commit>` on a `fix/…` branch, the same checks, the same rules for
-who says yes. Reopen the issue the reverted change had closed.
+who says yes. The issue that the reverted change had closed goes back with `triage.py reopen N`.
 
 ## Look, then file
 

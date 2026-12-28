@@ -26,6 +26,9 @@ class Hub(Issues):
     def comment(self, n, body):
         self.said.setdefault(n, []).append(body)
 
+    def closed_issues(self, since):
+        return []
+
     def issue(self, n):
         return self.open_issues()[n - 1]
 

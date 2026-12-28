@@ -93,7 +93,8 @@ class Elsewhere(tr.Tracker):
 
     def _open(self, issue: dict, n) -> dict:
         if issue["state"] != "open":
-            raise tr.Refused(f"{tr.ref(n)} is closed; a bug that came back is a new issue that cites it")
+            raise tr.Refused(f"{tr.ref(n)} is closed. Its fix does not work and no release had it: `reopen`. It "
+                             "came back after a release: a new issue that cites it")
         return issue
 
     def issue(self, n) -> dict:
@@ -102,6 +103,8 @@ class Elsewhere(tr.Tracker):
     def _shape(self, names: list, **kw) -> dict:
         if CLOSED in (x.lower() for x in names) and kw["state"] == "open":
             kw["state_reason"] = "reopened"
+        elif CLOSED in (x.lower() for x in names):
+            kw["state_reason"] = "not_planned"
         return {"labels": [{"name": x} for x in names], "milestone": None, **kw}
 
     def _priority_in(self, names: list) -> str | None:
@@ -336,6 +339,14 @@ class Jira(Elsewhere):
         elif step != "in_review":   # many boards have no such column
             raise tr.Refused(f"Jira's workflow has no way from {now['status']!r} to {name!r} for {n}")
 
+    def reopen(self, n) -> None:
+        ways = [t for t in self.call("GET", f"issue/{n}/transitions")["transitions"]
+                if ((t.get("to") or {}).get("statusCategory") or {}).get("key") in ("new", "indeterminate")]
+        if not ways:
+            raise tr.Refused(f"Jira's workflow has no way from here to an open status for {n}: move it by hand")
+        way = min(ways, key=lambda t: (t["to"]["name"].lower() != self.status("todo"), t["to"]["statusCategory"]["key"] != "new"))
+        self.call("POST", f"issue/{n}/transitions", {"transition": {"id": way["id"]}})
+
     def close(self, n, reason: str) -> None:
         ends = [t for t in self.call("GET", f"issue/{n}/transitions")["transitions"]
                 if ((t.get("to") or {}).get("statusCategory") or {}).get("key") == "done"]
@@ -511,6 +522,12 @@ class Linear(Elsewhere):
                 raise tr.Refused(f"the Linear team has no status for {name!r}")
         elif now["state"] == "open" and (step == "todo" or self._place(now["status"]) < self._place(to)):
             self._update(n, stateId=to["id"])
+
+    def reopen(self, n) -> None:
+        states = [s for s in self._states() if s["type"] == "unstarted"]
+        if not states:
+            raise tr.Refused(f"the Linear team has no status for work to do: move {n} by hand")
+        self._update(n, stateId=min(states, key=lambda s: s["name"].lower() != self.status("todo"))["id"])
 
     def close(self, n, reason: str) -> None:
         ends = [s for s in self._states() if s["type"] == "canceled"]

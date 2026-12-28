@@ -32,7 +32,8 @@ other question asked once (`bug-triage/references/unattended.md`).
 
 1. **Claim.** `bug-triage/scripts/triage.py ready --repo O/N`, take the first, `fix.py claim N`. Refused: someone has it,
    or there is no place for it now; take the next. `paused: true`: go on from its `branch` and from the notes on the issue. **From here
-   on `fix.py turn N` between one step and the next** (§When a more urgent bug arrives). If it carries an `answer`, the user has already decided the behaviour: follow it to the letter.
+   on `fix.py turn N` between one step and the next** (§When a more urgent bug arrives). A bug that was **reopened** had a fix that does
+   not work: read that pull request and the comment first, and say in step 4 why it was not enough. If it carries an `answer`, the user has already decided the behaviour: follow it to the letter.
 2. **Branch**, in its own worktree when several agents run. The issue's `where` and the project decide:
 
    | | uses git-flow (`.github/git-flow/config.json`) | does not |
@@ -83,7 +84,8 @@ other question asked once (`bug-triage/references/unattended.md`).
 9. **After the merge**, delete the branch, unless another open pull request is based on it, and watch CI on the base branch.
    Red because of this: revert first, through a pull request, then look again. Red for another reason, or green at the second try:
    `bug-triage/references/own-tests.md`. Verify on the running app when the project has a `verify-<app>` manual.
-   A bug whose key starts with `test-book/`: the tester runs that case again (`release-testing`); `live/`: run the check of
+   A bug whose key starts with `test-book/`: the tester runs that case again (`release-testing`), and a failure
+   reopens the issue by itself; `live/`: run the check of
    the published version again once the fix is out (`bug-triage/references/production-check.md`). `fix.py merge` has closed the
    issue already, on every tracker: do what it says is left, if anything. **A hotfix** is merged on the user's yes, not by
    `fix.py`, and GitHub does not close its issue: once it is published, `triage.py shipped N --commit <merge commit>`. Left open, it
