@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — `registry-intake` is split: rules in the main file, one document per surface
+
+- `SKILL.md` goes from 917 lines to about 220. Skills, MCP servers, hooks, `sweep` and trust levels have a reference each;
+  the record of past reviews is `references/hooks-history.md`, read before changing the script. Moved, not rewritten:
+  every line of the old file stands word for word in one of the new ones, except the count of tests, which was out of date.
+- `scripts/test_skill_layout.py` fails when a reference is missing or no line sends a reader to it.
+
 ### Added — a security check for agent skills
 
 - **Before a third-party skill is installed, and at every update** (`registry-intake/scripts/skill_scan.py`): a copy at one
