@@ -180,6 +180,19 @@ class TheRule(Base):
                 tr.said("ok")
         self.assertEqual(tr.said("ok"), "ok")
 
+    def test_a_serious_bug_is_not_put_later_by_one_agent(self):
+        n = self.hub.add(labels=["bug"])
+        with self.assertRaisesRegex(tr.Refused, "--second-priority"):
+            self.apply(n, "S2", priority="P2")
+        with self.assertRaisesRegex(tr.Refused, "more urgent"):
+            self.apply(n, "S2", priority="P2", second_priority="P1")
+        with self.assertRaisesRegex(tr.Refused, "more urgent"):
+            self.apply(n, "S2", second_priority="P0")
+        self.apply(n, "S2", priority="P2", second_priority="P3")
+        self.assertEqual(self.t.priority_of(self.hub.issues[n]), "P2")
+        self.apply(self.hub.add(labels=["bug"]), "S2", priority="P0")   # sooner, and a minor one either way: one is enough
+        self.apply(self.hub.add(labels=["bug"]), "S3", priority="P3")
+
     def test_a_waiting_bug_is_not_decided_by_a_second_run(self):
         n = self.hub.add(labels=["bug"])
         self.wait(n, "S2")
@@ -202,6 +215,22 @@ class TheRule(Base):
         self.assertEqual((self.hub.issues[c]["state"], self.hub.issues[c]["state_reason"]), ("closed", "duplicate"))
         with self.assertRaises(tr.Refused):
             tr.duplicate(self.t, b, c, "closed one")
+
+    def test_what_a_duplicate_adds_reaches_the_original(self):
+        a, b = (self.hub.add(labels=["bug"]) for _ in range(2))
+        tr.duplicate(self.t, b, a, "same", adds="It also happens after a purchase")
+        self.assertEqual(self.hub.comments.get(a, []), [])   # only a second agent makes it a duplicate
+        tr.duplicate(self.t, b, a, "same", second_agrees=True, adds="It also happens after a purchase")
+        self.assertIn("after a purchase", self.hub.comments[a][-1]["body"])
+
+    def test_a_reporter_who_is_not_here_is_asked_by_the_user(self):
+        n = self.hub.add("no email", ["bug"])
+        tr.info(self.t, n, "which browser?", outside=True)
+        self.hub.comments[n][0]["created_at"] = "2026-12-01T00:00:00Z"
+        self.assertEqual(tr.tidy(self.t, now=tr.when(NOW)), [])
+        self.assertTrue(tr.report(self.t, now=tr.when(NOW)).startswith("## To confirm: waits for you (1)\n- a question to carry"))
+        self.hub.comment(n, "Safari")
+        self.assertEqual(self.queued()["answered"], [n])
 
     def test_tidy_closes_only_what_nobody_answered(self):
         old, answered, fresh = (self.hub.add(labels=["bug"]) for _ in range(3))
@@ -361,9 +390,15 @@ class Out(Base):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "x.md"
-            f.write_text("seen by mario.rossi@example.com")
+            f.write_text("seen by mario.rossi@mail.it")
             with self.assertRaises(tr.Refused):
                 tr.text_of(f)
+            f.write_text("the demo account ada@example.com, or q@shop.test")   # reserved: nobody's
+            self.assertIn("ada@", tr.text_of(f))
+            for real in ("a@example.com.evil.org", "a@myexample.com", "a@example.it"):
+                f.write_text(real)
+                with self.assertRaises(tr.Refused):
+                    tr.text_of(f)
 
 
 class Security(Base):

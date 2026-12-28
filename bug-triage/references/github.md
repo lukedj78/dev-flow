@@ -1,18 +1,19 @@
 # GitHub — the commands
 
 `scripts/triage.py` uses `gh api` only. Run it from the project root, or pass `--root`; `--repo O/N` always. Texts are
-files, written in the project's language; one that holds an email address is refused.
+files, written in the project's language; one that holds an email address is refused, unless its domain is reserved for examples
+(`example.com`, `.test`).
 
 | Step | Command |
 |---|---|
 | Report | `file --title T --body-file B --key e2e/pay.spec.ts:card` |
 | What needs a decision | `queue --limit 20`: `confirmed` (a person removed the label), `answered` (the reporter replied), `new`, `question` |
-| Decide | `apply N --severity S3 --kind data [--area cart] --evidence reproduced --where production --text-file F [--priority P2] [--second S2] [--needs-person "…"]`; with git-flow, instead of `--where`: `--published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]` |
+| Decide | `apply N --severity S3 --kind data [--area cart] --evidence reproduced --where production --text-file F [--priority P2] [--second S2 [--second-priority P2]] [--needs-person "…"]`; with git-flow, instead of `--where`: `--published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]` |
 | Being examined, or not any more | `start N` · `stop N`; without a number, `stop` clears every one |
 | Fixed already, not out yet | `apply` … `--fixed-by <commit> --release 1.0.2 --tell "<words for the reporter>"` |
 | Kind and area only | `label N --kind data --area cart` |
-| Ask the reporter | `info N --text-file F` |
-| Duplicate | `duplicate N --of M --text-file F --second-agrees` closes it; without the flag it is only marked |
+| Ask the reporter | `info N --text-file F [--outside]` |
+| Duplicate | `duplicate N --of M --text-file F [--adds-file F] --second-agrees` closes it; without the flag it is only marked |
 | Close what nobody answered, or what a release has now fixed | `tidy` |
 | What stops a release | `blockers`: exit 3 when there is something |
 | The hotfix is published | `shipped N --commit <its merge commit>` closes the issue |
@@ -48,7 +49,7 @@ ignored.
 
 `tidy` closes a `needs info` that had no answer for 20 days (the
 [Kubernetes](https://www.kubernetes.dev/docs/guide/issue-triage/) rule), and the report names it. One that someone
-reopens goes back to the queue and `tidy` leaves it alone.
+reopens goes back to the queue and `tidy` leaves it alone. With `--outside` it stays open and is among what waits for the user.
 
 ## Security
 
