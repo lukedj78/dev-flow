@@ -11,6 +11,8 @@ capability packages in `capabilities/*` with their mounts, whether the scaffold 
 .workflow/meta.json (if present), and a proposed next step.
 Pure standard library; no dependencies.
 """
+from __future__ import annotations
+
 import json
 import re
 import sys

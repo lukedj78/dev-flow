@@ -10,6 +10,7 @@ What a bump means here:
 ## [Unreleased]
 
 ### Fixed
+- **`check_eve_state.py` and `check_capability.py` did not start on Python 3.9**, the one macOS ships. Neither had a test there; the first has one now.
 - **An eve agent with no shell still downloaded a container image at every build.** `defaultTools: false` removes the tools, not the sandbox: `eve build` prepared the default one, and when `ghcr.io` answered "denied" the build failed. `eve-agent` now has the agent declare that it has no sandbox (a short `agent/sandbox.ts`, no package), and `check_eve_state.py` warns when the file is missing. The old example, `JustBashSandbox`, had a line twice and did not say that `eve build` needs its package installed.
 - **The light security review blocked every merge from a cloud session.** Its outcome was a commit status, which an agent's token often may not write. It is now one comment on the pull request, rewritten each time, believed only from who can write to the repository. git-flow's gate is version 2: installed projects need `setup` again.
 - **The light review was not started on delicate changes in unsuspected files.** Sixteen invented holes out of sixteen went unnoticed: a cookie made readable, orders given to outside agents, a lower total. It now reads what the changed lines do. On Mini Shop's 53 merged pull requests it starts on 39 instead of 36. It still misses some, so the author answers one question too.

@@ -18,6 +18,8 @@ Checks, from the files alone (no build, no network):
     the repository, and running a command from it would run whoever last edited it.
 Exit 0 when every check passes, 1 otherwise. Pure standard library.
 """
+from __future__ import annotations
+
 import json
 import re
 import shlex
