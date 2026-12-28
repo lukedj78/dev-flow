@@ -39,7 +39,9 @@ Documentation to read the flags from: [Copilot CLI](https://docs.github.com/en/c
 [Claude Code](https://code.claude.com/docs/en/github-actions). The command must let the agent use the shell and the
 network (`gh api`), and never wait for a person.
 
-- **An empty queue starts no agent**: a script looks first, on any tracker. It costs a minute of Actions.
+- **An empty queue starts no agent**: a script looks first, on any tracker. For the board (`--job board`, file
+  `board-check.yml`) the script makes the plain moves itself and calls the agent only for the rest; for the night test
+  (`night-test.yml`) it looks for commits of the last day. That workflow also needs the app's own test variables: add them. It costs a minute of Actions.
 - **The fix needs its own token**, the secret `BUG_FIX_TOKEN` (rights in `bug-fix/references/unattended.md`): pull requests opened with
   GitHub's built-in token do not start CI, so the gate would wait for ever.
 - **The user pastes the secrets**, in the repository's *Settings → Secrets and variables → Actions*. Never in chat.

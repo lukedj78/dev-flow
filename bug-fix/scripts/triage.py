@@ -13,6 +13,7 @@
     triage.py confirm N --repo O/N (--user-said "…" | --on-github) [--severity S2] [--priority P1]
     triage.py ready   --repo O/N [--json]                the agents' lane: what a fix can start on, worst first
     triage.py doing   --repo O/N                         taken by a fix and not finished
+    triage.py move    N --repo O/N --to in_review         Jira and Linear: the issue's step on the board, forward only
     triage.py report  --repo O/N [--hours 24]            the summary: to confirm first (reads only)
 
 Two lanes. The agents' lane is the rule, whatever the severity; S1 and S2 enter it only with the severity a second agent
@@ -527,6 +528,7 @@ def main(argv=None) -> int:
     c.add_argument("--priority", choices=list(PRIORITY.values()))
     cmd("ready", False).add_argument("--json", action="store_true")
     cmd("doing", False)
+    cmd("move").add_argument("--to", required=True, choices=("todo", "in_progress", "in_review", "done"))
     cmd("report", False).add_argument("--hours", type=int, default=24)
     a = ap.parse_args(argv)
 
@@ -547,6 +549,12 @@ def main(argv=None) -> int:
         elif a.cmd == "doing":
             for i in doing(t):
                 print(f"{ref(i['number'])}\t{i['title']}")
+        elif a.cmd == "move":
+            if type(t) is Tracker:
+                raise Refused("on GitHub the board is labels: scrum/scripts/flow.py moves them")
+            t.move(a.number, a.to)
+            now = t.any_issue(a.number)["status"]
+            print(f"{ref(a.number)} is now: {now['name'] if isinstance(now, dict) else now}")
         elif a.cmd == "ready":
             rows = ready(t)
             if a.json:

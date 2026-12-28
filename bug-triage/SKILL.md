@@ -110,7 +110,7 @@ before the answer.
 With the user there, put the waiting bugs to them one at a time, worst first: what breaks, for whom, the question, the
 recommendation. Record the answer with `confirm --user-said "<their words>"`; it is written on the
 issue, where the fix reads it, and the bug joins the agents' lane. The user can also just remove `triage: to confirm`
-on GitHub: the next run reads it as a yes to the recommendation, with the severity they left (`confirm --on-github`).
+on the tracker: the next run reads it as a yes to the recommendation, with the severity they left (`confirm --on-github`).
 
 ## Running with nobody there
 
@@ -120,7 +120,7 @@ user.
 
 **Setting it up is a step you guide, not something the user remembers.** At the end of any run with the user there,
 `scripts/jobs.py status`: if it was never asked, ask the one question of `references/unattended.md` (what runs, where, when,
-what it spends), record the answer, and on a yes create the jobs. Any code agent, any tracker; where each one can run:
+what it spends; the morning check of the board and the night test of the app join it where they fit), record the answer, and on a yes create the jobs. Any code agent, any tracker; where each one can run:
 `references/schedulers.md`. No job without that yes.
 
 ## Handing over
