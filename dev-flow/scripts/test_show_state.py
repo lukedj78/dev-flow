@@ -505,6 +505,27 @@ class GitFlow(unittest.TestCase):
             self.assertIn("branch from dev, pull request to dev", ss.git_line(self.CHOSEN, root))
 
 
+class Bugs(unittest.TestCase):
+    """The orchestrator names the bug queue, and says whether fixes merge without the user."""
+
+    def test_lines(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertIsNone(ss.bugs_line({"phase": "scaffolded"}, root))
+            waits = ss.bugs_line({"phase": "deployed"}, root)
+            self.assertIn("triage.py report", waits)
+            self.assertIn("waits for their merge", waits)
+            (root / ".github").mkdir()
+            cfg = root / ".github" / "bug-fix.json"
+            for text in ('{"auto_merge": false}', '{"auto_merge": "yes"}', "[]", "not json"):
+                cfg.write_text(text)
+                self.assertIn("waits for their merge", ss.bugs_line({"phase": "deployed"}, root), text)
+            cfg.write_text('{"auto_merge": true}')
+            self.assertIn("merge without them", ss.bugs_line({"phase": "deployed"}, root))
+            self.assertIn("never merges alone",
+                          ss.bugs_line({"phase": "deployed", "tracker": {"provider": "linear"}}, root))
+
+
 class CiSpeed(unittest.TestCase):
     """From module_added on, a project that runs GitHub Actions and never audited them gets a note — never a block."""
 
