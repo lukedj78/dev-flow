@@ -17,6 +17,7 @@ What a bump means here:
   - A reader that gives no usable answer is asked once more, and then the review starts. No answer is never a pass.
   - `setup` adds `security-reader`, an agent for Claude Code with the tools to read and search only. In the trial an ordinary one had sent its answer to another conversation.
   - `finish` says which files did not fit in the packet, next to a finding too; `start --files` reads them, also where the project switched the review off.
+  - The outcome is no longer believed when `github-actions[bot]` writes it, because a workflow can repeat a stranger's text. The first real run of the quick read, on the update of Mini Shop's own gate, found it. git-flow's gate is version 3: installed projects need `setup` again.
 
 ### Changed
 - **What the first trial on a real project showed outside `bug-fix` and `bug-triage`.**

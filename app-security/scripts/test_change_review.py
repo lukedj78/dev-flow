@@ -335,14 +335,14 @@ class OnGitHub(Fixture):
             self.assertEqual(self.check(), 0)
 
     def test_one_comment_and_only_from_who_can_write(self):
-        for who, role in (("eve", "NONE"), ("reader", "COLLABORATOR"), ("helper[bot]", "NONE")):
+        for who, role in (("eve", "NONE"), ("reader", "COLLABORATOR"), ("helper[bot]", "NONE"), ("github-actions[bot]", "NONE")):
             self.comments.append({"id": len(self.comments), "user": {"login": who}, "author_association": role, "body":
                                   '<!-- security-review {"sha": "%s", "state": "success"} -->' % self.git("rev-parse", "HEAD")})
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(self.check(), 1)
             self.review(1)
             self.review(0)
-        self.assertEqual(len(self.comments), 4)
+        self.assertEqual(len(self.comments), 5)
 
     def test_a_status_that_cannot_be_written_is_said(self):
         self.refuse = True

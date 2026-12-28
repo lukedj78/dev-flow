@@ -207,7 +207,7 @@ MARK = re.compile(r"\A<!-- " + STATUS + r" (\{.*?\}) -->")
 
 def records(repo: str, pr: str) -> list[tuple[int, dict]]:
     """(comment, what it says), oldest first. Anyone can comment on a public pull request: only who can write to the
-    repository is believed, and a bot that repeats other people's text is not one of them."""
+    repository is believed, and no bot, `github-actions` included: a workflow can repeat other people's text."""
     out, page, may = [], 1, {}
     while True:
         got = gh(f"repos/{repo}/issues/{pr}/comments?per_page=100&page={page}")
@@ -217,7 +217,7 @@ def records(repo: str, pr: str) -> list[tuple[int, dict]]:
                 continue
             who = c["user"]["login"]
             if who not in may:
-                may[who] = who == "github-actions[bot]" or c.get("author_association") == "OWNER" or (
+                may[who] = c.get("author_association") == "OWNER" or (
                     c.get("author_association") in ("MEMBER", "COLLABORATOR")
                     and gh(f"repos/{repo}/collaborators/{who}/permission")["permission"] in ("admin", "write"))
             if may[who]:
