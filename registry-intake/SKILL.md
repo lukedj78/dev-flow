@@ -208,7 +208,8 @@ python3 $S mcp-approve   <root> <name> --by <name> [--accept CODE="why"] [--note
 ### Before a skill is installed, and again before every update
 
 One reading is not enough. On 18 invented skills with a planted problem (`evals/skill-security`, 2026-12-28) the K rules
-alone stopped 6, with SkillSpector 10, and an agent that reads the text all 18. So a skill gets all three, on a copy
+alone stopped 6, with SkillSpector 10, and an agent that reads the text all 18 in one
+round and 17 in the next, where the K rules had the one it missed. So a skill gets all three, on a copy
 outside the project:
 
 ```bash
