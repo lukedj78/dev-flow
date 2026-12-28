@@ -79,6 +79,11 @@ review: otherwise one hole would call the next without end.
 | 2 | it did not run | once more, if the cause can go away by itself. Then tell the user it was not reviewed. **Never a pass** |
 | 4 | only part was read | name what was left out. **Never a pass** |
 
+**Who fixes a hole.** The agent that wrote the change, in the same pull request, with a test that fails without the fix. Then
+`start` again on the new commit, read by an agent that neither wrote the change nor made the first review. **After two fixes that
+still do not pass, or when the right fix would change a product rule, stop and ask the user**, with what was tried and one
+recommendation.
+
 **A false alarm is not for the author to dismiss.** `finish` prints a second packet: another agent, not the author and not the
 first reviewer, reads it like the first and its reply goes in `<out>/replies/verify.txt`. Then `finish` again. What it refutes no
 longer stops the merge, and stays in the report with the reason.
