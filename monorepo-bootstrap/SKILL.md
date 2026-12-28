@@ -47,10 +47,12 @@ Read `.workflow/meta.json`. Abort with clear message if:
 **Detect or ask the topology** — every later step branches on this, most importantly Step 5:
 
 1. If `stack.monorepo.mobile` is already populated in `meta.json` → topology = `"web-mobile"`.
-2. Else if `stack.agent == "eve"`, or the user has said they want an agent engine and no mobile app → topology = `"web-agent"`.
-3. Else if `stack.agent == "eve"` and the agent's only consumer is the web app, but the product needs **domain packages with enforced boundaries** (a services facade, a db package, capability packages) → topology = `"web-agent-inapp"`: the agent lives in `apps/web/agent/` (eve-agent's layout A), and the monorepo exists for the packages, not for a second app. Ask when unsure between this and `"web-agent"` — the question is whether the agent has a second consumer or its own deploy cadence (then `"web-agent"`).
-4. Else if the user has explicitly said there is no mobile app and no agent (monorepo wanted only for shared-package tooling, future multi-web-app plans, etc.) → topology = `"web-only"`.
-5. Else **ask the user directly**: "Is this monorepo web + mobile, web + an eve agent (its own app, or inside the web app), or web-only?" Do not default to web+mobile — v1 of this skill assumed it silently, which is exactly the bug this step fixes.
+2. Else if there is an eve agent (`stack.agent == "eve"`, or the user wants one) and no mobile app, two topologies fit. The question is whether the agent has a second consumer or its own deploy cadence:
+   - it has → `"web-agent"`: the agent is its own app, `apps/agent/`;
+   - the web app is its only consumer, and the product needs **domain packages with enforced boundaries** (a services facade, a db package, capability packages) → `"web-agent-inapp"`: the agent lives in `apps/web/agent/` (eve-agent's layout A), and the monorepo exists for the packages, not for a second app;
+   - PROJECT.md, PRD.md and the user have not said → ask, naming both.
+3. Else if the user has explicitly said there is no mobile app and no agent (monorepo wanted only for shared-package tooling, future multi-web-app plans, etc.) → topology = `"web-only"`.
+4. Else **ask the user directly**: "Is this monorepo web + mobile, web + an eve agent (its own app, or inside the web app), or web-only?" Do not default to web+mobile — v1 of this skill assumed it silently, which is exactly the bug this step fixes.
 
 Write the answer to `meta.json#stack.monorepo.topology` (`"web-mobile"` | `"web-agent"` | `"web-agent-inapp"` | `"web-only"`) so Step 5 (and any later re-run) doesn't have to re-derive it.
 
@@ -81,7 +83,8 @@ For the other topologies, `scripts/init-monorepo.sh` does the following:
   - ⚠️ **On pnpm 11, add a `minimumReleaseAgeExclude` list for any dependency you track at head.** `minimumReleaseAge` refuses to install a version published less than N minutes ago — the window in which a compromised release is normally caught — and **its default became `1440` (one day) in pnpm v11**, from `0` before. Nothing errors: `pnpm add <pkg>@latest` simply resolves to yesterday's version. Exempt fast-moving packages by name (`eve`, `ai`, `"@ai-sdk/*"`, `"@vercel/*"`), never by lowering the setting globally — the delay is worth keeping for the transitive dependencies nobody chose. Patterns need pnpm ≥ 10.17. Ref: <https://pnpm.io/settings/dependency-resolution#minimumreleaseage>.
 - Writes `turbo.json` with the pipeline definition (build/dev/lint/test/typecheck).
 - Writes root `package.json` with name `@<project-slug>/root`, scripts that proxy to turbo.
-- Writes `packages/typescript-config/` with `base.json` (path aliases, strict mode), `nextjs.json`, `react-native.json` preset extensions. Also writes `packages/eslint-config/`. **No `tsconfig.base.json` in repo root** — Turborepo official pattern.
+- Writes `packages/typescript-config/` with `base.json` (strict mode; **no `paths`, no `baseUrl`** — see `references/patterns.md` → "How an import finds its package"), `nextjs.json`, `react-native.json` preset extensions. Also writes `packages/eslint-config/`. **No `tsconfig.base.json` in repo root** — Turborepo official pattern.
+- Writes the skeletons of `packages/shared/` and `packages/api/`, and of `packages/design/` for `"web-mobile"`: `package.json` with its `exports`, `tsconfig.json`, `src/index.ts`.
 - Creates the empty dirs of the topology: `apps/web/`, `packages/shared/`, `packages/api/`, plus `apps/mobile/` and `packages/design/` for `"web-mobile"` or `packages/ui/` for `"web-agent"` / `"web-only"`. (v1 created all five for every topology.)
 
 Update `meta.json`:
@@ -99,8 +102,7 @@ Branch by topology (see Step 1 → `stack.monorepo.topology`, and `references/de
 - `theme.css` — an **`@theme` block** built from the tokens. This is how the **web** app (Tailwind v4, which `create-next-app@16 --tailwind` installs) consumes the tokens: `apps/web/app/globals.css` does `@import "@<slug>/design/theme.css";`. Tailwind v4 is CSS-first and has **no JS `presets` mechanism**.
 - `src/tailwind-preset.ts` — a v3-style JS preset, exported **only** as a fallback for a web app still on Tailwind v3 (`scaffold-web.sh --patch` auto-detects: `tailwind.config.*` present → patch this preset; absent → v4 `@import` path above).
 - `src/nativewind-preset.ts` — exports a NativeWind preset (Tailwind 3.4 syntax) for **mobile** (NativeWind still tracks the v3 config shape).
-- `package.json` with name `@<project-slug>/design`, exports `./tokens`, `./theme.css`, `./tailwind` (v3 fallback), `./nativewind`.
-- `tsconfig.json` extending `@<slug>/typescript-config/<preset>.json` (e.g., `nextjs.json` for apps/web, `react-native.json` for apps/mobile).
+- `package.json` and `tsconfig.json` are already there (Step 2), with exports `./tokens`, `./theme.css`, `./tailwind` (v3 fallback), `./nativewind`: write the files under those names, or the import does not resolve.
 
 This package is published as `workspace:*` to both apps.
 
@@ -133,23 +135,18 @@ Otherwise (topology `"web-mobile"`), invoke `rn-bootstrap` with:
 
 Update `meta.json#stack.monorepo.mobile` with any choices.
 
-### Step 6 — Scaffold `packages/shared/` skeleton
+### Step 6 — Check `packages/shared/`
 
-Create minimal scaffold:
-- `src/index.ts` — barrel export.
-- `src/types/.gitkeep`, `src/validators/.gitkeep`, `src/utils/.gitkeep`.
-- `package.json` with name `@<project-slug>/shared`, main `./src/index.ts`.
-- `tsconfig.json` extending base.
+`init-monorepo.sh` wrote it in Step 2: `src/index.ts`, `src/{types,validators,utils}/index.ts`, `tsconfig.json`, and a
+`package.json` whose `exports` make `@<project-slug>/shared/types/database` reach `src/types/database.ts`. On a
+project started before that, add what is missing from `references/structure.md`.
 
 Update `meta.json#stack_config.shared_packages`: `["@<project-slug>/shared", "@<project-slug>/design", "@<project-slug>/api"]` for topology `"web-mobile"`, or `["@<project-slug>/shared", "@<project-slug>/ui", "@<project-slug>/api"]` for `"web-agent"` / `"web-only"` (see Step 3).
 
-### Step 7 — Scaffold `packages/api/` skeleton
+### Step 7 — Add the placeholder client to `packages/api/`
 
-Create minimal scaffold (a wrapper that will be filled by `module-add` later):
-- `src/index.ts` — barrel.
-- `src/client.ts` — placeholder for the backend client (Supabase / tRPC, decided when `auth` module is added).
-- `package.json` with name `@<project-slug>/api`.
-- `tsconfig.json` extending base.
+`package.json`, `tsconfig.json` and `src/index.ts` are there from Step 2. Add `src/client.ts`, a placeholder for the
+backend client (Supabase / tRPC, decided when the `auth` module is added).
 
 Don't install the actual backend client here — that's `module-add` / `rn-module-add`'s job. Just the skeleton.
 
@@ -161,7 +158,8 @@ pnpm install --recursive
 ```
 
 Then verify:
-- `pnpm tsc --noEmit` from `apps/web/`, from `apps/mobile/` (topology `"web-mobile"` only), and each `packages/*/` succeeds.
+- `pnpm exec next typegen` in `apps/web/`, then `pnpm tsc --noEmit` from `apps/web/`, from `apps/mobile/` (topology `"web-mobile"` only), and each `packages/*/` succeeds.
+- `pnpm exec expo export --platform ios --output-dir <tmp>` from `apps/mobile/` exits 0 (`"web-mobile"` only): `tsc` does not see what Metro cannot resolve.
 - `pnpm turbo dev --dry-run` lists every workspace that exists for the chosen topology (5 for `"web-mobile"`: web, mobile, and the 3 packages; 4 for `"web-agent"`/`"web-only"`: web, and the 3 packages — `apps/agent/` joins later once `eve-agent` scaffolds it).
 
 For `"web-agent-inapp"` the verification is Step 2's last item plus `pnpm typecheck` in `apps/web` once Step 4 has run. ⚠️ `set-phase scaffolded` also checks the design lint: when the UI library is not styled with Tailwind, record `stack.design_lint = "none"` with `stack_config.design_lint_reason`, or the move is refused. The design lint (`@shadcn/lint`, an ESLint plugin) stays on ESLint only for `apps/web` and `packages/ui`, and only where the UI library styles with Tailwind; its preset goes in `packages/config/eslint/` (there is no `packages/eslint-config`). ⚠️ `setup_design_lint.py` does not know that location yet: until it does, run it, read where it put the preset, and move it — or record the design-lint decision as an exception with its reason.
@@ -219,6 +217,8 @@ If git repo: commit with `chore: scaffold monorepo (web + mobile + shared packag
 - ❌ Generate Tailwind config in `apps/web/` without the `@<project-slug>/design/tailwind` preset (topology `"web-mobile"`) — design tokens won't reach the web app.
 - ❌ Generate `tailwind.config.js` in `apps/mobile/` without the nativewind preset — same problem mirrored.
 - ❌ Install backend client (supabase-js, tRPC) at root — must live in `packages/api/`, consumed via workspace protocol.
+- ❌ Put `paths` or `baseUrl` in `packages/typescript-config/base.json` — the app's own `paths` replace them, and TypeScript 7 refuses `baseUrl`. Packages resolve through `exports`.
+- ❌ Set `watchFolders`, `nodeModulesPaths` or `disableHierarchicalLookup` in `apps/mobile/metro.config.js` — Expo handles the workspace, and the last one breaks the bundle under pnpm.
 - ❌ Add `tsconfig.base.json` in repo root — Turborepo recommends per-package configs that extend a shared package (`packages/typescript-config`, or `packages/config` in `"web-agent-inapp"`). Don't centralize in root.
 - ❌ Put the shared Biome config at `packages/config/biome.json` — Biome 2 finds it, calls it a *nested root configuration* and refuses to run. It is `biome.base.json`, extended by the root `biome.json`.
 - ❌ Add a package, or let a package depend on another, without changing `boundaries.json` first — `pnpm lint` fails, and that is the point.

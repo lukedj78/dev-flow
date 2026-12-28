@@ -35,7 +35,7 @@ Every monorepo scaffolded by `monorepo-bootstrap` follows this exact layout. Dev
 │       ├── global.css
 │       ├── nativewind-env.d.ts
 │       ├── babel.config.js
-│       ├── metro.config.js        ← see Metro monorepo config below
+│       ├── metro.config.js        ← plain Expo config, see below
 │       ├── app.json
 │       ├── tsconfig.json          ← extends "@<slug>/typescript-config/react-native.json"
 │       └── package.json           ← name: @<slug>/mobile
@@ -70,7 +70,7 @@ Every monorepo scaffolded by `monorepo-bootstrap` follows this exact layout. Dev
 │   │   └── package.json           ← name: @<slug>/api
 │   │
 │   ├── typescript-config/         ← shared tsconfig presets — NOT a root tsconfig.base.json
-│   │   ├── base.json              ← strict mode, path aliases, extended by everything below
+│   │   ├── base.json              ← strict mode, no path aliases, extended by everything below
 │   │   ├── nextjs.json            ← extends ./base.json, Next.js plugin + bundler resolution
 │   │   ├── react-native.json      ← extends ./base.json, RN/Metro-flavored options
 │   │   └── package.json           ← name: @<slug>/typescript-config
@@ -164,7 +164,7 @@ isn't itself a workspace member `pnpm` can version or swap.
 }
 ```
 
-`packages/typescript-config/base.json` — path aliases live here, extended by everything else:
+`packages/typescript-config/base.json` — strict mode and shared options, extended by everything else:
 ```json
 {
   "compilerOptions": {
@@ -175,16 +175,32 @@ isn't itself a workspace member `pnpm` can version or swap.
     "skipLibCheck": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
-    "isolatedModules": true,
-    "baseUrl": ".",
-    "paths": {
-      "@<slug>/shared/*": ["packages/shared/src/*"],
-      "@<slug>/design/*": ["packages/design/src/*"],
-      "@<slug>/api/*": ["packages/api/src/*"]
-    }
+    "isolatedModules": true
   }
 }
 ```
+
+**No `paths` and no `baseUrl` here.** Apps reach a package through its `exports`. A `paths` entry in this
+file cannot do it: `create-next-app` and `rn-bootstrap` give the app its own `paths` (`@/*`), and an app's
+`paths` replace the inherited ones entirely. `baseUrl` is an error in TypeScript 6 and gone in 7. What makes the
+imports work is each package's own `package.json`:
+
+```json
+{
+  "name": "@<slug>/shared",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types/index.ts",
+    "./validators": "./src/validators/index.ts",
+    "./utils": "./src/utils/index.ts",
+    "./*": "./src/*.ts"
+  }
+}
+```
+
+`@<slug>/shared/types/database` resolves to `packages/shared/src/types/database.ts`. The `./*` target needs the
+`.ts`, because `exports` does not guess extensions. A folder needs its own entry pointing at its `index.ts`, and a
+`.tsx`, `.css` or `.json` file needs an explicit entry too.
 
 `packages/typescript-config/nextjs.json` and `react-native.json` each `extend "./base.json"` and
 add the platform-specific bits (`jsx: "preserve"` + the Next.js plugin for the former, Metro/RN
@@ -194,46 +210,35 @@ Every `apps/*/tsconfig.json` and `packages/*/tsconfig.json` extends the **packag
 path to the root:
 ```json
 {
-  "extends": "@<slug>/typescript-config/nextjs.json",
+  "extends": "@<slug>/typescript-config/base.json",
   "compilerOptions": {
-    "outDir": "./dist",
-    "rootDir": "./src"
+    "noEmit": true
   },
-  "include": ["src/**/*"]
+  "include": ["src"]
 }
 ```
+That is a package's file. Do not set `rootDir`: packages ship their TypeScript source, so `packages/api` reads files
+of `packages/shared`, and `rootDir: "./src"` turns that into error TS6059.
 (`packages/shared`, `packages/design`, `packages/api` extend `base.json` directly — no JSX/bundler
 concerns there — while `apps/web` extends `nextjs.json` and `apps/mobile` extends
 `react-native.json`.)
 
 ## Metro config for the mobile workspace (`apps/mobile/metro.config.js`)
 
-Expo needs special config to resolve sibling workspaces:
+`expo/metro-config` detects the workspace by itself (SDK 52 and later), so the file is the plain one:
 
 ```js
 const { getDefaultConfig } = require('expo/metro-config');
 const { withNativeWind } = require('nativewind/metro');
-const path = require('path');
 
-const projectRoot = __dirname;
-const workspaceRoot = path.resolve(projectRoot, '../..');
-
-const config = getDefaultConfig(projectRoot);
-
-// Watch all files within the monorepo
-config.watchFolders = [workspaceRoot];
-// Resolve modules from this app first, then from the workspace root
-config.resolver.nodeModulesPaths = [
-  path.resolve(projectRoot, 'node_modules'),
-  path.resolve(workspaceRoot, 'node_modules'),
-];
-// Prevent duplicate React copies
-config.resolver.disableHierarchicalLookup = true;
+const config = getDefaultConfig(__dirname);
 
 module.exports = withNativeWind(config, { input: './global.css' });
 ```
 
-This is the official Expo recommendation for monorepos (https://docs.expo.dev/guides/monorepos/).
+Do **not** set `watchFolders`, `resolver.nodeModulesPaths`, `resolver.extraNodeModules` or
+`resolver.disableHierarchicalLookup`: Expo asks to remove them (<https://docs.expo.dev/guides/monorepos/>). With pnpm's
+isolated `node_modules` the last one breaks the bundle (*"Unable to resolve module invariant"*).
 
 ## Shared package — Tailwind preset shape
 
@@ -300,10 +305,9 @@ Tokens flow from `DESIGN.md` → `packages/design/src/tokens.ts` → both Tailwi
 
 - **pnpm**: only package manager with `workspace:*` protocol + hard-link semantics + working with both Next.js + Expo without surprises.
 - **turborepo**: minimal config, no opinions on monorepo "right way" (unlike nx), good caching.
-- **Metro `watchFolders` trick**: required for Expo + Metro to "see" sibling packages.
-- **`disableHierarchicalLookup`**: prevents Metro from finding two copies of React (one in apps/mobile/node_modules, one in root/node_modules) which causes "Invalid hook call" crashes.
+- **No manual Metro settings**: Expo resolves the workspace itself; the old settings break isolated installs.
 - **`@<slug>/*` namespacing**: avoids collisions with public npm packages.
-- **TS path aliases + workspace protocol**: works at both compile time (TS) and runtime (Node module resolution).
+- **Package `exports` + workspace protocol**: one resolution for TypeScript, Next.js and Metro.
 
 ## What's NOT in the layout
 

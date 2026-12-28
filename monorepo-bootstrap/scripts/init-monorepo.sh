@@ -2,7 +2,8 @@
 # init-monorepo.sh — scaffold the turborepo monorepo root
 #
 # Writes: pnpm-workspace.yaml, turbo.json, root package.json, packages/typescript-config/,
-# .gitignore, .npmrc, README.md, and empty apps/ + packages/ directories.
+# .gitignore, .npmrc, README.md, empty apps/ directories,
+# and the shared, api and design package skeletons.
 # No tsconfig.base.json at root — see packages/typescript-config/ below (Turborepo's own pattern).
 # Idempotent: re-running detects existing files and skips them.
 #
@@ -160,13 +161,7 @@ EOF
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "jsx": "preserve",
-    "baseUrl": ".",
-    "paths": {
-      "@${SLUG}/shared/*": ["packages/shared/src/*"],
-      "@${SLUG}/design/*": ["packages/design/src/*"],
-      "@${SLUG}/api/*": ["packages/api/src/*"]
-    }
+    "jsx": "preserve"
   }
 }
 EOF
@@ -187,7 +182,8 @@ EOF
   "extends": "./base.json",
   "compilerOptions": {
     "jsx": "react-native",
-    "moduleResolution": "Node",
+    "moduleResolution": "Bundler",
+    "customConditions": ["react-native"],
     "lib": ["ESNext"],
     "noEmit": true
   }
@@ -340,6 +336,70 @@ case "$TOPOLOGY" in
 esac
 echo "  ✓ directory structure for topology $TOPOLOGY"
 
+# 9. Package skeletons. Apps reach a package through its `exports`, never through tsconfig `paths`:
+#    an app that declares its own `paths` (create-next-app writes `@/*`) REPLACES the inherited ones,
+#    and bundlers need the package to resolve anyway. The `./*` target carries `.ts` because `exports`
+#    does not guess extensions; a folder needs its own entry pointing at its index.
+write_package() { # <dir> <exports JSON> <dependencies JSON>
+  local d="packages/$1"
+  mkdir -p "$d/src"
+  [[ -f "$d/package.json" ]] || cat > "$d/package.json" <<EOF
+{
+  "name": "@${SLUG}/$1",
+  "version": "0.1.0",
+  "private": true,
+  "exports": $2,
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": $3,
+  "devDependencies": {
+    "@${SLUG}/typescript-config": "workspace:*",
+    "typescript": "^5.4.0"
+  }
+}
+EOF
+  [[ -f "$d/tsconfig.json" ]] || cat > "$d/tsconfig.json" <<EOF
+{
+  "extends": "@${SLUG}/typescript-config/base.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src"]
+}
+EOF
+  [[ -f "$d/src/index.ts" ]] || echo 'export {};' > "$d/src/index.ts"
+}
+if [[ $INAPP == 0 ]]; then
+  write_package shared '{
+    ".": "./src/index.ts",
+    "./types": "./src/types/index.ts",
+    "./validators": "./src/validators/index.ts",
+    "./utils": "./src/utils/index.ts",
+    "./*": "./src/*.ts"
+  }' '{}'
+  for f in types validators utils; do
+    [[ -f "packages/shared/src/$f/index.ts" ]] || echo 'export {};' > "packages/shared/src/$f/index.ts"
+  done
+  write_package api '{
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  }' "{
+    \"@${SLUG}/shared\": \"workspace:*\"
+  }"
+  echo "  ✓ packages/shared + packages/api (resolved through exports)"
+fi
+if [[ "$TOPOLOGY" == "web-mobile" ]]; then
+  write_package design '{
+    ".": "./src/index.ts",
+    "./tokens": "./src/tokens.ts",
+    "./theme.css": "./theme.css",
+    "./tailwind": "./src/tailwind-preset.ts",
+    "./nativewind": "./src/nativewind-preset.ts"
+  }' '{}'
+  echo "  ✓ packages/design (skeleton: SKILL.md Step 3 writes tokens and presets)"
+fi
+
 echo ""
 echo "[init-monorepo] root scaffold complete."
 if [[ $INAPP == 1 ]]; then
@@ -352,4 +412,4 @@ fi
 echo "  Next:"
 echo "    - scaffold-web.sh   (invokes design-md-to-app in apps/web/)"
 echo "    - scaffold-mobile.sh (invokes rn-bootstrap in apps/mobile/)"
-echo "    - then: scaffold packages/{design,shared,api}/ skeletons"
+if [[ "$TOPOLOGY" == "web-mobile" ]]; then echo "    - before both: write tokens, theme.css and presets into packages/design (SKILL.md Step 3)"; fi

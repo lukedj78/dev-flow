@@ -8,7 +8,7 @@
 # This script PRINTS the steps and assists the operator — for a fully automated
 # flow, the agent reading monorepo-bootstrap/SKILL.md performs them.
 #
-# Usage: scaffold-web.sh <project-root> <project-slug> <ui-library>
+# Usage: scaffold-web.sh <project-root> <project-slug> <ui-library> [--patch]
 
 set -euo pipefail
 
@@ -24,8 +24,8 @@ if [[ ! -d apps/web ]]; then
 fi
 
 # Check if web is already scaffolded
-if [[ -f apps/web/package.json && -d apps/web/app ]]; then
-  echo "[scaffold-web] apps/web/ already scaffolded — skipping"
+if [[ -f apps/web/package.json && ( -d apps/web/app || -d apps/web/src/app ) && "${4:-}" != "--patch" ]]; then
+  echo "[scaffold-web] apps/web/ already scaffolded — skipping (use --patch to update wiring only)"
   exit 0
 fi
 
@@ -50,7 +50,7 @@ if [[ "${4:-}" != "--patch" ]]; then
 fi
 
 # --patch phase: assume apps/web/ has been scaffolded by design-md-to-app
-echo "[scaffold-web --patch] Wiring the @${SLUG}/design tokens into apps/web…"
+echo "[scaffold-web --patch] Wiring the shared packages into apps/web…"
 
 # Tailwind version detection. create-next-app@16 --tailwind installs Tailwind v4
 # (CSS-first: NO tailwind.config.{js,ts}, tokens live in an @theme block inside
@@ -58,7 +58,10 @@ echo "[scaffold-web --patch] Wiring the @${SLUG}/design tokens into apps/web…"
 TAILWIND_CFG="apps/web/tailwind.config.js"
 [[ -f "$TAILWIND_CFG" ]] || TAILWIND_CFG="apps/web/tailwind.config.ts"
 
-if [[ -f "$TAILWIND_CFG" ]]; then
+if [[ ! -d packages/design ]]; then
+  # web-agent / web-only: the tokens live in packages/ui, wired by design-md-to-app
+  echo "  ✓ no packages/design in this topology — tokens come from packages/ui"
+elif [[ -f "$TAILWIND_CFG" ]]; then
   # ---- Tailwind v3 path: JS preset ----
   if grep -q "@${SLUG}/design/tailwind" "$TAILWIND_CFG"; then
     echo "  ✓ @${SLUG}/design/tailwind preset already wired in $TAILWIND_CFG"
@@ -111,7 +114,7 @@ else
 fi
 
 # Patch apps/web/package.json to add workspace deps
-echo "[scaffold-web --patch] Adding @${SLUG}/{shared,design,api} as workspace dependencies…"
+echo "[scaffold-web --patch] Adding the shared packages as workspace dependencies…"
 node -e "
   const fs = require('fs');
   const path = 'apps/web/package.json';
@@ -119,7 +122,7 @@ node -e "
   pkg.name = '@${SLUG}/web';
   pkg.dependencies = pkg.dependencies || {};
   pkg.dependencies['@${SLUG}/shared'] = 'workspace:*';
-  pkg.dependencies['@${SLUG}/design'] = 'workspace:*';
+  if (fs.existsSync('packages/design')) pkg.dependencies['@${SLUG}/design'] = 'workspace:*';
   pkg.dependencies['@${SLUG}/api'] = 'workspace:*';
   pkg.devDependencies = pkg.devDependencies || {};
   pkg.devDependencies['@${SLUG}/typescript-config'] = 'workspace:*';
