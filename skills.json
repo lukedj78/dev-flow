@@ -328,6 +328,7 @@
       "skill_file": "git-flow/SKILL.md",
       "references": [
         "enforcement.md",
+        "everyday-git.md",
         "model.md",
         "release-readiness.md",
         "runbooks.md"
@@ -336,7 +337,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 210,
+      "skill_md_lines": 213,
       "bundle": "dist/git-flow.skill"
     },
     {
