@@ -13,8 +13,8 @@ The method is the same on every tracker (`references/scrum-model.md`); only the 
 
 | | Reference | How it talks |
 |---|---|---|
-| Linear | `references/linear.md` | the Linear MCP |
-| Jira | `references/jira.md` | the Atlassian Rovo MCP; story points with `scripts/jira_estimate.py` |
+| Linear | `references/linear.md` | the Linear MCP; cycles and estimates turned on with `scripts/linear_setup.py` |
+| Jira | `references/jira.md` | the Atlassian Rovo MCP; the project with `scripts/jira_setup.py` when the MCP may not, story points with `scripts/jira_estimate.py` |
 | GitHub | `references/github.md` | `gh`; issues with `scripts/github_sync.py`; a sprint is a milestone |
 
 Issue bodies follow the project's own format, `.workflow/issue-format.md`, decided once with the questions and models in
@@ -27,7 +27,7 @@ The `.workflow/` contract is `references/contracts.md`.
 - `.workflow/meta.json` exists (a dev-flow project). If not, say so and stop.
 - The tracker's connection works, checked with a read before any write: `list_teams` (Linear), `listJiraProjects`
   (Jira), `gh auth status` (GitHub). No account is created by this skill, and **no token goes through the chat**:
-  Jira REST reads `JIRA_EMAIL` / `JIRA_API_TOKEN` from the environment, GitHub uses `gh auth`, the MCPs the user's
+  Jira REST reads `JIRA_EMAIL` / `JIRA_API_TOKEN` and Linear's API `LINEAR_API_KEY` from the environment, GitHub uses `gh auth`, the MCPs the user's
   OAuth.
 - Setup needs `.workflow/tasks.md` (`prd-to-tasks` first). **Coupled format**: `scripts/task_key.py` derives the
   dedup key from the `- [ ] **<Title>** — <body>` line, splitting on the em-dash; a hand-edited separator breaks
@@ -56,12 +56,18 @@ Record it: `meta_tracker.py <meta> choose --provider linear|jira|github`.
 
 ## Setup (new project)
 
-**Ask the user's yes before the first write** — it creates a project and issues on an outside service.
+**The choice of the tracker is the yes for creating on it** (the user's rule, 2026-12-28): say in one line what is
+about to be created and where, then create it — project, board, sprint, labels, issues. Ask only when the provider was
+`Assumed:` and not chosen, when a project with this name or key already exists and is not clearly this one, or when a
+setting would change for other people too (a Linear team with more members).
 
-1. Resolve the container in the tracker's reference: Linear Project under the team; Jira project + scrum board
-   (`listJiraBoards`); GitHub repository.
-2. Ensure the scrum configuration: estimates, the sprint (Linear: the user creates the cycle in the app; Jira:
-   `manageJiraSprint`; GitHub: the milestone named by the sprint goal), the states.
+1. **Create the container**, or link the one that exists: a Linear Project under the team; a Jira scrum project, whose
+   board comes with it; the GitHub repository. The reference's §Starting a project gives the order of the ways.
+2. **Turn on the sprints**: Linear, cycles and estimates (`scripts/linear_setup.py`; Linear then generates the cycles);
+   Jira, `manageJiraSprint`; GitHub, the milestone named by the sprint goal. Then the states.
+   When a step is out of reach, ask the user for **the one action** the reference names, with its link and the reason,
+   do everything that does not depend on it, and check with a read once they say it is done. Never ask for a new
+   token or API key where a switch in the app is enough.
 3. Labels: **discover, don't assume.** Map the buckets (web / agent / scaffold) and the severity labels onto what the
    tracker already has; create only what is missing (`scrum-model.md`).
 4. Push `tasks.md` → issues, one per open task: estimate from the `Estimated:` hint (Fibonacci), priority from the

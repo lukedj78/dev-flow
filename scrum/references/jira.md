@@ -9,16 +9,56 @@ is in §Verified on a real site below; where it contradicts the table, the verif
 
 ## Connecting
 
-- The MCP needs Jira enabled for the user's account; `delete_jira` and `manage_jira` (project creation, workflows)
-  are off by default — this skill needs neither.
-- **The Jira project and its scrum board are created by the user** (Jira's own UI): creating a project is
-  `manage_jira`, an admin permission. Setup links what exists.
+- The MCP needs Jira enabled for the user's account; `delete_jira` and `manage_jira` are off by default. This skill
+  never needs the first; the second lets it create the project (§Starting a project).
 - Data residency: EU or Germany on the Standard, Premium and Enterprise plans (Atlassian's data-residency page); Free
   is not listed.
+
+## Starting a project
+
+The skill creates the project; Jira adds the board. Checked 2026-12-28 on Atlassian's *Supported tools* and REST pages,
+and on what `discover` offers a connected account (Jira now calls a project a *space*).
+
+| Needed | Way | Permission |
+|---|---|---|
+| Project | `createJiraProject` (MCP) | the `manage_jira` group, **off until an organization admin allows it**, and the user's own right to create projects |
+| Project, second way | `scripts/jira_setup.py` (`POST /rest/api/3/project`) | *Administer Jira*, with `JIRA_EMAIL` / `JIRA_API_TOKEN` |
+| Scrum board | comes with a project made from a scrum template. `createJiraBoard` only adds one to a **company-managed** project, from a saved filter; it refuses team-managed ones, which have exactly one | `write_jira` (on by default) |
+| Sprint | `manageJiraSprint`: `create`, `addIssues`, `start` | `write_jira`, and *Manage sprints* on the project |
+
+First `listJiraProjects`: a project that is already this one is linked, not duplicated. Otherwise, in order:
+
+1. **`discover` "create a jira project" returns `createJiraProject`** → run it with the inputs `discover` gives (they
+   cannot be read while the group is off): scrum software template, team-managed, the product's name, a short key.
+2. **It answers that `manage_jira` is disabled, and the Jira credentials are already in the environment** →
+   `python3 scripts/jira_setup.py <root> --site <name> --key SHOP --name "Mini shop"` (`--dry-run` only reads). It
+   creates a team-managed scrum project, waits for the board and prints `project` and `url` for `meta_tracker.py
+   upsert`. A second run creates nothing; a key taken by another project is refused.
+3. **Otherwise one action for the user**, and which one depends on who they are:
+   - *organization admin*: allow **manage_jira** in [Atlassian Administration](https://admin.atlassian.com) → Connectors
+     → Atlassian MCP server → Permissions. Once for every future project; then go back to 1. It also lets agents edit
+     workflows and screens: say so, and that it can be turned off again afterwards. If the tool is still missing after
+     that, reconnect the connector: the group has its own OAuth scope.
+   - *not an admin*: create an empty space from the **Scrum** template in Jira (Spaces → +). By default any user may.
+     Setup finds it with `listJiraProjects` and does the rest.
+
+   Why it cannot be skipped: Atlassian keeps project creation behind that switch, and no agent can turn it on.
+   Do not ask for an API token just for this.
+
+Then the sprint: `listJiraBoardSprints`. A new team-managed scrum project ships with `<KEY> Sprint 1`: `update` it with
+the goal and dates (resend the name: `update` clears what is omitted), `create` the next ones, `addIssues`. `start` it
+on the day the sprint begins, not at Setup.
+
+**Tested**: the script against a local stand-in for Jira; `manageJiraSprint`, `listJiraBoards` and `createJiraBoard` are
+offered by `discover` and `createJiraProject` is named there as hidden. **Not tested**: creating a project on a real
+site, by either way, and running those tools.
+
+## Operations
 
 | Operation | Tool | Notes |
 |---|---|---|
 | Find the project | `listJiraProjects` | record `site` (`<name>.atlassian.net`), `project_key` in `tracker.project` |
+| Create the project | `createJiraProject`, else `scripts/jira_setup.py` | §Starting a project |
 | Find the scrum board | `listJiraBoards`, `getJiraBoardConfig` | record `board_id`; the config names the board's estimation field |
 | Issue types and fields | `listJiraProjectIssueTypesMetadata`, `getJiraIssueTypeMetaWithFields` | which types exist (Story, Task, Bug) and which fields are editable |
 | Create an issue | `createJiraIssue` | summary, description (the issue standard), type, labels, priority |
@@ -56,17 +96,19 @@ Never create an issue whose `task_key` is in `meta.json#tracker.issue_map`; reco
 
 ## Verified on a real site (2026-10-20, team-managed project)
 
+What the MCP exposes has grown since: the lines marked *2026-12-28* say what `discover` offers now. Ask `discover`
+before believing a tool is missing.
+
 - **How the tools are exposed.** Only a few are direct tools (`createJiraIssue`, `editJiraIssue`,
   `transitionJiraIssue`, `getJiraIssue`, `searchJiraIssuesUsingJql`, `addOrEditJiraIssueComment`,
   `getAccessibleAtlassianResources`). Everything else is found with `discover` and run through `executeRead` /
   `executeWrite` by name, always with `cloudId` (from `getAccessibleAtlassianResources`, once per session).
-- **`listJiraBoards` is not exposed.** Find the board with `getJiraBoardSprintData` (`projectKeyOrId`, `boardType:
+- **`listJiraBoards` was not exposed; *2026-12-28*: it is.** Without it, find the board with `getJiraBoardSprintData` (`projectKeyOrId`, `boardType:
   "all"`, a dummy `sprintName`): with no active sprint it errors, with an unknown sprint name it returns the board
   id **and** the list of sprints. A team-managed project has one "simple" board; `createJiraBoard` rejects it.
-- **`manageJiraSprint` is not exposed.** No sprint can be created, renamed or started from the MCP. A new Scrum
-  project ships with `<KEY> Sprint 1` (future): fill it with `createJiraIssue(assignToSprint: <id>)` or
-  `transitionJiraIssue(sprintId)`; the owner creates later sprints in Jira, and Setup writes the plan to
-  `.workflow/sprints.md` meanwhile.
+- **`manageJiraSprint` was not exposed; *2026-12-28*: it is**, through `executeDestructive`. Without it, a new Scrum
+  project still ships with `<KEY> Sprint 1` (future): fill it with `createJiraIssue(assignToSprint: <id>)` or
+  `transitionJiraIssue(sprintId)`, and write the plan to `.workflow/sprints.md`.
 - **Story points work through the MCP** on team-managed projects: the field is `Story point estimate`. Its
   `customfield_*` ID differs per site — read it on the site with `getJiraIssueTypeMetaWithFields`
   (`requiredFieldsOnly: false`), never reuse one from another project. Set it with
@@ -76,8 +118,8 @@ Never create an issue whose `task_key` is in `meta.json#tracker.issue_map`; reco
   owner chose labels `P1`/`P2`; whether `createJiraIssue(priority: …)` is accepted there is **untested**.
 - **Epics:** `issueType: "Epic"`, then Stories with `parent: <EPIC-KEY>` — verified.
 - **Task lists:** markdown `- [ ]` is stored escaped (`\[ \]`), shown as literal brackets — readable, not interactive.
-- **The project is created by the user** (Jira UI): the MCP has no Jira project creation (`createProject` is an
-  Atlassian *Projects* item, not a Jira project).
+- **The project was created by the user** in Jira; *2026-12-28*: see §Starting a project. `createProject` is still an
+  Atlassian *Projects* item, not a Jira project: never use it here.
 - **Versions (milestones):** `manageJiraProjectVersion` (via `executeDestructive`) creates them, but on a team-managed
   project `fixVersions` is not on the Story screen until the owner turns on **Releases** (Project settings ›
   Features): `editJiraIssue` fails with `INVALID_FIELD_VALUE … "fixVersions" was not found`. Ask the owner first.
