@@ -34,10 +34,16 @@ class Hub:
         self.milestones: dict[int, dict] = {}
         self.labels: list[str] = []
         self.writes: list[tuple] = []
+        self.comments: dict[int, list[dict]] = {}
+        self.blocked_by: dict[int, list[int]] = {}
 
-    def issue(self, n, *labels, state="open", reason=None, milestone=None):
+    def comment(self, n, body, who="OWNER"):
+        self.comments.setdefault(n, []).append({"body": body, "author_association": who, "user": {"login": "x"}})
+
+    def issue(self, n, *labels, state="open", reason=None, milestone=None, **more):
         self.issues[n] = {"number": n, "state": state, "state_reason": reason, "labels": [{"name": x} for x in labels],
-                          "assignees": [], "updated_at": "2026-12-01T00:00:00Z", "milestone": milestone}
+                          "assignees": [], "updated_at": "2026-12-01T00:00:00Z", "milestone": milestone, "title": f"Issue {n}",
+                          "body": "", "repository_url": "https://api.github.com/repos/o/r", **more}
 
     def names(self, n):
         return {x["name"] for x in self.issues[n]["labels"]}
@@ -70,6 +76,12 @@ class Hub:
         if int(n) not in self.issues:
             raise RuntimeError("HTTP 404")
         issue = self.issues[int(n)]
+        if rest == "/comments":
+            if method == "POST":
+                self.comment(int(n), body["body"])
+            return self.comments.get(int(n), [])
+        if rest == "/dependencies/blocked_by":
+            return [self.issues[k] for k in self.blocked_by.get(int(n), [])]
         if rest == "/labels":
             issue["labels"] += [{"name": x} for x in body["labels"]]
         elif rest:
@@ -194,6 +206,50 @@ class Flow(unittest.TestCase):
                               "LUC-11": "in_progress"})
             self.assertEqual(self.run_cli("--repo", "o/r", "start", "1")[0], 2)
         self.assertEqual(self.hub.writes, [])
+
+    def test_a_blocked_issue_is_freed_when_everything_it_waits_for_is_done(self) -> None:
+        for n in (1, 2, 3):
+            self.hub.issue(n)
+        self.assertEqual(self.run_cli("block", "1", "--waits-for", "#2 and #3")[0], 0)
+        self.hub.issue(2, state="closed", reason="completed")
+        got = self.check("--apply")
+        self.assertEqual((got["blocked"]["waiting"][0]["issue"], got["needs_an_agent"]), ("#1", False))
+        self.assertEqual(self.hub.names(1), {"blocked"})
+        self.hub.issue(3, state="closed", reason="completed")
+        self.assertTrue(self.check()["needs_an_agent"])   # without --apply somebody still has to do it
+        self.assertEqual(self.hub.names(1), {"blocked"})
+        got = self.check("--apply")
+        self.assertEqual((got["blocked"]["unblocked"][0]["issue"], got["needs_an_agent"]), ("#1", False))
+        self.assertEqual(self.hub.names(1), set())
+
+    def test_what_a_script_cannot_know_keeps_the_label(self) -> None:
+        self.hub.issue(9, state="closed", reason="not_planned")
+        self.hub.issue(8, state="closed", reason="completed")
+        waits = {1: "#9", 2: "the client's logo", 3: "the contract, by 2020-01-01", 4: None, 5: "#8 and the logo", 6: "#77"}
+        for n, why in waits.items():
+            self.hub.issue(n, "blocked")
+            if why:
+                self.hub.comment(n, f"**Waits for:** {why}")
+        self.hub.comment(2, "Waits for: #8", who="NONE")   # an outsider's word frees nothing
+        got = self.check("--apply")["blocked"]
+        self.assertEqual({x["issue"] for x in got["to_judge"]}, {"#1", "#3", "#6"})
+        self.assertEqual({x["issue"] for x in got["waiting"]}, {"#2", "#4", "#5"})
+        self.assertEqual((got["unblocked"], self.hub.writes), ([], []))
+
+    def test_githubs_own_dependencies_count_too(self) -> None:
+        self.hub.issue(1, "blocked")
+        self.hub.issue(2)
+        self.hub.blocked_by = {1: [2]}
+        self.assertEqual(self.check("--apply")["blocked"]["waiting"][0]["waits_for"], "#2")
+        self.hub.issue(2, state="closed", reason="completed")
+        self.assertEqual(len(self.check("--apply")["blocked"]["unblocked"]), 1)
+
+    def test_a_quiet_board_needs_no_agent(self) -> None:
+        self.hub.issue(1)
+        self.assertFalse(self.check("--apply")["needs_an_agent"])
+        self.hub.issue(2, reason="reopened")
+        self.hub.prs = [pr(10, "Closes #2")]
+        self.assertTrue(self.check("--apply")["needs_an_agent"])
 
     def test_install_keeps_the_file_and_is_idempotent(self) -> None:
         path = self.root / "AGENTS.md"

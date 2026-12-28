@@ -99,13 +99,20 @@ setting would change for other people too (a Linear team with more members).
 
 - **Put the board in step first**: `scripts/flow.py <root> check` (`--apply` on GitHub), by `references/flow.md`. Issues
   move with the work, not at Sync: this catches what was merged or dropped with nobody looking.
+- **Read the blocked issues again**: does what each one waits for still hold (`flow.md` §Blocked)?
+- **Tell the issues what changed in `tasks.md`**, before pushing new tasks: `scripts/changed.py <root> check`, then
+  `apply` on GitHub. A comment always; the description only where the old words still stand; people's text never
+  (`flow.md` §A requirement that changes).
 - **Close the sprint whose last day has passed**, and start the next (`flow.md` §A sprint).
 - **Push new tasks**: each `tasks.md` line whose `task_key` is not in `issue_map` (GitHub: `github_sync.py` does
-  exactly this; `--milestone` puts that run's new issues straight into the current sprint). Never edit or re-push existing issues — the tracker owns status, ordering, estimates.
+  exactly this; `--milestone` puts that run's new issues straight into the current sprint). Never push an existing
+  issue again — the tracker owns status, ordering, estimates.
 - **Pull status and velocity** from the tracker (the reference says how).
 - **Place the triaged bugs** (read the severity, never set it): S1/S2 into the current sprint, outside the velocity
   target; S3 raised at the next sprint planning; S4 in the backlog. One that still has `triage: to confirm` is reported
   as waiting for the user. Bugs with no severity yet: run `bug-triage` first.
+- **Put the backlog in order before planning**, once per sprint: priorities, issues too big for a sprint, the old ones.
+  Taking something out is always the user's answer (`references/backlog.md`).
 - **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`).
 - **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. No report file.
   With git-flow, when the last issue planned for a version is done: `git-flow/references/release-readiness.md`.
@@ -114,6 +121,9 @@ setting would change for other people too (a Linear team with more members).
   backlog with the reason in a comment — never deleted.
 - History `action: sync`.
 
+**Unattended, in the morning**: `references/unattended.md`. It is asked in the one question on automatic jobs
+(`bug-triage/references/unattended.md`), and no job exists without that yes in the project.
+
 ## Close (the project is over)
 
 The user says so, or everything is done and they agree: `references/flow.md` §The project.
@@ -121,7 +131,7 @@ The user says so, or everything is done and they agree: `references/flow.md` §T
 ## Definition of Done (per run)
 
 - **Setup**: the tracker lists the pushed issues; `meta.json#tracker` populated; a re-run creates **no duplicates**.
-- **Sync**: the board matches the pull requests, no sprint is open past its end, the sprint holds planned issues up to the velocity target, and a report was given.
+- **Sync**: the board matches the pull requests, no sprint is open past its end, the sprint holds planned issues up to the velocity target, and a report was given; no issue asks for something `tasks.md` no longer says.
 - Scripts green: `cd scrum/scripts && python3 -m unittest discover -p 'test_*.py'`.
 
 ## What this skill does NOT do
