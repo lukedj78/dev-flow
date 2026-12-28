@@ -61,8 +61,9 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
    copied into `config.json`. Never ask it again. Missing on an older project: ask once and record it
    (`dev-flow/scripts/git_flow.py protections`), then run `setup` again and merge that pull request.
    First check that the host's production branch is set to `main` by name. Then:
-   - **`agent`**: run it yourself, without asking, and say it is done. It makes `develop` the default branch and applies
-     the rulesets as merged; it refuses to loosen them (`references/enforcement.md` §The user's yes).
+   - **`agent`**: run it yourself, without asking, and say it is done. It makes `develop` the default branch, lets
+     GitHub delete merged branches by itself (`auto_delete` in `config.json`) and applies the rulesets as merged; it
+     refuses to loosen them (`references/enforcement.md` §The user's yes).
      ```bash
      python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply --agent
      ```
@@ -71,7 +72,7 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
    - **`user`**: give them the commands in one message, once, filled in and ready to paste into a terminal where `gh` is
      logged in as an admin. They need no clone of the project beforehand:
      ```bash
-     gh api -X PATCH repos/<owner/name> -f default_branch=develop
+     gh api -X PATCH repos/<owner/name> -f default_branch=develop -F delete_branch_on_merge=true
      gh repo clone <owner/name> <name>-protect -- -b develop
      cd <name>-protect
      python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply
@@ -95,7 +96,14 @@ Done when `verify` is clean and the refusal was seen. Until then say **"installe
 ### The normal case: a private repository on the free plan
 
 `enforceable` exits 1: GitHub enforces nothing, and the free safeguards do the work. Do everything above except the rulesets: `develop` still
-becomes the default branch, because the gate runs from there. Then:
+becomes the default branch, because the gate runs from there, and GitHub deletes merged branches by itself, which is free.
+With `protections: agent` run it yourself; refused, or `user`: give them the line once.
+
+```bash
+gh api -X PATCH repos/<owner/name> -f default_branch=develop -F delete_branch_on_merge=true
+```
+
+Then:
 
 1. Tell the user once, plainly, what still protects the branches and what does not: "I controlli partono su ogni pull
    request e diventano rossi, gli hook fermano i push diretti da questo computer e gli agenti non uniscono senza controlli
@@ -141,15 +149,31 @@ branch, and GitHub can restore it from the pull request. `ready` prints the comm
 | Branch | Delete it |
 |---|---|
 | `feature/`, `fix/`, `chore/`… and `backmerge/` | right after its merge |
-| `release/X.Y.Z`, `hotfix/X.Y.Z` | after the merge into `main`, the tag **and** the back-merge |
+| `release/X.Y.Z`, `hotfix/X.Y.Z` | after the merge into `main`, the tag **and** the back-merge: until then the branch is the reminder |
 | one that another open pull request is based on | after moving that one: `gh api -X PATCH repos/<owner/name>/pulls/<m> -f base=<this one's base>` |
 | one with commits after the merge, or not merged | no: ask whoever works on it |
 | `main`, `develop`, `support/X.Y` | never (a support line: the user, at the end of support) |
 
 `git push origin --delete <branch>`, then remove its worktree and the local copy (`git branch -d`). The first time on an
 older project, delete what is already merged: the daily audit lists it. If this environment may not delete branches, give
-the user the one command with all the names. GitHub can also do it alone, with *Automatically delete head branches* in
-the repository's settings: the user's choice, because it is a setting, and good where people merge from the website.
+the user the one command with all the names.
+
+**Setup lets GitHub do it alone** with *Automatically delete head branches* (`delete_branch_on_merge`,
+[docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-the-automatic-deletion-of-branches), read 2026-12-28), on every plan. It works
+whoever merges and from wherever, also where the agent's environment may not delete. What it does here:
+
+- `release/` and `hotfix/` go at the merge into `main`. Nothing is lost: the tag and the back-merge start from `main`,
+  and the audit still reports a missing one.
+- A pull request based on the deleted branch moves to the merged one's base. Right for stacked work; wrong for a fix
+  still open on a release, which would move to `main`: point it at `develop` first. `ready` names it.
+- A second open pull request **from** the same branch is closed: `ready` names it too.
+- `main`, `develop` and `support/` are safe where the rulesets hold. On a private repository on the free plan only the
+  default branch is: never merge a pull request opened from `main` or `support/` (the gate refuses both). If it
+  happened, restore the branch from that pull request.
+- It does not delete what was merged before, nor a fork's branches.
+
+A project set up earlier gets it when `setup` runs again and that pull request is merged; `"auto_delete": false` in
+`config.json` keeps it off.
 
 ## Several people, several agents
 

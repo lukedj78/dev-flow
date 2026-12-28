@@ -65,7 +65,8 @@ with `AskUserQuestion`:
 > **Come lavoriamo su Git: Git flow o liberi?**
 > - **Git flow, le protezioni le attivi tu**: `main` è solo produzione, il lavoro si raccoglie su `develop` con le pull
 >   request, release e hotfix hanno la loro strada. Appena il controllo è installato rendo `develop` il ramo predefinito
->   e accendo su GitHub le regole che bloccano push diretti e merge senza controlli verdi, senza chiederti altro.
+>   e accendo su GitHub le regole che bloccano push diretti e merge senza controlli verdi e la cancellazione dei rami
+>   già uniti, senza chiederti altro.
 > - **Git flow, le protezioni le attivo io**: lo stesso, ma l'ultimo passo resta a te: ti do il comando pronto.
 > - **Liberi**: nessuna regola imposta. Un branch per attività e pull request su `main`, come sempre.
 

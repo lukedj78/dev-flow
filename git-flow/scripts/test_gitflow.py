@@ -385,6 +385,8 @@ class Server(unittest.TestCase):
         code, writes = self.agent(cfg, cfg)
         self.assertEqual(code, 0)
         self.assertEqual([m for m, _ in writes], ["PATCH"] + ["POST"] * 5)
+        auto = {**cfg, "auto_delete": True}
+        self.assertEqual(self.agent(auto, auto, default="develop")[1][0], ("PATCH", ""))  # merged branches go by themselves
         code, writes = self.agent(cfg, cfg, default="develop", change=lambda live: live.pop(1))
         self.assertEqual((code, [m for m, _ in writes].count("POST"), ("PATCH", "") in writes), (0, 1, False))
 
@@ -459,12 +461,13 @@ class Server(unittest.TestCase):
                 self.assertTrue(got)
 
     def test_after_a_merge_the_branch_goes_unless_it_must_stay(self) -> None:
-        def ask(head: str, others: tuple = (), repo: str = "o/r") -> str:
+        def ask(head: str, others: tuple = (), repo: str = "o/r", auto: bool = False) -> str:
             def gh(path: str):
                 if "?" in path:
                     return [{"number": 3, "base": {"ref": "develop"}, "head": {"ref": head}},
                             *({"number": n, "base": {"ref": b}, "head": {"ref": h}} for n, b, h in others)]
-                return {"head": {"ref": head, "repo": {"full_name": repo}}}
+                return {"head": {"ref": head, "repo": {"full_name": repo}},
+                        "base": {"ref": "main", "repo": {"delete_branch_on_merge": auto}}}
             with mock.patch.object(gf, "gh", gh):
                 return gf.after_merge("o/r", 3, CFG)
         for head in ("feature/a", "backmerge/1.2.0"):
@@ -475,6 +478,13 @@ class Server(unittest.TestCase):
                           "fork": ask("feature/a", repo="x/r")}.items():
             with self.subTest(name):
                 self.assertFalse(got.startswith("git push"))
+        # GitHub's own setting: nothing to run, except when the deletion would close or move another pull request
+        for head in ("feature/a", "release/1.2.0"):
+            self.assertEqual(ask(head, auto=True), f"GitHub deletes {head} by itself")
+        self.assertNotIn("#4", ask("feature/a", ((4, "feature/a", "feature/b"),), auto=True))  # retargeted, rightly
+        self.assertIn("#4", ask("release/1.2.0", ((4, "release/1.2.0", "fix/b"),), auto=True))  # it would land on main
+        self.assertIn("#4", ask("feature/a", ((4, "main", "feature/a"),), auto=True))
+        self.assertIn("stays", ask("develop", auto=True))
 
     def test_an_agent_never_loosens_or_goes_past_the_yes(self) -> None:
         cfg = {**CFG, "protections": "agent"}

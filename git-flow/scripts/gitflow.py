@@ -40,6 +40,7 @@ DEFAULTS = {
     "approvals": 1,
     "stale_days": 30,
     "protections": "user",  # who turns the rulesets on: the user, or an agent the user gave this step to
+    "auto_delete": False,  # GitHub deletes a merged branch by itself; setup turns it on, an older config stays without
 }
 PROJECT_DIR = ".github/git-flow"
 SCRIPT = f"{PROJECT_DIR}/gitflow.py"
@@ -507,6 +508,9 @@ def verify(repo: str, cfg: dict) -> list[str]:
                    f"at the wrong base and 'Closes #n' does nothing on {cfg['develop']}")
     if info.get("allow_merge_commit") is False:
         out.append("merge commits are disabled in the repository settings: nothing could be merged")
+    if cfg.get("auto_delete") and info.get("delete_branch_on_merge") is False:
+        out.append("GitHub does not delete merged branches by itself: gh api -X PATCH "
+                   f"repos/{repo} -F delete_branch_on_merge=true")
     state = gate_state(repo)
     if state != "ran":
         out.append("the gate has not run on a pull request yet: open the throwaway one, then verify again"
@@ -616,12 +620,20 @@ def agent_refusals(repo: str, cfg: dict) -> list[str]:
 
 def after_merge(repo: str, number: int, cfg: dict) -> str:
     """What happens to the head branch once this pull request is merged: deleted, or why it stays."""
-    head = gh(f"repos/{repo}/pulls/{number}")["head"]
+    pr = gh(f"repos/{repo}/pulls/{number}")
+    head = pr["head"]
     name, k = head["ref"], kind(head["ref"], cfg)
+    auto = ((pr.get("base") or {}).get("repo") or {}).get("delete_branch_on_merge") is True
     if (head.get("repo") or {}).get("full_name", "").lower() != repo.lower():
         return f"{name} belongs to a fork: its owner deletes it"
     if k in ("main", "develop", "support"):
         return f"{name} stays: it is a long-lived branch"
+    if auto:
+        heads = [p["number"] for p in gh(f"repos/{repo}/pulls?state=open&per_page=100") if p["number"] != number
+                 and name in (p["head"]["ref"], p["base"]["ref"] if k in ("release", "hotfix") else None)]
+        return f"GitHub deletes {name} by itself" + (
+            f". First look at {', '.join(f'#{n}' for n in heads)}: one with the same head would be closed, one based on "
+            f"{name} would move to {pr['base']['ref']}" if heads else "")
     if k in ("release", "hotfix"):
         return f"{name} stays until its tag and its back-merge are done, then: git push origin --delete {name}"
     others = [p["number"] for p in gh(f"repos/{repo}/pulls?state=open&per_page=100") if p["number"] != number
@@ -635,17 +647,22 @@ def after_merge(repo: str, number: int, cfg: dict) -> str:
 def handover(repo: str, cfg: dict) -> str:
     """The commands for the user, whole: they may have no clone of the project on their computer."""
     name = repo.rsplit("/", 1)[-1]
-    return (f"gh api -X PATCH repos/{repo} -f default_branch={cfg['develop']}\n"
+    auto = " -F delete_branch_on_merge=true" if cfg.get("auto_delete") else ""
+    return (f"gh api -X PATCH repos/{repo} -f default_branch={cfg['develop']}{auto}\n"
             f"gh repo clone {repo} {name}-protect -- -b {cfg['develop']}\n"
             f"cd {name}-protect\n"
             f"python3 {SCRIPT} protect --repo {repo} --apply")
 
 
-def default_branch(repo: str, cfg: dict) -> str | None:
-    if gh(f"repos/{repo}").get("default_branch") == cfg["develop"]:
-        return None
-    gh(f"repos/{repo}", "PATCH", {"default_branch": cfg["develop"]})
-    return f"default branch: {cfg['develop']}"
+def settings(repo: str, cfg: dict) -> list[str]:
+    """The two repository settings the flow needs, written only when they differ."""
+    info, want = gh(f"repos/{repo}"), {"default_branch": cfg["develop"]}
+    if cfg.get("auto_delete"):
+        want["delete_branch_on_merge"] = True
+    want = {k: v for k, v in want.items() if info.get(k) != v}
+    if want:
+        gh(f"repos/{repo}", "PATCH", want)
+    return [f"{k}: {v}" for k, v in want.items()]
 
 
 def protect(repo: str, cfg: dict) -> list[str]:
@@ -823,7 +840,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "setup":
             cfg = {**DEFAULTS, "main": a.main, "develop": a.develop, "approvals": a.approvals,
-                   "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check, **chosen(a.root, a.user_said, a.protections)}
+                   "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check, "auto_delete": True, **chosen(a.root, a.user_said, a.protections)}
             for n in setup(a.root, cfg, a.owners, Path(__file__).resolve().parent.parent / "assets"):
                 print(f"• {n}")
             return 0
@@ -863,10 +880,7 @@ def main(argv: list[str] | None = None) -> int:
             if no:
                 return report(no, "")
             try:
-                moved = default_branch(a.repo, cfg) if a.agent else None
-                if moved:
-                    print(f"✓ {moved}")
-                for name in protect(a.repo, cfg):
+                for name in [*(settings(a.repo, cfg) if a.agent else []), *protect(a.repo, cfg)]:
                     print(f"✓ {name}")
             except CannotCheck as e:
                 if not a.agent or isinstance(e, NotOnThisPlan):

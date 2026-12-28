@@ -54,7 +54,7 @@ With `"protections": "agent"` the user has said yes once, for this repository. T
 
 | It may | It may not, and asks |
 |---|---|
-| make `develop` the default branch, when it is still `main` | change any other repository setting |
+| make `develop` the default branch, when it is still `main`; turn on the deletion of merged branches, when the merged `config.json` says `auto_delete` | change any other repository setting |
 | create the five rulesets from the `config.json` merged on `develop` | apply a `config.json` that is not merged |
 | apply them again after a reviewed change that tightens them, or when one is missing | loosen a live rule, even if the merged file says so |
 | run `verify` and record it | delete a ruleset, add a bypass, or switch back on what a person switched off |
@@ -88,7 +88,7 @@ another way. Where that matters, choose `user` and give the agents an identity w
 ## Fields worth knowing
 
 - `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,
-  `required_checks`, `stale_days`, `protections`. The gate reads it from the default branch. A second `setup` keeps it as it is:
+  `required_checks`, `stale_days`, `protections`, `auto_delete`. The gate reads it from the default branch. A second `setup` keeps it as it is:
   change it in a pull request, then `protect --apply` runs again (by the user when it loosens something). Only `protections` follows the
   latest recorded answer.
 - `main`, `release/*` and `support/*` need the branch up to date with its base; `develop` does not, or every merge
