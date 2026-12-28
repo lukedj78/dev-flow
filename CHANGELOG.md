@@ -10,6 +10,9 @@ What a bump means here:
 ## [Unreleased]
 
 ### Changed
+- **A project with an older copy of `git-flow` is noticed, and the agent proposes the update.** Each project runs its own copy of the gate, and nothing compared it with the skill: the first real project had stayed without automatic releases. `gitflow.py` now carries a `VERSION`, `show_state.py` compares the two, and a test fails when the gate changes without a new number. A copy without a number counts as older, so every project installed before this is offered one update.
+  - New section *Updating a project* in the skill: one command, what to tell the user, and from which release publishing starts.
+  - On an update `setup` names the new keys in `config.json` and the options it ignored, no longer says that nothing is enforced, and refuses to replace a newer copy.
 - **`scrum` keeps the tracker true between one sprint and the next.** Four things nobody did:
   - **A requirement that changes reaches its issue.** `scripts/changed.py` compares `tasks.md` with what each issue was told (new `tracker.task_revs`): a comment with the text before and after, and the description corrected only where the old words still stand exactly. What a person wrote, changed or ticked stays. A cut task leaves its sprint with the reason; a renamed one keeps its issue, and `github_sync.py` no longer creates a second.
   - **Blocked issues are read again at every Sync**, against a reason in a form that can be checked (`Waits for: #15`). On GitHub the label goes by itself when everything it waits for is done; a dropped dependency or a day that has passed is named.

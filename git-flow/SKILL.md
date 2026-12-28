@@ -13,7 +13,7 @@ next one.** Every rule below keeps it true, and each rule that can be code is co
 
 | State | Go to |
 |---|---|
-| `.github/git-flow/config.json` exists | **Work** below; run the step the user asked for |
+| `.github/git-flow/config.json` exists | **Work** below; run the step the user asked for. Its copy is older than this skill: also §Updating a project |
 | It does not, and the user wants git-flow or is choosing a strategy | **Step 1** |
 | It does not, and the user wants a branch, a pull request or a cherry-pick | do that on the project's own flow; adopt nothing |
 
@@ -123,8 +123,26 @@ one yes to git-flow, never a question of their own:
 | merged branches deleted by GitHub | nobody has to remember it (§After the merge, the branch goes) |
 
 **New repository**: at creation, by `project-infra-setup` or right after the user made it by hand. **Existing one**: the same
-command; it changes only what differs. For a project whose git-flow is older than this, run `setup` again and merge that
-pull request first. Without dev-flow, `gitflow.py protect --apply` does it with the rulesets. `verify` reports a setting that changed.
+command; it changes only what differs. For a project whose git-flow is older than this, first
+§Updating a project. Without dev-flow, `gitflow.py protect --apply` does it with the rulesets. `verify` reports a setting that changed.
+
+### Updating a project
+
+Each project runs its own copy of the gate, so a change here reaches it only through a pull request. The user does not
+have to remember it: `show_state.py` compares the two copies. Without dev-flow, compare the line `VERSION =` of
+`.github/git-flow/gitflow.py` with this skill's; none means older. When the project's is lower, propose the update in one line.
+
+1. On a `chore/git-flow-update` branch from `develop`: `python3 <skills>/git-flow/scripts/gitflow.py setup <root>`. No other
+   option: `config.json` keeps every choice already made, and `setup` names the ones that did nothing. Without
+   `.workflow/meta.json` it still wants `--user-said` and `--protections`.
+2. **Tell the user what changes for them**, from the new keys `setup` prints and the diff of `AGENTS.md`: `merges` is who merges
+   ordinary work, `publish` is who tags a release. A new `.github/security-review.json` means that from the merge on agents
+   do not merge without the security review's answer (`app-security`).
+3. Pull request to `develop`. After the merge run `verify`. A project already protected stays so; a setting that is new here
+   shows as missing, and Step 2.6 says who applies it. For `user`, clicking works too:
+   `https://github.com/<owner/name>/settings`, *Pull Requests*: only *Allow merge commits* and *Automatically delete head branches* on.
+4. **Publishing starts with the first release cut from `develop` after that merge**: the job runs from the commit that lands on
+   `main`. A hotfix cut from an older `main` does not have it: `references/runbooks.md` §Publish by hand.
 
 **Making a private repository public** is never in the user's yes to git-flow. Before it, tell them what everyone would read:
 `references/enforcement.md` §Before a private repository becomes public.
