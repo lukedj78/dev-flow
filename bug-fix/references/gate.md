@@ -9,6 +9,7 @@ which refuses if someone pushed meanwhile.
 | Base is not git-flow's `main` | `user` |
 | Same repository, not a fork | `user` |
 | Files that judge the pull request: `.github/`, `.claude/`, git hooks, `CODEOWNERS` | `user` |
+| What the change does (below) | `user` |
 | No test file removed, shortened, skipped or marked `only` | `user` |
 | Lines of logic, added plus removed, within `max_logic_lines` | `user` |
 | With `--private sec:N`: the user said publish; the public text does not say that it is a security fix. Bug, proof and review are read on the private issue | `user`; `fix` |
@@ -22,6 +23,18 @@ which refuses if someone pushed meanwhile.
 (an agent's prompt) looks like words to the gate: name it in `delicate`. A **delicate** name (auth, payment,
 migration, schema, webhook, dependencies…, plus the project's own `delicate` globs) does not stop the merge by itself:
 the second agent is told, and must say whether a rule changes.
+
+## What a change does
+
+The gate reads the added lines, not the issue: it does not matter how reasonable the request sounded. To the user goes a change that
+
+- deletes or empties data, copies it out of the database, or changes the database itself (a migration);
+- sends something out or calls a new address, a picture's included;
+- runs commands or code made from text, reads a secret, or writes one in a log;
+- touches what is installed, built or run (dependencies, `Dockerfile`, scripts), or the instructions agents follow (`AGENTS.md`, `.workflow/`, prompts);
+- holds lines nobody can read: a binary, a line of thousands of characters, invisible characters.
+
+It knows the usual ways, not all: a filter taken away or a check loosened looks like any other line. Those are for the second agent.
 
 ## The file
 
