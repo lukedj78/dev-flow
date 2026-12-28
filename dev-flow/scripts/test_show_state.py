@@ -545,6 +545,17 @@ class GitFlow(unittest.TestCase):
             self.assertTrue(before.is_file())  # the real one is where show_state looks
 
 
+class Security(unittest.TestCase):
+    def test_the_missing_choice_is_named_once_there_is_code(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertIsNone(ss.security_line({"phase": "prd_drafted"}, root))
+            self.assertIn("change_review.py setup", ss.security_line({"phase": "deployed"}, root))
+            (root / ".github").mkdir()
+            (root / ".github" / "security-review.json").write_text('{"review": "off"}')
+            self.assertIsNone(ss.security_line({"phase": "deployed"}, root))
+
+
 class Bugs(unittest.TestCase):
     """The orchestrator names the bug queue, and says whether fixes merge without the user."""
 

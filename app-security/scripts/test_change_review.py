@@ -82,6 +82,15 @@ class Pick(Fixture):
         self.assertEqual(self.picked({"components/hero.tsx": '<div role="search">Ciao</div>', "docs/login.md": "x",
                                       "tests/auth.test.ts": "x", "lib/authors.ts": "export const a = 1"}), cr.NOTHING)
 
+    def test_setup_writes_the_choice_once(self):
+        path = self.root / cr.CONFIG
+        path.unlink(missing_ok=True)
+        self.assertEqual(self.run_it("setup")[0], 0)
+        self.assertEqual(json.loads(path.read_text())["review"], "delicate")
+        path.write_text('{"review": "off"}')
+        self.run_it("setup")
+        self.assertEqual(json.loads(path.read_text())["review"], "off")
+
     def test_a_new_door_in_an_ordinary_file(self):
         self.commit({"lib/server/cart.ts": "'use server'\nconst a = 1\n", "lib/plain.ts": "const a = 1\n"})
         self.git("branch", "before")

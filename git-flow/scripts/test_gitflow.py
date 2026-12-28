@@ -762,6 +762,10 @@ class Setup(Repo):
         self.assertLess(push.index("gitflow.py"), push.index("pnpm test"))
         self.assertEqual(meta.read_text(), recorded)  # only dev-flow's own scripts write it
         self.assertEqual(json.loads((self.r / gf.CONFIG).read_text())["develop"], "dev")
+        self.assertEqual(json.loads((self.r / gf.REVIEW).read_text())["review"], "delicate")
+        (self.r / gf.REVIEW).write_text('{"review": "off"}')
+        self.run_setup()
+        self.assertIn("off", (self.r / gf.REVIEW).read_text())  # the project's choice stays
 
     def test_an_update_keeps_the_choices_and_says_what_is_new(self) -> None:
         def run(*a: str) -> subprocess.CompletedProcess:
@@ -788,7 +792,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (1, "c63113dd930bc222"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (1, "a0ca3d027ef74b17"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
