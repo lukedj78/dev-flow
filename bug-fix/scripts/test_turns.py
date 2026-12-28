@@ -133,6 +133,17 @@ class Turns:
         self.claim(top)
         self.assertTrue(self.turn(c)[0])
 
+    def test_a_p1_with_a_free_place_stops_nobody(self):
+        self.slots(2)
+        low = self.bug("P2")
+        self.claim(low)
+        high = self.bug("P1")
+        go, why = self.turn(low)
+        self.assertTrue(go)
+        self.assertIn(f"{tr.ref(high)} (P1) waits and nobody has it: there is a place", why)
+        self.claim(self.bug("P3"))
+        self.assertTrue(self.turn(low)[0])   # full now: the P3 is the one that stops
+
     def test_a_dead_fix_makes_no_room(self):
         self.slots(3)
         live, dead = self.bug("P2"), self.bug("P3")

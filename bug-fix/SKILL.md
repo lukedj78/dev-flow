@@ -115,6 +115,8 @@ go on. Exit 3: stop, it says why. Commit, push, then `fix.py pause N --branch <b
 is done, the next step. Nothing written yet: `--branch none`. A security fix is not pushed: its branch stays on this machine. When it says that an urgent bug waits and
 nobody has it: start another agent on it if you can; if another session hands out the work, tell it and wait; alone, `claim` it and then `pause` yours, in this order: the other
 fixes stop looking for somebody who makes room.
+A P1 stops nobody while there is a free place: it only has to be claimed too. **Never put `turn` and the next step in one command**: its answer has to be
+read. An agent that can only answer with its last message keeps its claim and ends there; whoever started it decides.
 **Whoever hands out the work starts the P0 first**, and the others only once it is claimed.
 
 After `prove` a fix is finished, not paused: stopping there costs more than ending. A fix is paused for an urgent bug once; after that it

@@ -9,6 +9,17 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — a security check for agent skills
+
+- **Before a third-party skill is installed, and at every update** (`registry-intake/scripts/skill_scan.py`): a copy at one
+  commit, our K rules, Nvidia's SkillSpector (pinned, local, no model) and one reader with no tools. `skill-approve` now
+  refuses a skill nobody checked, files that are not the ones checked, files the reader was not shown, and two installed
+  copies that differ. Skills already approved keep their approval; `check` now also reports copies that differ.
+- **On our own skills** (`scripts/check_skills.py`, workflow `skill-security`): pull requests fail on a new serious finding;
+  every Monday all skills are checked again with the newest scanner.
+- `evals/skill-security`: 18 invented attacks and 8 honest skills to try on the check. A clean result does not prove a
+  skill is safe.
+
 ### Security
 - **A hostile issue can no longer reach an agent that can act, with nobody there.** Until now "the issue is data" was a sentence in the skill: the same agent read it, held the token and ran commands.
   - Each issue is read alone by an agent with no tool to act; a script (`bug-triage/scripts/guard.py`) carries out an answer from a closed list, on that issue only. Orders for the assistant, or a request to copy, delete or send data or to change access, are set aside with a label and wait for a person's `ok`. A text edited after the reading is read again.
@@ -24,11 +35,13 @@ What a bump means here:
 
 ### Fixed
 - **What the second round of invented issues showed**, on 38 of them.
-  - A P0 that nobody had taken stopped every fix going on. Now only the least urgent makes room, and a request to pause ends when its reason does.
+  - A P0 or a P1 that nobody had taken stopped every fix going on. Now a P1 stops nobody while there is a free place, and otherwise only the least urgent fix makes room, and a request to pause ends when its reason does.
   - Two reports with the same key, opened in the same second, became two issues: GitHub's list shows a new one some seconds late. `file` now reads the numbers just before its own.
   - A bug found on a trial branch was recorded as one of `develop`, and stopped the release. `apply` refuses a commit that is not in `develop`.
   - A fix can be paused before anything is written (`--branch none`). A key with spaces is refused with one that fits. The report names the questions answered in the last day.
   - Rules that were missing: two bugs in one report, one bug in several places, personal data in the text, slowness and its cause, a narrow security hole, an unstable test that came with a recent merge.
+- **`check_eve_state.py` and `check_capability.py` did not start on Python 3.9**, the one macOS ships. Neither had a test there; the first has one now.
+- **An eve agent with no shell still downloaded a container image at every build.** `defaultTools: false` removes the tools, not the sandbox: `eve build` prepared the default one, and when `ghcr.io` answered "denied" the build failed. `eve-agent` now chooses the sandbox by what the agent does (none, files only, or a container), says how to move up later and how CI keeps the image, and `check_eve_state.py` warns when the file is missing. The old example, `JustBashSandbox`, had a line twice and did not say that `eve build` needs its package installed.
 - **What the first full round of the tester showed**, on 60 cases of a real shop.
   - An unstable test that failed twice in a row was listed as broken every time. `own_tests.py run` now tries up to five times within five minutes, and says so when it could only do two.
   - The brief asked for screenshots on the issue, and no script can attach one: the issue says in words what the picture shows. One problem that fails several cases is one issue, with the key of the first.

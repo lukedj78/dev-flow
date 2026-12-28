@@ -11,6 +11,8 @@ capability packages in `capabilities/*` with their mounts, whether the scaffold 
 .workflow/meta.json (if present), and a proposed next step.
 Pure standard library; no dependencies.
 """
+from __future__ import annotations
+
 import json
 import re
 import sys
@@ -122,6 +124,9 @@ def main() -> int:
     warnings = []
     if agent_src and not re.search(r"defaultTools\s*:\s*false", agent_src):
         warnings.append("agent.ts has no `defaultTools: false` — bash, file and web tools reach the model (Scaffold step 4).")
+    if agent_src and not any((agent_dir / f).is_file() for f in ("sandbox.ts", "sandbox/sandbox.ts")):
+        warnings.append("no agent/sandbox.ts — every `eve build` prepares the default sandbox and, where Docker runs, "
+                        "downloads its image (eve-conventions.md §Sandbox backend).")
     installed = installed_eve_version(app, root)
     print(f"eve          : installed {installed or '(not installed)'} · pinned {pinned_eve or '(stack_config.eve_version unset)'}")
     if installed and pinned_eve and installed != pinned_eve:

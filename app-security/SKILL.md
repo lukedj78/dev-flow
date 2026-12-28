@@ -134,6 +134,10 @@ with the same name shadows it.
 - **`module-add auth`** owns the session helpers (`lib/auth-server.ts`). This skill checks that they are
   called, and that ownership is checked as well.
 - **`registry-intake`** owns third-party component code. A finding inside `vendor/registry/` goes there.
+- **An agent skill from outside is `registry-intake`'s too**, before it is installed and before every update: *Before a
+  skill is installed* there runs Nvidia's SkillSpector, our own rules and a reader without tools. When the project has
+  skills that dev-flow did not bring, run its `check` and say in the report which nobody approved. It knows those
+  installed with `npx skills`; one copied in by hand you find by looking at the skills folder.
 - **`compliance-audit`** owns the law. A leaked personal record is a security finding here and a possible
   breach notification there; say both.
 - **Claude Code's `/security-review`** also reads one branch's diff, in one tool only, and does not keep the time.

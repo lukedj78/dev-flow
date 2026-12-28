@@ -126,7 +126,7 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
     working = at_work(boards, git_flow)
     me = next((w for w in working if w.n == n), None)
     if not me:
-        raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`: somebody took it back. Stop, and look at the issue")
+        raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`: `claim` it first. If you had, somebody took it back: stop, and look at the issue")
     if files:
         me.write(files=sorted(me.files | set(files)))
         me.files |= set(files)
@@ -165,10 +165,13 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
         free = [w for w in working if w.priority > row["priority"] and not (w.urgent or w.closing or w.rested and not now)
                 and (w.n == n or not quiet(w.i))]
         last = max(free, key=lambda w: (w.asked, w.priority, w.severity, tr.age(w.n), str(w.n)), default=None)
-        if last and last.n == n:
+        if not now and len([w for w in working if not w.asked]) < slots(root):
+            note += f". {name}: there is a place for it, `claim` it as well"
+        elif last and last.n == n:
             return False, (f"{name}. If you can start another agent, have it `claim {row['number']}` and go on. If somebody else "
                            f"hands out the work, tell them and wait for the answer. If you are alone, `claim` it, then `pause` this one")
-        note += f". {name}" + (f": {tr.ref(last.n)} makes room for it" if last else "")
+        else:
+            note += f". {name}" + (f": {tr.ref(last.n)} makes room for it" if last else "")
     return True, "go on" + note
 
 

@@ -106,7 +106,7 @@
         "test_change_review.py",
         "test_scan_security.py"
       ],
-      "skill_md_lines": 161,
+      "skill_md_lines": 165,
       "bundle": "dist/app-security.skill"
     },
     {
@@ -154,7 +154,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 175,
+      "skill_md_lines": 177,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -446,9 +446,11 @@
       "scripts": [
         "meta_io.py",
         "registry_intake.py",
-        "test_registry_intake.py"
+        "skill_scan.py",
+        "test_registry_intake.py",
+        "test_skill_scan.py"
       ],
-      "skill_md_lines": 880,
+      "skill_md_lines": 916,
       "bundle": "dist/registry-intake.skill"
     },
     {
@@ -1030,7 +1032,8 @@
       ],
       "scripts": [
         "check_capability.py",
-        "check_eve_state.py"
+        "check_eve_state.py",
+        "test_check_eve_state.py"
       ],
       "skill_md_lines": 213,
       "bundle": "dist/eve-agent.skill"
