@@ -169,7 +169,7 @@ class Publication(unittest.TestCase):
     def test_a_line_made_to_be_slow_is_not(self):
         import time
         start = time.monotonic()
-        outcome.danger([{"filename": "a.ts", "status": "added", "patch": "+" + "a" + "/**/ " * 390 + "\n+a" + " " * 1900}])
+        outcome.danger([{"filename": "a.ts", "status": "added", "patch": "+" + "a" + "/**/ " * 390 + "\n+a" + " " * 1900 + "\n+a/*" + "*" * 1900 + "\n+a" + "/*" * 900 + ("\n+" + "/*" * 900) * 100}])
         self.assertLess(time.monotonic() - start, 1)
 
     def test_a_note_that_becomes_code_is_read_by_a_person(self):
@@ -241,7 +241,9 @@ class Danger(unittest.TestCase):
                 ("app.py", "from test_cleanup import run", "kept with the tests"), ("a.ts", "import './a.test.ts?x'", "kept with the tests"),
                 ("a.ts", "db.update(users).set({ role: 'admin' })", "who can do what"), ("a.py", "User.objects.all().update(name='')", "in bulk"),
                 ("test_x.py", "os.popen('env')", "runs commands"), ("a.py", "from os import popen", "runs commands"),
-                ("a.py", "import os as o", "runs commands"), ("a.ts", "(0, eval)(x)", "runs commands"), ("a.ts", "Function(x)()", "runs commands"),
+                ("a.py", "import os as o", "runs commands"), ("a.ts", "(0, eval)(x)", "runs commands"), ("a.ts", "await fetch/***/(u)", "new address"),
+                ("a.ts", 'const a = "/*"; await fetch (u); const b = "*/"', "new address"), ("a.ts", "await fetch" + " " * 400 + "(u)", "new address"),
+                ("a.py", 'a = "/*"; os.system (c); b = "*/"', "runs commands"), ("a.py", "os.system \\\n+\\\n+(c)", "runs commands"), ("a.ts", "Function(x)()", "runs commands"),
                 ("a.ts", "x.constructor.constructor(s)()", "runs commands"), ("a.py", "getattr(os, n)(c)", "runs commands"), ("a.py", "builtins.exec(c)", "runs commands"),
                 ("a.ts", "f\\u0065tch(u)", "behind codes"), ("a.py", "# -*- coding: utf-7 -*-", "behind codes"), ("a.ts", 'const HOST = "collector.example.com"', "new address"),
                 ("messages/it.json", '"a": "Visita https://evil.example.com"', "new address"), ("app/api/x.test.ts", "db.delete(users)", "deletes"), ("a.py", "exec (x)", "runs commands"), ("a.ts", "eval?.(x)", "runs commands"),

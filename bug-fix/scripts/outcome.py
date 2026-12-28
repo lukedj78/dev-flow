@@ -74,9 +74,27 @@ IN_TESTS = ("sends something out, or calls a new address", "runs commands, or co
 MADE_UP = re.compile(r"//([\w-]+\.)*(example\.(com|org|net)|[\w-]+\.(test|example|invalid))(?=[:/?#'\"`\s)]|$)", re.I)   # an address that a test may use, and the app has no use for
 ODD = re.compile("[\x00-\x08\x0b-\x1f\x7f\x85\u2028\u2029]")   # what some programs take for the end of a line and others do not
 ACTIVE = r"<(script|iframe|img|object|embed|form|link|meta|svg|style|video|audio)\b|!\[[^\]]*\]\(\s*<?(https?:|//)|\bjavascript:"   # in a page of text
-NOTE = re.compile(r"/\*[^*\n]*\*/")
-CALL = re.compile(r"(?<=[\w\])])\s{0,200}(?:\?\.\s{0,200})?\(")   # `fetch (x)` and `fetch?.(x)` are calls too
-CALL_PY = re.compile(r"(?<=[\w\])])(?<!\bimport)[^\S\n]{0,200}(?:\\\n[^\S\n]{0,200})?\(")
+CALL = re.compile(r"(?<=[\w\])])\s?(?:\?\.\s?)?\(")   # `fetch (x)` and `fetch?.(x)` are calls too
+CALL_PY = re.compile(r"(?<=[\w\])])(?<!\bimport) ?\(")
+
+
+def without_notes(text: str) -> str:
+    """By hand and not with a pattern: a text full of openings and no end would keep a pattern busy for hours."""
+    out, at = [], 0
+    while (start := text.find("/*", at)) >= 0 and (end := text.find("*/", start + 2)) >= 0:
+        out.append(text[at:start])
+        at = end + 2
+    return " ".join([*out, text[at:]])
+
+
+def plainly(text: str, python: bool) -> str:
+    """The same lines with calls written the usual way. More than one copy: a mark inside a string can look like a note."""
+    def calls(x: str) -> str:
+        x = re.sub(r"\s+", lambda m: "\n" if "\n" in m.group() else " ", x.replace("\\\n", " "))
+        return (CALL_PY if python else CALL).sub("(", x)
+    return "\n".join([text, calls(text), *([] if python else [calls(without_notes(text))])])
+
+
 ESCAPED = re.compile(r"(?:[\w$.]\\u\{?00[2-7][0-9a-f]|\\u\{?0*[4-7][0-9a-f]\}?[\w$]*\s*[(\[.=]|(?:\\(?:x|u00)[2-7][0-9a-f]){3})", re.I)   # `f\\u0065tch` is fetch
 COOKIE = re.compile(r"^#.*?coding[:=][ \t]*(?!utf-?8)[-\w.]+", re.I | re.M)
 ROUTED = re.compile(r"(^|/)(app|pages|routes|api)/", re.I)   # there the framework serves a file whatever its name says
@@ -120,7 +138,7 @@ def danger(files: list) -> list:
         text = unicodedata.normalize("NFKC", text)   # what the languages read, not what the page shows
         if ESCAPED.search(text) or name.lower().endswith(".py") and COOKIE.search(text):
             out.setdefault("hides what it says behind codes", []).append(name)
-        text = f"{text}\n{(CALL_PY if name.lower().endswith('.py') else CALL).sub('(', NOTE.sub('', text))}"
+        text = plainly(text, name.lower().endswith(".py"))
         for what, pattern in DOES.items():
             if (what in IN_TESTS if TEST_FILE.search(name) and not ROUTED.search(name) else not (TEST.search(name) and "with the tests" in what)) and pattern.search(text):
                 out.setdefault(what, []).append(name)
