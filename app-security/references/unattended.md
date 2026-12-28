@@ -2,7 +2,7 @@
 
 For the job `security` of `bug-triage`'s one question on automatic jobs. It exists only where the user said yes to it.
 Pull requests are read one at a time; this reads the day together, and catches what two of them do only in combination,
-or what `pick` passed over.
+or what the quick read passed over.
 
 **Reads and files, nothing else.** Never a push, a fix, a comment on a pull request, the full audit or Strix. Not on GitHub
 Actions for a public repository: its log is public. If it starts there, stop and say so.
@@ -14,7 +14,9 @@ Actions for a public repository: its log is public. If it starts there, stop and
 2. `change_review.py start --night --out <folder outside the repository>`. Exit 10: nothing to read. Say so and stop.
    Exit 2: it could not start. That is the report, and it is not a pass.
 3. One agent reads the packet, as in `change-review.md` step 3. Where no sub-agent can be started, read it yourself, from
-   the packet alone. Save the reply, then `finish`.
+   the packet alone. Save the reply, then `finish`. **When it says that files were not read**, do them too with
+   `start --files`, up to ten at a time and a new folder each time, the ones that a visitor reaches first. On the first night of
+   Mini Shop 75 files had not fitted, and one of the two holes was in those.
 4. **Open the code of every finding.** Keep it only if you can name the file, the line, and what a stranger obtains.
 5. File each one that stands:
 
@@ -23,7 +25,8 @@ Actions for a public repository: its log is public. If it starts there, stop and
    ```
 
    The key is the same every night, so a hole already filed is not filed twice. It is made of the file and the kind of
-   defect: when `file` answers with an issue that is already open, **read it**. A different hole in the same file is
+   defect: when `file` answers with an issue that is already open, **read it**. Before filing, search the open issues for the same
+   file and cause: a report written by a person has no such key, and nothing else would notice the double. A different hole in the same file is
    filed again with `-2` after the key. If `file --security` refuses because the private repository is missing, write no
    detail anywhere public: the report says that one finding waits and why.
 6. Leave the trace, only if something was read:
