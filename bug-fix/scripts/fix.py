@@ -42,7 +42,7 @@ import turns  # noqa: E402
 
 Refused = tr.Refused
 DOING, AGAIN = tr.DOING, "fix: second try"
-SECURITY = "security-review"   # the status `app-security` writes on the commit it reviewed, or judged not to need it
+SECURITY = "security-review"   # what `app-security` writes on the pull request, for the commit it reviewed or judged not to need it
 CONFIG = ".github/bug-fix.json"
 MARK = re.compile(r"\A<!-- bug-fix (\{.*?\}) -->")
 TEST = re.compile(r"(^|/)(__tests__|tests?|e2e|spec|evals|\.maestro)/|[._-](test|spec|eval)\.\w+$|(^|/)test_[^/]+\.py$"
@@ -422,7 +422,10 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     state = t.api("GET", f"repos/{t.repo}/commits/{p.sha}/status")
     if state["statuses"] and state["state"] != "success":
         fix.append(f"commit status: {state['state']}")
-    if needs_security(p, b, bugs, delicate or private) and not any(s["context"] == SECURITY for s in state["statuses"]):
+    said = security_said(t, n, p.sha)
+    if said not in (None, "success"):
+        fix.append(f"'{SECURITY}' is {said} on this commit (`app-security`, change-review.md)")
+    if said is None and needs_security(p, b, bugs, delicate or private):
         fix.append(f"no '{SECURITY}' on this commit: start `app-security`'s light review (change-review.md), it says by itself "
                    "when a change does not need it")
     if p.pr.get("mergeable") is False:
@@ -433,6 +436,27 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
         if why:
             return verdict, why + ([f"then the user: {x}" for x in user] if verdict != "user" else [])
     return "merge", [f"{logic} lines of logic, {'proved' if proof else 'nothing to prove'}, read by a second agent, checks green"]
+
+
+def security_said(t: tr.Tracker, n: int, sha: str) -> str | None:
+    """The light review's outcome on this commit, from the comment it leaves on the pull request. Anyone can comment on a
+    public one: only who can write to the repository is believed, and not a bot that repeats other people's text."""
+    out, may = None, {}
+    for c in t.comments(n):
+        m = re.match(r"<!-- " + SECURITY + r" (\{.*?\}) -->", c.get("body") or "")
+        if not m:
+            continue
+        who, role = c["user"].get("login"), c.get("author_association")
+        if who not in may:
+            may[who] = who == "github-actions[bot]" or role == "OWNER" or (role in ("MEMBER", "COLLABORATOR") and t.api(
+                "GET", f"repos/{t.repo}/collaborators/{who}/permission")["permission"] in ("admin", "write"))
+        try:
+            said = json.loads(m.group(1))
+        except ValueError:
+            continue
+        if may[who] and said.get("sha") == sha:
+            out = str(said.get("state"))
+    return out
 
 
 def needs_security(p: Pull, b: tr.Tracker, bugs: list, delicate: object) -> bool:
