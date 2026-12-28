@@ -6,6 +6,7 @@
     git_flow.py decide <root> --model free --assumed "<why>"     # autonomous run: nobody to ask, listed as an assumption
     git_flow.py protections <root> --by agent|user --user-said "<their words>"   # a project that chose before this was asked
     git_flow.py verified <root> --repo <owner/name>              # records it only when GitHub really enforces the flow
+    git_flow.py unavailable <root> --why "<private repository on a free plan>"   # GitHub cannot enforce it: a convention
     git_flow.py check  <root>                                    # exit 1 when the gate would refuse
 
 `git-flow`: `develop` collects the work, only releases and hotfixes enter `main`, and the `git-flow` skill installs
@@ -114,7 +115,16 @@ def cmd_verified(a: argparse.Namespace) -> int:
     r = subprocess.run([sys.executable, "-I", str(script.resolve()), "verify", "--repo", a.repo], cwd=a.root)
     if r.returncode:
         return r.returncode
-    return _update(a.root, lambda p, now: {**p, "verified_at": now})
+    return _update(a.root, lambda p, now: {
+        **{k: v for k, v in p.items() if k != "unavailable"}, "verified_at": now})
+
+
+def cmd_unavailable(a: argparse.Namespace) -> int:
+    if not a.why.strip():
+        print("--why is empty", file=sys.stderr)
+        return 1
+    return _update(a.root, lambda p, now: {
+        **{k: v for k, v in p.items() if k != "verified_at"}, "unavailable": {"why": a.why.strip(), "at": now}})
 
 
 def cmd_check(a: argparse.Namespace) -> int:
@@ -146,6 +156,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--by", required=True, choices=("agent", "user"))
     p.add_argument("--user-said", required=True, help="the user's choice, quoted")
     p.set_defaults(func=cmd_protections)
+    u = sub.add_parser("unavailable")
+    u.add_argument("root", type=Path)
+    u.add_argument("--why", required=True, help="why GitHub cannot enforce the rules here")
+    u.set_defaults(func=cmd_unavailable)
     v = sub.add_parser("verified")
     v.add_argument("root", type=Path)
     v.add_argument("--repo", required=True, help="owner/name")

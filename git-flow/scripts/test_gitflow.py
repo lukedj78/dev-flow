@@ -355,6 +355,17 @@ class Server(unittest.TestCase):
         for part in ("default_branch=develop", "gh repo clone o/shop", "protect --repo o/shop --apply"):
             self.assertIn(part, err.getvalue())
 
+    def test_a_private_repository_on_a_free_plan_is_named_as_a_convention(self) -> None:
+        cfg, err = {**CFG, "protections": "agent"}, io.StringIO()
+        body = '{"message": "Upgrade to GitHub Pro or make this repository public to enable this feature."}'
+        with mock.patch.object(gf, "load_config", lambda _: cfg), mock.patch.object(gf, "git", lambda *a, **k: "."), \
+                mock.patch.object(gf, "agent_refusals", lambda *_: []), \
+                mock.patch.object(gf.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, body, "403")), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(gf.main(["protect", "--repo", "o/r", "--apply", "--agent"]), 2)
+        self.assertIn("CONVENTION", err.getvalue())
+        self.assertNotIn("gh repo clone", err.getvalue())  # the user's commands would fail the same way
+
     def test_an_agent_never_loosens_or_goes_past_the_yes(self) -> None:
         cfg = {**CFG, "protections": "agent"}
 

@@ -53,6 +53,10 @@ class CannotCheck(Exception):
     """The answer is unknown. Never a pass."""
 
 
+class NotOnThisPlan(CannotCheck):
+    """GitHub has no rulesets for this repository: private, on a free plan. Nobody's access would change that."""
+
+
 # --- git ------------------------------------------------------------------------------------------------
 
 def git(*args: str, cwd: Path | None = None) -> str:
@@ -413,6 +417,11 @@ def gh(path: str, method: str = "GET", body: dict | None = None):
         r = subprocess.run(cmd, input=json.dumps(body) if body is not None else None, capture_output=True, text=True)
     except FileNotFoundError:
         raise CannotCheck("the gh CLI is not installed") from None
+    if r.returncode and re.search(r"upgrade to github|make this repository public", r.stdout + r.stderr, re.I):
+        raise NotOnThisPlan("GitHub enforces rules on a private repository only with a paid plan (Pro, Team or "
+                            "Enterprise Cloud); on the free one, only on public repositories. Here git-flow is a "
+                            "CONVENTION: the checks still run and turn red, but GitHub blocks no push and no merge. "
+                            "Tell the user.")
     if r.returncode:
         raise CannotCheck(f"gh api {method} {path}: {(r.stderr or r.stdout).strip()[:300]}")
     return json.loads(r.stdout) if r.stdout.strip() else None
@@ -719,7 +728,7 @@ def main(argv: list[str] | None = None) -> int:
                 for name in protect(a.repo, cfg):
                     print(f"✓ {name}")
             except CannotCheck as e:
-                if not a.agent:
+                if not a.agent or isinstance(e, NotOnThisPlan):
                     raise
                 print(f"NOT APPLIED, or only in part: {e}\nIf this environment may not change the repository's settings, "
                       f"give the user these commands, then run `verify`:\n\n{handover(a.repo, cfg)}", file=sys.stderr)

@@ -74,6 +74,9 @@ releases, store releases, client acceptance before going live, more than one ver
 agents working at once. **Free** for a web app published at every merge, a prototype, a solo project: the author of
 git-flow gives the same advice (`git-flow/references/model.md`).
 
+**Private repository on a free GitHub plan**: GitHub enforces nothing there (`git-flow/references/enforcement.md`
+§Which plan). Say it in the description of both Git flow options before the user chooses: the rules would be a convention.
+
 Between the two Git flow options, put the first ahead when the agents already work with the user's own GitHub account
 (they are admins anyway), the second when agents have an identity without admin rights, which is the safer setup.
 

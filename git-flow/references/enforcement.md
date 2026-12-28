@@ -26,6 +26,19 @@ Only GitHub's rules bind everyone. The local layers save time by refusing early;
 | Merge with `--admin` | no bypass list, nothing to use |
 | Weaken `config.json` or the workflow through a pull request | it needs the code owner's approval (`--owners`, approvals ≥ 1) |
 
+## Which plan
+
+From [GitHub's documentation](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), read 2026-12-28. The older branch protection rules have the same limits, so they are not a way around it.
+
+| Plan | Public repository | Private repository |
+|---|---|---|
+| Free (personal account or organization) | enforced | **not available: a convention** |
+| Pro, Team, Enterprise Cloud | enforced | enforced |
+
+A convention means: the gate and the audit still run and turn red, the local hooks still refuse, `AGENTS.md` still says
+the rules; but a direct push, or a merge with a red check, goes through. A repository that becomes private on a free plan
+falls into this case: run `verify` after such a change.
+
 ## The user's yes: what an agent may then do
 
 With `"protections": "agent"` the user has said yes once, for this repository. The agent then, without asking:
@@ -53,8 +66,7 @@ another way. Where that matters, choose `user` and give the agents an identity w
   GitHub App for the agents makes the user's approval mean something. This matters more than any hook.
 - **`--approvals 0`** also switches off code-owner review: a pull request that weakens the gate can then merge once
   its checks pass. Read those yourself.
-- **Private repository on a free plan**: [no rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
-  `protect` fails, and the flow is a convention: say so.
+- **Private repository on a free plan**: no wall at all, see *Which plan*.
 - **The agent hook reads command text.** A script that pushes gets past it and meets the ruleset. It fails closed
   (`onFailure: "block"`, Claude Code ≥ 2.1.295; older versions let a crashed hook through). Other runtimes have no
   hook: `AGENTS.md` and GitHub are their layers.

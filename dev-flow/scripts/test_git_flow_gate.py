@@ -87,9 +87,12 @@ class Decide(Case):
         script.write_text("raise SystemExit(1)")
         self.assertEqual(self.run_it("verified", "--repo", "o/r"), 1)
         self.assertNotIn("verified_at", self.meta()["stack_config"]["git_flow"]["protections"])
+        self.assertEqual(self.run_it("unavailable", "--why", "private, free plan"), 0)
+        self.assertIn("unavailable", self.meta()["stack_config"]["git_flow"]["protections"])
         script.write_text("")
         self.assertEqual(self.run_it("verified", "--repo", "o/r"), 0)
         p = self.meta()["stack_config"]["git_flow"]["protections"]
+        self.assertNotIn("unavailable", p)
         self.assertTrue(p["verified_at"] and p["by"] == "agent")
 
     def test_free_does_not_switch_off_an_installed_git_flow(self) -> None:

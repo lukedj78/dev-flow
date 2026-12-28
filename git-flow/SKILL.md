@@ -78,8 +78,16 @@ Read `references/enforcement.md` first: it says what each layer stops and what i
    to `main` is refused by GitHub. Close it. On a dev-flow project record it with
    `dev-flow/scripts/git_flow.py verified <root> --repo <owner/name>`: until then `show_state.py` keeps naming the step.
 
-Done when `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**. On a private
-repository of a free plan GitHub has no rulesets: say so, and that the flow is then a convention.
+Done when `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**.
+
+**Private repository on a free plan: GitHub cannot enforce any of this** (`references/enforcement.md` §Which plan).
+Check it at step 1, before the work: `gh api repos/<owner/name> --jq .private`, and the plan from the user if it is
+private. `protect` says it too. Then make `develop` the default branch all the same (the gate runs from there), skip the
+rulesets and tell the user once, in plain words: "le regole ci sono e i controlli diventano rossi, ma GitHub non blocca
+nulla: valgono solo se le rispettiamo". Name the two ways to have them enforced, a paid plan or a public repository, and
+leave the choice to them; never make a repository public for this. Record it with
+`dev-flow/scripts/git_flow.py unavailable <root> --why "private repository, free plan"`. From then on, look at the checks
+yourself before every merge, because nothing else will stop it.
 
 ## Work
 

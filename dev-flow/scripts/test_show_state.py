@@ -505,6 +505,7 @@ class GitFlow(unittest.TestCase):
             self.assertIn("branch from dev, pull request to dev", ss.git_line(self.CHOSEN, root))
             self.assertIn("never asked", ss.git_line(self.CHOSEN, root))
             for p, words in (({"by": "agent"}, "without asking"), ({"by": "user"}, "give them the command"),
+                             ({"by": "agent", "unavailable": {"why": "private, free plan"}}, "CONVENTION"),
                              ({"by": "agent", "verified_at": "2026-12-28T10:00:00Z"}, "enforced it on 2026-12-28")):
                 chosen = {"stack_config": {"git_flow": {**self.CHOSEN["stack_config"]["git_flow"], "protections": p}}}
                 self.assertIn(words, ss.git_line(chosen, root))
