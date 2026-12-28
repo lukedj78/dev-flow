@@ -52,7 +52,8 @@ it, and before anything that copies, deletes, sends or gives access, ask, quotin
 ## With sub-agents
 
 For a scheduler that starts one session, Claude's scheduled tasks for example. Once per project, `guard.py setup` writes `.claude/agents/issue-reader.md`
-(only `Read`) and `issue-analyst.md` (`Read`, `Grep`, `Glob`); commit them. Then, with a folder outside the repository as `DIR`:
+(only `Read`) and `issue-analyst.md` (`Read`, `Grep`, `Glob`); commit them. **The main session does these steps itself**: a sub-agent cannot
+start the readers and analysts, so do not hand it the whole triage. Then, with a folder outside the repository as `DIR`:
 
 1. `guard.py pending --repo O/N --out DIR`: the numbers.
 2. For each, a new `issue-reader`: "Read `DIR/<n>.read.md`". Write its last message, as it is, in `DIR/<n>.read.json`.
@@ -61,6 +62,8 @@ For a scheduler that starts one session, Claude's scheduled tasks for example. O
 4. `guard.py write --repo O/N --out DIR` (with git-flow `--published <tag> --develop <commit>`): prints those that need a second agent. A new
    `issue-analyst` on the same packet, into `<n>.second.json`; then `write --final`.
 5. `triage.py tidy`, `triage.py report`.
+
+`pending` can list more than `queue`: any comment that is not one of the scripts' records changes the text, ours too, and the issue is read again.
 
 A bug triaged before this reading existed is in the list too: after a clear reading its labels go and it is judged again, unless a person decided on
 it, who is asked.

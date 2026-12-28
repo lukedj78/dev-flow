@@ -17,13 +17,18 @@ Refuse if not Next 16 / App Router.
 
 ### Lint baseline
 
-Check if the `no-restricted-syntax` rule banning bare `useEffect` is already in place:
+Check if the rule banning bare `useEffect` is already in place, ours or an older `no-restricted-syntax`:
 
 ```bash
-rg -n "CallExpression\[callee\.name='useEffect'\]" eslint.config.* .eslintrc.*
+rg -n "no-bare-effect|callee\.name='useEffect'" -g 'eslint.config.*' -g '.eslintrc*' --hidden
 ```
 
-If not, that's a top-of-report finding — the lint rule prevents regression. Add it as part of the fix plan.
+If not, that's a top-of-report finding — the lint rule prevents regression. Add it as part of the fix plan
+(`assets/eslint-no-bare-effect.mjs`, SKILL.md § The Rule). If it is, also read the lines that disable it:
+
+```bash
+rg -n "eslint-disable.*no-bare-effect" -g '!node_modules' -g '!.next'
+```
 
 ---
 
@@ -33,19 +38,18 @@ If not, that's a top-of-report finding — the lint rule prevents regression. Ad
 
 ```bash
 # All useEffect call sites
-rg -n --type=tsx --type=ts -e '\buseEffect\(' \
-  -g '!node_modules' -g '!.next' -g '!lib/hooks/use-mount-effect.*'
+rg -n --type=ts -e '\buseEffect\(' \
+  -g '!node_modules' -g '!.next' -g '!**/use-mount-effect.*' .
 ```
 
-Every hit needs a rung-1-to-7 justification. The only legitimate landing point is `useMountEffect` (rung 7).
+Every hit needs a rung-1-to-7 justification. The legitimate landing points are `useMountEffect` (rung 7) and a subscription that follows a changing value, disabled with its reason.
 
 ### B. `useState` mirroring a prop (with sync `useEffect`) — HIGH
 
 ```bash
-# useState initialized from a prop, followed by useEffect that setsState from the same prop
-rg -n --type=tsx -B1 -A6 -e 'useState\(\s*\w+\s*\)' \
-  -g '!node_modules' -g '!.next' \
-  | rg -B4 -A4 -e 'useEffect.*set\w+\(\s*\w+'
+# useState(x) whose setter is called with the same x inside an effect
+rg -nUP --type=ts 'const \[\w+, (set\w+)\] = useState(?:<[^(]*>)?\(\s*(\w+)\s*\)[\s\S]{0,800}?useEffect\([\s\S]{0,300}?\1\(\s*\2\s*\)' \
+  -g '!node_modules' -g '!.next' .
 ```
 
 The pattern: `const [x, setX] = useState(propX); useEffect(() => setX(propX), [propX])`. Wrong — derive or `key`.
@@ -53,11 +57,9 @@ The pattern: `const [x, setX] = useState(propX); useEffect(() => setX(propX), [p
 ### C. Derived value computed via `useEffect + setState` — MEDIUM
 
 ```bash
-# useEffect calling setState with an expression that doesn't reference network/IO
-rg -n --type=tsx -B2 -A6 -e 'useEffect' \
-  -g '!node_modules' -g '!.next' \
-  | rg -B4 -A4 -e 'setState\(' -e 'set\w+\(' \
-  | rg -v -e 'fetch\|await\|then\|subscribe'
+# an effect whose body sets state and touches no network or subscription: read each hit
+rg -nUP --type=ts 'useEffect\(\s*\(\)\s*=>\s*(?:(?!fetch|await|then\(|subscribe|addEventListener|\}, \[)[\s\S]){0,400}?\bset[A-Z]\w*\(' \
+  -g '!node_modules' -g '!.next' .
 ```
 
 If the effect's body is pure computation → derive during render (or `useMemo` if expensive).
@@ -65,10 +67,9 @@ If the effect's body is pure computation → derive during render (or `useMemo` 
 ### D. URL-shaped state in `useState` — HIGH
 
 ```bash
-# Client components with useState whose name suggests URL-shape concerns
-rg -n --type=tsx -B1 -A4 \
-  -e 'useState.*(?:tab|filter|page|range|sort|search|query|status|category)' \
-  -g '!node_modules' -g '!.next'
+# useState whose name suggests URL-shape concerns
+rg -nPi --type=ts '\[\s*\w*(tab|filter|page|range|sort|search|query|status|category)\w*\s*,\s*set\w+\]\s*=\s*(React\.)?useState' \
+  -g '!node_modules' -g '!.next' .
 ```
 
 Open each candidate. If the state drives a fetch or affects what's rendered "globally" → URL.
@@ -76,10 +77,9 @@ Open each candidate. If the state drives a fetch or affects what's rendered "glo
 ### E. `useEffect` calling `setState` to react to its own state — MEDIUM
 
 ```bash
-# useEffect with a state variable in deps AND setState in the body for the same variable
-rg -n --type=tsx -B1 -A8 -e 'useEffect' \
-  -g '!node_modules' -g '!.next' \
-  | rg -B4 -A4 -e 'set\w+\(.*\w+'
+# an effect that sets a state variable it also depends on
+rg -nUP --type=ts 'const \[(\w+), (set\w+)\] = (?:React\.)?useState[\s\S]{0,1500}?useEffect\((?:(?!useEffect\()[\s\S]){0,600}?\b\2\((?:(?!useEffect\()[\s\S]){0,600}?\}, \[[^\]]*\b\1\b' \
+  -g '!node_modules' -g '!.next' .
 ```
 
 Inspect by eye — these are subtle. If the effect reads a state var and sets it (or a derived one) → derive during render instead.
@@ -87,9 +87,8 @@ Inspect by eye — these are subtle. If the effect reads a state var and sets it
 ### F. Side effect (toast/navigate) inside `useEffect` triggered by a flag — MEDIUM
 
 ```bash
-rg -n --type=tsx -B1 -A6 -e 'useEffect' \
-  -g '!node_modules' -g '!.next' \
-  | rg -B4 -A4 -e 'toast\.' -e 'router\.push\|router\.replace'
+rg -nUP --type=ts 'useEffect\((?:(?!\}, \[)[\s\S]){0,600}?(toast[.(]|router\.(push|replace)\()' \
+  -g '!node_modules' -g '!.next' .
 ```
 
 Toasts and navigations belong in event handlers (rung 5), not effects triggered by state flags.
@@ -97,11 +96,8 @@ Toasts and navigations belong in event handlers (rung 5), not effects triggered 
 ### G. Hand-rolled optimistic UI (no `useOptimistic`) — LOW
 
 ```bash
-rg -n --type=tsx -B1 -A6 \
-  -e 'setState.*pending:\s*true' \
-  -e 'setState.*sending:\s*true' \
-  -e 'setMsgs.*pending' \
-  -g '!node_modules' -g '!.next'
+rg -nP --type=ts 'set[A-Z]\w*\(.*(pending|sending|optimistic):\s*true' \
+  -g '!node_modules' -g '!.next' .
 ```
 
 If the file doesn't import `useOptimistic` from React → refactor to use it.
@@ -109,10 +105,9 @@ If the file doesn't import `useOptimistic` from React → refactor to use it.
 ### H. Reset-on-identity via `useEffect` instead of `key` — MEDIUM
 
 ```bash
-# useEffect with a single dep that calls setState to a default value
-rg -n --type=tsx -B1 -A6 -e 'useEffect.*\[\s*\w+Id\s*\]' \
-  -g '!node_modules' -g '!.next' \
-  | rg -B4 -A4 -e 'setState\(\s*(""|null|0|\[\]|\{\})' -e 'set\w+\(\s*(""|null|0|\[\]|\{\})'
+# an effect that depends on an id and sets a state back to an empty value
+rg -nUP --type=ts 'useEffect\((?:(?!\}, \[)[\s\S]){0,400}?\bset[A-Z]\w*\(\s*(""|null|0|false|\[\]|\{\}|undefined)\s*\)(?:(?!\}, \[)[\s\S]){0,400}?\}, \[[^\]]*[iI]d\b' \
+  -g '!node_modules' -g '!.next' .
 ```
 
 The pattern: `useEffect(() => setX(""), [userId])`. Wrong — `<Comp key={userId} />` instead.
@@ -149,9 +144,9 @@ Summary table:
 
 ## Step 4 — recommended fix order
 
-1. **Add the lint rule** (Step 1 finding) — `no-restricted-syntax` on `useEffect`. Prevents regression while you fix.
+1. **Add the lint rule** (Step 1 finding) — `assets/eslint-no-bare-effect.mjs`, at `warn` while you fix. Prevents regression while you fix.
 2. **B + H** — straightforward refactors (derive / key). High-impact, mechanical.
-3. **A** — surveys all `useEffect` sites; each gets either deleted (rungs 1–6) or renamed to `useMountEffect` (rung 7).
+3. **A** — surveys all `useEffect` sites; each gets either deleted (rungs 1–6) renamed to `useMountEffect` (rung 7), or kept as a subscription with its reason. Then the rule goes to `error`.
 4. **D** — URL migration. UX change; one filter set per commit; screenshot diff.
 5. **C + E** — derivation refactors. Reduce re-render churn.
 6. **F** — move side effects to event handlers. Often co-located with bug fixes.

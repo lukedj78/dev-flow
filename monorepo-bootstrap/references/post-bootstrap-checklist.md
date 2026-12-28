@@ -7,7 +7,7 @@ After `monorepo-bootstrap` finishes, verify each item before bumping `meta.json#
 - [ ] `pnpm-workspace.yaml` exists and lists `apps/*` + `packages/*`.
 - [ ] `turbo.json` exists and has the canonical pipeline (build/dev/lint/test/typecheck).
 - [ ] Root `package.json` with the name `@<slug>/root`, scripts proxy to turbo.
-- [ ] `packages/typescript-config/base.json` with `paths` aliases for `@<slug>/shared/*`, `@<slug>/design/*`, `@<slug>/api/*` — **not** a root `tsconfig.base.json`, which this skill never creates.
+- [ ] `packages/typescript-config/base.json` with **no** `paths` and **no** `baseUrl` (packages resolve through their `exports`) — **not** a root `tsconfig.base.json`, which this skill never creates.
 - [ ] `.gitignore` covers `node_modules/`, `.next/`, `.expo/`, `dist/`, etc.
 
 ## File existence (apps/web)
@@ -24,14 +24,14 @@ After `monorepo-bootstrap` finishes, verify each item before bumping `meta.json#
 - [ ] `apps/mobile/package.json` exists with name `@<slug>/mobile`.
 - [ ] `apps/mobile/package.json` dependencies include `@<slug>/shared`, `@<slug>/design`, `@<slug>/api` as `workspace:*`.
 - [ ] `apps/mobile/tailwind.config.js` exists and imports `require('@<slug>/design/nativewind').default` as a preset (after `require('nativewind/preset')`).
-- [ ] `apps/mobile/metro.config.js` exists with `watchFolders = [workspaceRoot]` + `disableHierarchicalLookup: true`.
+- [ ] `apps/mobile/metro.config.js` exists and sets none of `watchFolders`, `nodeModulesPaths`, `extraNodeModules`, `disableHierarchicalLookup`.
 - [ ] `apps/mobile/tsconfig.json` extends `@<slug>/typescript-config/react-native.json`, and `@<slug>/typescript-config` is a `devDependency` (`workspace:*`) in `apps/mobile/package.json`.
 - [ ] `apps/mobile/app/_layout.tsx` and `apps/mobile/app/index.tsx` exist.
 - [ ] `apps/mobile/nativewind-env.d.ts` exists.
 
 ## File existence (packages/design)
 
-- [ ] `packages/design/package.json` with name `@<slug>/design`, `main: ./src/tokens.ts`, exports map.
+- [ ] `packages/design/package.json` with name `@<slug>/design`, `exports` for `.`, `./tokens`, `./theme.css`, `./tailwind`, `./nativewind`.
 - [ ] `packages/design/src/tokens.ts` with token values from `.workflow/DESIGN.md` (or defaults if missing).
 - [ ] `packages/design/src/tailwind-preset.ts` exports a Tailwind config preset.
 - [ ] `packages/design/src/nativewind-preset.ts` exports a NativeWind config preset.
@@ -39,21 +39,22 @@ After `monorepo-bootstrap` finishes, verify each item before bumping `meta.json#
 
 ## File existence (packages/shared)
 
-- [ ] `packages/shared/package.json` with name `@<slug>/shared`, main `./src/index.ts`.
+- [ ] `packages/shared/package.json` with name `@<slug>/shared`, `exports` for `.`, `./types`, `./validators`, `./utils` and `./*` → `./src/*.ts`.
 - [ ] `packages/shared/src/index.ts` (barrel export, can be empty initially).
 - [ ] `packages/shared/src/types/`, `validators/`, `utils/` directories.
 - [ ] `packages/shared/tsconfig.json` extends base.
 
 ## File existence (packages/api)
 
-- [ ] `packages/api/package.json` with name `@<slug>/api`, main `./src/index.ts`.
+- [ ] `packages/api/package.json` with name `@<slug>/api`, `exports` for `.` and `./*` → `./src/*.ts`.
 - [ ] `packages/api/src/client.ts` (placeholder for backend client).
 - [ ] `packages/api/tsconfig.json` extends base.
 
 ## Install + verify
 
 - [ ] `pnpm install` from root succeeds.
-- [ ] `pnpm tsc --noEmit` from each `apps/*` and `packages/*` passes.
+- [ ] `pnpm tsc --noEmit` from each `apps/*` and `packages/*` passes (`pnpm exec next typegen` first in `apps/web`: it writes the types `layout.tsx` uses).
+- [ ] `pnpm exec expo export --platform ios --output-dir <tmp>` from `apps/mobile` exits 0: `tsc` does not see what Metro cannot resolve.
 - [ ] `pnpm turbo dev --dry-run` lists all 5 workspaces (root + 2 apps + 3 packages).
 
 ## meta.json state

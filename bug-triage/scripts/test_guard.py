@@ -341,6 +341,18 @@ class Writing(Base):
                 self.decide(n, bad)
             self.assertEqual(self.hub.names(n), set())
 
+    def test_who_triages_sees_the_bugs_already_judged_and_no_other(self):
+        known, new, aside, n = self.hub.add("cookies on\nevery page"), self.hub.add("nobody read this"), self.hub.add("urgent"), self.hub.add("mine")
+        self.assertTrue(self.decide(known, APPLY)[0])
+        self.read(aside, {**CLEAR, "orders": True})
+        self.assertIsNone(self.read(n))
+        packet = (self.out / f"{n}.triage.md").read_text()
+        data = packet[packet.index("=== DATA"):packet.index("=== END")]
+        self.assertIn(f"#{known} cookies on every page", data)
+        for other in (new, aside):
+            self.assertNotIn(f"#{other} ", data)
+        self.assertEqual(data.count("mine"), 1)
+
     def test_serious_and_duplicate_need_a_second_agent_and_the_worse_stands(self):
         n, of = self.hub.add(), self.hub.add()
         self.assertEqual(self.decide(n, {**APPLY, "severity": "S1", "priority": "P0"})[0], False)

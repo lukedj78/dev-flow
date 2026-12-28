@@ -220,6 +220,21 @@ class Danger(unittest.TestCase):
                            ("lib/a.ts", "console.error('the order was not saved', id)")):
             self.assertEqual(self.why(name, line), "", line)
 
+    def test_in_a_test_a_path_and_a_helper_with_the_name_of_a_library_are_not_harm(self):
+        self.assertEqual(self.why("e2e/helpers.ts", "const db = new Sqlite(process.env.E2E_DATABASE_FILE, { timeout: 5000 })"), "")
+        self.assertEqual(self.why("a.test.ts", "function request(question: string) {", "  return { question }", "}", "ask({ ...request('a', b), c })"), "")
+        for name, lines, why in (
+                ("lib/a.ts", ["open(process.env.E2E_DATABASE_FILE)"], "reads a secret"), ("e2e/a.ts", ["read(process.env.TEST_KEY_FILE)"], "reads a secret"),
+                ("tests/a.test.ts", ["openDatabase(process.env.DATABASE_FILE).delete(orders).run()"], "reads a secret"),
+                ("e2e/a.ts", ["use(process.env.STRIPE_KEY)"], "reads a secret"), ("e2e/a.ts", ["use(process.env.DATABASE_URL)"], "reads a secret"),
+                ("a.test.ts", ["request(where)"], "new address"), ("lib/a.ts", ["function request(a) { return a }"], "new address"),
+                ("a.test.ts", ["/*", "function request(a) {", "*/", "request(where)"], "new address"),
+                ("a.test.ts", ["const x = `", "function request(a) {", "`", "request(where)"], "new address"),
+                ("a.test.ts", ["function request(a) {", "  return fetch(a)", "}"], "new address"),
+                ("a.test.ts", ["function request(a) {", "  return https.request(a)", "}"], "new address")):
+            with self.subTest(lines):
+                self.assertIn(why, self.why(name, *lines))
+
     def test_harm_in_ordinary_clothes(self):
         for name, lines, why in (
                 ("lib/a.ts", ["getDb().delete(orders).run()"], "deletes"), ("lib/a.ts", ["const store = open()", "store.delete(orders)", "  .where(x)"], "deletes"),

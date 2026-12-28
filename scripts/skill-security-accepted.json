@@ -43,7 +43,7 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "figma-to-design-md": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; The skill asks for the user's own Figma token, for this session, and never writes it down: the same lines as before with a corrected address and scopes"
   },
   "forms": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -269,12 +269,12 @@
    "YR1 references/contracts.md abfe1531487c"
   ],
   "figma-to-design-md": [
-   "E2 SKILL.md 5d4403c1b65d",
+   "E2 SKILL.md 7e0ef14b2cc0",
    "E2 references/figma-api.md b82348ce52cf",
-   "PE3 SKILL.md 5d4403c1b65d",
+   "PE3 SKILL.md 7e0ef14b2cc0",
    "PE3 SKILL.md 88b3df90214a",
-   "PE3 references/figma-api.md 7b0027106235",
-   "PE3 references/figma-api.md f245db1dc6b9",
+   "PE3 references/figma-api.md 67b1ea54237e",
+   "PE3 references/figma-api.md 7d9d84ff5413",
    "PE3 scripts/figma_api_fetch.py ac68812d0c01",
    "YR1 references/contracts.md abfe1531487c"
   ],
