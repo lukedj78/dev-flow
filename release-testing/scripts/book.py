@@ -4,6 +4,8 @@
     book.py new      sprint-7 [--scope sprint|release|hotfix]   the file to fill (a version number is a release)
     book.py check    sprint-7                 is the book complete? (exit 1 and the list when it is not)
     book.py list     1.2.0 [--json]           what this book brings, and every case it runs
+    book.py list     product|sprint-7 --area cart | --of US-4
+                                              one part of the app, or one feature, with the critical paths linked to it
     book.py result   1.2.0 CASE pass|fail|blocked --observed "…" [--issue 51] [--evidence PATH] [--commit SHA]
                                               what the tester saw. `fail` needs --issue; `--was-not-the-app "why"` lets
                                               a failed case pass on the same code
@@ -34,7 +36,7 @@ from pathlib import Path
 DIR = "docs/test-book"
 NAME = re.compile(r"(?!product$)[A-Za-z0-9][\w.-]*")
 CASE = re.compile(r"^### +(\S+) +(?:—|–|-) +(.+?)\s*$")
-FIELD = re.compile(r"^- \*\*(Must|From|Given|Steps|Expected):\*\*\s*(.*)$")
+FIELD = re.compile(r"^- \*\*(Must|From|Area|Given|Steps|Expected):\*\*\s*(.*)$")
 ITEM = re.compile(r"^- +(.+?)(?: +(?:—|–) +(.*))?$")
 HEAD = re.compile(r"^(Stage|Scope|Includes): *(.*?)\s*$", re.M)
 STORY = re.compile(r"^\s*[-*] +\*\*(US-\d+(?:\.\d+)?)\b", re.M)
@@ -45,6 +47,7 @@ CASE_TEMPLATE = """### <fill: pay-declined-card> — <fill: a declined card does
 
 - **Must:** <fill: yes or no>
 - **From:** <fill: #31, US-4>
+- **Area:** <fill: cart, or delete this line where the project has no areas>
 - **Given:** <fill: who, on which device, with which data>
 - **Steps:**
   1. <fill: what the customer does>
@@ -67,7 +70,9 @@ What it brings, one line each: issues, stories, fixed bugs. A line no case can c
 PRODUCT = """# Test book — the product
 
 The whole application, as it is today. `Must: yes` marks the critical paths: what the product cannot live without, run
-in every sprint. The rest runs at every release.
+in every sprint. The rest runs at every release, and in the full run between two of them.
+
+Full run: every 14 days without a release
 
 ## Contents
 
@@ -126,6 +131,7 @@ def parse(text: str) -> dict:
         for k in ("must", "from", "given", "steps", "expected"):
             c[k] = c.get(k, "").strip()
         c["refs"] = [x.strip() for x in c["from"].split(",") if x.strip()]
+        c["areas"] = [x.strip().lower() for x in c.get("area", "").split(",") if x.strip()]
         c["is_must"] = c["must"].lower().startswith("yes")
         # the words the result answers: a new expected result is a new question
         words = [c["title"], "yes" if c["is_must"] else "no", c["given"], c["steps"], c["expected"]]
@@ -161,6 +167,32 @@ def load(root: Path, name: str) -> tuple[list, list]:
     return books, sorted(cases, key=lambda c: (not c["is_must"], c["book"] != "product"))
 
 
+def named_areas(root: Path) -> list:
+    """The project's own list of areas, the one the triage labels with: `meta.json#scrum.areas`."""
+    try:
+        return [x.lower() for x in json.loads((root / ".workflow" / "meta.json").read_text(encoding="utf-8"))["scrum"]["areas"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def pick(root: Path, name: str, area: str | None, of: str | None) -> tuple[list, int]:
+    """One area or one feature, and the critical paths that go through it. A critical path that names no area could go
+    through any, so it is always there. Also how many cases say no area, and may be missing here."""
+    books = [read(root, "product")] if name == "product" else load(root, name)[0]
+    cases = [{**c, "book": k["name"]} for k in books for c in k["cases"]]
+    area = area.strip().lower() if area else None
+    mine = [c for c in cases if (area in c["areas"] if area else of in c["refs"])]
+    if not mine:
+        there = sorted({x for c in cases for x in (c["areas"] if area else c["refs"])} | set(named_areas(root) if area else []))
+        raise Refused(f"no case of {'the area ' + area if area else of} in {', '.join(k['name'] for k in books)}. There is: "
+                      f"{', '.join(there) or 'none'}")
+    through = {area} if area else {x for c in mine for x in c["areas"]}
+    ids = {c["id"] for c in mine}
+    paths = [c for c in cases if c["is_must"] and c["id"] not in ids and (not c["areas"] or not through or through & set(c["areas"]))]
+    unsaid = sum(not c["areas"] and not c["is_must"] for c in cases) if area else 0
+    return mine + paths, unsaid
+
+
 def problems(root: Path, name: str) -> list:
     books, cases = load(root, name)
     book, product, out = books[0], books[-1], []
@@ -177,6 +209,7 @@ def problems(root: Path, name: str) -> list:
     if not any(c["is_must"] for c in product["cases"]):
         out.append("product.md has no must-pass case: the critical paths come first")
     seen: dict = {}
+    areas = named_areas(root)
     for c in [{**c, "book": k["name"]} for k in books for c in k["cases"]]:
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,60}", c["id"]):
             out.append(f"{c['id']}: an id is lowercase letters, digits and dashes")
@@ -184,6 +217,7 @@ def problems(root: Path, name: str) -> list:
             out.append(f"{c['id']}: two cases have this id ({seen[c['id']]}.md and {c['book']}.md)")
         seen[c["id"]] = c["book"]
         out += [f"{c['id']}: {k.capitalize()} is empty" for k in ("from", "given", "steps", "expected") if not c[k]]
+        out += [f"{c['id']}: {x!r} is not an area of this project ({', '.join(areas)})" for x in c["areas"] if areas and x not in areas]
         if not re.match(r"(yes|no)\b", c["must"], re.I):
             out.append(f"{c['id']}: Must is `yes` or `no`")
     if not book["items"] and not book["includes"]:
@@ -392,16 +426,25 @@ def main(argv=None) -> int:
     sub.choices["new"].add_argument("--scope", choices=SCOPES)
     for cmd in ("list", "ready"):
         sub.choices[cmd].add_argument("--json", action="store_true")
+    part = sub.choices["list"].add_mutually_exclusive_group()
+    part.add_argument("--area", help="only this part of the app, and the critical paths that go through it")
+    part.add_argument("--of", metavar="REF", help="only one feature: the reference its cases have in From, US-4 or #31")
     a = ap.parse_args(argv)
     try:
-        if not NAME.fullmatch(a.name):
+        if not NAME.fullmatch(a.name) and not (a.cmd == "list" and a.name == "product"):
             raise Refused("a book's name is letters, digits, dots and dashes, and not `product`")
         if a.cmd == "new":
             print(new(a.root, a.name, a.scope))
         elif a.cmd == "list":
-            books, cases = load(a.root, a.name)
-            brings = [f"- {i['ref']} — {i['text']}" for k in books[:-1] for i in k["items"]]
-            head = "What it brings\n" + "\n".join(brings) + "\n\n"
+            if a.area or a.of:
+                cases, unsaid = pick(a.root, a.name, a.area, a.of)
+                head = f"{len(cases)} cases" + (f". {unsaid} more say no area: look whether they belong here" if unsaid else "") + "\n\n"
+            elif a.name == "product":
+                cases, head = [{**c, "book": "product"} for c in read(a.root, "product")["cases"]], ""
+            else:
+                books, cases = load(a.root, a.name)
+                brings = [f"- {i['ref']} — {i['text']}" for k in books[:-1] for i in k["items"]]
+                head = "What it brings\n" + "\n".join(brings) + "\n\n"
             print(json.dumps(cases, ensure_ascii=False, indent=1) if a.json else head + "\n\n".join(
                 f"{c['id']} — {c['title']}  ({'must pass, ' if c['is_must'] else ''}{c['book']}.md)\nGiven: {c['given']}\n"
                 f"Steps: {c['steps']}\nExpected: {c['expected']}" for c in cases))

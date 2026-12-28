@@ -44,6 +44,7 @@ Facts first, from this sprint only. No fact, no proposal.
 | Issues sent back to In Progress, or reopened, with the comment that says why | criteria not clear, or not tried before the merge |
 | Work carried over, above all for the second time | estimates too low, issues too big |
 | Blocked issues, and for how long | an order of work that can change, an account asked for too late |
+| The tester's round on finished issues, `rounds.py times`: its minutes, how many wait | a round grown too big, an app slow to start |
 | Pull requests: checks red more than once, days waiting, conflicts | slow or unstable tests, work that overlaps |
 | Bugs from the test book, by where they are | a kind of test nobody writes |
 | Questions to the user, and what they corrected | something the PRD or a skill should have said |
