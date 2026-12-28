@@ -539,6 +539,64 @@ class Server(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(got)
 
+    def test_ready_stops_on_any_red_or_running_check(self) -> None:
+        def ask(*runs: tuple, statuses: tuple = ()) -> list[str]:
+            def gh(path: str):
+                if "/files?" in path:
+                    return [{"filename": "a.ts"}]
+                if "/pulls/" in path:
+                    return {"state": "open", "base": {"ref": "develop"}, "head": {"sha": "a" * 40}}
+                if "/status" in path:
+                    return {"statuses": [{"context": "deploy", "state": s} for s in statuses]}
+                rows = [("git-flow (develop)", "success", gf.ACTIONS_APP_ID), *runs]
+                return {"total_count": len(rows), "check_runs": [
+                    {"id": i, "name": n, "conclusion": c, "status": "queued", "app": {"id": app}}
+                    for i, (n, c, app) in enumerate(rows)]}
+            with mock.patch.object(gf, "gh", gh):
+                return gf.ready("o/r", 3, CFG)[0]
+        ours = gf.ACTIONS_APP_ID
+        self.assertEqual(ask(("e2e", "success", ours), ("bot", "neutral", 7), ("git-flow audit", "failure", ours),
+                             statuses=("success",)), [])
+        for got in (ask(("e2e", "failure", ours)), ask(("e2e", None, ours)), ask(("bot", "failure", 7)),
+                    ask(statuses=("pending",)), ask(statuses=("failure",))):
+            self.assertEqual(len(got), 1)
+
+    def test_an_agent_merges_ordinary_work_and_asks_for_the_rest(self) -> None:
+        def ask(*args: str, files: tuple = ("src/search.ts",), base: str = "develop", head: str = "feature/a",
+                fork: str = "o/r", tested: bool = True, **cfg: object) -> tuple[int, str]:
+            def gh(path: str):
+                if "/files?" in path:
+                    return [{"filename": f} for f in files]
+                if "/pulls/" in path:
+                    return {"state": "open", "base": {"ref": base},
+                            "head": {"sha": "a" * 40, "ref": head, "repo": {"full_name": fork}}}
+                names = [f"git-flow ({base})", *(["ci"] if tested else [])]
+                return {"total_count": len(names), "check_runs": [
+                    {"id": i, "name": n, "conclusion": "success", "app": {"id": gf.ACTIONS_APP_ID}}
+                    for i, n in enumerate(names)]}
+            out = io.StringIO()
+            with mock.patch.object(gf, "gh", gh), mock.patch.object(gf, "load_config", lambda _: {**CFG, **cfg}), \
+                    mock.patch.object(gf, "after_merge", lambda *_: "-"), contextlib.redirect_stdout(out):
+                return gf.main(["ready", "--repo", "o/r", "--pr", "3", *args]), out.getvalue()
+        code, said = ask()
+        self.assertEqual(code, 0)
+        self.assertNotIn("write in the pull request", said)
+        self.assertEqual(ask(files=("src/authors.ts",))[0], 0)  # not `auth`
+        self.assertEqual(ask(head="backmerge/1.2.0", files=("db/migrations/1.sql",))[0], 0)  # approved with the release
+        for name, case in {"release": {"base": "main", "head": "release/1.2.0"}, "fork": {"fork": "x/r"},
+                           "migration": {"files": ("db/migrations/1.sql",)}, "untested": {"tested": False},
+                           "the project wants every yes": {"merges": "user"}}.items():
+            with self.subTest(name):
+                self.assertEqual(ask(**case)[0], 1)
+                self.assertEqual(ask("--harmless", "a label", **case)[0], 1)  # not the agent's to settle
+                code, said = ask("--yes", "sì, unisci", **case)
+                self.assertEqual(code, 0)
+                self.assertIn("sì, unisci", said)
+        for f in ("app/checkout/page.tsx", "lib/auth.ts", "db/schema.ts"):
+            with self.subTest(f):
+                self.assertEqual(ask(files=(f,))[0], 1)
+                self.assertEqual(ask("--harmless", "only a colour", files=(f,))[0], 0)
+
     def test_after_a_merge_the_branch_goes_unless_it_must_stay(self) -> None:
         def ask(head: str, others: tuple = (), repo: str = "o/r", auto: bool = False) -> str:
             def gh(path: str):

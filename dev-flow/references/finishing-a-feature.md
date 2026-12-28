@@ -29,6 +29,10 @@ output under it.
 
 ## 2. Merge this to `main`?
 
+**With git-flow the target is `develop` and this question is not asked**: the agent merges when `ready` and the review
+allow it, and asks only for the subjects in `git-flow/SKILL.md` §Who merges. Treat the review as `"on_merge"`. A criterion that needs a
+human eye goes on the release's list and does not hold the merge. The rest of this section is for the other projects.
+
 Ask it plainly, once, naming the branch and the target. This is the hinge of the whole step: the
 review hangs off the *intention to merge*, which is a moment that exists, rather than off a phase in
 `meta.json`, which is a value nobody looks at.
@@ -79,6 +83,8 @@ section warns about.
 
 - **Level 1** — merge, then say what was merged and link the output that justified it.
 - **Level 2** — list the findings and the fixes already applied, then merge unless the user objects.
+- **With git-flow, into `develop`**: a level 3 that comes only from a criterion for the human eye is merged and listed for
+  the release. Any open question about the subjects in `git-flow/SKILL.md` §Who merges waits for the user.
 - **Level 3** — ask the specific questions, one per finding, and **wait**. Each answer is either a fix
   or an acceptance written into the PR. An accepted trade that is not written down is not accepted;
   it is forgotten — which is why `findings.py resolve --as accepted` requires the user's own words,
