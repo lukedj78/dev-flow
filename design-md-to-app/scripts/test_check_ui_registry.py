@@ -81,6 +81,12 @@ class Items(unittest.TestCase):
         self.assertEqual(self.codes(found), ["U8"])
         self.assertEqual(sorted(f["where"].rsplit("/", 1)[1] for f in found), ["missing.json", "shop-01.json"])
 
+    def test_a_paid_item_is_not_a_broken_one(self):
+        def get(url):
+            raise urllib.error.HTTPError(url, 402 if "pro" in url else 500, "no", None, None)
+        found = c.check_items(BASE, ["pro-01", "down"], "1", get=get)
+        self.assertEqual([(f["code"], f["level"]) for f in found], [("U9", "warn"), ("U8", "stop")])
+
     def test_warns_on_handlers_without_use_client(self):
         served = {"f": item("f", files=[ui_file("f.tsx", "export function F() { return <form onSubmit={() => {}} /> }\n")])}
         self.assertEqual(self.codes(self.run_items(served, ["f"])), ["U7"])

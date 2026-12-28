@@ -101,6 +101,12 @@ class Decide(unittest.TestCase):
         self.assertEqual(m["stack_config"]["ui_decision"]["registry"], "@ui-agent")
         self.assertTrue(gate.verify(self.root, m)[0])
 
+    def test_a_choice_left_to_the_agent_says_so(self) -> None:
+        ask = ("--ui", "shadcn", "--offered", "shadcn,mui", "--user-said", "fai tu")
+        self.assertNotEqual(self.decide(*ask, "--delegated", " "), 0)
+        self.assertEqual(self.decide(*ask, "--delegated", "a custom brand"), 0)
+        self.assertEqual(self.meta()["stack_config"]["ui_decision"]["delegated"], "a custom brand")
+
     def test_refusals(self) -> None:
         self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn", "--user-said", "ok"), 1)
         self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn,mui", "--user-said", " "), 1)

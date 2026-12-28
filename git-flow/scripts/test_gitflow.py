@@ -614,6 +614,7 @@ class Server(unittest.TestCase):
         code, said = ask()
         self.assertEqual(code, 0)
         self.assertNotIn("write in the pull request", said)
+        self.assertIn("gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge -f sha=", said)
         self.assertEqual(ask(files=("src/authors.ts",))[0], 0)  # not `auth`
         self.assertEqual(ask(head="backmerge/1.2.0", files=("db/migrations/1.sql",))[0], 0)  # approved with the release
         for name, case in {"release": {"base": "main", "head": "release/1.2.0"}, "fork": {"fork": "x/r"},

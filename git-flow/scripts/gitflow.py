@@ -1090,6 +1090,9 @@ def main(argv: list[str] | None = None) -> int:
                                                        else f"merged without asking, because {a.harmless.strip()}"))
             if not no:
                 print(f"after the merge: {after_merge(a.repo, a.pr, cfg)}")
+            if not no:
+                print(f"where `gh pr` is refused (cloud sessions): gh api -X PUT repos/{a.repo}/pulls/{a.pr}/merge "
+                      f"-f merge_method=merge -f sha={sha}")
             return report(no, f"gh pr merge {a.pr} --repo {a.repo} --merge --match-head-commit {sha}")
         if a.cmd == "protect":
             if not a.apply:

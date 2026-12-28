@@ -168,3 +168,14 @@ Just before scaffolding, `design-md-to-app` prints a **recap of the full resolve
 
 For mobile profiles (`framework: "expo-rn"`), see `references/stack-expo-rn.md` for the canonical wiring; the actual modules are wired by `rn-module-add` after `rn-bootstrap` scaffolds.
 
+## When the user leaves the choice to you
+
+"Fai tu", "decidi tu", "come preferisci" is an answer, and a different one from silence. **It is not a yes to an option, and it is not an
+assumption**: the user knows that you chose. Take the option you recommended, say in one line which and why, go on, and record both halves:
+
+- `ui_library.py decide` and `git_flow.py decide`: `--user-said "<their words>" --delegated "<why this one>"`. With git-flow, who turns the
+  protections on is still theirs to say: it gives access away. `--protections user` until they do.
+- In the PRD: `> Delegated: <choice> — because <why> (the user, <date>: "<their words>")`, where the choice is, not in a list at the end.
+- A later choice is asked again: one "fai tu" covers the question it answers, unless they say that it covers the rest.
+
+Never delegated by a general "fai tu": spending, a new account, what goes public, a legal text, deleting data. Ask that one by name.

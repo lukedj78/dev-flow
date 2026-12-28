@@ -95,6 +95,34 @@ Set `emailAndPassword: { enabled: false }` when OTP is the only method. The code
 `InputOTP` primitive from `components/ui/` (golden rule 3), not six hand-rolled `<input>`s. Give
 it `autoComplete="one-time-code"` and `inputMode="numeric"` so iOS offers the code from Mail.
 
+### Passkey
+
+A second way in, next to the code by email: the code is how a person comes back when the device is lost, so never the passkey alone.
+Read from the [plugin's page](https://better-auth.com/docs/plugins/passkey) on 2026-12-28; the package is `@better-auth/passkey`, same
+version as `better-auth`.
+
+```typescript
+// lib/auth.ts
+import { passkey } from "@better-auth/passkey";
+// plugins: [
+passkey({ rpID: new URL(process.env.BETTER_AUTH_URL!).hostname, rpName: "<the product>" }),
+
+// lib/auth-client.ts
+import { passkeyClient } from "@better-auth/passkey/client";
+// plugins: [passkeyClient()]
+await authClient.passkey.addPasskey({ name });          // signed in: right after the first code, with a "Not now"
+await authClient.signIn.passkey({ autoFill: true });    // on the sign-in page, when it opens
+```
+
+- It adds a `passkey` table: generate the schema and the migration as for every plugin.
+- `rpID` is the domain. A passkey made on a preview address or on `localhost` does not work in production, and one made before a change
+  of domain is lost: decide the domain first.
+- The email field takes `autoComplete="username webauthn"` (`webauthn` last), or the browser does not offer the passkey.
+- Both calls **return** the error, they do not throw. A person who closes the device's window has not failed: go back to the code, with no
+  red message.
+- Hide the button where `window.PublicKeyCredential` is missing. In the account page: list, rename, remove.
+- Test it in the browser with Chrome's virtual authenticator (`WebAuthn.enable`, `WebAuthn.addVirtualAuthenticator` over CDP): no device needed.
+
 ### `lib/auth-client.ts`
 
 ```typescript

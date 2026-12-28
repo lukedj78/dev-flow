@@ -105,6 +105,15 @@ another way. Where that matters, choose `user` and give the agents an identity w
 - **Merge queue** is not wired: the gate does not run on `merge_group`, so a queue would wait forever.
 - **Disabling Actions** or the workflow leaves the required check pending: merges stop, they do not slip through.
 
+## Who merges a change to the checks
+
+The user, by pressing Merge: not an agent, not with a yes in chat, not when a second agent has read it. Whoever can change the check
+can pass it, and `ready` has no `--yes` for these files. It is also true when the change only brings the project's copy up to date.
+
+What an agent does: a pull request with nothing else in it; one comment that says in plain words what will be stopped, or allowed, that was
+not before; the tests of the new copy. Then one message with the link, and other work meanwhile. Nothing else waits for it: work that
+needs the new check goes in a pull request after it.
+
 ## Fields worth knowing
 
 - `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,

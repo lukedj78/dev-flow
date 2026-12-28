@@ -43,6 +43,10 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 | Backlog before planning | `backlog.py <root>`, then `backlog.md`. A part of a split issue: `gh api repos/O/N/issues/12/sub_issues -F sub_issue_id=<the part's id, not its number>` |
 | Close a sprint | `flow.py <root> close-sprint 3 --to 4` (milestone numbers) — moves what is open, then closes; refused when issues are open and no next sprint is named |
 
+**In a cloud session `gh issue`, `gh label` and `gh pr` are refused** (they speak GraphQL). The scripts here already use `gh api`; for the rows
+above: `gh api -X PATCH repos/O/N/issues/12 -F body=@<file>` (body), `-F milestone=<number>` (sprint), `-f state=closed`;
+`gh api repos/O/N/issues/12/comments -F body=@<file>` (comment).
+
 GitHub closes an issue by itself only when the pull request targets the **default branch**; with git-flow and `main` as
 default nothing closes at the merge into `develop`, and `check --apply` does it.
 

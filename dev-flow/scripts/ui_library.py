@@ -79,6 +79,8 @@ def cmd_decide(a: argparse.Namespace) -> int:
         problems.append("--offered lists one option: the user was told a library, not asked to choose one")
     if not a.user_said.strip():
         problems.append("--user-said must quote the user's own words; a default or an assumption is not a choice")
+    if a.delegated is not None and not a.delegated.strip():
+        problems.append("--delegated is why you chose this one")
     registry = None
     if a.registry_namespace or a.registry_url:
         if a.ui != "ui-sdk":
@@ -112,7 +114,8 @@ def cmd_decide(a: argparse.Namespace) -> int:
             stack["ui_registry"] = registry
         meta.setdefault("stack_config", {})["ui_decision"] = {
             "ui": a.ui, "registry": registry["namespace"] if registry else None, "offered": offered,
-            "user_said": a.user_said.strip(), "decided_at": now_iso()}
+            "user_said": a.user_said.strip(), "decided_at": now_iso(),
+            **({"delegated": a.delegated.strip()} if a.delegated else {})}
         meta["updated_at"] = now_iso()
         meta_io.write_json(path, meta)
     chosen = a.ui + (f" from {registry['namespace']}" if registry else "")
@@ -153,6 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--ui", required=True)
     d.add_argument("--offered", required=True, help="comma-separated: the options the user was shown")
     d.add_argument("--user-said", required=True, help="the user's choice, quoted")
+    d.add_argument("--delegated", metavar="WHY", help="the user left the choice to you: why this one")
     d.add_argument("--ui-base", choices=UI_BASES)
     d.add_argument("--registry-namespace")
     d.add_argument("--registry-url")

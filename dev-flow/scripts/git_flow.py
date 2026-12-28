@@ -50,6 +50,9 @@ def cmd_decide(a: argparse.Namespace) -> int:
     if bool(said) == bool(assumed):
         print("give either --user-said (the user's own words) or --assumed (an autonomous run)", file=sys.stderr)
         return 1
+    if a.delegated is not None and not (said and a.delegated.strip()):
+        print("--delegated is why you chose this one, next to the words with which the user left it to you (--user-said)", file=sys.stderr)
+        return 1
     if assumed and a.model != "free":
         print("git-flow is never assumed: it changes how everyone works. Assume free, and list it.", file=sys.stderr)
         return 1
@@ -59,6 +62,10 @@ def cmd_decide(a: argparse.Namespace) -> int:
     if a.model == "git-flow" and not a.protections:
         print("--protections agent|user is missing: who turns the protections on is part of the same question "
               "(references/stack-decisions.md §How the project uses Git)", file=sys.stderr)
+        return 1
+    if a.delegated and a.protections == "agent":
+        print("the choice of git-flow was left to you, the access to GitHub's settings was not: ask who turns the protections on, or "
+              "--protections user", file=sys.stderr)
         return 1
     if a.model == "free" and (a.root / git_flow_gate.INSTALLED[1]).is_file():
         print("git-flow is installed in this project. Leaving it is a reviewed pull request that removes its files, "
@@ -73,6 +80,8 @@ def cmd_decide(a: argparse.Namespace) -> int:
     if a.model == "git-flow":
         record.update(main=a.main, develop=a.develop)
     record.update({"user_said": said} if said else {"assumed": assumed})
+    if a.delegated:
+        record["delegated"] = a.delegated.strip()
     record["decided_at"] = now
     if a.model == "git-flow":
         record["protections"] = {"by": a.protections, "user_said": said, "decided_at": now}
@@ -238,6 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("root", type=Path)
     d.add_argument("--model", required=True, choices=git_flow_gate.MODELS)
     d.add_argument("--user-said", help="the user's choice, quoted")
+    d.add_argument("--delegated", metavar="WHY", help="the user left the choice to you: why this one")
     d.add_argument("--assumed", help="why `free` was taken without asking (autonomous runs only)")
     d.add_argument("--main", default="main")
     d.add_argument("--develop", default="develop")

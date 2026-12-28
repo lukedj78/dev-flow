@@ -178,7 +178,7 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
 - Ask one plain question about the change, not about the merge: "Lo sconto ora vale anche sui prodotti in saldo: va bene?".
   Go on with other work meanwhile.
 - `ready` also stops when no check has tested the code, on a fork's pull request, and on a change to the enforcement
-  files, which stays with the user (`references/enforcement.md`).
+  files, which stays with the user (`references/enforcement.md` §Who merges a change to the checks).
 - What only an eye can judge (a page's look, a text) does not hold a merge into `develop`: list it for the release, where
   the user tries the app (`references/release-readiness.md`).
 - `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate.
@@ -217,6 +217,10 @@ whoever merges and from wherever, also where the agent's environment may not del
 
 ## Several people, several agents
 
+- **One issue, one pull request.** Several in one only when they cannot be merged or taken back apart: the same lines, or one is useless
+  without the other. Then name each with its own word (`Closes #12, closes #13`: `Closes #12, #13` closes only the first), say in one line
+  why they are together, and try the acceptance criteria of each. "They are small" is not a reason: one that has to be taken back takes the
+  others with it. A bug is always alone (`bug-fix` refuses two).
 - **One task, one branch, one worktree.** Two agents never share a branch: they push over each other.
   `git worktree add ../wt/<task> -b feature/<task> --no-track origin/develop`.
 - **Short branches.** Split work that will not merge within days; hide what is unfinished behind a flag

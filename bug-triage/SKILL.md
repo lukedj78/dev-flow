@@ -117,6 +117,8 @@ It never waits for somebody to notice it. `queue` lists it, after the bugs.
    topic already is (normally the PRD, through `prd-from-idea` in revise mode), with one line that says when, why and from which issue:
    `references/rules.md` §A new rule. Then `answer` with that line and `--user-said`. Never a separate file. Just before writing it, `visibility`: on public code (exit 3) a rule that
    outsiders must not read goes elsewhere, `references/security.md`. If the app does not follow the rule, open the bug.
+   **Try the rule everywhere it applies**, not only where the question came from: "an expired code still counts for who is paying" says
+   something about the code left in the cart too. A place the answer does not settle goes back in the same question, or in the next one.
    At night, with no right to push, leave it in the queue: the report says what is missing.
 
 ## The second agent

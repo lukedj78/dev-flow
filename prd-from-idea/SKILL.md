@@ -236,6 +236,12 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    plus `--protections agent|user`); the scaffold
    is refused without it. On an autonomous run: `--model free --assumed "<why>"`, listed as `Assumed:`.
 
+8d. **Come si entra: email e password, codice via email, passkey, o con Google/GitHub?** — only when a story needs an account. Ask it
+   here, before anything is drawn: each one is a different set of screens (a code has a second step and a "send it again", a passkey has the
+   device that does not support it, a password has the reset). Recommend the code by email, plus the passkey as a faster second way when
+   people come back often: no password to lose. Write the answer in the PRD, in the story that signs in, with what happens when it fails.
+   `module-add auth` wires it (`module-add/references/module-auth.md`). On an autonomous run: the code by email, as `Assumed:`.
+
 If the user pastes a long brief, parse it and ask only the unanswered questions. Don't make them re-state things they already wrote.
 
 #### Autonomous runs — nobody to interview
@@ -269,6 +275,8 @@ mode never reads that section, so the rule did not exist where it was needed. It
   `> Assumed: <what> — because <why>` immediately under the heading or the table it applies to. A
   reader reads the section; an appendix is read by nobody, and a month later an unmarked assumption is
   indistinguishable from a decision the team took.
+- **What the user left to you** ("fai tu") is neither: `> Delegated: <choice> — because <why> (the user, <date>: "<their words>")`,
+  with the rules of `dev-flow/references/stack-decisions.md` §When the user leaves the choice to you.
 - **§Open questions keeps its job** — what is *unknown* — and gains nothing here. "I don't know" and
   "I decided for you" are different failures and are recorded differently.
 - The `history` entry records both: `inputs.decisions` for what the user said, `inputs.assumptions`

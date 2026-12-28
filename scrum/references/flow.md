@@ -26,7 +26,7 @@ Three rules keep it safe with other hands on the same board:
 
 **Naming the issue** is what lets anything else follow. GitHub: `Closes #12` in the description. Linear and Jira: the
 key in the branch (`feature/LUC-12-login`) **and** in the title (`LUC-12 Login`); their GitHub integrations read those.
-A part of the work: `Refs #12`, `Part of LUC-12`. `Closes` works by itself only when the pull request targets the
+Several issues in one pull request: only as `git-flow` §Several people allows, each with its own `Closes`. A part of the work: `Refs #12`, `Part of LUC-12`. `Closes` works by itself only when the pull request targets the
 default branch, so after a merge look, and close it if it is still open.
 
 Bugs: `bug-fix` makes these moves for the bug it holds.

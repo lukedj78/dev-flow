@@ -10,6 +10,14 @@ What a bump means here:
 ## [Unreleased]
 
 ### Changed
+- **What the first trial on a real project showed outside `bug-fix` and `bug-triage`.**
+  - "Fai tu" has its own record (`--delegated`), apart from a choice and from an assumption, and gives no access away.
+  - How people sign in is asked before anything is drawn; `module-add auth` covers passkeys next to the code by email.
+  - One issue, one pull request; when several may go together, and that each needs its own `Closes`.
+  - A registry item behind an account is reported as such (U9), not as broken.
+  - `github_sync.py` uses the REST API only and `render_probe.mjs` starts as root: both work in a cloud session. `ready` prints that merge command too.
+  - A change to the checks is merged by the user, by hand: written where the question comes up.
+  - A rule decided on one issue is tried everywhere it applies, by the triage, the author and the second agent.
 - **`scrum` keeps the tracker true between one sprint and the next.** Four things nobody did:
   - **A requirement that changes reaches its issue.** `scripts/changed.py` compares `tasks.md` with what each issue was told (new `tracker.task_revs`): a comment with the text before and after, and the description corrected only where the old words still stand exactly. What a person wrote, changed or ticked stays. A cut task leaves its sprint with the reason; a renamed one keeps its issue, and `github_sync.py` no longer creates a second.
   - **Blocked issues are read again at every Sync**, against a reason in a form that can be checked (`Waits for: #15`). On GitHub the label goes by itself when everything it waits for is done; a dropped dependency or a day that has passed is named.

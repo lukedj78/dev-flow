@@ -66,6 +66,11 @@ def check_items(base: str, names: list[str], version: str, get=fetch, shape: str
         except (urllib.error.URLError, OSError, ValueError) as e:
             if isinstance(e, urllib.error.HTTPError):
                 e.close()
+                if e.code in (401, 402, 403):
+                    out.append(finding("U9", "warn", url, f"needs an account or a licence (HTTP {e.code}): not broken, nothing to rebuild. "
+                                       "Installed with a key when the project has one (`headers` in components.json); without, pick a free item. "
+                                       "Paying is the user's choice. Its contents were not checked"))
+                    continue
             # Measured 2026-12-02: 86 of the 1160 items ui-agent's registry.json lists answered 404 (shop-01 among them).
             out.append(finding("U8", "stop", url, f"not served ({e}): the registry lists or requires an item it does not publish — rebuild and redeploy it, or pick another item"))
             continue
