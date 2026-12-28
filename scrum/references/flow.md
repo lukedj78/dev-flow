@@ -21,7 +21,7 @@ tracker; each adapter (`linear.md`, `jira.md`, `github.md`) has its own way to m
 Three rules keep it safe with other hands on the same board:
 
 - **Read the state, then move.** Someone, or an integration, may have been there first: then there is nothing to do.
-- **Forward only**, except the two rows that say Todo and Backlog.
+- **Forward only**, except the rows that say Todo and Backlog, and the criterion that fails.
 - **A reopened issue is a person's decision.** Never close it again because an old pull request was merged.
 
 **Naming the issue** is what lets anything else follow. GitHub: `Closes #12` in the description. Linear and Jira: the
