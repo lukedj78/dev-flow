@@ -25,7 +25,7 @@ Who moves an issue and when: `flow.md`.
 4. Write the sprint's **test book** from the criteria of its issues, `docs/test-book/sprint-<n>.md`, with the `release-testing` skill (§Draft). A feature that enters the sprint later extends the same book. It is run before the sprint is closed (`flow.md` §A sprint). Where that skill is not installed, skip this and say so once: the criteria on each issue are still checked before the merge.
 
 ## Velocity report (to chat)
-For the active/last cycle report: committed points, completed points, carry-over, blocked issues (by label), and the rolling velocity (last 3 cycles). No file is written.
+For the active/last cycle report: committed points, completed points, carry-over, blocked issues (by label), and the rolling velocity (last 3 cycles). The same numbers, with the burndown, are on the project's page (`project-page.md`).
 
 ## Labels — discover, don't assume
 Every workspace has its own label taxonomy. **Do not hardcode `type:web` / `type:scaffold`.** At Setup, call `list_issue_labels` and map three conceptual buckets onto whatever labels already exist, recording the result in `meta.json#scrum.labels`:

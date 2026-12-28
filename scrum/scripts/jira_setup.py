@@ -50,7 +50,7 @@ class Jira:
         self._auth = "Basic " + base64.b64encode(f"{email}:{token}".encode()).decode()
         self._open = urllib.request.build_opener(_NoRedirect).open
 
-    def call(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+    def call(self, method: str, path: str, body: dict | None = None, lists: bool = False) -> tuple[int, dict]:
         req = urllib.request.Request(
             self.base + path, data=None if body is None else json.dumps(body).encode(), method=method,
             headers={"Content-Type": "application/json", "Accept": "application/json", "Authorization": self._auth})
@@ -65,7 +65,7 @@ class Jira:
             data = json.loads(raw or b"{}")
         except ValueError:
             data = {}
-        return status, data if isinstance(data, dict) else {}
+        return status, data if isinstance(data, dict) or lists else {}   # some endpoints answer a list
 
 
 def _refused(what: str, status: int, data: dict) -> JiraError:

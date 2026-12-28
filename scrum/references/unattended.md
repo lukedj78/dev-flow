@@ -21,7 +21,8 @@ It **changes the tracker, never the repository**: no commit, no branch, no `meta
 4. **A sprint past its last day**: the report first, then on GitHub `close-sprint --to` the next one **if it already
    exists**. On Jira it is only named: closing cannot be undone. Linear closes its own. The
    sprint's test book is not run here, nor its review and retrospective (`sprint-end.md`): the report says when they still have to be.
-5. The report.
+5. The project's page (`project-page.md`), where this agent can publish it.
+6. The report.
 
 ## What it leaves for a Sync with the user
 
