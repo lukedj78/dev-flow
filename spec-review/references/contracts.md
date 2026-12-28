@@ -21,6 +21,7 @@ Reference material (`references/*.md`) exists to satisfy #3 — every "use X" de
 Three non-negotiable rules every dev-flow skill follows, regardless of the user's or team's spoken language. They are not checked the same way, and each says how: **rule 3 is enforced by tools** (the design lint, the write-time guard, `set-phase`); **rules 1 and 2 are checked in review** — `spec-review`'s Standards axis — and no tool catches a breach of either. (This line used to say every skill *enforces* all three.)
 
 1. **Code is written in English.** Every code identifier — functions, variables, constants, types, enums, file/folder names, DB columns, API field names, commit messages — **and all code comments** are in English, always. This holds even when the user converses in another language (e.g. Italian): the conversation language and the code language are independent. English code stays portable, greppable, and consistent across contributors and tools. The one thing that is *not* English-by-default is **user-facing copy** — that goes through i18n (rule 2), never hardcoded.
+   - **The names of the tracker's labels too** (`epic: buying`, `area: cart`), on every tracker and in every skill that creates one: a label is a name that scripts read, while the issue's title and text stay in the project's language. One prefix has one meaning: the table is in `scrum/references/scrum-model.md` §Labels.
    - **Checked by:** review only (`spec-review`, Standards axis). No lint rule enforces it: an identifier or a comment in another language passes every tool dev-flow installs.
 
 2. **Every frontend ships i18n from day one.** No user-facing string is ever hardcoded; all visible copy (labels, buttons, errors, empty states, emails) routes through i18n keys. The minimum locale set is **English + Italian** (`stack.locales = ["en", "it"]`, default locale `en`); a project may declare more, decided per project. The library:
@@ -204,6 +205,8 @@ other skills read it and must not write it.
   "states": { "backlog": "Backlog", "todo": "Todo", "in_progress": "In Progress",
               "in_review": "In Review", "done": "Done", "blocked_label": "blocked" },
   "labels": { "web": "frontend", "agent": "agent-eve", "scaffold": "setup" },
+  "epic_labels": { "Comprare": "buying" },
+  "areas": { "cart": "the cart and discount codes", "checkout": "paying" },
   "severity_labels": { "S1": "severity: S1", "S2": "severity: S2", "S3": "severity: S3", "S4": "severity: S4" },
   "bug_label": "bug"
 }

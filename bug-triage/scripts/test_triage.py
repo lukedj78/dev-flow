@@ -500,6 +500,33 @@ class Labels(Base):
         with self.assertRaises(tr.Refused):
             tr.label(self.t, n, None, "a, b", True)
 
+    def test_the_list_of_the_project_is_closed(self):
+        self.hub.labels += ["area/Cart", "area: basket"]
+        t = tr.Tracker("o/r", {"scrum": {"areas": {"cart": "the cart and discount codes", "checkout": "paying"}}}, api=self.hub)
+        self.assertEqual(t.areas(), {"cart": "area/Cart", "checkout": "area: checkout"})
+        n = self.hub.add(labels=["bug"])
+        with self.assertRaisesRegex(tr.Refused, "discount codes"):
+            tr.label(t, n, None, "basket", True)   # not even with --new-area
+        tr.label(t, n, None, "checkout")
+        self.assertEqual(self.hub.names(n), {"bug", "area: checkout"})
+
+    def test_the_groups_of_a_sprint_are_not_areas(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertEqual(tr.mixed(self.t, root), "")
+            (root / ".workflow").mkdir()
+            (root / ".workflow/tasks.md").write_text("## Setup\n## Epic: Scegliere, comprare (US-1)\n## Non-goals\n", encoding="utf-8")
+            self.hub.labels += ["area: scegliere comprare", "area: cart", "area: non-goals"]
+            t = tr.Tracker("o/r", api=self.hub)
+            self.assertEqual(tr.epics_as_areas(t, root), ["area: scegliere comprare"])
+            self.assertIn("--rename-labels", tr.mixed(t, root))
+            n = self.hub.add(labels=["bug"])
+            with mock.patch.object(tr, "tracker", return_value=t), mock.patch.object(tr, "gh_api", self.hub):
+                self.assertEqual(tr.main(["label", str(n), "--repo", "o/r", "--root", d, "--area", "cart"]), 2)
+            self.assertEqual(self.hub.names(n), {"bug"})
+            self.hub.labels.append("epic: setup")
+            self.assertEqual(tr.mixed(tr.Tracker("o/r", api=self.hub), root), "")
+
     def test_a_hole_is_never_named_in_public(self):
         n = self.hub.add(labels=["bug"])
         with self.assertRaisesRegex(tr.Refused, "file --security"):

@@ -81,7 +81,7 @@ DOCUMENTS = (
     (r"docs/test-book/product\.md", "the expected results, from the requirements"),
     (r"docs/test-book/.+\.md", "the expected results of one sprint or release, as they were then"),
 )
-AREA = re.compile(r"[^\W_]+(?:-[^\W_]+)*")
+AREA = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")   # English, as every label name (contracts.md, golden rule 1)
 COLORS = {"S1": "b60205", "S2": "d93f0b", "S3": "fbca04", "S4": "c5def5"}
 EVIDENCE = ("reproduced", "logs", "code")
 STALE_DAYS = 20
@@ -152,8 +152,10 @@ class Tracker:
         return self._own([f"kind: {k}", f"kind:{k}", f"kind/{k}", f"kind::{k}"], f"kind: {k}")
 
     def areas(self) -> dict[str, str]:
-        """The parts of the app this project already names, and the label each one has."""
-        return areas_in(self.labels.values())
+        """The parts of the app this project names, and the label each one has: the fixed list of `meta.json#scrum.areas` where
+        there is one, otherwise the labels already in use."""
+        used, listed = areas_in(self.labels.values()), self.scrum.get("areas") or {}
+        return {a: used.get(a, f"area: {a}") for a in listed} if listed else used
 
     def question_label(self) -> str:
         return self._own(["question", "type: question", "type::question", "kind/question"], "question")
@@ -428,6 +430,24 @@ def areas_in(labels) -> dict[str, str]:
     return {t[1]: x for x in labels for t in [tag(x)] if t and t[0] == "area"}
 
 
+def epics_as_areas(t, root: Path) -> list[str]:
+    """`area:` labels that name an epic of tasks.md: a sprint's group of work, not a part of the app. Older versions of `scrum`
+    made them. Where an `epic:` label exists the two are already apart, and an epic and an area may share a name."""
+    path = root / ".workflow" / "tasks.md"
+    if isinstance(t, Vault) or not path.exists() or any(re.match(r"epic\b", x, re.I) for x in t.labels):
+        return []
+    named = {tag("area: " + re.split(r" \(|·", re.sub(r"^Epic:\s*", "", h))[0].replace(",", "").strip())
+             for h in re.findall(r"^## (?!Non-goals|Open questions)(\S.*)$", path.read_text(encoding="utf-8"), re.M)}
+    return sorted(x for x in t.labels.values() if tag(x) in named)
+
+
+def mixed(t, root: Path) -> str:
+    found = epics_as_areas(t, root)
+    return found and (f"{', '.join(found)}: here `area:` names the epics of the sprint, not the parts of the app. Rename them to "
+                      "`epic: <English name>` first, the issues keep them (GitHub: `scrum`'s github_sync.py --rename-labels; "
+                      "elsewhere in the tracker)") or ""
+
+
 def tag_of(issue: dict, what: str) -> str | None:
     return next((t[1] for x in issue["labels"] for t in [tag(x["name"])] if t and t[0] == what), None)
 
@@ -666,8 +686,12 @@ def tags(t: Tracker, i: dict, kind: str | None, area: str | None, new_area: bool
                       f"`file --security --key issue-{i['number']}` (references/security.md)")
     if area:
         area, known = re.sub(r"\s+", "-", area.strip().lower()), t.areas()
-        if not AREA.fullmatch(area) or len(area) > 30:
-            raise Refused(f"{area!r} is not an area: one or two words, as the users of the app call that part")
+        if area not in known and (not AREA.fullmatch(area) or len(area) > 30):
+            raise Refused(f"{area!r} is not an area: one or two English words for that part of the app")
+        if area not in known and t.scrum.get("areas"):
+            listed = "; ".join(f"{a} ({what})" for a, what in t.scrum["areas"].items())
+            raise Refused(f"no area {area!r} in meta.json#scrum.areas, which is the whole list: {listed}. None fits: leave --area out, "
+                          "and propose the new one in a pull request that adds it there")
         if area not in known and not new_area:
             raise Refused(f"no area {area!r} here. Take one of these when it fits: {', '.join(sorted(known)) or '(none yet)'}. "
                           "Only when none does: --new-area")
@@ -1248,6 +1272,8 @@ def main(argv=None) -> int:
                 unread = True
             else:
                 unread = False
+        if getattr(a, "area", None) and mixed(t, a.root):
+            raise Refused(mixed(t, a.root))
         if a.cmd == "queue":
             q: dict = {"new": [], "answered": [], "confirmed": [], "question": []}
             for x in both:
@@ -1260,7 +1286,8 @@ def main(argv=None) -> int:
                 left -= len(issues)
             print(f"{total} in the queue" + (f", {a.limit} shown" if total > a.limit else ""), file=sys.stderr)
         elif a.cmd == "report":
-            print(exposed(t) + review_lines(t, a.root, a.hours) + private_report(t, a.hours) + report(t, a.hours))
+            print(exposed(t) + review_lines(t, a.root, a.hours) + private_report(t, a.hours) + report(t, a.hours)
+                  + (f"\n\n**Labels**: {mixed(t, a.root)}" if mixed(t, a.root) else ""))
         elif a.cmd == "visibility":
             open_ = code_is_public(t)
             print("PUBLIC, or no answer from GitHub: nothing sensitive goes in it (references/security.md)" if open_ else "private")
