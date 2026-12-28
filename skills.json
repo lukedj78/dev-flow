@@ -86,7 +86,7 @@
       "name": "app-security",
       "family": "core",
       "role": "operative",
-      "description": "Check whether an app's own code can be attacked — vulnerable dependencies, secrets in code and git history, Next.js authorization gaps (Server Actions and routes with no session check, queries by id with no owner filter — IDOR), data over-exposure. Four levels: scan and review before shipping; a lig...",
+      "description": "Check whether an app's own code can be attacked — vulnerable dependencies, secrets in code and git history, Next.js authorization gaps (Server Actions and routes with no session check, queries by id with no owner filter — IDOR), data over-exposure. Four levels: scan and review before shipping; a qui...",
       "skill_file": "app-security/SKILL.md",
       "references": [
         "change-review.md",
@@ -106,7 +106,7 @@
         "test_change_review.py",
         "test_scan_security.py"
       ],
-      "skill_md_lines": 161,
+      "skill_md_lines": 165,
       "bundle": "dist/app-security.skill"
     },
     {
@@ -370,7 +370,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 278,
+      "skill_md_lines": 279,
       "bundle": "dist/git-flow.skill"
     },
     {

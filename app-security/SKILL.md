@@ -1,6 +1,6 @@
 ---
 name: app-security
-description: 'Check whether an app''s own code can be attacked — vulnerable dependencies, secrets in code and git history, Next.js authorization gaps (Server Actions and routes with no session check, queries by id with no owner filter — IDOR), data over-exposure. Four levels: scan and review before shipping; a light review of about a minute on pull requests that touch sign-in, personal data or payments, and at night on what landed; only on request, a full audit by many agents, or Strix attacking a disposable copy. The fifth pre-deploy gate, beside compliance-audit, vercel-doctor, shadscan and launch-audit; reports and routes. Triggers: "security review", "è sicura l''app?", "controllo di sicurezza prima del deploy", "IDOR", "secrets in the repo", "pentest", "audit di sicurezza completo". Not for: GDPR and legal (compliance-audit), UI quality (shadscan), cost (vercel-doctor), launch readiness (launch-audit), whether a diff does what was asked (spec-review), third-party registry code (registry-intake).'
+description: 'Check whether an app''s own code can be attacked — vulnerable dependencies, secrets in code and git history, Next.js authorization gaps (Server Actions and routes with no session check, queries by id with no owner filter — IDOR), data over-exposure. Four levels: scan and review before shipping; a quick read of every pull request with code in it, followed by a light review when it has a doubt, and at night on what landed; only on request, a full audit by many agents, or Strix attacking a disposable copy. The fifth pre-deploy gate, beside compliance-audit, vercel-doctor, shadscan and launch-audit; reports and routes. Triggers: "security review", "è sicura l''app?", "controllo di sicurezza prima del deploy", "IDOR", "secrets in the repo", "pentest", "audit di sicurezza completo". Not for: GDPR and legal (compliance-audit), UI quality (shadscan), cost (vercel-doctor), launch readiness (launch-audit), whether a diff does what was asked (spec-review), third-party registry code (registry-intake).'
 ---
 
 # app-security — can this code be attacked?
@@ -23,7 +23,7 @@ sends a POST.
 | Level | What | When |
 |---|---|---|
 | **1. Base** | A **scan** (`scripts/scan_security.py`: dependencies, secrets, static analysis, our own Next.js checks; it calls OSV-Scanner or `pnpm audit` / `npm audit`, gitleaks and Semgrep when installed), then a **review**: you read the code with `references/review.md`, every flagged file and **every** Server Action and mutating route | before shipping, and after material changes |
-| **2. Light review** | one read-only agent on one change, a minute or so — `references/change-review.md` | **by itself, and it holds the merge**, on pull requests that touch sign-in, permissions, personal data, payments or secrets, while the CI runs. At night on what landed, only where the user said yes to that job — `references/unattended.md` |
+| **2. Light review** | two small agents read the change, about ten seconds; on a doubt one read-only agent reviews it, a minute or so — `references/change-review.md` | **by itself, and it holds the merge**: the quick read on every pull request that changes code, the review when that has a doubt, while the CI runs. At night on what landed, only where the user said yes to that job — `references/unattended.md` |
 | **3. Full audit** | dozens of agents read every file, a second check on every finding; no code runs — `references/full-audit.md` | **only when the user asks, after a yes to its time and cost, each time** |
 | **4. Strix** | real attacks on a disposable copy of the running app, with invented data — `references/dynamic.md`, `references/test-environment.md` | **only when the user asks, after a yes to its time and cost, each time.** Never production |
 
@@ -134,11 +134,15 @@ with the same name shadows it.
 - **`module-add auth`** owns the session helpers (`lib/auth-server.ts`). This skill checks that they are
   called, and that ownership is checked as well.
 - **`registry-intake`** owns third-party component code. A finding inside `vendor/registry/` goes there.
+- **An agent skill from outside is `registry-intake`'s too**, before it is installed and before every update: *Before a
+  skill is installed* there runs Nvidia's SkillSpector, our own rules and a reader without tools. When the project has
+  skills that dev-flow did not bring, run its `check` and say in the report which nobody approved. It knows those
+  installed with `npx skills`; one copied in by hand you find by looking at the skills folder.
 - **`compliance-audit`** owns the law. A leaked personal record is a security finding here and a possible
   breach notification there; say both.
 - **Claude Code's `/security-review`** also reads one branch's diff, in one tool only, and does not keep the time.
   Level 2 does the same job with any agent: do not run both.
-- **`spec-review`** asks whether a change does what was asked. On a delicate pull request run both, at the same time.
+- **`spec-review`** asks whether a change does what was asked. On a pull request run both, at the same time.
 - **`bug-triage`** receives what is confirmed and decides severity; a hole in public code stays private there.
 
 ## Definition of done
@@ -153,7 +157,7 @@ with the same name shadows it.
 ## Reference files
 
 - `references/review.md` — the checklist, ordered by OWASP Top 10:2025, with right and wrong examples.
-- `references/change-review.md` — the light review of a pull request: when, how, what to say, the project's choice.
+- `references/change-review.md` — the quick read and the light review of a pull request: when, how, what to say, the project's choice.
 - `references/unattended.md` — the nightly review of what landed on the integration branch.
 - `references/dynamic.md` — the opt-in Strix level: authorization first, then how to run it.
 - `references/test-environment.md` — the disposable copy that Strix attacks, and its deletion.

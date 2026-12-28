@@ -4,7 +4,7 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "app-security": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; read 2026-12-28: a test that asserts a reader file changed by the pull request is not used"
   },
   "app-verification": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -172,6 +172,7 @@
    "YR1 references/contracts.md abfe1531487c"
   ],
   "app-security": [
+   "AR1 scripts/test_change_review.py b5816832d98d",
    "PE3 references/test-environment.md c799a81d64cf",
    "PE3 scripts/attack_env.py 30d0cf3a72d8",
    "PE3 scripts/attack_env.py 8a278da8f0c7",
