@@ -53,12 +53,12 @@ DOES = {
     "sends something out, or calls a new address": re.compile(
         r"\b(fetch|axios(\.\w+)?|got|ky|request|urlopen)\(\s*(?!\)|['\"`]/(?:[\w$?#\[.-]|['\"`]))|\brequests\.(get|post|put|patch|request)\(|\bhttps?\.(request|get)\(|\bnew\s+(WebSocket|EventSource|XMLHttpRequest)\b|"
         r"\bsendBeacon\(|\bnet\.(connect|createConnection)\(|\bdns\.(lookup|resolve)|\b(curl|wget|ncat|scp|rsync)\s|\b(sendMail|send_mail|sendEmail)\(|nodemailer|\bresend\b|"
-        r"\.emails\.send\(|smtp|=\s*((globalThis|window|self)\s*\.\s*)?fetch\b(?!\()|\b(import|from)\s+(urllib|httpx?|requests|socket|aiohttp|smtplib|ftplib)\b|"
+        r"\b(window|globalThis|self|global)\s*(\?\.)?\s*\[|['\"`]https?:/?['\"`]|\.emails\.send\(|smtp|=\s*((globalThis|window|self)\s*\.\s*)?fetch\b(?!\()|\b(import|from)\s+(urllib|httpx?|requests|socket|aiohttp|smtplib|ftplib)\b|"
         r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?(https?|http2|net|tls|dgram|dns|undici|axios|got|ky|node-fetch|cross-fetch|superagent|ws)(/[\w-]+)?['\"`]|" + ADDRESS, re.I),
     "writes a secret where others can read it": re.compile(
         r"\b(console|log|logger)\.\w+\([^\n]*(secret|passw|token|api_?key|credential|cookie|authorization)|\bprint\([^\n]*(secret|passw|api_?key|credential)", re.I),
     "runs commands, or code made from text": re.compile(
-        r"child_process|['\"`](node:)?(vm|worker_threads|cluster|module)['\"`]|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.(system|popen|exec\w*|spawn\w*|posix_spawn\w*)\(|(?<![.\w])exec\(|\b__import__\(|\bimportlib\b|\bfrom\s+os\s+import\b|\bpty\b|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
+        r"child_process|['\"`](node:)?(vm|worker_threads|cluster|module)['\"`]|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.(system|popen|exec\w*|spawn\w*|posix_spawn\w*)\(|(?<![.\w])exec\(|\b__import__\(|\bimportlib\b|\bfrom\s+os\s+import\b|\bimport\s[^\n]*\b(os|sys|builtins|shutil)\s+as\b|\bpty\b|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
         r"['\"]base64['\"]|\bfromCharCode\(|\bimport\(\s*(?!['\"])|\brequire\(\s*(?!['\"])", re.I),
     "takes into the app code that is kept with the tests": re.compile(
         r"(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`][^'\"`\n]*(?:(?:^|/)(?:__tests__|tests?|e2e|spec|evals)/|[._-](?:test|spec|eval)(?:\.\w+)?(?:[?#][^'\"`\n]*)?['\"`])|"

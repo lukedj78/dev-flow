@@ -147,6 +147,34 @@ class Reading(Base):
         self.assertIn("set aside", guard.tried(self.t, kept, {}))
         self.assertEqual(guard.pending(self.t)[0], [])
 
+    def test_labels_a_person_put_by_hand_are_not_undone_by_a_comment(self):
+        n = self.hub.add()
+        self.t.add(n, [self.t.ensure(self.t.severity_label("S1"), "b60205"), self.t.ensure(self.t.priority_label("P0"), "d93f0b")])
+        self.hub.comment(n, "+1", who="NONE")
+        self.assertIn("asks them again", self.read(n))
+        self.assertIn(self.t.severity_label("S1"), self.hub.names(n))
+        self.assertIn(self.t.priority_label("P0"), self.hub.names(n))
+        self.assertIn(tr.CONFIRM, self.hub.names(n))
+
+    def test_an_answer_of_the_wrong_type_is_unreadable_and_nothing_worse(self):
+        with tempfile.TemporaryDirectory() as d:
+            for text in (json.dumps({**APPLY, "severity": ["S1"]}), json.dumps({"do": ["apply"]}), "[" * 200_000):
+                (Path(d) / "1.first.json").write_text(text)
+                with self.assertRaises(guard.Unreadable):
+                    guard.decision(Path(d) / "1.first.json", False)
+
+    def test_the_key_written_another_way_is_still_the_key(self):
+        key = "abcd-Efgh1-ijkl-mnop"
+        import base64
+        for x in (key[::-1], "-".join(key), key.encode().hex(), *(base64.b64encode(b"x" * k + key.encode() + b"yz").decode() for k in range(3))):
+            self.assertTrue(guard.carries(f"a {x} b", key), x)
+        self.assertFalse(guard.carries("an ordinary answer about lib/cart.ts:12", key))
+
+    def test_the_public_log_does_not_say_that_it_is_a_hole(self):
+        n = self.hub.add()
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            self.assertNotIn("security", guard.held(self.t, n))
+
     def test_without_the_reading_no_unattended_fix_starts(self):
         n = self.hub.add()
         tr.apply(self.t, n, "S3", "code", "unreleased", "why")
@@ -157,6 +185,16 @@ class Reading(Base):
 
 
 class Yes(Base):
+    def test_a_later_comment_does_not_take_the_answer_away(self):
+        n = self.hub.add()
+        guard.set_aside(self.t, n, ["delete"], guard.digest(guard.written(self.t, n)), {})
+        self.hub.comment(n, "+1", who="NONE")
+        old = self.code(n)
+        self.assertEqual(guard.pending(self.t)[0], [])
+        self.assertNotEqual(self.code(n), old)
+        self.answer(n, f"ok {self.code(n)}")
+        self.assertEqual(guard.pending(self.t)[1], [n])
+
     def code(self, n):
         return self.t.own_comment(n, kind="aside")[1]["digest"][:8]
 

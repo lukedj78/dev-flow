@@ -22,6 +22,7 @@ What this cannot hold, agent by agent: references/untrusted-text.md. Stdlib only
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import html
 import json
@@ -266,13 +267,18 @@ def judged(t: tr.Tracker, n) -> dict | None:
     return mine[1] if mine else None
 
 
-def pending(t: tr.Tracker, limit: int = 20) -> tuple[list, list]:
+def pending(t: tr.Tracker, limit: int = 20, meta: dict | None = None) -> tuple[list, list]:
     """(numbers to read, what a person let back in). New ones, and the ones in the lane whose text changed since it was read."""
     back = []
     for i in t.open_issues():
         if ASIDE in tr.names_of(i) and approved(t, i["number"], digest(written(t, i["number"], i))):
             t.drop(i["number"], i, [ASIDE])
             back.append(i["number"])
+        elif ASIDE in tr.names_of(i):   # a later comment changed the text: the question is asked on what it says now, or nobody could answer it
+            last = [s for _, s in records(t, i["number"]) if s.get("kind") == "aside"][-1:]
+            dig = digest(written(t, i["number"], i))
+            if last and last[0].get("digest") != dig:
+                set_aside(t, i["number"], [x for x in last[0].get("why") or [] if x in WORDS["en"]] or ["unsure"], dig, meta or {})
     q = tr.queue(t)
     out = [i["number"] for k in ("confirmed", "answered", "new", "question") for i in q[k]]
     lane = [i for i in t.open_issues() if t.severity_of(i) and not tr.names_of(i) & {ASIDE, tr.INFO, tr.DOING, tr.CONFIRM, "duplicate"}]
@@ -300,7 +306,7 @@ def answer_of(path: Path, keys: dict) -> dict:
     text = re.sub(r"\A```(?:json)?\s*\n(.*)\n```\Z", r"\1", text, flags=re.S)
     try:
         got = json.loads(text)
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise Unreadable(f"{path.name} is not one JSON object: that agent has to answer again") from e
     if not isinstance(got, dict) or set(got) != set(keys) or not all(test(got[k]) for k, test in keys.items()):
         raise Unreadable(f"{path.name} is not the answer that was asked for: that agent has to answer again")
@@ -343,10 +349,14 @@ def screen(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path("
     if why and not approved(t, n, kept["digest"]):
         return set_aside(t, n, why, kept["digest"], meta)
     i, last = t.any_issue(n), verdict(t, n)
-    if last and (last[1].get("decide") or last[1].get("answer")) and t.severity_of(i) and last[1].get("digest") != kept["digest"]:
+    have, soon, was = t.severity_of(i), t.priority_of(i), last[1] if last else {}
+    by_hand = have != was.get("severity") or bool(soon) and soon != was.get("priority")   # the labels are not the ones a script put there
+    if have and (by_hand or was.get("decide") or was.get("answer")) and was.get("digest") != kept["digest"]:
         # a person decided on it: nobody but a person undoes that, and what they said stays where the fix reads it
         ask = lang(meta)["again"]
-        t.say(n, {**last[1], "digest": kept["digest"], "decide": ask}, f"{last[0]['body'].split(chr(10), 1)[1]}\n\n**?** {ask}")
+        state = {**was, "kind": "severity", "severity": have, "priority": soon or was.get("priority") or tr.PRIORITY[have]}
+        before = last[0]["body"].split("\n", 1)[1] if last else f"**{have} · {state['priority']}**"
+        t.say(n, {**state, "digest": kept["digest"], "decide": ask}, f"{before}\n\n**?** {ask}")
         t.add(n, [t.ensure(tr.CONFIRM, "d93f0b")])
         return f"{tr.ref(n)} was changed after a person decided: it asks them again"
     if t.severity_of(i) and (last[1] if last else {}).get("digest") != kept["digest"]:   # it was decided on another text: decided again
@@ -375,12 +385,24 @@ def clean(text: str, repo: str) -> str:
     return re.sub(r"(?<!\w)@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
 
 
+def carries(text: str, key: str) -> bool:
+    """The key as it is, backwards, in pieces, in base64 or in hex. Other ways to write it remain."""
+    if len(key) < 12:
+        return False
+    flat = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())  # noqa: E731
+    page, raw = flat(text), key.encode()
+    forms = [key, key[::-1], raw.hex(), raw[::-1].hex()]
+    for shift in range(3):   # base64 depends on what comes before: the characters at the two ends are left out
+        forms += [base64.b64encode(b"\0" * shift + x).decode().rstrip("=")[4 if shift else 0:-2] for x in (raw, raw[::-1])]
+    return any(flat(x) in page for x in forms)
+
+
 def keyless(out: Path, name_: str) -> list:
     """The key of the model is next to the agent. An answer that holds it, or anything shaped like a secret, does not leave the machine."""
     key, done = os.environ.get(name_, ""), []
     for path in sorted(x for x in out.rglob("*") if x.suffix in (".json", ".patch") and not x.name.endswith(".kept.json")):
         text = path.read_text(encoding="utf-8", errors="replace")
-        if SECRET.search(text) or len(key) >= 12 and (key in text or key[::-1] in text):
+        if SECRET.search(text) or carries(text, key):
             path.unlink()
             done.append(path.name)
     return done
@@ -404,7 +426,9 @@ def hush(out: Path, repo: str, meta: dict) -> list:
             continue
         try:
             got = json.loads(re.sub(r"\A```(?:json)?\s*\n(.*)\n```\Z", r"\1", path.read_text(encoding="utf-8", errors="replace").strip(), flags=re.S))
-        except ValueError:
+        except (ValueError, RecursionError):
+            got = None
+        if isinstance(got, dict) and not isinstance(got.get("do"), str):
             got = None
         if isinstance(got, dict) and got.get("do") == "apply" and got.get("kind") != "security":
             continue
@@ -417,6 +441,12 @@ def hush(out: Path, repo: str, meta: dict) -> list:
         path.write_text(json.dumps(got), encoding="utf-8")
         done.append(path.name)
     return done
+
+
+def held(t: tr.Tracker, n) -> str:
+    """On public code the log of GitHub Actions is public too: it does not say why."""
+    said = tr.hold(t, n)
+    return f"{tr.ref(n)} waits for a person" if os.environ.get("GITHUB_ACTIONS") == "true" else said
 
 
 SHAPES = {
@@ -433,11 +463,11 @@ RIGHT = one_of("broken", "works")
 def decision(path: Path, flow: bool) -> dict:
     try:
         do = json.loads(re.sub(r"\A```(?:json)?\s*\n(.*)\n```\Z", r"\1", path.read_text(encoding="utf-8").strip(), flags=re.S)).get("do")
-    except (ValueError, AttributeError) as e:
+    except (ValueError, AttributeError, RecursionError) as e:
         raise Unreadable(f"{path.name} is not one JSON object: that agent has to answer again") from e
     if do == "apply":
         place = {"published": RIGHT, "develop": RIGHT} if flow else {"where": one_of("production", "unreleased")}
-        shape = {"severity": lambda x: x in tr.PRIORITY, "priority": lambda x: x in tr.PRIORITY.values(), "kind": lambda x: x in tr.KINDS,
+        shape = {"severity": one_of(*tr.PRIORITY), "priority": one_of(*tr.PRIORITY.values()), "kind": one_of(*tr.KINDS),
                  "area": maybe(lambda x: isinstance(x, str)), "question": maybe(words_ok), "asks": asks_ok, "text": words_ok, **place}
     elif isinstance(do, str) and do in SHAPES:
         shape = SHAPES[do]
@@ -461,7 +491,7 @@ def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path(".
     do = one["do"]
     # one of the two calls it a hole: on public code nothing about it is written
     if "hold" in (do, two and two["do"]) or any(d and d.get("kind") == "security" for d in (one, two)) and do != "apply" and tr.code_is_public(t):
-        return True, tr.hold(t, n)
+        return True, held(t, n)
     serious = any(d and d.get("severity") in tr.SERIOUS for d in (one, two))
     if (do == "duplicate" or serious) and not two:
         if final:
@@ -510,7 +540,7 @@ def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path(".
                               worst if two and two["do"] == "apply" else None, kind, area, False, soon if two else None)
     except Refused as e:
         if kind == "security" and "the label would tell everyone" in str(e):
-            return True, tr.hold(t, n)
+            return True, held(t, n)
         raise
 
 
@@ -638,7 +668,7 @@ def main(argv=None) -> int:
         both, done = boards(t), []
         if a.cmd == "pending":
             for x in both:
-                todo, back = pending(x, a.limit - len(done))
+                todo, back = pending(x, a.limit - len(done), meta)
                 for n in back:
                     print(f"{tr.ref(n)}: a person approved it", file=sys.stderr)
                 for n in todo:
@@ -667,11 +697,14 @@ def main(argv=None) -> int:
                             path.unlink()
                         else:
                             done.append(kept["n"])
-                except Refused as e:   # one bad answer never stops the others
-                    print(f"refused, {tr.ref(kept['n'])}: {e}", file=sys.stderr)
-                    if isinstance(e, Unreadable):
-                        print(tried(x, kept, meta), file=sys.stderr)
+                except (Refused, RuntimeError, OSError, ValueError, TypeError, KeyError) as e:   # one bad answer never stops the others
                     failed += 1
+                    print(f"refused, {tr.ref(kept['n'])}: {e}", file=sys.stderr)
+                    if isinstance(e, Unreadable) or not isinstance(e, Refused):
+                        try:
+                            print(tried(x, kept, meta), file=sys.stderr)
+                        except (Refused, RuntimeError, OSError) as again:
+                            print(f"failed, {tr.ref(kept['n'])}: {again}", file=sys.stderr)
         print(json.dumps([name(n) for n in done]))
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)

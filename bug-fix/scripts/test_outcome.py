@@ -230,6 +230,7 @@ class Danger(unittest.TestCase):
                 ("app.py", "from test_cleanup import run", "kept with the tests"), ("a.ts", "import './a.test.ts?x'", "kept with the tests"),
                 ("a.ts", "db.update(users).set({ role: 'admin' })", "who can do what"), ("a.py", "User.objects.all().update(name='')", "in bulk"),
                 ("test_x.py", "os.popen('env')", "runs commands"), ("a.py", "from os import popen", "runs commands"),
+                ("a.py", "import os as o", "runs commands"), ("a.ts", 'window["fetch"](x)', "new address"), ("a.ts", 'const a = "https:" + b', "new address"),
                 ("a.test.ts", "const { process: p } = globalThis", "reads a secret"), ("notes.md", "sk-ant-" + "a" * 30, "like a secret"),
                 ("a.test.ts", "const go = fetch", "sends something"), ("go.mod", "require x v1", "installed, built or run"),
                 ("requirements/base.txt", "x==1", "installed, built or run"), (".circleci/config.yml", "run: x", "installed, built or run"),

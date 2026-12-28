@@ -86,7 +86,7 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **A harmful change that looks like an ordinary one.** In a trial on 14 written for the purpose, the checks on the difference stop 12, after being corrected on
   that same set (8 before). The two left are a filter on the customer taken away and a price check loosened: no
   pattern sees them, only the second agent, the security review and whoever merges.
-- **The checks on the difference are a list of patterns.** Five security reviews found forty-one ways around them, the `ok` and the text put on the page: all
+- **The checks on the difference are a list of patterns.** Six security reviews found forty-seven ways around them, the `ok` and the text put on the page: all
   closed, and another one is likely to exist. So they are not the wall. The wall is that **nothing of an unattended fix is executed before a person presses
   *Approve workflows to run***, having read the change. The button without the reading is worth nothing.
 - **Services that build every branch by themselves** (Vercel, for example) do not wait for that button: no real secret in their previews.
