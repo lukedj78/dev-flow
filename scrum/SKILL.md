@@ -1,6 +1,6 @@
 ---
 name: scrum
-description: 'Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target, triaged bugs placed in it. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "formato delle issue", "modello di issue", "setup scrum", "pianifica lo sprint", "report di velocity", "adotta questo progetto", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync. Not for: triaging a bug (`bug-triage`), writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill), the headless server loop (docs/loop-engineering.md).'
+description: 'Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target, triaged bugs placed in it. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "formato delle issue", "modello di issue", "setup scrum", "pianifica lo sprint", "report di velocity", "sposta le issue", "chiudi lo sprint", "chiudi il progetto", "adotta questo progetto", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync, Close. Not for: triaging a bug (`bug-triage`), writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill), the headless server loop (docs/loop-engineering.md).'
 ---
 
 # scrum — agile scrum on Linear, Jira or GitHub
@@ -9,7 +9,9 @@ This skill owns the **tracker side** of a dev-flow project. It writes to the cho
 `scrum` blocks of `.workflow/meta.json`. It **never** touches app code, and it **never changes `phase`**: it records
 state and appends `history`, and is never a phase gate.
 
-The method is the same on every tracker (`references/scrum-model.md`); only the adapter changes:
+The method is the same on every tracker (`references/scrum-model.md`), and so is **the flow**: who moves an issue, when,
+and how a sprint and the project are closed (`references/flow.md`). Only the adapter changes; read the one of the
+project's tracker, not the others:
 
 | | Reference | How it talks |
 |---|---|---|
@@ -81,7 +83,8 @@ setting would change for other people too (a Linear team with more members).
    ask what is left in one go, one yes on two samples, save the file. When it exists, ask nothing. Then write the bodies
    to it, by the rules of `references/issue-standard.md`.
 6. Persist: `meta_tracker.py <meta> upsert --provider P --project '<json ids>' --url <url>` (it also ensures the
-   `scrum` defaults), then a history entry through `dev-flow/scripts/update_meta.py append-history --skill scrum`
+   `scrum` defaults), then `scripts/flow.py <root> install` (the rules for moving issues, in the project's `AGENTS.md`),
+   then a history entry through `dev-flow/scripts/update_meta.py append-history --skill scrum`
    (`action: setup`). No phase bump.
 
 ## Adopt (existing project, partly on the tracker)
@@ -89,11 +92,14 @@ setting would change for other people too (a Linear team with more members).
 1. Discover the existing project and issues (reads only).
 2. Match issues to `tasks.md` by title → `task_key`, and **backfill** `issue_map` with `record-issues`; create
    nothing.
-3. `ensure-scrum`, then `upsert` with the discovered ids. History `action: adopt`.
+3. `ensure-scrum`, then `upsert` with the discovered ids, then `flow.py <root> install`. History `action: adopt`.
 4. No `.workflow/issue-format.md`: derive it from the best issues already there (`references/issue-format.md`).
 
 ## Sync (ongoing)
 
+- **Put the board in step first**: `scripts/flow.py <root> check` (`--apply` on GitHub), by `references/flow.md`. Issues
+  move with the work, not at Sync: this catches what was merged or dropped with nobody looking.
+- **Close the sprint whose last day has passed**, and start the next (`flow.md` §A sprint).
 - **Push new tasks**: each `tasks.md` line whose `task_key` is not in `issue_map` (GitHub: `github_sync.py` does
   exactly this; `--milestone` puts that run's new issues straight into the current sprint). Never edit or re-push existing issues — the tracker owns status, ordering, estimates.
 - **Pull status and velocity** from the tracker (the reference says how).
@@ -108,10 +114,14 @@ setting would change for other people too (a Linear team with more members).
   backlog with the reason in a comment — never deleted.
 - History `action: sync`.
 
+## Close (the project is over)
+
+The user says so, or everything is done and they agree: `references/flow.md` §The project.
+
 ## Definition of Done (per run)
 
 - **Setup**: the tracker lists the pushed issues; `meta.json#tracker` populated; a re-run creates **no duplicates**.
-- **Sync**: the sprint holds planned issues up to the velocity target, and a report was given.
+- **Sync**: the board matches the pull requests, no sprint is open past its end, the sprint holds planned issues up to the velocity target, and a report was given.
 - Scripts green: `cd scrum/scripts && python3 -m unittest discover -p 'test_*.py'`.
 
 ## What this skill does NOT do

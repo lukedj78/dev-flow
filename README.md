@@ -957,7 +957,7 @@ The step between `design_extracted` and the scaffold, on every project with a UI
 
 **It creates what the project needs to start**: the Linear project and the team's cycles, or the Jira scrum project with its board and sprints. Where the tracker reserves a step to an admin or to a setting in the app, it asks for that one action and does the rest (`references/linear.md` and `references/jira.md`, §Starting a project).
 
-**Modes**: Choose, Setup, Adopt (an existing project, backfilled), Sync (push new tasks, plan the sprint, report). `scripts/meta_tracker.py migrate` moves every older shape — `linear-scrum`'s `linear` block, hand-written GitHub blocks with a title-keyed map — into `tracker` without dropping a key. **The issue format is each project's own**: four questions at most and two samples, once, saved in `.workflow/issue-format.md` (`references/issue-format.md` has the ready-made models for a task and a bug).
+**Modes**: Choose, Setup, Adopt (an existing project, backfilled), Sync (put the board in step with the pull requests, push new tasks, close and plan the sprint, report), Close. **The board moves with the work**, for tasks and bugs: in progress, in review with the pull request, done after the merge (`references/flow.md`, `scripts/flow.py`). `scripts/meta_tracker.py migrate` moves every older shape — `linear-scrum`'s `linear` block, hand-written GitHub blocks with a title-keyed map — into `tracker` without dropping a key. **The issue format is each project's own**: four questions at most and two samples, once, saved in `.workflow/issue-format.md` (`references/issue-format.md` has the ready-made models for a task and a bug).
 
 ### `bug-triage` — from "it is broken" to a decision
 

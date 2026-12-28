@@ -69,6 +69,23 @@ site, by either way, and running those tools.
 | Search | `searchJiraIssuesUsingJql` | Adopt discovery, velocity, the duplicate check |
 | Comment | `addOrEditJiraIssueComment` | scope-change reasons, the sprint report if the user wants it there |
 
+## Moving and closing
+
+`flow.md` says when; here is how.
+
+- **Move**: `listJiraIssueTransitions`, then `transitionJiraIssue`. A transition's name is not the status it leads to:
+  choose by the target, using the names in `scrum.states`. A team-managed project starts with To Do, In Progress and Done
+  only: ask once to add an *In Review* column on the board; until then the issue stays In Progress. Record the project's
+  own names in `scrum.states`.
+- **Start a sprint**: `manageJiraSprint` `start`, with both dates.
+- **Close a sprint**: first `addIssues` to the next sprint for everything not done; a done parent with an open sub-task
+  blocks the close in Jira's own screen, so finish or move those too. Then `close`, which **cannot be undone**.
+- **Jira moves nothing by itself.** With the GitHub app connected by an admin, an automation rule can move an issue when
+  a branch or a pull request is created or merged. The rules are made in Jira by a project admin (Atlassian keeps their
+  API closed to OAuth apps, the MCP included), so propose it only if people often merge without the agent. Otherwise the
+  agent makes every move and `flow.py check` finds what was missed.
+  (<https://support.atlassian.com/cloud-automation/docs/jira-automation-triggers/>, read 2026-12-28.)
+
 ## Story points — why a script
 
 `editJiraIssue` sets only fields that are editable on the issue's screen, and writing the story-points custom field

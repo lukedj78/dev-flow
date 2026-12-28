@@ -89,6 +89,8 @@ section warns about.
 
 ## After the merge
 
+**Its issue is Done on the tracker**, today and not at the next sprint: `scrum/references/flow.md`.
+
 `set-phase feature_complete` when the planned work is done — then `app-verification`, the five gates,
 deploy. The level is recorded in `meta.json#spec_review.level`; it never bumps `phase` and never
 blocks a gate.
