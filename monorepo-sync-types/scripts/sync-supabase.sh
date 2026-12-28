@@ -41,13 +41,14 @@ if [[ ! -d packages/shared/src/types ]]; then
 fi
 
 echo "[sync-supabase] Generating types from Supabase project '$REF' → $TARGET …"
-npx supabase gen types typescript --project-id "$REF" > "$TARGET"
-
-# Verify file is non-empty
-if [[ ! -s "$TARGET" ]]; then
-  echo "[sync-supabase] ✗ Generated file is empty. Check supabase login + project access."
+# Into a temporary file first: a failed run must not empty the types every app compiles against.
+TMP="$(mktemp)"
+trap 'rm -f "$TMP"' EXIT
+if ! npx supabase gen types typescript --project-id "$REF" > "$TMP" || [[ ! -s "$TMP" ]]; then
+  echo "[sync-supabase] ✗ No types generated; $TARGET is unchanged. Check supabase login + project access."
   exit 1
 fi
+cat "$TMP" > "$TARGET"
 
 # Ensure the barrel export includes the types
 INDEX=packages/shared/src/index.ts

@@ -13,12 +13,12 @@
 ## Idempotency contract
 1. Running with an existing package name → adds files there, doesn't recreate.
 2. Adding a workspace dependency already present in apps/web/package.json → skipped.
-3. Path alias already in tsconfig.base.json → skipped.
+3. `exports` entry already in the package → skipped.
 
 ## End-state after success
 1. `packages/<name>/` exists with package.json, tsconfig.json, src/index.ts.
-2. `tsconfig.base.json#paths` includes the new alias.
-3. Both `apps/web/package.json` and `apps/mobile/package.json` list `@<slug>/<name>: workspace:*`.
+2. `packages/<name>/package.json#exports` covers every import; no `paths` or `baseUrl` in `packages/typescript-config/base.json`.
+3. Each app that uses it lists `@<slug>/<name>: workspace:*`.
 4. (Extract mode) imports in apps/ refactored to use the new package.
 5. `pnpm install` + `pnpm tsc --noEmit` pass.
 6. `meta.json#stack_config.shared_packages` updated.

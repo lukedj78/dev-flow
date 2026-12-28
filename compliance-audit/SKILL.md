@@ -3,7 +3,7 @@ name: compliance-audit
 description: >-
   Run a GDPR + EU AI Act compliance audit on an existing dev-flow project (web / mobile / eve agent)
   and remediate what it finds. Two modes: Audit (scan the codebase and `meta.json#stack` against a
-  11-point risk register — DSAR, consent/cookies, EU data residency, retention and PII-scrubbing,
+  fixed risk register — DSAR, consent/cookies, EU data residency, retention and PII-scrubbing,
   AI-transparency Art.50, high-risk Annex III, sub-processors — into a report with severity, evidence
   and article mapping) and Remediate (apply the safe mechanical mitigations, flag the ones needing a
   legal decision, never deciding legal basis or high-risk for the user). A pre-deploy gate; run it any
@@ -33,7 +33,7 @@ whether the **handling** behind them is lawful. Both, never one instead of the o
 A product can hold a flawless lawful basis and publish nothing a user can read. It can also publish
 a beautiful policy describing handling it does not do. Two failures, two gates.
 
-## The 11-point risk register (canonical)
+## The risk register (canonical)
 
 Full checklist + article mapping + remediation recipes in `references/gdpr-ai-act-checklist.md`. In short:
 
