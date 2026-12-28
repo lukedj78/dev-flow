@@ -36,9 +36,16 @@ Only on public code, where the label would tell everyone, `apply` refuses it on 
 
 ## The area: at most one
 
-The names are the project's: `--area` takes one that exists and refuses a new one with the list, so that `cart` and `basket`
-do not split the count. `--new-area` when none fits. Name it as the users of the app would, one or two words, in the project's
-language: the pages and stories of the PRD are the place to look. About ten are enough. A bug that hits the whole app has none.
+The names are the project's, a fixed list in `.workflow/meta.json#scrum.areas`, each with what it holds: `"cart": "the cart and
+discount codes"`. `scrum`'s Setup writes it. `--area` takes one of those and nothing else, so that `cart` and `basket` do not split
+the count. None fits: leave it out and propose the new one in a pull request. A project with no list yet goes by the labels in use,
+with `--new-area` for another; write the list from the PRD's pages at the first change you make there. One or two words, in English like
+every label name, whatever the language of the issues: `area: cart`, not `area: carrello`. The pages and stories of the PRD are the
+place to look. About ten are enough. A bug that hits the whole app has none.
+
+**`area:` is only this**, a part of the app. A sprint's group of work is `epic:` (`scrum`). Where a project's `area:` labels are the
+epics of `tasks.md`, `--area` is refused and `report` says so: rename those first, in the tracker, so the issues keep them. A project
+that gives `area:` some other meaning (a team, a side of the code): same thing, propose the rename to the user before the first `--area`.
 
 `report` ends with how many bugs each kind and area had in the last 30 days; on the tracker the same comes from filtering by label.
 Bugs triaged before these labels: `label N --kind data --area cart`, closed ones too.

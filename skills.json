@@ -512,7 +512,7 @@
         "test_linear_setup.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 143,
+      "skill_md_lines": 146,
       "bundle": "dist/scrum.skill"
     },
     {

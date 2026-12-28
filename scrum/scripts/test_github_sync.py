@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -41,8 +41,10 @@ d = os.environ["FAKE_GH_DIR"]
 args = sys.argv[1:]
 with open(os.path.join(d, "calls.log"), "a") as f:
     f.write(json.dumps(args) + "\n")
-if args[:2] == ["label", "list"]:
-    print(json.dumps([{"name": n} for n in json.loads(os.environ.get("FAKE_GH_LABELS", "[]"))]))
+if args[-1].endswith("/labels?per_page=100"):
+    print("\n".join(json.loads(os.environ.get("FAKE_GH_LABELS", "[]"))))
+elif args[:1] == ["api"] and "&labels=" in args[-1]:
+    print("7\n8")
 elif args[:1] == ["api"] and any("milestones" in x for x in args) and "-f" not in args:
     if os.environ.get("FAKE_GH_MILESTONES_FAIL"):
         sys.stderr.write("HTTP 500\n"); sys.exit(1)
@@ -86,7 +88,7 @@ class Sync(unittest.TestCase):
         self._tmp.cleanup()
 
     def run_sync(self, *extra: str) -> int:
-        return gs.main([str(self.root), "--repo", "o/r", "--pause", "0", *extra])
+        return gs.main([str(self.root), "--repo", "o/r", "--pause", "0", "--epic", "Auth=auth", *extra])
 
     def calls(self) -> list[list[str]]:
         log = self.dir / "calls.log"
@@ -129,13 +131,57 @@ class Sync(unittest.TestCase):
         self.assertEqual(len([c for c in self.calls() if c[:2] == ["issue", "create"]]), before)
 
     def test_existing_labels_are_reused(self) -> None:
-        os.environ["FAKE_GH_LABELS"] = json.dumps(["priority: P1", "Area: Auth"])
+        os.environ["FAKE_GH_LABELS"] = json.dumps(["priority: P1", "Epic: Auth"])
         self.run_sync()
         made = [c[2] for c in self.calls() if c[:2] == ["label", "create"]]
         self.assertNotIn("priority: P1", made)
-        self.assertFalse(any(m.lower() == "area: auth" for m in made), made)
+        self.assertFalse(any(m.lower() == "epic: auth" for m in made), made)
         login = next(c for c in self.calls() if c[:2] == ["issue", "create"] and "Login" in c)
-        self.assertIn("Area: Auth", login)   # the repo's own spelling
+        self.assertIn("Epic: Auth", login)   # the repo's own spelling
+
+    def bare(self, *args: str) -> tuple[int, str]:
+        err = io.StringIO()
+        with redirect_stderr(err), redirect_stdout(io.StringIO()):
+            code = gs.main([str(self.root), "--repo", "o/r", "--pause", "0", *args])
+        return code, err.getvalue()
+
+    def test_an_epic_in_another_language_is_named_once(self) -> None:
+        path = self.root / ".workflow/tasks.md"
+        path.write_text(TASKS.replace("Epic: Auth", "Epic: Comprare"), encoding="utf-8")
+        code, err = self.bare()
+        self.assertEqual((code, self.writes()), (2, []))
+        self.assertIn('--epic "Comprare=…"', err)
+        for bad in ("Comprare=", "Comprare=qualità", "Vendere=selling", "buying"):
+            self.assertEqual(self.bare("--epic", bad)[0], 2, bad)
+        self.assertEqual(self.bare("--epic", "Comprare=Buying")[0], 0)
+        self.assertIn("epic: buying", next(c for c in self.calls() if c[:2] == ["issue", "create"]))
+        path.write_text(path.read_text(encoding="utf-8").replace("## Non-goals", "- [ ] **Pay** — by card\n\n## Non-goals"),
+                        encoding="utf-8")
+        self.assertEqual(self.bare()[0], 0)   # said once
+
+    def test_every_label_it_makes_is_english_and_none_is_an_area(self) -> None:
+        self.run_sync()
+        made = [c[2] for c in self.calls() if c[:2] == ["label", "create"]]
+        self.assertEqual({m.split(":")[0] for m in made}, {"epic", "type", "estimate", "priority"})
+        self.assertFalse(any("area" in n or "tipo" in n for n, _ in gs.TYPES.values()))
+
+    def test_old_labels_are_renamed_before_anything_else(self) -> None:
+        os.environ["FAKE_GH_LABELS"] = json.dumps(["area: auth", "area: checkout", "tipo: pagina", "bug"])
+        code, err = self.bare("--epic", "Auth=auth")
+        self.assertEqual((code, self.writes()), (2, []))
+        self.assertIn("--rename-labels", err)
+        self.assertEqual(self.bare("--rename-labels")[0], 2)   # the epic has no English name yet
+        self.assertEqual(self.bare("--rename-labels", "--epic", "Auth=sign in", "--dry-run")[0], 0)
+        self.assertEqual(self.writes(), [])
+        self.assertEqual(self.bare("--rename-labels", "--epic", "Auth=sign in")[0], 0)
+        self.assertEqual([(c[3], c[-1]) for c in self.writes()],
+                         [("repos/o/r/labels/tipo%3A%20pagina", "new_name=type: page"),
+                          ("repos/o/r/labels/area%3A%20auth", "new_name=epic: sign in")])   # checkout is the bugs'
+        self.assertEqual(self.issue_map(), {})
+
+    def test_an_area_may_share_the_name_of_an_epic(self) -> None:
+        os.environ["FAKE_GH_LABELS"] = json.dumps(["area: auth", "epic: auth"])
+        self.assertEqual(self.bare()[0], 0)
 
     def test_estimate_and_priority_labels(self) -> None:
         self.run_sync()
@@ -221,7 +267,7 @@ class Sync(unittest.TestCase):
     def test_make_issues_shim_still_works(self) -> None:
         shim = HERE.parents[1] / "project-infra-setup/scripts/make_issues.py"
         r = subprocess.run([sys.executable, str(shim), "--repo", "o/r", "--tasks", str(self.root / ".workflow/tasks.md"),
-                            "--map", str(self.root / ".workflow/github-issues.json"), "--pause", "0"],
+                            "--map", str(self.root / ".workflow/github-issues.json"), "--pause", "0", "--epic", "Auth=auth"],
                            capture_output=True, text=True, env={**os.environ})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(len(self.issue_map()), 2)
