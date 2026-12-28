@@ -63,6 +63,8 @@ so nothing of ours can pass for something that was read.
 
 - **Colours**: the nine roles above are required. `secondary`, `tertiary` and `inverse-surface` are
   optional and come with their ink. `{"value", "why", "from": "Ash"}` records a source colour you moved.
+- **Components**: declare at least `button-primary` and `card`; the preview draws the buttons you
+  declare. A button with no `backgroundColor` is an outlined one.
 - **Contrast**: do not fix it by hand. `build` moves an ink's lightness until it reads at 4.5:1 on
   every ground it can land on, and writes down the change.
 - **Fonts**: one recommended and one alternative, both on Google Fonts, for each font you replace.

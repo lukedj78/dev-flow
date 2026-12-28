@@ -202,6 +202,15 @@ class Build(Base):
         self.plan["components"]["button-primary"]["textColor"] = "{colors.on-surface}"
         self.refused("on its own ground")
 
+    def test_the_preview_draws_the_button_that_was_declared(self):
+        self.staged()
+        self.assertIn("background:#141414;color:#ffffff", (self.out / "preview.html").read_text())
+        self.plan["components"]["button-primary"] = {"textColor": "{colors.on-surface}",
+                                                     "rounded": "{rounded.sm}"}
+        self.staged()
+        self.assertIn("background:transparent;color:#141414;border:1px solid #141414;"
+                      "border-radius:3px", (self.out / "preview.html").read_text())
+
     def test_a_hostile_name_stays_text(self):
         self.plan["name"] = 'X"\ncolors: </title><script>alert(1)</script>'
         self.assertEqual(self.staged()["colors"]["background"], "#f6f4f2")

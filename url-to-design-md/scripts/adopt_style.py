@@ -629,6 +629,20 @@ def preview(t):
                f"text-transform:{v.get('textTransform', 'none')}")
         return e(css, quote=True)
 
+    def component_css(name, alt):
+        """The component as declared, never a stand-in: the user approves what they see here."""
+        props = t["components"][name]
+
+        def value(key, default):
+            ref = REF.match(str(props.get(key, "")))
+            return t[ref.group(1)][ref.group(2)] if ref else props.get(key, default)
+        ref = REF.match(str(props.get("typography", "")))
+        ground = value("backgroundColor", None)
+        return (style_of(ref.group(2) if ref else "body-md", alt)
+                + f";background:{ground or 'transparent'};color:{value('textColor', c['on-surface'])}"
+                f";border:1px solid {ground or c['outline']};border-radius:{value('rounded', '0px')}"
+                f";padding:{value('padding', '12px 20px')}")
+
     def column(alt):
         names = " + ".join(dict.fromkeys(v["alternative" if alt else "use"]
                                          for v in t["fonts"].values()))
@@ -636,11 +650,12 @@ def preview(t):
             f'<p class="s" style="{style_of(level, alt)}">'
             f'{e(t["name"]) if level.startswith("h") else "The quick brown fox jumps over 0123456789"}'
             f'</p><small>{level}</small>' for level in t["typography"])
-        button = "body-md" if "label" not in t["typography"] else "label"
+        buttons = "".join(f'<span class="b" style="{component_css(k, alt)}">{e(k)}</span> '
+                          for k in t["components"] if k.startswith("button"))
         return (f'<section><h2>{"Alternative" if alt else "Recommended"}: {e(names)}</h2>'
                 f'<div class="card">{samples}<p class="v" style="{style_of("body-md", alt)}">'
                 f'Secondary text, corrected for contrast</p>'
-                f'<span class="b" style="{style_of(button, alt)}">Primary action</span>'
+                f'{buttons}'
                 f'<span class="x" style="{style_of("body-md", alt)}">Error message</span>'
                 f'</div></section>')
 
@@ -648,7 +663,8 @@ def preview(t):
                        for k, v in c.items())
     rows = "".join(f"<tr>{''.join(f'<td>{e(str(x))}</td>' for x in row)}</tr>"
                    for row in t["changes"])
-    radius = next(iter(t["rounded"].values()))
+    ref = REF.match(str(t["components"].get("card", {}).get("rounded", "")))
+    radius = t["rounded"][ref.group(2)] if ref else "0px"
     inverse = (f'<div class="inv" style="{style_of("body-md", False)}">Text on the inverted ground</div>'
                if "inverse-surface" in c else "")
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
@@ -660,7 +676,7 @@ h1,h2{{font:600 20px/1.3 system-ui}} small{{color:{c['on-surface-variant']}}}
 main{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}}
 section{{min-width:0}} .card{{background:{c['surface-container']};border:1px solid {c['outline']};border-radius:{radius};padding:24px;overflow:hidden}}
 .s{{margin:16px 0 0;overflow-wrap:anywhere}} .v{{color:{c['on-surface-variant']}}}
-.b{{display:inline-block;background:{c['primary']};color:{c['on-primary']};border-radius:{radius};padding:12px 20px}}
+.b{{display:inline-block}}
 .x{{display:block;margin-top:16px;color:{c['error']}}}
 .inv{{margin:24px 0;padding:24px;background:{c.get('inverse-surface', 'none')};color:{c.get('inverse-on-surface', 'inherit')}}}
 ul{{display:flex;flex-wrap:wrap;gap:16px;padding:0;list-style:none}} i{{display:block;width:120px;height:56px;border:1px solid {c['outline']}}}
