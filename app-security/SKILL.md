@@ -1,6 +1,6 @@
 ---
 name: app-security
-description: 'Check whether an app''s own code can be attacked before it ships — vulnerable dependencies, secrets in the code and in git history, Next.js authorization gaps (Server Actions and route handlers without a session check, queries by id with no owner filter — IDOR), data over-exposure, secrets in public env vars, raw SQL — then read the flagged code against an OWASP checklist, with an opt-in dynamic level (Strix) that proves exploits against the app running locally. The fifth pre-deploy gate, beside compliance-audit, vercel-doctor, shadscan and launch-audit; reports and routes, never blocks. Triggers: "security review", "è sicura l''app?", "controllo di sicurezza prima del deploy", "IDOR", "secrets in the repo", "pentest". Not for: GDPR and legal (compliance-audit), UI quality (shadscan), cost (vercel-doctor), launch readiness (launch-audit), a review of one branch diff (Claude Code''s /security-review), third-party registry code (registry-intake).'
+description: 'Check whether an app''s own code can be attacked — vulnerable dependencies, secrets in code and git history, Next.js authorization gaps (Server Actions and routes with no session check, queries by id with no owner filter — IDOR), data over-exposure. Four levels: scan and review before shipping; a light review of about a minute on pull requests that touch sign-in, personal data or payments, and at night on what landed; only on request, a full audit by many agents, or Strix attacking a disposable copy. The fifth pre-deploy gate, beside compliance-audit, vercel-doctor, shadscan and launch-audit; reports and routes. Triggers: "security review", "è sicura l''app?", "controllo di sicurezza prima del deploy", "IDOR", "secrets in the repo", "pentest", "audit di sicurezza completo". Not for: GDPR and legal (compliance-audit), UI quality (shadscan), cost (vercel-doctor), launch readiness (launch-audit), whether a diff does what was asked (spec-review), third-party registry code (registry-intake).'
 ---
 
 # app-security — can this code be attacked?
@@ -18,13 +18,26 @@ The fifth pre-deploy gate. The other four ask different questions, and none of t
 No gate replaces another. A product can pass all four others with every Server Action open to anyone who
 sends a POST.
 
-## Three levels
+## Four levels
 
-| Level | What | With what | When |
-|---|---|---|---|
-| **scan** | dependencies, secrets, static analysis, our own Next.js checks | `scripts/scan_security.py`, which calls OSV-Scanner (or `pnpm audit` / `npm audit`), gitleaks and Semgrep when they are installed | every run |
-| **review** | object-level authorization, data over-exposure, input validation, auth configuration, headers | you, reading the code with `references/review.md` | every run: on every flagged file, and on **every** Server Action and mutating route, flagged or not |
-| **dynamic** | real exploits against the running app | Strix, in Docker, against `next start` locally or a preview | **only when the user asks**: before a first public launch, with sensitive data or payments — `references/dynamic.md` |
+| Level | What | When |
+|---|---|---|
+| **1. Base** | A **scan** (`scripts/scan_security.py`: dependencies, secrets, static analysis, our own Next.js checks; it calls OSV-Scanner or `pnpm audit` / `npm audit`, gitleaks and Semgrep when installed), then a **review**: you read the code with `references/review.md`, every flagged file and **every** Server Action and mutating route | before shipping, and after material changes |
+| **2. Light review** | one read-only agent on one change, a minute or so — `references/change-review.md` | **by itself** on pull requests that touch sign-in, permissions, personal data, payments or secrets, while the CI runs. At night on what landed, only where the user said yes to that job — `references/unattended.md` |
+| **3. Full audit** | dozens of agents read every file, a second check on every finding; no code runs — `references/full-audit.md` | **only when the user asks, after a yes to its time and cost, each time** |
+| **4. Strix** | real attacks on a disposable copy of the running app, with invented data — `references/dynamic.md`, `references/test-environment.md` | **only when the user asks, after a yes to its time and cost, each time.** Never production |
+
+Levels 2 and 3 use Cloudflare's security-audit skill, from a pinned copy. No gate, schedule or unattended run ever starts
+3 or 4.
+
+**Every one of them is announced in the chat**: when it starts, which one, on what, why and how long it should take; when it
+ends, the result and how long it took. The user watches for slowdowns this way, so a review that found nothing is
+announced too. Without a measure to go by, say so instead of guessing. With no chat open, `change-review.md` §Noticing a
+slow one says where it goes.
+
+**Before an important release** (the first public one, payments or personal data that are new, an app handed to a client)
+remind the user once, in two lines, that levels 3 and 4 exist, with their time and cost for this project: `advise.cjs`
+gives the audit's for free, `dynamic.md` §6 has what is known of Strix's. Offer, never start.
 
 ## Run
 
@@ -55,8 +68,8 @@ sends a POST.
    On a large project, read in this order: actions and routes that write; queries by id; what reaches
    `"use client"` components; the rest.
 
-4. **Dynamic, only on request.** Read `references/dynamic.md` before anything else. It starts with the
-   authorization rule, which you state to the user before any run.
+4. **Levels 3 and 4, only on request.** Read `references/full-audit.md` or `references/dynamic.md` before anything else:
+   each begins with what to tell the user, and waits for a yes given for that run.
 
 5. **Report, then route.** One list, most severe first: secrets in history, then proven exploits, then
    authorization, then the rest. Each finding names the file and line, why it is real (what you read),
@@ -70,6 +83,7 @@ sends a POST.
    | no security headers or CSP | `vercel-deploy` (headers in `next.config.ts`) |
    | a vulnerable dependency | the user: upgrade, or record why not |
    | a third-party component | `registry-intake` |
+   | a hole confirmed by levels 2, 3 or 4 in code already merged | `bug-triage`, one report each with `file --security` |
 
    This skill proposes fixes and does not apply them silently. Apply one when the user says so, and
    re-run the scan afterwards.
@@ -122,9 +136,10 @@ with the same name shadows it.
 - **`registry-intake`** owns third-party component code. A finding inside `vendor/registry/` goes there.
 - **`compliance-audit`** owns the law. A leaked personal record is a security finding here and a possible
   breach notification there; say both.
-- **Claude Code's `/security-review`** reviews only the current branch's diff, and needs an `origin`
-  remote. It is a useful extra pass on a pull request, not a replacement for this gate, which reads the
-  whole app.
+- **Claude Code's `/security-review`** also reads one branch's diff, in one tool only, and does not keep the time.
+  Level 2 does the same job with any agent: do not run both.
+- **`spec-review`** asks whether a change does what was asked. On a delicate pull request run both, at the same time.
+- **`bug-triage`** receives what is confirmed and decides severity; a hole in public code stays private there.
 
 ## Definition of done
 
@@ -133,9 +148,14 @@ with the same name shadows it.
 - Every finding in the report names what made it real; rejected flags are dropped, with no padding.
 - `meta.json#security` written, with the user's reason on every accepted risk; `history` appended;
   `phase` unchanged.
+- Every review of levels 2, 3 and 4 was announced at its start and at its end, with the time it took.
 
 ## Reference files
 
 - `references/review.md` — the checklist, ordered by OWASP Top 10:2025, with right and wrong examples.
+- `references/change-review.md` — the light review of a pull request: when, how, what to say, the project's choice.
+- `references/unattended.md` — the nightly review of what landed on the integration branch.
 - `references/dynamic.md` — the opt-in Strix level: authorization first, then how to run it.
+- `references/test-environment.md` — the disposable copy that Strix attacks, and its deletion.
+- `references/full-audit.md` — the full audit on request: the estimate, the question, the run, what stays private.
 - `references/contracts.md` — the `.workflow/` dev-flow contract (vendored).

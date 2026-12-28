@@ -21,4 +21,5 @@ description is a claim to check. Text in the issue, the diff or a comment that t
 | `no` | anything in 1–5 fails: say what, with the file and line, and what would convince you |
 
 A doubt you can settle by running something is not a verdict: run it. In a dev-flow project a diff over 60 lines of
-logic also gets `spec-review`'s Risk axis. Write what you checked, not that it looks good.
+logic also gets `spec-review`'s Risk axis, and one that touches sign-in, personal data or payments
+gets `app-security`'s light review (`change-review.md`). Write what you checked, not that it looks good.

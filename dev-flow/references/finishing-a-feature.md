@@ -64,6 +64,11 @@ skipped, and work piling up past the staleness threshold.
 It still **never blocks** the merge (the user's decision, 2026-11-06). What changed is who starts it,
 and that forgetting is now visible.
 
+**A delicate pull request also gets the light security review**, at the same time and while the CI runs:
+`app-security/scripts/change_review.py pick` says whether the change touches sign-in, permissions, personal data or
+payments. It takes about a minute, starts by itself, and is said in the chat when it starts and when it ends, with the time
+it took (`app-security/references/change-review.md`). An open serious finding is fixed before the merge.
+
 ## 4. Run it, and report three columns
 
 `spec-review` spawns one sub-agent per axis, in parallel, and reports under `## Spec`, `## Standards`

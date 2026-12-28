@@ -29,6 +29,9 @@ checked**. Not checked is never a yes: a check that did not run, an unreadable t
 - **The gates report, they do not block.** An open finding does not make point 4 a no: put it in the proposal and say
   whether you would ship with it. A gate that never ran, or ran before the code it judges changed, is *not checked*:
   run it before proposing.
+- **An important release** (the first public one, new payments or personal data, an app handed to a client): add two lines on
+  the two security checks that never start alone, the full audit and Strix, with their time and cost
+  (`app-security/SKILL.md` §Four levels). They do not hold the release: the user chooses.
 - **An S1 or S2 already in production** does not wait for this release: it is a hotfix, back-merged before the release is
   cut. One already right in `develop` does not stop the release, which carries the fix.
 - `release-intelligence` enabled on the project (`meta.json#release`): its risk level and its `NOT CHECKED` list go in

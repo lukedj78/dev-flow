@@ -178,6 +178,7 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
   files, which stays with the user (`references/enforcement.md`).
 - What only an eye can judge (a page's look, a text) does not hold a merge into `develop`: list it for the release, where
   the user tries the app (`references/release-readiness.md`).
+- A change that touches sign-in, personal data or payments also gets `app-security`'s light review, while the CI runs.
 - `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate.
 - A project that wants a yes for each merge: `"merges": "user"` in `config.json`.
 
