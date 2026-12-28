@@ -71,7 +71,10 @@ setting would change for other people too (a Linear team with more members).
    do everything that does not depend on it, and check with a read once they say it is done. Never ask for a new
    token or API key where a switch in the app is enough.
 3. Labels: **discover, don't assume.** Map the buckets (web / agent / scaffold) and the severity labels onto what the
-   tracker already has; create only what is missing (`scrum-model.md`).
+   tracker already has; create only what is missing (`scrum-model.md`). The families (`epic:`, `area:`, `severity:`…)
+   and their meaning are the same in every project; only the values of `epic:` and `area:` are the project's. Write both
+   lists in `meta.json#scrum`, in English: `epic_labels` from the headings of `tasks.md`, `areas` from the pages of the
+   PRD (about ten, each with a few words on what it holds). A project already set up without `areas` gets it now.
 4. Push `tasks.md` → issues, one per open task: estimate from the `Estimated:` hint (Fibonacci), priority from the
    `Priority:` hint, labels. GitHub: `scripts/github_sync.py <root> --repo O/N` (it migrates an older map first and
    names the tasks with no priority). Linear and Jira: the reference's tools, then `meta_tracker.py <meta>

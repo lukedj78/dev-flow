@@ -69,7 +69,7 @@ A heavy loop spends the first; a popular app spends the second.
    - "Generate the /clienti page from the screenshot" → `screenshot-to-page`
    - "Wire Stripe billing" → `module-add` (web)
    Keep each issue to one file / one capability. Oversized issues are where loops drift.
-3. **Labels** to hint the side: e.g. `area:agent` vs `area:web`. dev-flow also deduces this
+3. **Labels** to hint the side: e.g. `type:agent` vs `type:web`. dev-flow also deduces this
    from `meta.json#stack`, but labels make the per-iteration prompt unambiguous.
 4. **API token:** Linear → Settings → API → personal API key (`lin_api_...`). The runner
    uses it to read and update issues. **No browser OAuth on the server.**
