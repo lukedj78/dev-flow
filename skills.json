@@ -1,11 +1,12 @@
 {
   "schema_version": "1.0",
   "generated_by": "scripts/build_skills_registry.py",
-  "skill_count": 63,
+  "skill_count": 64,
   "families": {
     "core": [
       "app-security",
       "app-verification",
+      "bug-fix",
       "bug-triage",
       "ci-speed",
       "compliance-audit",
@@ -121,6 +122,25 @@
       ],
       "skill_md_lines": 198,
       "bundle": "dist/app-verification.skill"
+    },
+    {
+      "name": "bug-fix",
+      "family": "core",
+      "role": "operative",
+      "description": "Take the next triaged bug and bring it to a merged pull request without a person: claim it, find the cause, write a test that fails without the fix and passes with it, fix it through the skill that owns the code, have a second agent read the diff, then merge when CI is green. The user is asked only ...",
+      "skill_file": "bug-fix/SKILL.md",
+      "references": [
+        "gate.md",
+        "review.md",
+        "unattended.md"
+      ],
+      "scripts": [
+        "fix.py",
+        "test_fix.py",
+        "triage.py"
+      ],
+      "skill_md_lines": 95,
+      "bundle": "dist/bug-fix.skill"
     },
     {
       "name": "bug-triage",
