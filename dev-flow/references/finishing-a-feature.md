@@ -25,8 +25,9 @@ level 3 or worse** (`contracts.md`, "Intervention levels") — not as a punishme
 else can check it.
 
 **A criterion that fails is unfinished work, not a bug**: the pull request goes back to draft and the issue to in progress,
-with a comment saying what was seen, and nothing separate is opened. An issue with no criteria was never ready to start: write them first. What turns up
-after the issue is closed is a bug (`bug-triage`).
+with a comment saying what was seen, and nothing separate is opened. An issue with no criteria was never ready to start: write them first. After the
+merge an independent tester tries them again (`release-testing` §One finished issue) and reopens the same issue if one fails; anything else
+that turns up after the issue is closed is a bug (`bug-triage`).
 
 Never write "lo sviluppo è finito" without that list. The sentence is worth exactly as much as the
 output under it.
@@ -105,6 +106,9 @@ section warns about.
 ## After the merge
 
 **Its issue is Done on the tracker**, today and not at the next sprint: `scrum/references/flow.md`.
+
+**Then the tester tries it**, another agent, on a build that has it: `release-testing` §One finished issue, where installed. You
+go on with the next one. If it comes back reopened, that is the next one.
 
 `set-phase feature_complete` when the planned work is done — then `app-verification`, the five gates,
 deploy. The level is recorded in `meta.json#spec_review.level`; it never bumps `phase` and never
