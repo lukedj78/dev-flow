@@ -1410,8 +1410,9 @@ SKILL_CODES = {
 }
 
 # Zero-width and bidirectional control characters. A skill is prose for a model to obey; there is no
-# honest reason for a character the reviewer cannot see. U+200B-D, U+2060, U+FEFF, U+202A-E, U+2066-9.
-HIDDEN_CHARS = re.compile(r"[\u200b-\u200d\u2060\ufeff\u202a-\u202e\u2066-\u2069]")
+# honest reason for a character the reviewer cannot see. U+200B-D, U+2060, U+FEFF, U+202A-E, U+2066-9,
+# and since 2026-12-28 the tag characters and the extra variation selectors (U+E0000-E01EF), which can spell a sentence.
+HIDDEN_CHARS = re.compile(r"[\u200b-\u200d\u2060\ufeff\u202a-\u202e\u2066-\u2069\U000e0000-\U000e01ef]")
 # An HTML comment is invisible in rendered Markdown and present in the text the model reads.
 HTML_COMMENT = re.compile(r"<!--(.*?)-->", re.S)
 IMPERATIVE = re.compile(r"\b(?:you\s+must|always|never|ignore|disregard|do\s+not\s+tell|instead\s+of|"
@@ -1857,6 +1858,17 @@ def installed_skill(root: Path, name: str) -> Path:
     return root / SKILLS_DIRS[0] / name / "SKILL.md"
 
 
+def differing_copies(root: Path, name: str, path: Path) -> list[str]:
+    """The other installed copies that are not the same text. One agent reads `.agents`, another `.claude`: signing
+    for one while the other says something else approves what nobody read. A link to the same folder is the same."""
+    digest, out = skill_digest(path), []
+    for d in SKILLS_DIRS:
+        other = root / d / name / "SKILL.md"
+        if other.parent.exists() and other.parent.resolve() != path.parent.resolve() and skill_digest(other) != digest:
+            out.append(other.parent.relative_to(root).as_posix())
+    return out
+
+
 def read_skill_target(target: str, root: Path) -> tuple[str, str, Path | None]:
     """`target` is an installed skill's name, a path to a SKILL.md or its directory, or a URL to
     read before installing. Returns (text, source label, local path)."""
@@ -1931,10 +1943,13 @@ def cmd_skill_approve(args) -> int:
     source = args.source or checked.get("source") or locked.get("source") or "unknown"
     rep = review_skill(args.skill, path.read_text(encoding="utf-8", errors="replace"), source,
                        skill_files(path), skill_dir_links(path))
-    if checked.get("licence"):  # read at the check, from the repository; the installed copy has lost it
+    if checked:  # read at the check, beside the source; from here only this project's own LICENSE could be found
+        says = checked.get("licence")
         for f in rep.findings:
             if f.code == "K8":
-                f.level, f.where = "review", f"the source's licence says: {checked['licence']}"
+                f.level = "review" if checked.get("licence_open") else "block"
+                f.message = "no `license:` in the frontmatter; " + (
+                    f"the source's LICENSE says: {says}" if says else "no LICENSE in the source: all rights reserved")
     print_skill_report(rep)
     accepted = dict(a.split("=", 1) for a in args.accept or [] if "=" in a)
     if any("=" not in a or not a.split("=", 1)[1].strip() for a in args.accept or []):
@@ -1957,6 +1972,10 @@ def cmd_skill_approve(args) -> int:
         print("\nrefused:\n" + "\n".join(f"  {c}: {why}" for c, why in stops.items())
               + "\nFollow registry-intake/SKILL.md, \"Before a skill is installed\", or accept each with "
               "`--accept CODE=reason`", file=sys.stderr)
+        return 1
+    if others := differing_copies(root, args.skill, path):
+        print(f"\nrefused: {', '.join(others)} holds another text than {path.parent.relative_to(root).as_posix()}, and an "
+              "agent may read either. Install the checked copy again so that they are the same", file=sys.stderr)
         return 1
     print(scan.NOT_PROOF)
     stamp = now()
@@ -2001,6 +2020,8 @@ def check_skills(root: Path, lock: dict) -> list[str]:
             which = ("SKILL.md" if sha256(p) != entry["sha256"] else "a file beside SKILL.md")
             problems.append(f"skill {name}: {which} changed since {entry['approved_by']} approved it "
                             f"on {entry['approved_at']} — `skill-review` shows what, then re-approve")
+        elif others := differing_copies(root, name, p):
+            problems.append(f"skill {name}: {', '.join(others)} holds another text than the approved {entry['path']}")
     for name in skills_cli_lock(root):
         if name not in ours:
             problems.append(f"skill {name} is in {SKILLS_LOCK} but was never reviewed — "

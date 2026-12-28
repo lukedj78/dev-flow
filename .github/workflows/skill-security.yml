@@ -6,15 +6,7 @@ name: skill-security
 # It has no model and no key. What it cannot see is in evals/skill-security/README.md.
 
 on:
-  pull_request:
-    paths:
-      - "*/SKILL.md"
-      - "*/references/**"
-      - "*/scripts/**"
-      - "*/assets/**"
-      - "scripts/check_skills.py"
-      - "scripts/skill-security-accepted.json"
-      - ".github/workflows/skill-security.yml"
+  pull_request:   # no path filter: a skill is every file in its folder, and with none changed this ends in seconds
   schedule:
     - cron: "30 6 * * 1"   # every Monday, 06:30 UTC, after freshness-watch
   workflow_dispatch:
@@ -32,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -50,6 +43,8 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # the scanner is somebody else's code, and this job may write issues
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

@@ -45,16 +45,21 @@ def scanner():
     return mod
 
 
+def git_paths(*args: str) -> list[str]:
+    """Paths, NUL-separated. Without -z git quotes a name with an accent, and the skill it is in looks unchanged."""
+    out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
+    return [p for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
+
+
 def skills() -> list[str]:
-    out = subprocess.run(["git", "ls-files", "*/SKILL.md"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    return sorted(p.split("/")[0] for p in out.split() if p.count("/") == 1)
+    return sorted(p.split("/")[0] for p in git_paths("ls-files", "-z", "--", "*/SKILL.md") if p.count("/") == 1)
 
 
 def changed(base: str) -> list[str]:
-    out = subprocess.run(["git", "diff", "--name-only", f"{base}...HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    touched = {p.split("/")[0] for p in out.splitlines()}
+    paths = git_paths("diff", "--name-only", "-z", f"{base}...HEAD")
+    touched = {p.split("/")[0] for p in paths}
     # A new scanner version or a change to the check itself is judged on every skill.
-    if {"registry-intake/scripts/skill_scan.py", "scripts/check_skills.py"} & set(out.splitlines()):
+    if {"registry-intake/scripts/skill_scan.py", "scripts/check_skills.py"} & set(paths):
         return skills()
     return [s for s in skills() if s in touched]
 
@@ -69,13 +74,18 @@ def load() -> dict:
 
 def tracked_copy(name: str, into: Path) -> Path:
     """The skill as git has it. A local __pycache__ is not shipped, and the scanner calls one a hidden program."""
-    out = subprocess.run(["git", "ls-files", "-z", "--", name], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    for rel in filter(None, out.split("\0")):
+    for rel in git_paths("ls-files", "-z", "--", name):
         src, dst = ROOT / rel, into / rel
         if src.is_symlink() or src.is_file():
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst, follow_symlinks=False)
     return into / name
+
+
+def check(ss, name: str, tmp: Path, command: list[str] | None) -> dict:
+    if (ROOT / name / "SKILL.md").is_symlink():
+        return {"ran": False, "why": "SKILL.md is a link, and the scanner does not follow one"}
+    return ss.scan(tracked_copy(name, tmp), command)
 
 
 def new_findings(result: dict, accepted: list[str]) -> list[dict]:
@@ -112,7 +122,7 @@ def main(argv: list[str] | None = None, ss=None) -> int:
     command = newest_command(ss) if args.newest else ss.scanner_command()
     start = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="check-skills-") as tmp, ThreadPoolExecutor(WORKERS) as pool:
-        results = dict(zip(names, pool.map(lambda n: ss.scan(tracked_copy(n, Path(tmp)), command), names)))
+        results = dict(zip(names, pool.map(lambda n: check(ss, n, Path(tmp), command), names)))
     book, fresh, failed = load(), 0, []
     for name, r in results.items():
         if not r["ran"]:
@@ -136,9 +146,11 @@ def main(argv: list[str] | None = None, ss=None) -> int:
                 print(f"{name}/{f['file']}:{f['line'] or '?'}  {f['level']} {f['rule']} {f['what']}\n    {f['text'][:200]}")
     if args.accept:
         ACCEPTED.write_text(json.dumps(book, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    partly = sum(len(r["gaps"]) for r in results.values() if r["ran"])
     version = next((r["version"] for r in results.values() if r["ran"]), "?")
     print(f"\n{len(names)} skill(s) · SkillSpector {version} · {time.monotonic() - start:.0f} s · "
-          + ("accepted" if args.accept else f"{fresh} new serious finding(s)") + (f" · {len(failed)} NOT CHECKED" if failed else ""))
+          + ("accepted" if args.accept else f"{fresh} new serious finding(s)") + (f" · {len(failed)} NOT CHECKED" if failed else "")
+          + (f" · {partly} file(s) the scanner read only in part" if partly else ""))
     if fresh and not args.counts_only:
         print('Fix them, or read them and run: python3 scripts/check_skills.py --accept "why" <skill>')
     print(ss.NOT_PROOF)

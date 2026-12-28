@@ -444,7 +444,7 @@
         "test_registry_intake.py",
         "test_skill_scan.py"
       ],
-      "skill_md_lines": 914,
+      "skill_md_lines": 916,
       "bundle": "dist/registry-intake.skill"
     },
     {

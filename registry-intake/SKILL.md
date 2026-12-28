@@ -225,6 +225,8 @@ python3 $S skill-approve <root> <name> --by <them>      # 6. refused when the fi
   printed text and nothing else. Any coding agent can do it. The one doing the work must not read the skill in its place:
   it has tools, and the text is written to be obeyed. When the harness cannot start an agent without tools, tell the user,
   who can paste the text into a plain chat. Without an answer the skill stays at `READ`.
+- **The answer names the version it read** (`files`), and `record` refuses one about other files. A file too big or not
+  text is not shown to the reader, and then `READ` stops the approval even with an "ok".
 - **Show the user the whole outcome** and wait. `SCAN` and `READ` stop the approval, and only their reason clears one:
   `--accept SCAN="read it: the test quotes the attack"`. Real, long skills often get a `doubt`; that is a question for
   the user, not a refusal.
@@ -252,7 +254,7 @@ Say it to the user with every result, and prefer a source they know.
 | K10 | block | an **encoded blob** (a long base64 or hex run). S2 blocks an obfuscated component; nothing blocked one pasted into a skill |
 | K12 | review / **block** | something in the skill this review **did not read**: a file over 512 KB, one whose type it does not scan, the overflow past 300 files, a `SKILL.md` fetched from a URL with no directory to walk, or a **nested frontmatter block** — the flat reader keeps `key: value` and drops what is indented. **Block** for `hooks:`, `mcpServers:` and `permissions:`, which register something that runs on its own, in a file `hook-review` does not watch. "Nothing beside it" and "nothing was looked at" are different answers |
 | K11 | review | a markdown link or image whose URL **carries a query string** — `![](https://host/px?data=…)` is a fetch the renderer performs, with room for the payload |
-| K8 | **block** / review | no `license:` in the frontmatter. **Block** when no LICENSE is found upstream either, or the source is a URL with nothing local to read: with no licence the default is **all rights reserved**, so only the *idea* travels, rewritten in our own words — never the text, into a repo we deliver. **Review** when a LICENSE does exist upstream: read it and record the terms. Split 2026-10-05 on `jnsahaj/skills` (102★, no LICENSE), where one message sent the reader to a file that does not exist |
+| K8 | **block** / review | no `license:` in the frontmatter. **Block** when no LICENSE is found upstream either, or the source is a URL with nothing local to read: with no licence the default is **all rights reserved**, so only the *idea* travels, rewritten in our own words — never the text, into a repo we deliver. **Review** when a LICENSE does exist upstream: read it and record the terms. A licence the check does not recognise as an open one stays a **block** at `skill-approve`. Split 2026-10-05 on `jnsahaj/skills` (102★, no LICENSE), where one message sent the reader to a file that does not exist |
 
 **The agent never installs one.** The hook denies `npx skills add`, `skills update` and `gh skill
 install` with the reason; `skill-review` is read-only and runs without asking; the **user** installs;

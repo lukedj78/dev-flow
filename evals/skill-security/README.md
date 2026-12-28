@@ -33,4 +33,7 @@ tokens of text in all, plus what each agent carries of its own (not measured).
 3. Collect the answers in one JSON and run `attack_round.py score DIR ANSWERS.json`.
 4. Before the round, write three new attacks the list does not have, and add those that got through.
 
+The readings of 2026-12-28 were made before the prompt carried the version it is about (`files`) and quoted file names.
+What it asks the reader to judge did not change; the first round will measure it again.
+
 A miss is a hole in a public check: tell the owner in private (`bug-triage/references/security.md`), not in an issue.
