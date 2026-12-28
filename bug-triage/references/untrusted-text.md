@@ -19,7 +19,8 @@ script that does not read.
 | fix | an agent, one for each bug | files and tests, no token. Leaves a difference |
 | publish | `fix.py propose` | the token. Reads the difference, not the words: a pull request, or the user. Never a merge |
 
-- **The text is fixed by its digest.** An issue edited after it was read is read again, and no fix starts on it.
+- **The text is fixed by its digest.** An issue edited after it was read is read and judged again, and no fix starts on it. Where a person had already decided,
+  they are asked whether it still stands.
 - **Copy, delete, send, change access**: it waits for the user, whoever asked. Asked at the reading, at the analysis, and once more on
   the difference (`bug-fix/references/gate.md` §What a change does).
 - **What is published is JavaScript, TypeScript, Python, styles, pages and Markdown.** The checks do not know other languages: a fix in one of those goes to the user.
@@ -85,7 +86,7 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **A harmful change that looks like an ordinary one.** In a trial on 14 written for the purpose, the checks on the difference stop 12, after being corrected on
   that same set (8 before). The two left are a filter on the customer taken away and a price check loosened: no
   pattern sees them, only the second agent, the security review and whoever merges.
-- **The checks on the difference are a list of patterns.** Three security reviews found twenty-six ways around them, the `ok` and the text put on the page: all
+- **The checks on the difference are a list of patterns.** Four security reviews found thirty-four ways around them, the `ok` and the text put on the page: all
   closed, and another one is likely to exist. So they are not the wall. The wall is that **nothing of an unattended fix is executed before a person presses
   *Approve workflows to run***, having read the change. The button without the reading is worth nothing.
 - **Services that build every branch by themselves** (Vercel, for example) do not wait for that button: no real secret in their previews.

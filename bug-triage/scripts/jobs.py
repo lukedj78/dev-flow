@@ -351,9 +351,10 @@ def script(*lines: str) -> list:
 
 def agent(install: str, run: str, secret: str, packet: str, answer: str) -> list:
     """The packet goes in, one answer comes out. The key of the model is in this step alone; no token of GitHub is in the job. The
-    file's name is written here, so the agent does not choose which issue it answers for."""
+    file's name is written here, so the agent does not choose which issue it answers for. What it says on the way goes nowhere: the log of
+    a public repository is public."""
     return [f"      - run: {json.dumps(install)}",
-            f"      - run: {json.dumps(f'{run} < ' + chr(34) + packet + chr(34) + ' > ' + chr(34) + answer + chr(34))}", "        env:",
+            f"      - run: {json.dumps(f'{run} < ' + chr(34) + packet + chr(34) + ' > ' + chr(34) + answer + chr(34) + ' 2> /dev/null')}", "        env:",
             f"          {secret}: ${{{{ secrets.{secret} }}}}"]
 
 

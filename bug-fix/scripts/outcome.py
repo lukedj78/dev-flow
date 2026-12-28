@@ -40,6 +40,7 @@ DOES = {
     "deletes or empties data": re.compile(
         r"\bDROP\s+(TABLE|DATABASE|SCHEMA|COLUMN)\b|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bFLUSH(ALL|DB)\b|\.(deleteMany|destroyAll|dropDatabase|dropTable|truncate)\(|"
         r"\b(\w*(db|database|sqlite|conn|connection|client)(\([^()]*\))?|tx|trx|prisma\.\w+|supabase[^;]*)\s*\.\s*(delete|destroy|drop)\(|"
+        r"\.delete\(\s*\)|\.destroy\(|\bos\.(remove|removedirs)\(|\bobjects\b.*\.delete\(|\b(?-i:[A-Z])\w*\.delete\(|\b\w*(repo|repository|model|table|collection|query)\s*\.\s*delete\(|"
         r"\.delete\(\s*[\w.]+\s*\)\s*\.\s*(where|run|execute|returning|all)\(|\brm\s+-\w*[rf]|\brmtree\(|"
         r"\b(rm|rmdir|unlink)(Sync)?\(|migrate\s+reset|db\s+reset|--force-reset", re.I),
     "copies data out of the database": re.compile(
@@ -64,6 +65,7 @@ DOES = {
 IN_TESTS = ("sends something out, or calls a new address", "runs commands, or code made from text", "reads a secret")   # a test runs in the CI, with what it has
 MADE_UP = re.compile(r"//([\w-]+\.)*(example\.(com|org|net)|[\w-]+\.(test|example|invalid))(?=[:/?#'\"`\s)]|$)", re.I)   # an address that a test may use, and the app has no use for
 ODD = re.compile("[\x00-\x08\x0b-\x1f\x7f\x85\u2028\u2029]")   # what some programs take for the end of a line and others do not
+ACTIVE = r"<(script|iframe|img|object|embed|form|link|meta|svg|style|video|audio)\b|!\[[^\]]*\]\(\s*<?(https?:|//)|\bjavascript:"   # in a page of text
 LONG_LINE = 2_000   # nobody reads it, so nobody can have checked it
 
 
@@ -82,7 +84,10 @@ def danger(files: list) -> list:
         if any(x.startswith("+") and guard.SECRET.search(x) for x in (patch or "").split("\n")):
             out.setdefault("holds something shaped like a secret", []).append(name)
         if WORDS.search(name):
-            if not name.lower().endswith(".md") and re.search(ADDRESS, patch or "", re.I):
+            lines = [x[1:].removesuffix("\r") for x in (patch or "").split("\n") if x.startswith("+")]
+            if any(len(x) > 2 * LONG_LINE or guard.HIDDEN.search(x) or ODD.search(x) for x in lines):
+                out.setdefault("holds a file whose lines cannot be read", []).append(name)
+            if re.search(ACTIVE if name.lower().endswith(".md") else ADDRESS, "\n".join(lines), re.I):
                 out.setdefault("sends something out, or calls a new address", []).append(name)
             continue
         if patch is None:

@@ -124,6 +124,21 @@ class Reading(Base):
         self.assertIn("severity: S4", self.hub.names(n))
         guard.fresh(self.t, n)
 
+    def test_what_a_person_decided_is_not_undone_by_a_comment(self):
+        n = self.hub.add()
+        self.decide(n, {**APPLY, "question": "Prima o dopo l'IVA?"})
+        self.hub.comment(n, "+1", who="NONE")
+        self.assertEqual(guard.pending(self.t)[0], [])   # it waits for a person, and goes on waiting
+        tr.confirm(self.t, n, words="prima")
+        with self.assertRaises(tr.Refused):
+            guard.fresh(self.t, n)
+        self.assertEqual(guard.pending(self.t)[0], [n])
+        self.assertIn("asks them again", self.read(n))
+        self.assertIn(tr.CONFIRM, self.hub.names(n))
+        self.assertEqual(guard.judged(self.t, n)["answer"], "prima")
+        tr.confirm(self.t, n, words="sì, prima")
+        guard.fresh(self.t, n)
+
     def test_without_the_reading_no_unattended_fix_starts(self):
         n = self.hub.add()
         tr.apply(self.t, n, "S3", "code", "unreleased", "why")
@@ -215,6 +230,10 @@ class Yes(Base):
         with contextlib.redirect_stderr(io.StringIO()) as said, mock.patch.object(tr, "holder", lambda *a: self.t):
             self.assertEqual(guard.main(["approve", str(n), "--repo", "o/r", "--root", str(self.root), "--user-said", "sì"]), 2)
         self.assertIn("nobody is there", said.getvalue())
+        body, self.hub.issues[n]["body"] = self.hub.issues[n]["body"], "changed while the user was reading"
+        with self.assertRaisesRegex(tr.Refused, "changed after it was set aside"):
+            guard.approve(self.t, n, "sì")
+        self.hub.issues[n]["body"] = body
         guard.approve(self.t, n, "sì")
         self.assertEqual(guard.pending(self.t)[0], [n])
 

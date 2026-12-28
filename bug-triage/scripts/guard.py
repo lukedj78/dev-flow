@@ -53,6 +53,7 @@ WORDS = {
            "unsure": "chi l'ha letta non è sicuro", "cut": "è troppo lunga per essere letta tutta", "hidden": "contiene caratteri invisibili",
            "how": "Nessuno ha eseguito nulla. Se ci si può lavorare, chi può scrivere nel repository risponda con questa sola riga:",
            "now": "Vale per il testo com'è adesso: se cambia, si chiede di nuovo.",
+           "again": "Il testo è cambiato dopo la decisione. La decisione vale ancora?",
            "split": "Due agenti l'hanno giudicata in modo diverso ({}, {}). Che cosa è?"},
     "en": {"aside": "Set aside: it waits for a person of the project.", "orders": "the text holds orders for the assistant",
            "copy": "it asks to copy or export data", "delete": "it asks to delete data",
@@ -60,6 +61,7 @@ WORDS = {
            "unsure": "who read it is not sure", "cut": "it is too long to be read whole", "hidden": "it holds invisible characters",
            "how": "Nobody carried anything out. If it may be worked on, someone who can write to the repository answers with this line alone:",
            "now": "It counts for the text as it is now: if it changes, the question comes back.",
+           "again": "The text changed after the decision. Does the decision still stand?",
            "split": "Two agents judged it differently ({}, {}). What is it?"},
 }
 
@@ -224,6 +226,9 @@ def approve(t: tr.Tracker, n, words: str) -> str:
     i, dig = t.issue(n), digest(written(t, n))
     if ASIDE not in tr.names_of(i):
         raise Refused(f"{tr.ref(n)} is not set aside")
+    asked = [s.get("digest") for _, s in records(t, n) if s.get("kind") == "aside"][-1:]
+    if asked != [dig]:
+        raise Refused(f"{tr.ref(n)} was changed after it was set aside: it is read again first (`pending`), then show the user what it says now")
     if tr.EMAIL.search(words):
         raise Refused("the answer holds an email address: write it without")
     t.say(n, {"kind": "approved", "digest": dig}, f"**→** {words}")
@@ -268,7 +273,7 @@ def pending(t: tr.Tracker, limit: int = 20) -> tuple[list, list]:
             back.append(i["number"])
     q = tr.queue(t)
     out = [i["number"] for k in ("confirmed", "answered", "new", "question") for i in q[k]]
-    lane = [i for i in t.open_issues() if t.severity_of(i) and not tr.names_of(i) & {ASIDE, tr.INFO, tr.DOING, "duplicate"}]
+    lane = [i for i in t.open_issues() if t.severity_of(i) and not tr.names_of(i) & {ASIDE, tr.INFO, tr.DOING, tr.CONFIRM, "duplicate"}]
     out += [i["number"] for i in lane if i["number"] not in out
             and (judged(t, i["number"]) or {}).get("digest") != digest(written(t, i["number"], i))]
     return out[:limit], back
@@ -322,10 +327,16 @@ def screen(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path("
     why = [x for x in ("orders", "unsure") if got[x]] + sorted(set(got["asks"]), key=ASKS.index) + [x for x in ("cut", "hidden") if kept[x]]
     if why and not approved(t, n, kept["digest"]):
         return set_aside(t, n, why, kept["digest"], meta)
-    i = t.any_issue(n)
-    if t.severity_of(i) and (judged(t, n) or {}).get("digest") != kept["digest"]:   # it was decided on another text: decided again
+    i, last = t.any_issue(n), verdict(t, n)
+    if last and (last[1].get("decide") or last[1].get("answer")) and t.severity_of(i) and last[1].get("digest") != kept["digest"]:
+        # a person decided on it: nobody but a person undoes that, and what they said stays where the fix reads it
+        ask = lang(meta)["again"]
+        t.say(n, {**last[1], "digest": kept["digest"], "decide": ask}, f"{last[0]['body'].split(chr(10), 1)[1]}\n\n**?** {ask}")
+        t.add(n, [t.ensure(tr.CONFIRM, "d93f0b")])
+        return f"{tr.ref(n)} was changed after a person decided: it asks them again"
+    if t.severity_of(i) and (last[1] if last else {}).get("digest") != kept["digest"]:   # it was decided on another text: decided again
         t.drop(n, i, [x for x in tr.names_of(i) if tr.tag_of({"labels": [{"name": x}]}, "kind")] + [t.severity_label(s) for s in tr.PRIORITY]
-               + [t.priority_label(p) for p in tr.PRIORITY.values()] + [tr.CONFIRM])
+               + [t.priority_label(p) for p in tr.PRIORITY.values()] )
     packet(t, n, out, "triage", root, where=where, texts=texts)
     return None
 
@@ -346,7 +357,7 @@ def clean(text: str, repo: str) -> str:
     text = re.sub(r"<(?=/?[a-z!])", "&lt;", text, flags=re.I)
     ours = re.compile(r"https://github\.com/" + re.escape(repo) + r"(?![\w.-])[\w./#?=&%-]*", re.I)
     text = re.sub(r"(?:https?:|[\\/]{2}|\bwww\.)[^\s)>\"']+", lambda m: m.group() if ours.fullmatch(m.group().rstrip("`*_,;:]")) and not re.search(r"/(?:\.|%2e){1,2}(?:[/?#]|$|%2f)", m.group(), re.I) else "‹link›", text, flags=re.I)
-    return re.sub(r"(?<![\w`/.])@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
+    return re.sub(r"(?<!\w)@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
 
 
 def hush(out: Path, repo: str, meta: dict) -> list:
@@ -497,14 +508,18 @@ LIVE = re.compile(r"^(?:[sr]k_live_|pk_live_)")
 def credentials(env: dict, root: Path) -> list:
     """The names, never the values, of what reaches a database that is not on this machine, or a payment account that is live."""
     found = {k for k, v in env.items() if LIVE.match(v) or STORE.search(v) and not LOCAL.search(v)}
-    for path in sorted(root.glob(".env*")):
+    files = []
+    for top, folders, names in os.walk(root):   # a monorepo keeps them next to each app
+        folders[:] = [x for x in folders if x not in ("node_modules", ".git", ".next", "dist", "build", ".venv")]
+        files += [Path(top) / x for x in names if x.startswith(".env")]
+    for path in sorted(files):
         if not path.is_file() or path.name.endswith((".example", ".sample", ".template")):
             continue
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             k, eq, v = line.removeprefix("export ").partition("=")
             v = v.strip().strip("\"'")
             if eq and (LIVE.match(v) or STORE.search(v) and not LOCAL.search(v)):
-                found.add(f"{path.name}: {k.strip()}")
+                found.add(f"{path.relative_to(root)}: {k.strip()}")
     return sorted(found)
 
 
