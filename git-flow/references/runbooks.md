@@ -13,14 +13,24 @@ prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
    not ship: turn its flag off, or see [Take a feature out](#take-a-feature-out-of-a-release).
 3. Decide the version now. `git push origin origin/develop:refs/heads/release/1.2.0`. Push it as it is: the first
    push creates the branch, later changes need a PR.
-4. `git switch -c chore/bump-1.2.0 --no-track origin/release/1.2.0`, change the version and the changelog, PR into
-   `release/1.2.0`.
+4. `git switch -c chore/bump-1.2.0 --no-track origin/release/1.2.0`, change the version and write its section in
+   `CHANGELOG.md` (create the file if there is none), PR into `release/1.2.0`. That section becomes the description of the release
+   on GitHub, for people who do not read code: what is new, what was fixed, what to know before updating, known problems.
+   Plain sentences in the project's language, no commit list. `ready` refuses a release or a hotfix without it.
+   ```markdown
+   ## [1.2.0] - 2026-12-28
+
+   - Si può cercare un prodotto per nome.
+   - Corretto: il totale non si aggiornava dopo aver tolto un articolo.
+   - Problema noto: su schermi molto piccoli il filtro copre il titolo.
+   ```
 5. Test the release's preview. Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
    moving meanwhile.
 6. With the user's go-ahead (the yes to the proposal, if nothing they approved changed since), PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
    is the deploy: follow `vercel-deploy` for staging it.
 7. **GitHub tags and publishes it by itself**: the `git-flow publish` job starts at the merge, puts `v1.2.0` on the merge
-   commit and creates the GitHub release, with notes made from the merged pull requests. The yes of step 6 covers it. Check that
+   commit and creates the GitHub release, with the changelog section as its
+   description and GitHub's list of the merged pull requests below it. The yes of step 6 covers it. Check that
    it did, do not assume it: `gh api repos/<owner/name>/releases/tags/v1.2.0 --jq .html_url`. Otherwise
    [Publish by hand](#publish-by-hand). A release tag is never moved: a wrong one costs a version.
 8. [Back-merge](#back-merge). Then delete `release/1.2.0`, if GitHub has not done it at the merge.
@@ -37,7 +47,11 @@ Only when the job is red or did not start. Read its log first: it names the reas
 - **"does not come from a release or hotfix pull request"**: right to refuse. Find out how that commit reached `main`.
 - **GitHub refuses it to the workflow, or the version was merged before the workflow existed**: the log prints one line,
   `gh release create …`, with the commit filled in; without a log, `--target` is the release's merge commit. It makes tag and release
-  together. If your environment may not publish tags, give the user that line, once.
+  together. If your environment may not publish tags, give the user **a link with everything filled in**, once, and say in one
+  sentence what the version contains: `python3 .github/git-flow/gitflow.py release-page --repo <owner/name> --version 1.2.0`
+  (on a project without the workflow, the same command from this skill's `scripts/`, run inside the clone). They only press
+  *Publish release*. It refuses when the changelog says nothing, or when the branch moved on and the page would tag the wrong
+  commit. Never hand over a page with an empty description.
 - **`"publish": false` in `config.json`**, for a project whose tags are signed by a person: `git fetch origin && git tag -s v1.2.0
   -m "v1.2.0" <merge commit> && git push origin v1.2.0`, by that person.
 
@@ -69,7 +83,7 @@ git merge origin/develop && git push                                            
 1. `git switch -c hotfix/1.2.1 --no-track origin/main`.
 2. If the fix is already on `develop`, take it with [cherry-pick](#cherry-pick). Otherwise write it here, with the
    test that fails without it. Only the fix: no clean-up, no dependency bump.
-3. Bump the patch version. PR → `main`; GitHub publishes `v1.2.1` by itself, as in Release step 7.
+3. Bump the patch version and write its section in `CHANGELOG.md`. PR → `main`; GitHub publishes `v1.2.1` by itself, as in Release step 7.
 4. [Back-merge](#back-merge): into the open release if there is one, else into `develop`. Then delete `hotfix/1.2.1`, if it is still there.
 
 Two hotfixes at once: whichever merges second must first bring `main` in (`git merge origin/main` on its own branch)
