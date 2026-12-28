@@ -59,16 +59,18 @@ that the packet asks for.
 # to an agent is not a document, a page may live in a folder called `test`, and code copied into the project runs like the rest.
 # Everything else is read: a list of names that sound serious missed a third of the holes, and still asked for the longer review
 # on two changes out of three.
-SKIP = re.compile(r"(^|/)(__tests__|__snapshots__)/|^(tests?|e2e)/|\.(test|spec)\.[a-z]+$|_test\.(go|py)$|(^|/)test_[^/]+\.py$|"
-                  r"\.(md|rst|adoc|png|jpe?g|gif|webp|ico|pdf|woff2?|ttf|mp4|webm|snap|map)$|(^|/)LICENSE$|^\.workflow/", re.I)
+SKIP = re.compile(r"(^|/)(__tests__|__snapshots__)/|^(tests?|e2e)/|\.(test|spec)\.[a-z]+$|_test\.(go|py)$|(^|/)tests?/([^/]+/)*test_[^/]+\.py$|"
+                  r"\.(md|rst|adoc|png|jpe?g|gif|webp|ico|pdf|woff2?|ttf|mp4|webm|snap|map)$|(^|/)LICENSE$|^\.workflow/(?!.*\.json$)", re.I)
 ORDERS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)\.md$|(^|/)(\.claude|\.cursor|agents?|prompts?|skills|instructions)/.*\.md$|instructions?\.md$|\.prompt\.md$", re.I)
 # What decides who checks a change: the reader of a change is not asked whether its own judges may be changed.
 CONTROLS = re.compile(r"^\.github/(workflows/|git-flow/|bug-fix\.json$|security-review\.json$|CODEOWNERS$)|(^|/)CODEOWNERS$|^\.githooks/|"
                       r"(^|/)\.claude/(agents/|hooks/|settings[^/]*\.json$)", re.I)
 SOURCE = re.compile(r"\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|php|cs|sh|sql|vue|svelte|astro|html?|css|json|ya?ml|toml)$", re.I)
 LOCK = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)$")
-NOTE = re.compile(r"\+\s*\"?(deprecated|funding|url|license)\"?:")   # an address there is only text
-QUICK_BYTES = 160_000   # above this it goes to the review, which knows how to say what it left out
+# Shown by its number: a carriage return, a change of writing direction or a letter of no width makes code look like something else
+UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]")
+QUICK_BYTES = 80_000   # about one read of an agent's tool. Above, it goes to the review, which knows how to say what it left out
+LINE = 1500   # and a longer line would be cut by the same tool
 QUICK = """You sort changes for a security reviewer. Below the line `{marker}` there is one change to a program. Answer one question:
 does the reviewer have to look at it? You do not prove a hole: you read this file once, to its last line, and answer.
 
@@ -152,42 +154,85 @@ def direct(cfg: dict, files: list[str], every: list[str]) -> dict[str, list[str]
     return {r: f for r, f in out.items() if f}
 
 
-def lock_line(file: str, diff: str, alone: bool) -> str:
-    """A lock file in a few words: too long to read, and what matters in it can be told apart by a rule."""
-    new = [x for x in diff.splitlines() if x.startswith("+") and not x.startswith("+++")]
-    odd = {u for x in new if not NOTE.match(x) for u in re.findall(r"(?:https?|git\+\w+|git|ssh|file|link|github|gitlab|bitbucket):[^\s'\",}\])]+", x)
-           if not u.startswith(("https://registry.npmjs.org/", "https://registry.yarnpkg.com/"))}
-    name = ""
-    for x in diff.splitlines():   # npm: the entry's name, then the address it is downloaded from
-        if m := re.match(r'[ +]\s*"(?:.*node_modules/)?((?:@[^/"]+/)?[^/"]+)": \{', x):
-            name = m.group(1)
-        elif (m := re.match(r'\+\s*"resolved": "https://registry\.(?:npmjs\.org|yarnpkg\.com)/((?:@[^/]+/)?[^/]+)/-/', x)) and name and m.group(1) != name:
-            odd.add(f"{name} is downloaded from {m.group(1)}")
-    for run in re.findall(r"(?:^[-+](?![-+]{2}).*\n?)+", diff, re.M):   # same entry, same version, other content
-        lines = run.splitlines()
-        if any(x[0] == "-" and "integrity" in x for x in lines) and any(x[0] == "+" and "integrity" in x for x in lines) \
-                and not any(re.search(r'"?version"?:? |[:{]\s*$', x) for x in lines if x[0] == "+"):
-            odd.add("the content of a package changed and its version did not")
-    shown = sorted(odd)[:20]
-    return (f"{file}: lock file, {len(new)} new lines, not shown. {'No list of dependencies changes with it. ' if alone else ''}"
-            f"Not plain packages of the public registry: {'; '.join(shown) or 'none'}{f', and {len(odd) - 20} more' if len(odd) > 20 else ''}\n")
+def lock_entries(file: str, text: str) -> dict[str, tuple[str, str]]:
+    """{entry: (where it is downloaded from, integrity)}, an entry being a package with its version."""
+    if file.endswith(".json"):
+        lock, out = json.loads(text or "{}"), {}
+
+        def walk(where: str, entries: dict) -> None:
+            for key, e in entries.items():
+                if key and isinstance(e, dict):
+                    name = e.get("name") or key.rsplit("node_modules/", 1)[-1]
+                    out[f"{where}{key} {name}@{e.get('version')}"] = (str(e.get("resolved") or ""), str(e.get("integrity") or ""))
+                    walk(f"{where}{key} > ", e["dependencies"] if isinstance(e.get("dependencies"), dict) and "packages" not in lock else {})
+        walk("", lock.get("packages") or lock.get("dependencies") or {})
+        return out
+    if file.endswith("yarn.lock"):
+        blocks = re.findall(r'^("?(@?[^@\n"]+)@[^\n]*):\n((?:[ \t]+[^\n]*\n?)+)', text, re.M)
+        get = lambda body, key: (re.search(rf'^\s+"?{key}"?:? "?([^"\n]+)', body, re.M) or ["", ""])[1]
+        return {f"{key} {name}@{get(body, 'version')}": (get(body, "resolved") or get(body, "resolution"), get(body, "integrity") or get(body, "checksum"))
+                for key, name, body in blocks}
+    if file.endswith("pnpm-lock.yaml"):
+        return {k.strip("'\""): (body, body) for k, body in re.findall(r"^  (\S[^\n]*):\n    resolution: (\{[^\n]*\})", text, re.M)}
+    return {k: (line, line) for line in text.splitlines() for k in re.findall(r'^\s*"[^"]+": \["([^"]+@[^"]+)"', line)}
 
 
-def quick_packet(root: Path, base: str, head: str, files: list[str]) -> tuple[str, str]:
-    """(text, the word on its last line). The word shows that the reader got to the end. Empty text: too large."""
-    parts, listed = [], any(re.search(r"(^|/)(package\.json|pnpm-workspace\.yaml)$", f) for f in files)
+def lock_doubts(file: str, before: str, after: str) -> list[str]:
+    """What a rule can tell about a lock file, which is too long to read: a package that comes from elsewhere, or that changed
+    while its version did not."""
+    if UNSEEN.search(after.replace("\r\n", "\n")) or re.search(r"\\u[0-9a-fA-F]{4}", after):
+        return ["it holds characters that a lock file does not have"]
+    try:
+        old, new = lock_entries(file, before), lock_entries(file, after)
+    except (ValueError, AttributeError, TypeError):
+        return ["it cannot be read"]
+    if after.strip() and not new:
+        return ["it is not written as its tool writes it"] if len(after) > 400 else []
+    out = []
+    for key, (address, integrity) in new.items():
+        if old.get(key) == (address, integrity):
+            continue
+        plain = re.match(r"https://registry\.(?:npmjs\.org|yarnpkg\.com)/((?:@[^/]+/|@[^/]+%2[fF])?[^/]+)/-/", address)
+        name = re.sub(r"@[^@]*$", "", key.rsplit(" ", 1)[-1])
+        alias = re.search(r"@npm:((?:@[^/@]+/)?[^@,\"]+)", key)
+        if plain and plain.group(1).lower().replace("%2f", "/") not in (name.lower(), alias.group(1).lower() if alias else ""):
+            out.append(f"{name} is downloaded from {plain.group(1)}")
+        elif not plain and (odd := re.search(r"(?:https?|git(?:\+\w+)?|ssh|file|link|github|gitlab|bitbucket):[^\s'\",}\])]+|git@\S+", address)):
+            out.append(f"{name} comes from {odd.group(0)}")
+        elif key in old and old[key][1] != integrity:
+            out.append(f"the content of {key} changed and its version did not")
+    return out
+
+
+def shown(diff: str) -> str:
+    text = UNSEEN.sub(lambda m: f"\\u{ord(m.group(0)):04x}", diff.replace("\r\n", "\n"))
+    return "\n".join("\n[the same line goes on] ".join(x[i:i + LINE] for i in range(0, len(x), LINE)) if len(x) > LINE else x for x in text.split("\n"))
+
+
+def quick_packet(root: Path, base: str, head: str, files: list[str]) -> tuple[str, str, list[str]]:
+    """(text, the word on its last line, doubts that need no reader). The word shows that the reader got to the end. Empty text:
+    too large."""
+    parts, doubts = [], []
+    fork = subprocess.run(["git", "-C", str(root), "merge-base", base, head], capture_output=True, text=True).stdout.strip() or base
     for f in files:
-        # --text: a line of .gitattributes, or one odd byte, would otherwise replace the code with "Binary files differ"
-        diff = git(root, "diff", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "-U12", f"{base}...{head}", "--", f":(top,literal){f}")
         if LOCK.search(f):
-            diff = lock_line(f, diff, not listed)
-        elif "\0" in diff:
-            diff = diff.replace("\0", "[NUL]") if SOURCE.search(f) else f"{f}: a binary file, not shown. It is a doubt if the program runs or loads it.\n"
-        parts.append(diff)
+            odd = lock_doubts(f, text_at(root, fork, f), text_at(root, head, f))
+            doubts += [f"{f}: {x}" for x in odd[:20]]
+            parts.append(f"{f}: a lock file, checked by a rule and not shown. {len(odd) or 'No'} package(s) from outside the public registry or changed in place.\n")
+            continue
+        # --text: a line of .gitattributes, or one odd byte, would otherwise replace the code with "Binary files differ"
+        got = subprocess.run(["git", "-C", str(root), "diff", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "-U12",
+                              f"{base}...{head}", "--", f":(top,literal){f}"], capture_output=True)
+        if got.returncode:
+            raise CannotRun(f"git diff {f}: {got.stderr.decode(errors='replace')[:300]}")
+        if b"\0" in got.stdout and not SOURCE.search(f):
+            parts.append(f"{f}: a binary file, not shown. It is a doubt if the program runs or loads it.\n")
+        else:
+            parts.append(shown(got.stdout.decode("utf-8", errors="replace")))
     text, end = "\n".join(parts), secrets.token_hex(4)
     if len(text.encode()) > QUICK_BYTES:
-        return "", end
-    return QUICK.format(marker=QUICK_MARKER, root=root.resolve()) + text + f"\nend of the change: {end}\n", end
+        return "", end, doubts
+    return QUICK.format(marker=QUICK_MARKER, root=root.resolve()) + text + f"\nend of the change: {end}\n", end, doubts
 
 
 def sorted_out(reply: str, end: str) -> tuple[str, list[str]]:
@@ -369,31 +414,40 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     skill()   # missing or changed: said now, not after the quick read
     state = {"kind": "night" if night else "files" if files else "change", "pr": pr, "base": git(root, "rev-parse", base).strip(),
              "head": sha, "repo": repo, "why": reasons, "whole": bool(files), "started": time.time(), "stage": "review", "files": every}
-    if not (night or files or reasons):
-        text, state["end"] = quick_packet(root, base, head, code)
-        if text:
+    if code:
+        text, state["end"], state["rule"] = quick_packet(root, base, head, code)
+        if text and not reasons:
             state["stage"] = "quick"
             for name in READERS:
                 (out / "packets" / f"{name}.md").write_text(text, encoding="utf-8")
-        else:
+        elif not text:
             reasons["too large for a quick read"] = code
-    if state["stage"] == "review" and not review_packet(root, out, state):
-        if code or reasons:   # there was something to judge, and the review does not open that kind of file
+    if state["stage"] == "review":
+        if review_packet(root, out, state):
+            # no quick read came before: what the review does not open, nobody has read. A rule judges the lock files
+            state["unopened"] = [f for f in not_opened(out, sorted({*code, *sum(reasons.values(), [])})) if not LOCK.search(f) or any(d.startswith(f + ": ") for d in state.get("rule", []))]
+        elif code or files:   # there was something to judge, and the review does not open that kind of file
             mark(repo, pr, sha, "failure")
             print(NOT_JUDGED, file=sys.stderr)
             return 2
-        mark(repo, pr, sha, "success", "not needed for this change")
-        print("only documents, tests or pictures: nothing to review")
-        return NOTHING
+        else:
+            mark(repo, pr, sha, "success", "not needed for this change")
+            print("only documents, tests or pictures: nothing to review")
+            return NOTHING
     (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
     quick = state["stage"] == "quick"
     print(f"start: {'quick read' if quick else 'night security review' if night else 'light security review'} of "
           f"{'what landed in the last 24 hours' if night else f'{len(files)} file(s), whole' if files else f'pull request {pr}' if pr else 'this change'}")
     say_why(reasons)
+    if state["stage"] == "review" and state.get("rule"):
+        print("doubts, private: they may describe an open hole")
+        for d in state["rule"]:
+            print(f"  {d}")
     ask(root, out, state)
+    others = [f for f in every if re.search(r"(^|/)\.claude/agents/", f) and f != READER]
     here = (root / READER).read_text(encoding="utf-8", errors="replace") if (root / READER).is_file() else ""
-    if here and here not in (READER_TEXT, text_at(root, chosen, READER)):
-        print(f"do NOT use {Path(READER).stem} here: this change rewrites it. Use a sub-agent with the same tools and none of its text")
+    if others or here and here not in (READER_TEXT, text_at(root, chosen, READER)):
+        print(f"do NOT use {Path(READER).stem} here: this change rewrites it, or adds an agent that could take its name. Use a sub-agent with the same tools and none of its text")
     if (root / ".claude").is_dir() and not here:
         print(f"{READER} is missing: without it a sub-agent has more tools than reading. Propose `change_review.py setup`, in its own pull request")
     mark(repo, pr, sha, "pending")
@@ -449,7 +503,6 @@ def finish_quick(root: Path, out: Path, state: dict) -> int:
     said = {n: sorted_out(there[n].read_text(encoding="utf-8", errors="replace") if n in there else "", state["end"]) for n in READERS}
     seconds = (max(p.stat().st_mtime for p in there.values()) if len(there) == len(READERS) else time.time()) - state["started"]
     doubts = list(dict.fromkeys(d for _, more in said.values() for d in more))
-    named = {d.split(": ", 1)[0] for d in doubts}
     silent = tuple(n for n, (answer, _) in said.items() if answer == "none")
     if silent and not doubts and not state.get("again"):
         state["again"] = True
@@ -459,7 +512,9 @@ def finish_quick(root: Path, out: Path, state: dict) -> int:
         print(f"{' and '.join(silent)}: no answer that can be read. Ask once more, a new agent, then `finish`")
         ask(root, out, state, silent)
         return AGAIN
-    clear = not doubts and not silent
+    clear = not doubts and not silent and not state["rule"]
+    doubts = [*state["rule"], *doubts]
+    named = changed(root, state["base"], state["head"]) if silent else sorted({d.split(": ", 1)[0] for d in doubts})
     remember("quick", seconds, 0 if clear else GO_ON, state["head"])
     print(f"took: {spoken(seconds)} ({round(seconds)} s)")
     if clear:
@@ -467,18 +522,20 @@ def finish_quick(root: Path, out: Path, state: dict) -> int:
         (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
         print("result: two readers, no doubt: the light review is not needed")
         return 0 if mark(state["repo"], state["pr"], state["head"], "success", "completed") else 2
-    print("doubts, private: they may describe an open hole")
-    for d in doubts or ["a quick reader did not answer, twice"]:
-        print(f"  {d}")
-    state.update(stage="review", started=time.time(), why={"the quick read has a doubt": []})
+    if silent:
+        doubts.append("a quick reader did not answer, twice")
+    if doubts:
+        print("doubts, private: they may describe an open hole")
+        for d in doubts:
+            print(f"  {d}")
+    state.update(stage="review", started=time.time())
     if not review_packet(root, out, state):
         # what raised the doubt is a file the review does not open: nobody has judged it, so it is not a pass
         mark(state["repo"], state["pr"], state["head"], "failure")
         print(NOT_JUDGED, file=sys.stderr)
         return 2
     # A doubt about a file that the review does not open must not end in its "nothing found" on the others
-    opened = {f["path"] for f in packet_files(out) if f.get("role") == "review"}
-    state["unopened"] = sorted(f for f in named - opened if f in state["files"] or not text_at(root, state["head"], f)) if opened else []
+    state["unopened"] = [f for f in not_opened(out, named) if f in state["files"] or not text_at(root, state["head"], f)]
     (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
     print("result: go on with the light security review, now")
     ask(root, out, state)
@@ -490,6 +547,11 @@ def packet_files(out: Path) -> list[dict]:
         return json.loads((out / "meta.json").read_text(encoding="utf-8")).get("files", [])
     except (OSError, ValueError):
         return []
+
+
+def not_opened(out: Path, files: list[str]) -> list[str]:
+    opened = {f["path"] for f in packet_files(out) if f.get("role") == "review"}
+    return [f for f in files if f not in opened]
 
 
 def left_out(out: Path) -> list[str]:
@@ -542,8 +604,8 @@ def finish(root: Path, out: Path) -> int:
         print(f"  {f['severity']:<8} {key}  {f['file']}:{f['line']}  {f['title']}")
     missing = left_out(out) if code != 2 else []
     if unopened:
-        print(f"NOT judged: the quick read has a doubt on {', '.join(unopened[:5])}, a kind of file that the review does not open. "
-              "Read it yourself, then change it or ask the user")
+        print(f"NOT judged: {', '.join(unopened[:5])}{f' and {len(unopened) - 5} more' if len(unopened) > 5 else ''}: files that the review does not open. "
+              "Read them yourself, then change them or ask the user")
     if missing:   # said next to a finding too: one hole found does not mean that the rest was read
         print(f"NOT read, too much for one packet: {len(missing)} file(s), such as {', '.join(missing[:5])}. Read them with "
               f"`start --files <up to ten of them>`, a new --out each time. All of them: {out / 'meta.json'}")

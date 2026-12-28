@@ -11,7 +11,7 @@ pinned copy of `full-audit.md` §2. The night version, on what landed in 24 hour
 |---|---|---|
 | Time | 5 to 24 seconds, usually under 10; the two run together | 11 to 27 seconds on a small change, about a minute on 33 files |
 | Tokens | about 55,000 for each reader, most of it the agent's own start | 77,000 to 107,000 |
-| When | 48 of 53 merged pull requests; the other 5 were documents or tests | 17 of 53: 15 on a doubt, 2 too large for the quick read |
+| When | 50 of 53 merged pull requests; the other 3 were documents or tests | 17 of 53: 15 on a doubt, 2 too large for the quick read |
 
 *Holes: 20, invented by an agent that had not seen these rules. The two readers sent all 20 to the review. Nine older ones, written with these
 rules in hand, all went on too, with one reader. One reader alone let one
@@ -106,7 +106,7 @@ review: otherwise one hole would call the next without end.
 | 1 | something serious | open the code. Real: fix it in this pull request, then `start` again on the new commit. Not real, in your view: below |
 | 2 | it did not run | once more, if the cause can go away by itself. Then tell the user it was not reviewed. **Never a pass** |
 | 3 | a quick reader has a doubt | the light review, now: its packet is ready, back to step 3 |
-| 4 | only part was read | `finish` says which part. What did not fit in the packet: `start --files` on it, up to about ten files at a time, or split the pull request. A doubt on a file that Cloudflare's review does not open (a lock file, copied or generated code): read it, then change it or ask the user, who can `accept`. **Never a pass** |
+| 4 | only part was read | `finish` says which part. What did not fit in the packet: `start --files` on it, up to about ten files at a time, or split the pull request. A file that Cloudflare's review does not open (copied or generated code, a lock file, an agent's instructions) and that has a doubt, or that no quick reader saw: read it, then change it or ask the user, who can `accept`. **Never a pass** |
 | 5 | a quick reader gave no answer that can be read | about one in 25 does. Ask once more, a new agent, the packet it names; then `finish`. The second time it goes on to the review by itself |
 
 **One hole found does not mean that the rest was read.** `finish` says what was left out next to a finding too.
