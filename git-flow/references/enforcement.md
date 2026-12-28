@@ -1,0 +1,66 @@
+# Enforcement — what stops a shortcut, and what cannot
+
+Only GitHub's rules bind everyone. The local layers save time by refusing early; assume they can be walked around.
+
+| Layer | Binds | Stops |
+|---|---|---|
+| **Rulesets** (`gitflow.py protect`) | everyone who pushes, admins included: the bypass list is empty | direct and forced pushes, deleting `main`/`develop`/`support`, squash and rebase merges, merging without the checks or the approval, moving a release tag |
+| **The gate** (`.github/workflows/git-flow.yml`, required) | every pull request into a long-lived branch | wrong source, wrong version, unreleased work smuggled into a hotfix or release, a release missing something from `main`, an untagged predecessor |
+| **Audit** (same workflow, daily) | nobody; reports | a missing tag or back-merge, a release tag on a stray commit, several releases open, stale branches |
+| **Agent hook** (`.claude/settings.json`) | Claude Code sessions in the repository | the same things before they run, `--no-verify`, `--admin`, API calls and edits that change the rules |
+| **`pre-push`** | clones that enabled it | pushes to a long-lived branch |
+
+## Shortcuts considered
+
+| Shortcut | What happens |
+|---|---|
+| Push to `main` or `develop`, or merge locally and push | the ruleset refuses it. GitHub accepts a local merge only when it is an open pull request's own, already green and approved |
+| Name a feature branch `hotfix/1.2.1` | the gate finds commits that live on `develop` |
+| Open the pull request to `develop`, go green, retarget it to `main` | the required check is `git-flow (main)`; a green `git-flow (develop)` does not count |
+| Change the gate in the same pull request | `pull_request_target` runs the default branch's copy |
+| Copy the gate's job name into another workflow | the real job still runs, and must pass |
+| Post a green status by hand | the ruleset accepts the check only from GitHub Actions |
+| `[skip ci]` | does not apply to `pull_request_target` ([docs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs)) |
+| Push after the approval | approvals are dismissed, and the last push needs someone else's |
+| Skip the back-merge | the next release is refused: `main` is not contained in it |
+| Merge with `--admin` | no bypass list, nothing to use |
+| Weaken `config.json` or the workflow through a pull request | it needs the code owner's approval (`--owners`, approvals ≥ 1) |
+
+## What remains, and who holds it
+
+- **An admin can edit or delete a ruleset.** No repository setting prevents it. So agents get an identity **without
+  admin rights**, and an organization can define the rulesets above the repository. `verify` shows a loosened rule;
+  run it when access changes and before each release.
+- **An agent acting as the user is the user to GitHub.** With one shared account, either nobody can approve (an
+  author cannot approve their own pull request) or approvals are 0 and the review is a promise. A machine user or a
+  GitHub App for the agents makes the user's approval mean something. This matters more than any hook.
+- **`--approvals 0`** also switches off code-owner review: a pull request that weakens the gate can then merge once
+  its checks pass. Read those yourself.
+- **Private repository on a free plan**: [no rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
+  `protect` fails, and the flow is a convention: say so.
+- **The agent hook reads command text.** A script that pushes gets past it and meets the ruleset. It fails closed
+  (`onFailure: "block"`, Claude Code ≥ 2.1.295; older versions let a crashed hook through). Other runtimes have no
+  hook: `AGENTS.md` and GitHub are their layers.
+- **The tag** is pushed by a person or agent and can be put on the wrong commit; the audit names it, and it cannot be
+  moved afterwards.
+- **Merge queue** is not wired: the gate does not run on `merge_group`, so a queue would wait forever.
+- **Disabling Actions** or the workflow leaves the required check pending: merges stop, they do not slip through.
+
+## Fields worth knowing
+
+- `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,
+  `required_checks`, `stale_days`. The gate reads it from the default branch. A second `setup` keeps it as it is:
+  change it in a pull request, then the user runs `protect --apply` again.
+- `main`, `release/*` and `support/*` need the branch up to date with its base; `develop` does not, or every merge
+  would restart everyone else's checks. The project's own CI on `push` to `develop` catches two pull requests that
+  only break together.
+- A required check that a path filter skips stays pending and blocks: the jobs passed with `--check` run on every
+  pull request.
+
+## Verified, and not
+
+`scripts/test_gitflow.py` runs the gate, the audit, the hooks and `setup` on real repositories with a real `origin`.
+The rulesets and the workflow were written from GitHub's documentation (2026-12-26) and **have not run on GitHub
+yet**: Step 2.7 of the skill, the refused throwaway pull request, is the proof on each project. One thing to watch
+there: that the ruleset lets the first push create a `release/` branch at a commit already on `develop`. The Actions
+app id (15368) was read from this repository's own check runs.

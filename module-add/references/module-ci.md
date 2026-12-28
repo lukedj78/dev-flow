@@ -6,6 +6,8 @@ The aim is to fail fast locally (so CI doesn't waste minutes catching what husky
 
 This scaffold gets CI running. Making it fast — the audit of where the minutes go, a budget per stage, faster tools measured side by side, test selection proven red — is `ci-speed` (`ci-speed/SKILL.md`).
 
+The `push` filter below names `main` only. On a project that chose git-flow (`meta.json#stack_config.git_flow`) add `develop`, and pass this job's name to its setup as a required check (`git-flow/SKILL.md`).
+
 ## Idempotency check
 
 Before doing anything:

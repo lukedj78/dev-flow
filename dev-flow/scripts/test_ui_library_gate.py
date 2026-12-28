@@ -129,7 +129,8 @@ class Door(unittest.TestCase):
             (root / ".workflow/meta.json").write_text(json.dumps({
                 "phase": "design_extracted",
                 "stack": {"framework": "next", "ui": "mui", "data_residency": "none", "registry_intake": "none"},
-                "stack_config": {"registry_intake_reason": "not under test here"},
+                "stack_config": {"registry_intake_reason": "not under test here",
+                                 "git_flow": {"model": "free", "user_said": "not under test here"}},
                 "wireframes": {"skipped": True, "reason": "not under test here"}}))
             r = self.run_set_phase(root, "scaffolded")
             self.assertEqual(r.returncode, 1, r.stderr)

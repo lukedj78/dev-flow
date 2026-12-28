@@ -71,7 +71,8 @@ class Doors(unittest.TestCase):
         self.root = Path(self._tmp.name)
         (self.root / ".workflow").mkdir()
         self.meta = {"project_slug": "t", "phase": "design_extracted", "history": [],
-                     "stack": {"framework": "expo-rn", "data_residency": "none"}}
+                     "stack": {"framework": "expo-rn", "data_residency": "none"},
+                     "stack_config": {"git_flow": {"model": "free", "user_said": "not under test here"}}}
         self.write()
 
     def tearDown(self) -> None:

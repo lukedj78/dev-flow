@@ -203,6 +203,8 @@ while true; do
   [ -z "$ISSUE_ID" ] && { sleep 60; continue; }               # empty queue
 
   # 2. ISOLATE: a worktree + branch per issue
+  #    With git-flow on (meta.json#stack_config.git_flow): develop instead of main here and in the PR below,
+  #    and `loop/` among the topic prefixes (git-flow setup --prefix loop/).
   cd "$REPO"
   git fetch origin main
   WT="../wt/$ISSUE_ID"

@@ -1,0 +1,661 @@
+#!/usr/bin/env python3
+"""gitflow.py — the git-flow rules as code: one file, copied into the project, used by every layer.
+
+    setup    <root>   install the gate, the hooks and the AGENTS.md block (opt-in: needs the user's choice)
+    gate              is this pull request allowed into this base? (CI, required check)
+    pre-push          git hook: refuse a push to a long-lived branch
+    hook              Claude Code PreToolUse hook: refuse the shortcuts before they run
+    audit             what the gate cannot see: untagged releases, missing back-merges, stale branches
+    protect           print the GitHub rulesets; --apply creates or updates them
+    verify            read the rulesets back from GitHub and say whether the flow is really enforced
+
+Exit codes: 0 allowed / clean, 1 refused / findings, 2 usage or could-not-check (also "block" for a hook).
+A check that could not run is never reported as a pass. Python 3.9+, standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+DEFAULTS = {
+    "main": "main",
+    "develop": "develop",
+    "tag_prefix": "v",
+    # what may enter develop; add the prefixes your agents and bots use
+    "topic_prefixes": ["feature/", "fix/", "chore/", "docs/", "refactor/", "perf/", "test/", "ci/", "build/",
+                       "revert/", "dependabot/", "renovate/"],
+    # what may enter an open release or a support line: no features
+    "stabilise_prefixes": ["fix/", "chore/", "docs/", "test/", "ci/", "build/", "revert/"],
+    "approvals": 1,
+    "stale_days": 30,
+}
+PROJECT_DIR = ".github/git-flow"
+SCRIPT = f"{PROJECT_DIR}/gitflow.py"
+CONFIG = f"{PROJECT_DIR}/config.json"
+WORKFLOW = ".github/workflows/git-flow.yml"
+ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status posted by hand
+RULESET = "git-flow: "
+SEMVER = r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+BEGIN, END = "<!-- BEGIN:git-flow -->", "<!-- END:git-flow -->"
+
+
+class CannotCheck(Exception):
+    """The answer is unknown. Never a pass."""
+
+
+# --- git ------------------------------------------------------------------------------------------------
+
+def git(*args: str, cwd: Path | None = None) -> str:
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if r.returncode:
+        raise CannotCheck(f"git {' '.join(args)}: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def exists(ref: str, cwd: Path | None = None) -> bool:
+    return subprocess.run(["git", "rev-parse", "-q", "--verify", f"{ref}^{{commit}}"], cwd=cwd,
+                          capture_output=True).returncode == 0
+
+
+def remote_ref(branch: str, cwd: Path | None = None) -> str:
+    """The branch as origin has it. A stale local copy must not decide what may be released."""
+    ref = f"refs/remotes/origin/{branch}"
+    if not exists(ref, cwd):
+        raise CannotCheck(f"origin/{branch} not found — fetch it (CI needs fetch-depth: 0)")
+    return ref
+
+
+def revs(*args: str, cwd: Path | None = None) -> set[str]:
+    return set(git("rev-list", *args, cwd=cwd).split())
+
+
+def load_config(root: Path) -> dict:
+    p = root / CONFIG
+    if not p.is_file():
+        raise CannotCheck(f"{CONFIG} not found: this project has not opted in to git-flow")
+    return {**DEFAULTS, **json.loads(p.read_text(encoding="utf-8"))}
+
+
+def version(text: str) -> tuple[int, ...] | None:
+    m = re.fullmatch(SEMVER, text)
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def tags_on(ref: str, cfg: dict, cwd: Path | None = None) -> dict[tuple[int, ...], str]:
+    out = {}
+    for t in git("tag", "--merged", ref, cwd=cwd).split():
+        v = version(t[len(cfg["tag_prefix"]):]) if t.startswith(cfg["tag_prefix"]) else None
+        if v:
+            out[v] = t
+    return out
+
+
+def dotted(v: tuple[int, ...]) -> str:
+    return ".".join(map(str, v))
+
+
+# --- the rules ------------------------------------------------------------------------------------------
+
+def kind(branch: str, cfg: dict) -> str:
+    if branch in (cfg["main"], cfg["develop"]):
+        return "main" if branch == cfg["main"] else "develop"
+    for k in ("release", "hotfix", "support", "backmerge"):
+        if branch.startswith(k + "/"):
+            return k
+    return "topic" if branch.startswith(tuple(cfg["topic_prefixes"])) else "unknown"
+
+
+def protected(branch: str, cfg: dict) -> bool:
+    return kind(branch, cfg) in ("main", "develop", "release", "support")
+
+
+def smuggled(head: str, base: str, unreleased: list[str], allowed: list[str], cwd: Path | None) -> set[str]:
+    """Commits this pull request would add to `base` that already live on a branch `base` must not receive.
+    A cherry-pick has a new hash, so it passes; a branch cut from develop does not."""
+    exclude = [f"^{r}" for r in (base, *allowed)]
+    new = revs(head, *exclude, cwd=cwd)
+    clean = revs(head, *exclude, *[f"^{r}" for r in unreleased], cwd=cwd)
+    return new - clean
+
+
+def show(commits: set[str], cwd: Path | None) -> str:
+    some = [git("log", "-1", "--format=%h %s", c, cwd=cwd)[:80] for c in sorted(commits)[:3]]
+    return "; ".join(some) + (f"; and {len(commits) - 3} more" if len(commits) > 3 else "")
+
+
+def gate(base: str, head: str, head_ref: str, same_repo: bool, cfg: dict, cwd: Path | None = None) -> list[str]:
+    """Reasons to refuse. Empty: allowed."""
+    bk, hk = kind(base, cfg), kind(head, cfg)
+    main_n, dev_n, pre = cfg["main"], cfg["develop"], cfg["tag_prefix"]
+    if not exists(head_ref, cwd):
+        raise CannotCheck(f"{head_ref} not found")
+    no: list[str] = []
+
+    if bk in ("topic", "hotfix", "backmerge", "unknown"):
+        return no  # a stacked pull request: it is judged when it reaches a long-lived branch
+    main, dev = remote_ref(main_n, cwd), remote_ref(dev_n, cwd)
+
+    if bk == "main":
+        if hk not in ("release", "hotfix"):
+            return [f"only release/X.Y.Z and hotfix/X.Y.Z enter {main_n}. Point this pull request at {dev_n}."]
+        if not same_repo:
+            return [f"{head} comes from a fork: a release or hotfix is cut in this repository."]
+        v = version(head.split("/", 1)[1])
+        if v is None:
+            return [f"{head}: name it {hk}/X.Y.Z (semver, no '{pre}' prefix)."]
+        tags = tags_on(main, cfg, cwd)
+        if exists(f"refs/tags/{pre}{dotted(v)}", cwd):
+            no.append(f"{pre}{dotted(v)} is already released: pick the next version.")
+        missing = revs(main, f"^{head_ref}", cwd=cwd)
+        if missing:
+            no.append(f"{head} is missing {len(missing)} commit(s) already on {main_n} ({show(missing, cwd)}): "
+                      f"it would ship without them. Bring {main_n} in first"
+                      + (" with a backmerge/ pull request into the release." if hk == "release" else "."))
+        if tags:
+            last = max(tags)
+            if v <= last:
+                no.append(f"version {dotted(v)} is not above the last release {dotted(last)}.")
+            elif hk == "hotfix" and v[:2] != last[:2]:
+                no.append(f"a hotfix is a patch of {dotted(last)}: name it hotfix/{last[0]}.{last[1]}.{last[2] + 1}.")
+            if git("rev-parse", f"refs/tags/{tags[last]}^{{commit}}", cwd=cwd) != git("rev-parse", main, cwd=cwd):
+                no.append(f"the last merge on {main_n} was never tagged: every commit on {main_n} is a release. "
+                          f"Tag it before shipping the next one.")
+        elif hk == "hotfix":
+            no.append(f"no {pre}X.Y.Z tag on {main_n}: there is no release to fix.")
+        if hk == "hotfix":
+            s = smuggled(head_ref, main, [dev], [], cwd)
+            if s:
+                no.append(f"carries {len(s)} commit(s) from {dev_n} ({show(s, cwd)}). Cut the hotfix from {main_n} "
+                          f"and take the fix with git cherry-pick -x.")
+
+    elif bk == "develop":
+        if hk in ("release", "hotfix", "main", "support"):
+            no.append(f"{head} does not enter {dev_n} directly: after the tag, back-merge {main_n} through a "
+                      f"backmerge/X.Y.Z branch, so conflicts are solved off {main_n}.")
+        elif hk == "unknown":
+            no.append(f"branch name {head}: use one of {', '.join(cfg['topic_prefixes'])} or add the prefix to {CONFIG}.")
+        elif hk == "backmerge":
+            missing = revs(main, f"^{head_ref}", cwd=cwd)
+            if missing:
+                no.append(f"a back-merge must bring all of {main_n}; missing {show(missing, cwd)}.")
+
+    elif bk in ("release", "support"):
+        if not head.startswith((*cfg["stabilise_prefixes"], "backmerge/", "hotfix/")) or \
+                (hk == "hotfix" and bk == "release") or (hk == "backmerge" and bk == "support"):
+            no.append(f"{base} takes only {', '.join(cfg['stabilise_prefixes'])} "
+                      + ("and backmerge/" if bk == "release" else "and hotfix/")
+                      + f": anything else waits on {dev_n} for the next release.")
+        base_ref = remote_ref(base, cwd)
+        s = smuggled(head_ref, base_ref, [dev] if bk == "release" else [dev, main],
+                     [main] if bk == "release" else [], cwd)
+        if s:
+            no.append(f"carries {len(s)} commit(s) that {base} does not have ({show(s, cwd)}), so work from another "
+                      f"line would ship with it. Cut the branch from {base} and use git cherry-pick -x.")
+        if bk == "support" and hk == "hotfix":
+            v, tags = version(head.split("/", 1)[1]), tags_on(base_ref, cfg, cwd)
+            if v is None or not tags or v <= max(tags) or v[:2] != max(tags)[:2]:
+                no.append(f"{head} must be the next patch of {base}"
+                          + (f" (last: {dotted(max(tags))})." if tags else ", which has no release tag."))
+    return no
+
+
+def audit(cfg: dict, cwd: Path | None = None, now: float | None = None) -> list[str]:
+    main, dev = remote_ref(cfg["main"], cwd), remote_ref(cfg["develop"], cwd)
+    out: list[str] = []
+    tags = tags_on(main, cfg, cwd)
+    if tags:
+        tagged = {git("rev-parse", f"refs/tags/{t}^{{commit}}", cwd=cwd) for t in tags.values()}
+        first = tags[min(tags)]
+        line = git("rev-list", "--first-parent", main, f"^refs/tags/{first}", cwd=cwd).split()
+        loose = {c for c in line if c not in tagged}
+        if loose:
+            out.append(f"{cfg['main']}: {len(loose)} commit(s) with no release tag ({show(loose, cwd)})")
+    supports = git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/support", cwd=cwd).split()
+    known = set(tags.values()) | {t for b in supports for t in tags_on(b, cfg, cwd).values()}
+    stray = [t for t in git("tag", cwd=cwd).split() if t.startswith(cfg["tag_prefix"])
+             and version(t[len(cfg["tag_prefix"]):]) and t not in known]
+    if stray:
+        out.append(f"release tag(s) on a commit that is on neither {cfg['main']} nor a support line: {', '.join(stray)}")
+    refs = git("for-each-ref", "--format=%(refname) %(committerdate:unix)", "refs/remotes/origin", cwd=cwd)
+    branches = {}
+    for row in refs.splitlines():
+        name, when = row.rsplit(" ", 1)
+        branches[name[len("refs/remotes/origin/"):]] = int(when)
+    releases = [b for b in branches if b.startswith("release/")
+                and revs(f"refs/remotes/origin/{b}", f"^{main}", cwd=cwd)]
+    lost = revs(main, f"^{dev}", cwd=cwd)
+    for r in releases:  # Driessen's exception: a hotfix goes to the open release, and reaches develop with it
+        lost &= revs(main, f"^refs/remotes/origin/{r}", cwd=cwd)
+    if lost:
+        out.append(f"back-merge missing: {len(lost)} commit(s) on {cfg['main']} are in neither {cfg['develop']} nor "
+                   f"an open release ({show(lost, cwd)})")
+    if len(releases) > 1:
+        out.append(f"{len(releases)} releases open at once ({', '.join(sorted(releases))}): finish one first")
+    now = now or dt.datetime.now(dt.timezone.utc).timestamp()
+    for b, when in sorted(branches.items()):
+        days = int((now - when) // 86400)
+        if b != "HEAD" and not protected(b, cfg) and days > cfg["stale_days"]:
+            out.append(f"{b}: no commit for {days} days — merge it, split it or delete it")
+    return out
+
+
+# --- local layers: early, friendly, not the wall ----------------------------------------------------------
+
+def pre_push(lines: list[str], cfg: dict) -> list[str]:
+    no = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 4 or not parts[2].startswith("refs/heads/"):
+            continue
+        branch = parts[2][len("refs/heads/"):]
+        deleting, creating = not parts[1].strip("0"), not parts[3].strip("0")
+        if protected(branch, cfg) and not creating and not (deleting and kind(branch, cfg) == "release"):
+            no.append(f"{branch} changes only through a pull request. Push a topic branch instead.")
+    return no
+
+
+ENFORCEMENT = re.compile(r"(^|/)(\.github/(git-flow/|workflows/git-flow\.yml|CODEOWNERS)|CODEOWNERS$|"
+                         r"\.claude/settings(\.local)?\.json|\.husky/pre-push|\.githooks/pre-push)")
+
+
+def segments(command: str) -> list[list[str]]:
+    """The simple commands in a shell line, quotes respected. Best effort: this layer advises, GitHub decides."""
+    lex = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
+    lex.whitespace, lex.commenters, lex.whitespace_split = " \t\r", "", True
+    try:
+        tokens = list(lex)
+    except ValueError:  # an unclosed quote, a heredoc with an apostrophe
+        tokens = re.findall(r"[();<>|&\n]+|[^\s();<>|&]+", command)
+    out: list[list[str]] = [[]]
+    for t in tokens:
+        if t and not t.strip("();<>|&\n"):
+            out.append([])
+        else:
+            out[-1].append(t.lstrip("`$") if t[0:1] in "`$" else t)
+    found = []
+    for words in out:
+        while words and (re.fullmatch(r"\w+=.*", words[0], re.S) or
+                         words[0] in ("", "sudo", "env", "command", "exec", "time", "then", "do", "else", "{", "!")):
+            words = words[1:]
+        if not words:
+            continue
+        found.append(words)
+        if Path(words[0]).name in ("bash", "sh", "zsh", "eval"):
+            for a in words[1:]:
+                if " " in a:
+                    found += segments(a)
+    return found
+
+
+def hook_reasons(payload: dict, cfg: dict) -> list[str]:
+    tool, data = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        path = str(data.get("file_path") or data.get("notebook_path") or "")
+        if ENFORCEMENT.search(path):
+            return [f"{path} is part of the git-flow enforcement: the user changes it, not an agent."]
+        return []
+    if tool != "Bash":
+        return []
+    no: list[str] = []
+    cwd = Path(payload.get("cwd") or ".")
+    for w in segments(str(data.get("command", ""))):
+        prog, args = Path(w[0]).name, w[1:]
+        if prog == "git":
+            where = cwd
+            while args and args[0].startswith("-"):
+                if args[0] == "-C" and len(args) > 1:
+                    where = where / args[1]
+                if args[0] == "-c" and len(args) > 1 and args[1].lower().startswith("core.hookspath"):
+                    no.append("core.hooksPath is not overridden: the hooks are part of the flow.")
+                args = args[2:] if args[0] in ("-C", "-c", "--git-dir", "--work-tree") else args[1:]
+            if not args:
+                continue
+            sub, rest = args[0], args[1:]
+            if "--no-verify" in rest or (sub == "commit" and any(re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", a) and
+                                                                 not a.startswith("-m") for a in rest)):
+                no.append("--no-verify skips the checks: fix what they report.")
+            if sub == "config" and any(a.lower() == "core.hookspath" for a in rest) and "--get" not in rest \
+                    and ".githooks" not in rest:
+                no.append("core.hooksPath is not changed by an agent.")
+            try:
+                current = git("symbolic-ref", "--short", "-q", "HEAD", cwd=where)
+            except (CannotCheck, OSError):
+                current = ""
+            if sub in ("commit", "merge", "cherry-pick", "revert", "rebase") and protected(current, cfg) and \
+                    not {"--abort", "--quit", "--ff-only"} & set(rest):
+                no.append(f"you are on {current}: no commits there. Start a branch from it (git switch -c …).")
+            if sub == "push":
+                pos = [a for a in rest if not a.startswith("-")][1:]
+                if {"--mirror", "--all"} & set(rest):
+                    no.append("push one branch by name, not --all or --mirror.")
+                for spec in pos or ([current] if current else []):
+                    src, _, dst = spec.lstrip("+").partition(":")
+                    dst = (dst or src).replace("refs/heads/", "", 1)
+                    dst = current if dst == "HEAD" else dst
+                    k = kind(dst, cfg)
+                    gone = "--delete" in rest or "-d" in rest or (":" in spec and not src)
+                    if k in ("main", "develop") or (k in ("release", "support") and (
+                            spec.startswith("+") or any(a.startswith(("--force", "-f")) for a in rest))) or \
+                            (k == "support" and gone):
+                        no.append(f"{dst} changes only through a pull request: no push, force-push or delete.")
+        elif prog == "gh":
+            text = " ".join(args)
+            if args[:2] == ["pr", "merge"]:
+                if "--admin" in args:
+                    no.append("--admin merges past the rules. Wait for the checks and the review.")
+                if {"--squash", "-s", "--rebase", "-r"} & set(args):
+                    no.append("merge with --merge: a squash or rebase breaks the ancestry the back-merge relies on.")
+            write = any(re.fullmatch(r"(-X|--method)=?(POST|PUT|PATCH|DELETE)?", a, re.I) or
+                        re.fullmatch(r"-X(POST|PUT|PATCH|DELETE)", a, re.I) or
+                        a in ("-f", "-F", "--field", "--raw-field", "--input") for a in args)
+            if args[:1] == ["api"] and write and re.search(r"/rulesets|/protection|/git/refs|/merges\b", text):
+                no.append("the rules and the refs are not changed through the API by an agent.")
+            if args[:2] == ["repo", "edit"]:
+                no.append("repository settings are the user's to change.")
+        elif w[0].endswith("gitflow.py") or any(a.endswith("gitflow.py") for a in args[:2]):
+            if "--apply" in args:
+                no.append("protect --apply changes the repository's rules: the user runs it.")
+        if prog in ("rm", "mv", "sed", "tee", "cp", "truncate") and any(ENFORCEMENT.search(a) for a in args):
+            no.append("those files are the git-flow enforcement: the user changes them, not an agent.")
+    return list(dict.fromkeys(no))
+
+
+# --- the wall: GitHub rulesets ----------------------------------------------------------------------------
+
+def rulesets(cfg: dict) -> list[dict]:
+    n = int(cfg["approvals"])
+
+    def branch(name: str, refs: list[str], check: str, strict: bool, keep: bool) -> dict:
+        rules = [
+            {"type": "non_fast_forward"},
+            {"type": "pull_request", "parameters": {
+                "allowed_merge_methods": ["merge"], "required_approving_review_count": n,
+                "dismiss_stale_reviews_on_push": n > 0, "require_last_push_approval": n > 0,
+                "require_code_owner_review": n > 0, "required_review_thread_resolution": True}},
+            {"type": "required_status_checks", "parameters": {
+                "strict_required_status_checks_policy": strict, "do_not_enforce_on_create": True,
+                "required_status_checks": [{"context": c, "integration_id": ACTIONS_APP_ID}
+                                           for c in [f"git-flow ({check})", *cfg.get("required_checks", [])]]}},
+        ]
+        if keep:
+            rules.insert(0, {"type": "deletion"})
+        return {"name": RULESET + name, "target": "branch", "enforcement": "active", "bypass_actors": [],
+                "conditions": {"ref_name": {"include": [f"refs/heads/{r}" for r in refs], "exclude": []}},
+                "rules": rules}
+
+    return [
+        branch("main", [cfg["main"]], cfg["main"], True, True),
+        branch("develop", [cfg["develop"]], cfg["develop"], False, True),
+        branch("release", ["release/**/*", "release/*"], "release", True, False),
+        branch("support", ["support/**/*", "support/*"], "support", True, True),
+        {"name": RULESET + "tags", "target": "tag", "enforcement": "active", "bypass_actors": [],
+         "conditions": {"ref_name": {"include": [f"refs/tags/{cfg['tag_prefix']}*"], "exclude": []}},
+         "rules": [{"type": "deletion"}, {"type": "update"}, {"type": "non_fast_forward"}]},
+    ]
+
+
+def gh(path: str, method: str = "GET", body: dict | None = None):
+    cmd = ["gh", "api", "-X", method, path] + (["--input", "-"] if body is not None else [])
+    try:
+        r = subprocess.run(cmd, input=json.dumps(body) if body is not None else None, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise CannotCheck("the gh CLI is not installed") from None
+    if r.returncode:
+        raise CannotCheck(f"gh api {method} {path}: {(r.stderr or r.stdout).strip()[:300]}")
+    return json.loads(r.stdout) if r.stdout.strip() else None
+
+
+def compare(want: list[dict], have: list[dict]) -> list[str]:
+    """What the live rulesets lack. Extra strictness is fine."""
+    out, by_name = [], {h.get("name"): h for h in have}
+    for w in want:
+        h = by_name.get(w["name"])
+        if h is None:
+            out.append(f"ruleset '{w['name']}' does not exist")
+            continue
+        if h.get("enforcement") != "active":
+            out.append(f"'{w['name']}' is {h.get('enforcement')}, not active")
+        if "bypass_actors" not in h:
+            out.append(f"'{w['name']}': bypass list not visible to this token — not checked")
+        elif h["bypass_actors"]:
+            out.append(f"'{w['name']}' can be bypassed by {len(h['bypass_actors'])} actor(s): that is the shortcut")
+        cond = (h.get("conditions") or {}).get("ref_name") or {}
+        if not set(w["conditions"]["ref_name"]["include"]) <= set(cond.get("include") or []) or cond.get("exclude"):
+            out.append(f"'{w['name']}' does not cover {', '.join(w['conditions']['ref_name']['include'])}")
+        rules = {r["type"]: r.get("parameters") or {} for r in h.get("rules") or []}
+        for r in w["rules"]:
+            t, p = r["type"], r.get("parameters") or {}
+            if t not in rules:
+                out.append(f"'{w['name']}' lacks the {t} rule")
+                continue
+            got = rules[t]
+            if t == "pull_request":
+                if set(got.get("allowed_merge_methods") or ["merge", "squash", "rebase"]) != {"merge"}:
+                    out.append(f"'{w['name']}' allows squash or rebase merges")
+                if got.get("required_approving_review_count", 0) < p["required_approving_review_count"]:
+                    out.append(f"'{w['name']}' requires fewer than {p['required_approving_review_count']} approval(s)")
+                for k in ("dismiss_stale_reviews_on_push", "require_last_push_approval", "require_code_owner_review",
+                          "required_review_thread_resolution"):
+                    if p[k] and not got.get(k):
+                        out.append(f"'{w['name']}': {k} is off")
+            if t == "required_status_checks":
+                live = {(c["context"], c.get("integration_id")) for c in got.get("required_status_checks") or []}
+                for c in p["required_status_checks"]:
+                    if (c["context"], c["integration_id"]) not in live:
+                        out.append(f"'{w['name']}' does not require '{c['context']}' from GitHub Actions")
+                if p["strict_required_status_checks_policy"] and not got.get("strict_required_status_checks_policy"):
+                    out.append(f"'{w['name']}' accepts a branch that is behind its base")
+    return out
+
+
+def verify(repo: str, cfg: dict) -> list[str]:
+    info = gh(f"repos/{repo}")
+    have = [gh(f"repos/{repo}/rulesets/{r['id']}") for r in gh(f"repos/{repo}/rulesets?per_page=100")]
+    out = compare(rulesets(cfg), have)
+    if info.get("default_branch") != cfg["develop"]:
+        out.append(f"default branch is {info.get('default_branch')}, not {cfg['develop']}: new pull requests point "
+                   f"at the wrong base and 'Closes #n' does nothing on {cfg['develop']}")
+    if info.get("allow_merge_commit") is False:
+        out.append("merge commits are disabled in the repository settings: nothing could be merged")
+    return out
+
+
+def protect(repo: str, cfg: dict) -> list[str]:
+    live = {r["name"]: r["id"] for r in gh(f"repos/{repo}/rulesets?per_page=100")}
+    done = []
+    for w in rulesets(cfg):
+        if w["name"] in live:
+            gh(f"repos/{repo}/rulesets/{live[w['name']]}", "PUT", w)
+        else:
+            gh(f"repos/{repo}/rulesets", "POST", w)
+        done.append(w["name"])
+    return done
+
+
+# --- setup ------------------------------------------------------------------------------------------------
+
+def agents_block(cfg: dict) -> str:
+    m, d, t = cfg["main"], cfg["develop"], cfg["tag_prefix"]
+    return f"""{BEGIN}
+# Git: this project uses git-flow
+
+- `{m}` is production: every commit on it is a tagged release. `{d}` is where work is integrated.
+- Start every task from an up-to-date `origin/{d}`, on its own branch ({', '.join('`' + p + '`' for p in cfg['topic_prefixes'][:4])}…),
+  in its own worktree when several agents work at once. The pull request's base is `{d}`, never `{m}`.
+- Only `release/X.Y.Z` (cut from `{d}`) and `hotfix/X.Y.Z` (cut from `{m}`) enter `{m}`. After the merge:
+  tag `{t}X.Y.Z`, then back-merge `{m}` into `{d}` through `backmerge/X.Y.Z`.
+- Merge commits only: no squash, no rebase merge, no force-push on a long-lived branch.
+- A fix needed on another line is moved with `git cherry-pick -x`, never by merging `{d}` down.
+- A refusal from the gate, a hook or GitHub is answered by fixing the branch. No `--no-verify`, no `--admin`, no
+  edit to `{PROJECT_DIR}/`, the workflow, the hooks or the rulesets: if a rule looks wrong, stop and ask the user.
+
+Procedures: the `git-flow` skill. The rules as code: `{SCRIPT}`.
+{END}
+"""
+
+
+def confined(root: Path, rel: str) -> Path:
+    p = root / rel
+    if root.resolve() not in p.resolve().parents:
+        raise SystemExit(f"refused: {rel} resolves outside the project (a symlink on the way)")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def chosen(root: Path, user_said: str) -> dict:
+    """What the user decided. On a dev-flow project it is already in meta.json, and only dev-flow writes that file."""
+    meta = root / ".workflow" / "meta.json"
+    if not meta.is_file():
+        if not user_said.strip():
+            raise SystemExit("--user-said is missing: git-flow is the user's choice")
+        return {"user_said": user_said.strip()}
+    d = (json.loads(meta.read_text(encoding="utf-8")).get("stack_config") or {}).get("git_flow") or {}
+    if d.get("model") != "git-flow":
+        raise SystemExit("meta.json does not record git-flow as the user's choice. Ask, then: python3 "
+                         "dev-flow/scripts/git_flow.py decide <root> --model git-flow --user-said \"<their words>\"")
+    return {k: d[k] for k in ("main", "develop", "user_said") if d.get(k)}
+
+
+def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
+    notes = []
+    existing = root / CONFIG
+    if existing.is_file():
+        cfg = {**cfg, **json.loads(existing.read_text(encoding="utf-8"))}  # a re-run never loosens what was chosen
+    settings = confined(root, ".claude/settings.json")
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
+    except ValueError as e:
+        raise SystemExit(f"{settings} is not valid JSON ({e}): fix it, nothing was written")
+
+    dst = confined(root, SCRIPT)
+    if Path(__file__).resolve() != dst.resolve():
+        shutil.copyfile(__file__, dst)
+    confined(root, CONFIG).write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    flow = (assets / "git-flow.yml").read_text(encoding="utf-8")
+    confined(root, WORKFLOW).write_text(flow, encoding="utf-8")
+
+    entries = data.setdefault("hooks", {}).setdefault("PreToolUse", [])
+    if not any("gitflow.py" in h.get("command", "") for e in entries for h in e.get("hooks", [])):
+        entries.append({"matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit", "hooks": [{
+            "type": "command", "command": f'python3 -I "$CLAUDE_PROJECT_DIR/{SCRIPT}" hook', "timeout": 10,
+            "onFailure": "block"}]})
+        settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    husky = (root / ".husky").is_dir()
+    hook = confined(root, ".husky/pre-push" if husky else ".githooks/pre-push")
+    line = f"python3 -I {SCRIPT} pre-push || exit 1"
+    text = hook.read_text(encoding="utf-8") if hook.exists() else "#!/usr/bin/env sh\n"
+    if line not in text:
+        # git feeds the refs on stdin once: this line goes first, before anything that would read them
+        head, _, tail = text.partition("\n") if text.startswith("#!") else ("#!/usr/bin/env sh", "", text)
+        hook.write_text(f"{head}\n{line}\n{tail}", encoding="utf-8")
+    hook.chmod(0o755)
+    if not husky:
+        notes.append("each clone enables the git hook once: git config core.hooksPath .githooks")
+
+    agents = confined(root, "AGENTS.md")
+    text = agents.read_text(encoding="utf-8") if agents.exists() else ""
+    block = agents_block(cfg)
+    if BEGIN in text and END in text:
+        text = text[:text.index(BEGIN)] + block.rstrip("\n") + text[text.index(END) + len(END):]
+    else:
+        text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + block
+    agents.write_text(text, encoding="utf-8")
+
+    if owners:
+        co = confined(root, ".github/CODEOWNERS")
+        text = co.read_text(encoding="utf-8") if co.exists() else ""
+        # last match wins in CODEOWNERS, so these go at the end
+        rows = [f"{p} {' '.join(owners)}" for p in
+                ("/.github/", "/.claude/", "/.husky/", "/.githooks/", "/AGENTS.md")]
+        add = [r for r in rows if r not in text.splitlines()]
+        if add:
+            co.write_text((text.rstrip("\n") + "\n" if text else "") + "\n".join(add) + "\n", encoding="utf-8")
+    elif cfg["approvals"]:
+        notes.append("no --owners: nobody is asked to review a change to the enforcement files")
+
+    notes.append(f"nothing is enforced yet: merge these files into {cfg['develop']}, make it the default branch, "
+                 "then the user runs `protect --apply` and `verify`")
+    return notes
+
+
+# --- cli --------------------------------------------------------------------------------------------------
+
+def report(problems: list[str], ok: str) -> int:
+    for p in problems:
+        print(f"✗ {p}")
+    if not problems:
+        print(f"✓ {ok}")
+    return 1 if problems else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("setup")
+    s.add_argument("root", type=Path)
+    s.add_argument("--user-said", default="", help="the user's own words; only without .workflow/meta.json")
+    s.add_argument("--main", default=DEFAULTS["main"])
+    s.add_argument("--develop", default=DEFAULTS["develop"])
+    s.add_argument("--approvals", type=int, default=1, help="0 only when nobody else can approve")
+    s.add_argument("--owners", nargs="*", default=[], help="@user or @org/team reviewing the enforcement files")
+    s.add_argument("--prefix", action="append", default=[], help="extra topic prefix, e.g. claude/")
+    s.add_argument("--check", action="append", default=[], help="another required CI job, e.g. ci")
+    g = sub.add_parser("gate")
+    g.add_argument("--base", required=True)
+    g.add_argument("--head", required=True)
+    g.add_argument("--head-ref")
+    g.add_argument("--same-repo", choices=["true", "false"], default="true")
+    for name in ("pre-push", "hook", "audit"):
+        sub.add_parser(name).add_argument("rest", nargs="*")
+    for name in ("protect", "verify"):
+        p = sub.add_parser(name)
+        p.add_argument("--repo", required=True, help="owner/name")
+        if name == "protect":
+            p.add_argument("--apply", action="store_true")
+    a = ap.parse_args(argv)
+
+    try:
+        if a.cmd == "setup":
+            cfg = {**DEFAULTS, "main": a.main, "develop": a.develop, "approvals": a.approvals,
+                   "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check, **chosen(a.root, a.user_said)}
+            for n in setup(a.root, cfg, a.owners, Path(__file__).resolve().parent.parent / "assets"):
+                print(f"• {n}")
+            return 0
+        root = Path(__file__).resolve().parents[2]
+        if not (root / CONFIG).is_file():
+            root = Path(git("rev-parse", "--show-toplevel"))
+        cfg = load_config(root)
+        if a.cmd == "gate":
+            return report(gate(a.base, a.head, a.head_ref or f"refs/remotes/origin/{a.head}",
+                               a.same_repo == "true", cfg), f"{a.head} → {a.base}")
+        if a.cmd == "pre-push":
+            return report(pre_push(sys.stdin.read().splitlines(), cfg), "git-flow: push allowed")
+        if a.cmd == "hook":
+            no = hook_reasons(json.load(sys.stdin), cfg)
+            if no:
+                print("git-flow: " + " ".join(no), file=sys.stderr)
+            return 2 if no else 0
+        if a.cmd == "audit":
+            return report(audit(cfg), "releases tagged, back-merges done, no stale branch")
+        if a.cmd == "protect":
+            if not a.apply:
+                print(json.dumps(rulesets(cfg), indent=2))
+                return 0
+            for name in protect(a.repo, cfg):
+                print(f"✓ {name}")
+        return report(verify(a.repo, cfg), "enforced by GitHub, with no bypass")
+    except (CannotCheck, ValueError, KeyError) as e:
+        print(f"NOT CHECKED: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

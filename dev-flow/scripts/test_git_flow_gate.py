@@ -1,0 +1,94 @@
+"""Tests for git_flow.py, git_flow_gate.py and the door in update_meta.py. Temp directories only.
+
+    cd dev-flow/scripts && python3 -m unittest test_git_flow_gate -v
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import git_flow_gate as gate  # noqa: E402
+import meta_io  # noqa: E402
+import update_meta  # noqa: E402
+from phases import PHASES  # noqa: E402
+
+
+class Case(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        (self.root / ".workflow").mkdir()
+        self.path = self.root / ".workflow" / "meta.json"
+        # the gates that come first are answered, so what is refused here is refused by this one
+        self.path.write_text(json.dumps({
+            "phase": "design_extracted", "stack": {"framework": "expo-rn", "data_residency": "none"},
+            "wireframes": {"skipped": True, "reason": "not under test here"}}))
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def decide(self, *a: str) -> int:
+        return subprocess.run([sys.executable, str(HERE / "git_flow.py"), "decide", str(self.root), *a],
+                              capture_output=True, text=True).returncode
+
+    def meta(self) -> dict:
+        return json.loads(self.path.read_text())
+
+    def door(self, now: str, to: str) -> str:
+        return update_meta.gate_refusal(self.root, self.meta(), PHASES.index(now), PHASES.index(to), now, to) or ""
+
+    def install(self) -> None:
+        for f in gate.INSTALLED:
+            (self.root / f).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / f).write_text("x")
+
+
+class Decide(Case):
+    def test_records_the_words_and_keeps_the_digest_valid(self) -> None:
+        self.assertEqual(self.decide("--model", "git-flow", "--user-said", "git flow", "--develop", "dev"), 0)
+        d = self.meta()["stack_config"]["git_flow"]
+        self.assertEqual((d["model"], d["develop"], d["user_said"]), ("git-flow", "dev", "git flow"))
+        self.assertFalse(meta_io.edited_outside(self.meta()))
+
+    def test_needs_words_and_never_assumes_git_flow(self) -> None:
+        self.assertNotEqual(self.decide("--model", "free"), 0)
+        self.assertNotEqual(self.decide("--model", "free", "--user-said", " "), 0)
+        self.assertNotEqual(self.decide("--model", "git-flow", "--assumed", "large"), 0)
+        self.assertEqual(self.decide("--model", "free", "--assumed", "autonomous run"), 0)
+        self.assertTrue(gate.verify(self.root, self.meta())[0])
+
+    def test_free_does_not_switch_off_an_installed_git_flow(self) -> None:
+        self.install()
+        self.assertNotEqual(self.decide("--model", "free", "--user-said", "libero"), 0)
+
+
+class Door(Case):
+    WHAT = "between git-flow and free"
+
+    def test_the_first_code_needs_the_choice(self) -> None:
+        for to in ("monorepo_initialized", "scaffolded", "page_generated"):
+            self.assertIn(self.WHAT, self.door("design_extracted", to), to)
+        self.decide("--model", "free", "--user-said", "liberi")
+        self.assertNotIn(self.WHAT, self.door("design_extracted", "scaffolded"))
+
+    def test_an_older_project_is_not_stopped(self) -> None:
+        for now, to in (("scaffolded", "module_added"), ("monorepo_initialized", "scaffolded")):
+            self.assertNotIn("git-flow", self.door(now, to))
+
+    def test_a_chosen_git_flow_must_be_installed_from_the_first_page(self) -> None:
+        self.decide("--model", "git-flow", "--user-said", "git flow")
+        self.assertNotIn("git-flow installed", self.door("design_extracted", "scaffolded"))
+        self.assertIn("git-flow installed", self.door("scaffolded", "page_generated"))
+        self.install()
+        self.assertNotIn("git-flow installed", self.door("scaffolded", "page_generated"))
+
+
+if __name__ == "__main__":
+    unittest.main()

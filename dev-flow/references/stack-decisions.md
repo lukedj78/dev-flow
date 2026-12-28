@@ -57,6 +57,31 @@ it (`ui_library_gate.py`). There is no opt-out: a web UI has a library, and some
 
 **Where the data lives — asked in the same decision, never deferred.** Once the bundle is agreed, ask the four questions in `references/eu-data-sovereignty.md` §The four questions: (a) does the product process data of people in the EU? (b) which sensitive categories — identity documents, tax, health, biometrics, minors, financial? (c) do customers or sectors impose residency (public administration, healthcare, finance)? (d) must exposure to the US CLOUD Act be avoided? Record them with `scripts/data_residency.py decide` — it writes `stack.data_residency` (`"eu"` | `"eu-sovereign"` | `"none"`), `compliance.data_categories` and the answers. Then, when residency is not `"none"`, walk the bundle through the reference's service table and **propose, for each service, its EU region and the European alternative** — the user picks; the defaults stay available. `set-phase scaffolded` refuses an undecided residency; it never refuses a provider. A service with no EU option is **flagged in the sub-processor register with its transfer basis, and the work goes on**.
 
+### How the project uses Git — git-flow or free, asked before the scaffold (a gate since 2026-12-26)
+
+Every project, any stack. `prd-from-idea` asks it next to the tracker; if it was not asked there, ask it here, once,
+with `AskUserQuestion`:
+
+> **Come lavoriamo su Git: Git flow o liberi?**
+> - **Git flow**: `main` è solo produzione, il lavoro si raccoglie su `develop` con le pull request, release e hotfix
+>   hanno la loro strada. Controlli che non si aggirano.
+> - **Liberi**: nessuna regola imposta. Un branch per attività e pull request su `main`, come sempre.
+
+Put the recommended one first, with its reason in the description. **Git flow** when the brief shows versioned
+releases, store releases, client acceptance before going live, more than one version supported, or several people or
+agents working at once. **Free** for a web app published at every merge, a prototype, a solo project: the author of
+git-flow gives the same advice (`git-flow/references/model.md`).
+
+Record it: `python3 dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`.
+It writes `stack_config.git_flow`. In an autonomous run take **free** with `--assumed "<why>"` and list it among the
+assumptions; git-flow is never assumed.
+
+**Enforced:** `update_meta.py` refuses the first phase with code (`monorepo_initialized` / `scaffolded`) without the
+choice, and, when it is git-flow, refuses `page_generated` and later until the gate is installed: right after the
+scaffold is committed, run the `git-flow` skill's setup. A project scaffolded before this question existed is not
+stopped; it can choose later by asking for git-flow. Going from free to git-flow is one command and one pull request;
+the way back is a reviewed pull request.
+
 ### Topology policy — app first, monorepo next, agent-only for the rare case
 
 ⚠️ **At init, if the shape is not specified, ASK. Do not derive it.** This is a blocking question,
