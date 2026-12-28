@@ -546,6 +546,9 @@ the repository — a supplier's region, a contract, a commercial decision — or
 size. Then the work does not wait on a list: it goes back to the spec through
 `prd-from-idea/references/scope-check.md`, because the specification was incomplete.
 
+**With git-flow, into `develop`**, a level 3 caused only by a criterion for the human eye does not wait: it is merged and
+listed for the release. Money, personal data, the database and product rules always wait (`git-flow/SKILL.md` §Who merges).
+
 Recorded as `meta.json#spec_review.level`. The level **never** bumps `phase` and never blocks a
 gate: it decides who presses merge.
 

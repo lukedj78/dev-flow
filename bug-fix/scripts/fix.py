@@ -11,8 +11,8 @@
     fix.py setup   --checks lint [--checks e2e …] --user-said "…" [--max-logic 120] [--delicate GLOB …]
 
 `setup` writes `.github/bug-fix.json`, the user's standing yes to merges without them. It is read from the base branch,
-so a pull request cannot change the rule that judges it. Without that file nothing is merged. Only `gh api` and git are
-used. Stdlib only.
+so a pull request cannot change the rule that judges it. Without that file nothing is merged. The pull request is always
+on GitHub; the bug is where `meta.json#tracker.provider` says (GitHub, Jira, Linear), and N is 12 or ABC-12. Stdlib only.
 """
 from __future__ import annotations
 
@@ -55,13 +55,23 @@ def git(*args: str, check: bool = True) -> str:
     return r.stdout
 
 
+def moved(b: tr.Tracker, n, step: str) -> str:
+    """The issue follows the work. When it cannot, the work is still done: say what is left, never fail for it."""
+    try:
+        b.move(n, step)
+    except (Refused, RuntimeError) as e:
+        return f". {tr.ref(n)} has to be moved to {step.replace('_', ' ')} by hand: {e}"
+    return ""
+
+
 # --- the bug --------------------------------------------------------------------------------------------------
 def claim(t: tr.Tracker, n: int) -> dict:
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
-        raise Refused(f"#{n} is not in the agents' lane: not triaged, waiting for a person, or already taken")
+        raise Refused(f"{tr.ref(n)} is not in the agents' lane: not triaged, waiting for a person, or already taken")
     t.add(n, [t.ensure(DOING, "1d76db")])
-    return row
+    note = moved(t, n, "in_progress")
+    return {**row, "note": note[2:]} if note else row
 
 
 def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
@@ -71,18 +81,18 @@ def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
         t.say(n, {"kind": "dropped"}, text)
         t.add(n, [t.ensure(AGAIN, "c5def5")])
         t.drop(n, i, [DOING])
-        return f"#{n} back in the agents' lane for one more agent"
+        return f"{tr.ref(n)} back in the agents' lane for one more agent" + moved(t, n, "todo")
     if not ask:
-        raise Refused(f"two agents could not fix #{n}: pass --ask with the one question that would unblock it")
+        raise Refused(f"two agents could not fix {tr.ref(n)}: pass --ask with the one question that would unblock it")
     if tr.EMAIL.search(ask):
         raise Refused("--ask holds an email address")
     mine = t.own_comment(n, kind="severity")
     if not mine:
-        raise Refused(f"#{n} was never triaged")
+        raise Refused(f"{tr.ref(n)} was never triaged")
     t.say(n, {**mine[1], "decide": ask}, f"{mine[0]['body'].split(chr(10), 1)[1]}\n\n{text}\n\n**?** {ask}")
     t.add(n, [t.ensure(tr.CONFIRM, "d93f0b")])
     t.drop(n, i, [DOING, AGAIN] + [t.priority_label(p) for p in tr.PRIORITY.values()])
-    return f"#{n} waits for the user: {ask}"
+    return f"{tr.ref(n)} waits for the user: {ask}" + moved(t, n, "todo")
 
 
 # --- the proof ------------------------------------------------------------------------------------------------
@@ -157,17 +167,18 @@ class Pull:
             raise
         return json.loads(base64.b64decode(got["content"]))
 
-    def bugs(self) -> list:
-        body = re.sub(r"<!--.*?-->", "", self.pr.get("body") or "", flags=re.S)
-        return [int(x) for x in re.findall(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", body, re.I)]
+    def bugs(self, b: tr.Tracker) -> list:
+        return b.closes(re.sub(r"<!--.*?-->", "", self.pr.get("body") or "", flags=re.S))
 
 
 def hit(path: str, globs) -> str | None:
     return next((g for g in globs if fnmatch.fnmatch(path.lower(), g.lower())), None)
 
 
-def gate(t: tr.Tracker, n: int) -> tuple[str, list]:
-    """('merge' | 'fix' | 'review' | 'user', reasons). `fix` and `review` are an agent's work, `user` is not."""
+def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None) -> tuple[str, list]:
+    """('merge' | 'fix' | 'review' | 'user', reasons). `fix` and `review` are an agent's work, `user` is not.
+    `t` is GitHub, where the pull request is; `b` is where the bugs are, when that is somewhere else."""
+    b = b or t
     p = Pull(t, n)
     cfg = p.file(CONFIG) or {}
     user, review, fix = [], [], []
@@ -180,16 +191,16 @@ def gate(t: tr.Tracker, n: int) -> tuple[str, list]:
     if flow and p.base == flow.get("main", "main"):
         user.append(f"it goes to {p.base}: with git-flow that is a release, and a release is the user's")
 
-    bugs = p.bugs()
+    bugs = p.bugs(b)
     if len(bugs) != 1:
-        fix.append("the description must close exactly one issue (`Closes #n`): one bug, one pull request")
+        fix.append("the description must close exactly one issue (`Closes #12`, or `Closes ABC-12`): one bug, one pull request")
     else:
-        i = t.issue(bugs[0])
-        mine = t.own_comment(bugs[0], kind="severity")
+        i = b.issue(bugs[0])
+        mine = b.own_comment(bugs[0], kind="severity")
         if tr.CONFIRM in tr.names_of(i):
-            user.append(f"#{bugs[0]} still waits for the user's answer")
+            user.append(f"{tr.ref(bugs[0])} still waits for the user's answer")
         elif not mine:
-            fix.append(f"#{bugs[0]} was never triaged (`bug-triage`)")
+            fix.append(f"{tr.ref(bugs[0])} was never triaged (`bug-triage`)")
 
     logic, weak, delicate, changed = 0, [], [], t.pages(f"pulls/{n}/files")
     for f in changed:
@@ -259,18 +270,22 @@ def checks(t: tr.Tracker, sha: str) -> list:
         page += 1
 
 
-def merge(t: tr.Tracker, n: int) -> str:
-    verdict, why = gate(t, n)
+def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None) -> str:
+    b = b or t
+    verdict, why = gate(t, n, b)
     if verdict != "merge":
         raise Refused(f"not mergeable by an agent ({verdict}): " + "; ".join(why))
     p = Pull(t, n)
     method = "merge" if p.file(".github/git-flow/config.json") else (p.file(CONFIG) or {}).get("method", "squash")
     # `sha` makes GitHub refuse if anyone pushed after the gate read it
     got = t.api("PUT", f"repos/{t.repo}/pulls/{n}/merge", {"sha": p.sha, "merge_method": method})
-    bug = p.bugs()[0]
-    i = t.api("GET", f"repos/{t.repo}/issues/{bug}")
-    t.drop(bug, i, [DOING, AGAIN])
-    return f"pull request {n} merged into {p.base} as {got['sha'][:9]}; now watch the checks on {p.base}"
+    bug = p.bugs(b)[0]
+    left = moved(b, bug, "done")
+    try:
+        b.drop(bug, b.any_issue(bug), [DOING, AGAIN])
+    except (Refused, RuntimeError) as e:   # the merge is done: never report it as failed
+        left += f". {tr.ref(bug)} keeps the label {DOING!r}: {e}"
+    return f"pull request {n} merged into {p.base} as {got['sha'][:9]}; now watch the checks on {p.base}{left}"
 
 
 def setup(root: Path, checks_: list, words: str, max_logic: int, delicate: list, method: str) -> str:
@@ -290,7 +305,7 @@ def main(argv=None) -> int:
     c = {}
     for name in ("claim", "drop", "review", "gate", "merge"):
         c[name] = sub.add_parser(name)
-        c[name].add_argument("number", type=int)
+        c[name].add_argument("number", type=tr.issue_id if name in ("claim", "drop") else int)
         c[name].add_argument("--repo", required=True)
     c["drop"].add_argument("--text-file", required=True)
     c["drop"].add_argument("--ask", metavar="QUESTION")
@@ -313,11 +328,13 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         meta = a.root / ".workflow" / "meta.json"
-        t = tr.Tracker(getattr(a, "repo", None) or "", json.loads(meta.read_text("utf-8")) if meta.exists() else {})
+        meta = json.loads(meta.read_text("utf-8")) if meta.exists() else {}
+        t = tr.Tracker(getattr(a, "repo", None) or "", meta)
+        bugs = lambda: tr.tracker(t.repo, meta)  # noqa: E731  only the commands that read a bug need its credentials
         if a.cmd == "claim":
-            print(json.dumps(claim(t, a.number), ensure_ascii=False, indent=1))
+            print(json.dumps(claim(bugs(), a.number), ensure_ascii=False, indent=1))
         elif a.cmd == "drop":
-            print(drop(t, a.number, tr.text_of(a.text_file), a.ask))
+            print(drop(bugs(), a.number, tr.text_of(a.text_file), a.ask))
         elif a.cmd == "prove":
             if a.pr and not a.repo:
                 raise Refused("--pr needs --repo")
@@ -330,16 +347,17 @@ def main(argv=None) -> int:
                 if pull.sha != got["sha"]:
                     raise Refused(f"pull request {a.pr} is at {pull.sha[:9]}: push this commit first")
                 pull.say(got, f"`{a.run}`: ✗ → ✓ ({', '.join(a.tests)})")
+                print("".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())).lstrip(". "))
         elif a.cmd == "review":
             pull = Pull(t, a.number)
             pull.say({"kind": "review", "sha": pull.sha, "verdict": a.verdict},
                      f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
-            print(f"recorded on {pull.sha[:9]}")
+            print(f"recorded on {pull.sha[:9]}" + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
         elif a.cmd == "gate":
-            verdict, why = gate(t, a.number)
+            verdict, why = gate(t, a.number, bugs())
             print(verdict + "\n" + "\n".join(f"- {x}" for x in why))
         elif a.cmd == "merge":
-            print(merge(t, a.number))
+            print(merge(t, a.number, bugs()))
         else:
             print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method))
     except Refused as e:
