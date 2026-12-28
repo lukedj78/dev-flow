@@ -38,6 +38,7 @@ What a bump means here:
   - A P0 or a P1 that nobody had taken stopped every fix going on. Now a P1 stops nobody while there is a free place, and otherwise only the least urgent fix makes room, and a request to pause ends when its reason does.
   - Two reports with the same key, opened in the same second, became two issues: GitHub's list shows a new one some seconds late. `file` now reads the numbers just before its own.
   - A bug found on a trial branch was recorded as one of `develop`, and stopped the release. `apply` refuses a commit that is not in `develop`.
+  - Three finished fixes waiting for a review stopped every other one. Now they leave their place, and `claim` says when a more urgent bug has nobody.
   - A fix can be paused before anything is written (`--branch none`). A key with spaces is refused with one that fits. The report names the questions answered in the last day.
   - Rules that were missing: two bugs in one report, one bug in several places, personal data in the text, slowness and its cause, a narrow security hole, an unstable test that came with a recent merge.
 - **`check_eve_state.py` and `check_capability.py` did not start on Python 3.9**, the one macOS ships. Neither had a test there; the first has one now.

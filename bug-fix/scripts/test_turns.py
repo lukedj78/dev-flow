@@ -144,6 +144,23 @@ class Turns:
         self.claim(self.bug("P3"))
         self.assertTrue(self.turn(low)[0])   # full now: the P3 is the one that stops
 
+    def test_a_finished_fix_leaves_its_place(self):
+        self.slots(1)
+        a, b, c = self.bug("P2"), self.bug("P2"), self.bug("P2")
+        self.claim(a)
+        turns.closing(self.t, a)
+        self.claim(b)
+        turns.closing(self.t, b)
+        with self.assertRaisesRegex(tr.Refused, "finish those first"):   # two that nobody reviews are enough
+            self.claim(c)
+
+    def test_a_claim_says_what_comes_first(self):
+        self.slots(3)
+        low, high = self.bug("P3"), self.bug("P1")
+        rows = {r["number"]: r for r in tr.ready(self.t)}
+        self.assertIn(f"{tr.ref(high)} (P1) comes first", turns.room(rows[low], [self.t], self.root))
+        self.assertEqual(turns.room(rows[high], [self.t], self.root), "")
+
     def test_a_dead_fix_makes_no_room(self):
         self.slots(3)
         live, dead = self.bug("P2"), self.bug("P3")
@@ -192,8 +209,8 @@ class Turns:
         low, top = self.bug("P3"), self.bug("P1")
         self.claim(low)
         turns.closing(self.t, low)
-        with self.assertRaisesRegex(tr.Refused, "starts when one ends"):
-            self.claim(top)
+        self.claim(top)
+        self.assertFalse(self.has(low, tr.PAUSED))
         self.assertEqual(self.turn(low), (True, "almost done: finish it"))
 
     def test_two_fixes_on_the_same_file(self):

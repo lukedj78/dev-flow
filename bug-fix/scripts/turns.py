@@ -76,6 +76,12 @@ def never_waits(row: dict, git_flow: bool) -> bool:
     return row["priority"] == "P0" or git_flow and row["where"] == "production" and row["severity"] in tr.SERIOUS
 
 
+def full(working: list, limit: int) -> bool:
+    """A fix that only misses its review or its merge leaves its place to another one, but they must not pile up either."""
+    busy = [w for w in working if not w.asked]
+    return len([w for w in busy if not w.closing]) >= limit or len(busy) >= 2 * limit
+
+
 def room(row: dict, boards: list, root: Path) -> str:
     """Refused when the bug has to wait. When somebody has to make room for it, they are asked to."""
     git_flow = tr.flow_of(root) is not None
@@ -87,8 +93,12 @@ def room(row: dict, boards: list, root: Path) -> str:
                                  "and it still is: take the next one")
     busy = [w for w in working if not w.asked]
     limit = slots(root)
-    if urgent or len(busy) < limit:
+    if urgent:
         return ""
+    if not full(working, limit):
+        first = next((r for r in tr.in_order([r for b in boards for r in tr.ready(b)])
+                      if r["priority"] < "P2" and r["priority"] < row["priority"] and r["number"] != row["number"]), None)
+        return f"{tr.ref(first['number'])} ({first['priority']}) comes first and nobody has it: `claim` it too" if first else ""
     if row["priority"] == "P1":
         # never the one that is almost done, and never the same one twice
         free = [w for w in busy if w.priority > "P1" and not (w.closing or w.rested or w.urgent)]
@@ -140,7 +150,7 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
     others = [w for w in working if w.n != n and not w.asked]
     if me.asked and not me.urgent:
         held = any(me.files & w.files and w.place() < me.place() for w in others)
-        if waiting or held or len(others) >= slots(root):
+        if waiting or held or full(others, slots(root)):
             return False, "a more urgent bug needs the place. Commit, push, then `pause`"
         t.drop(n, me.i, [tr.PAUSED])   # who asked is done already
         me.asked = False
@@ -165,7 +175,7 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
         free = [w for w in working if w.priority > row["priority"] and not (w.urgent or w.closing or w.rested and not now)
                 and (w.n == n or not quiet(w.i))]
         last = max(free, key=lambda w: (w.asked, w.priority, w.severity, tr.age(w.n), str(w.n)), default=None)
-        if not now and len([w for w in working if not w.asked]) < slots(root):
+        if not now and not full(working, slots(root)):
             note += f". {name}: there is a place for it, `claim` it as well"
         elif last and last.n == n:
             return False, (f"{name}. If you can start another agent, have it `claim {row['number']}` and go on. If somebody else "
