@@ -77,6 +77,9 @@ def claim(t: tr.Tracker, n: int) -> dict:
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
         raise Refused(f"{tr.ref(n)} is not in the agents' lane: not triaged, waiting for a person, or already taken")
+    if row["kind"] == "security" and row["where"] != "unreleased" and not tr.is_private(n) and tr.code_is_public(t):
+        raise Refused(f"{tr.ref(n)} is a hole users have, and the code is public now: its branch would show it. Tell the user, and "
+                      "move it first (bug-triage/references/security.md)")
     t.add(n, [t.ensure(DOING, "1d76db")])
     note = moved(t, n, "in_progress")
     return {**row, "note": note[2:]} if note else row

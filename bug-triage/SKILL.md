@@ -55,8 +55,8 @@ bug in the queue, `stop N`.
 
 1. **Is it a bug?** A question is yours to answer (below). A feature request gets the repository's own label (`other`): with
    `scrum` it passes the scope check and goes to the backlog, without it stays there, labelled.
-2. **Is it a security hole?** Nothing about it goes on a public issue, a comment that confirms it included. On public code it
-   lives in a private repository, where these same steps go on: `references/security.md`.
+2. **Is it a security hole?** In a private repository, the normal case, it is a bug like the others, and these steps go on. Only
+   on public code nothing about it goes on the issue, not even a comment that confirms it: `references/security.md`.
 3. **Is it already there?** A customer, the tester and the check of the published version tell the same bug in different
    words, with different keys: search open and closed issues for the symptom, the page and the error text, and compare
    causes, not titles. Same cause as an open
@@ -97,13 +97,17 @@ you write down: a cosmetic error on the payment page is S4 and P2.
 
 It never waits for somebody to notice it. `queue` lists it, after the bugs.
 
-1. **The documents answer it**: `answer N --text-file F --source docs/PRD.md:41`, in words the reporter understands. The script
-   quotes that line and closes the issue. The code says what the app does, not what it should: an answer from the code alone
-   is for "how does it work", never for "is this right?". If the document and the app disagree, it is a bug.
-2. **Nothing written does**: `answer N --ask "<the question, and what you would do>"`. The user is asked once. With them there, ask
-   at once.
+1. **Look where the rule would be written, in this order**: `.workflow/PRD.md`, then the acceptance criteria of the issues, then
+   the tests. The first two answer: `answer N --text-file F --source .workflow/PRD.md:41`, or `--source "#12" --quote "<its
+   sentence>"`, in words the reporter understands. The script checks the line, quotes it and closes the issue. The code and the
+   tests say what the app does today, not what it should: enough for "how does it work", never for "is this right?". If the PRD
+   and the app disagree, it is a bug.
+2. **Only the tests say it, two sources disagree, or nothing does**: `answer N --ask "<the question, what you would do, and why>"`,
+   with what the tests show today. The user is asked once. With them there, ask at once.
 3. **They answered** (in words, or by removing `triage: to confirm`): the rule goes into the PRD first, through
-   `prd-from-idea` in revise mode, then `answer` with that line and `--user-said`. If the app does not follow the rule, open the bug.
+   `prd-from-idea` in revise mode, then `answer` with that line and `--user-said`. The PRD is the only place for the product's
+   rules, so the same question is not asked twice. Just before writing it, `visibility`: on public code (exit 3) a rule that
+   outsiders must not read goes elsewhere, `references/security.md`. If the app does not follow the rule, open the bug.
    At night, with no right to push, leave it in the queue: the report says what is missing.
 
 ## The second agent

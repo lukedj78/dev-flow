@@ -169,7 +169,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 183,
+      "skill_md_lines": 187,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -349,7 +349,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 242,
+      "skill_md_lines": 245,
       "bundle": "dist/git-flow.skill"
     },
     {

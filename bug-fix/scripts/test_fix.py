@@ -363,6 +363,16 @@ class TheBug(Gate):
         with self.assertRaises(tr.Refused):
             fix.claim(self.t, 1)
 
+    def test_a_hole_in_a_repository_that_was_opened_is_not_started(self):
+        row = {"number": 1, "kind": "security", "where": "production", "severity": "S1"}
+        self.t.drop(1, self.hub.issue, [fix.DOING])
+        with mock.patch.object(tr, "ready", return_value=[row]), mock.patch.object(tr, "code_is_public", return_value=True) as public:
+            with self.assertRaisesRegex(tr.Refused, "public now"):
+                fix.claim(self.t, 1)
+            self.assertNotIn(fix.DOING, tr.names_of(self.hub.issue))
+            public.return_value = False
+            fix.claim(self.t, 1)
+
     def test_one_more_agent_then_the_user(self):
         self.assertIn("one more agent", fix.drop(self.t, 1, "tried x"))
         fix.claim(self.t, 1)

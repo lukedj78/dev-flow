@@ -82,8 +82,8 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
 - **The night test** (`release-testing`), two hours before the triage, so what it files is decided the same night: Issues
   write, Contents read, and what the app needs to start, with test accounts. On a day with nothing merged it stops.
 - **The nightly security review** (`app-security`), three hours before the triage: Contents read with the whole history, Issues
-  write, Commit statuses write, and on public code the private repository (`references/security.md`). Read only. **On a public
-  repository it cannot run on GitHub Actions**, whose log is public: the workflow stops there and says so. When it has read
+  write, Commit statuses write. Read only. (Public code only: also the private repository of `references/security.md`, and not on
+  GitHub Actions, whose log is public: the workflow stops there and says so.) When it has read
   something it runs `triage.py reviewed`, and the triage's report opens with when it ran and how long it took, never with what
   it found; no trace of it is said too. Measured on two real changes, one agent: 18 seconds and
   about 77,000 tokens on a small one, 63 seconds and about 107,000 on one of 33 files; a whole day read at once, not yet.
@@ -92,7 +92,7 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
 - **Token.** Triage: Issues read and write, Contents read; no push, no admin. On GitHub Actions the generated workflow
   has exactly that, so "triage never touches code" is a fact. Where the job acts as the user (Claude's scheduled
   tasks), it is only an instruction in the prompt: branch protection is what holds.
-- **Security reports** of a public repository: the job also needs Issues read and write on the private one
+- **Public code only**, security reports: the job also needs Issues read and write on the private one
   (`references/security.md`). On GitHub Actions it does without, and says so.
 - **Reproducing** happens on a local build or a preview with test accounts. No production credentials in the job.
 - `BUG_TRIAGE_UNATTENDED` keeps an honest agent from answering for the user. It is not a lock.
