@@ -97,16 +97,17 @@ you write down: a cosmetic error on the payment page is S4 and P2.
 
 It never waits for somebody to notice it. `queue` lists it, after the bugs.
 
-1. **Look where the rule would be written, in this order**: `.workflow/PRD.md`, then the acceptance criteria of the issues, then
-   the tests. The first two answer: `answer N --text-file F --source .workflow/PRD.md:41`, or `--source "#12" --quote "<its
+1. **Look where the rule would be written**: `triage.py sources` lists the documents this project has, in order (the PRD first, then
+   decisions, design, screens, test books), then the acceptance criteria of the issues of its sprint. Who wins when two disagree:
+   `references/rules.md`. Cite the line: `answer N --text-file F --source .workflow/PRD.md:41`, or `--source "#12" --quote "<its
    sentence>"`, in words the reporter understands. The script checks the line, quotes it and closes the issue. The code and the
-   tests say what the app does today, not what it should: enough for "how does it work", never for "is this right?". If the PRD
+   tests say what the app does today, not what it should: enough for "how does it work", never for "is this right?". If the documents
    and the app disagree, it is a bug.
-2. **Only the tests say it, two sources disagree, or nothing does**: `answer N --ask "<the question, what you would do, and why>"`,
+2. **Only the tests say it, the order does not settle it, or nothing does**: `answer N --ask "<the question, what you would do, and why>"`,
    with what the tests show today. The user is asked once. With them there, ask at once.
-3. **They answered** (in words, or by removing `triage: to confirm`): the rule goes into the PRD first, through
-   `prd-from-idea` in revise mode, then `answer` with that line and `--user-said`. The PRD is the only place for the product's
-   rules, so the same question is not asked twice. Just before writing it, `visibility`: on public code (exit 3) a rule that
+3. **They answered** (in words, or by removing `triage: to confirm`): the rule goes first into the official document that owns it, where its
+   topic already is (normally the PRD, through `prd-from-idea` in revise mode), with one line that says when, why and from which issue:
+   `references/rules.md` §A new rule. Then `answer` with that line and `--user-said`. Never a separate file. Just before writing it, `visibility`: on public code (exit 3) a rule that
    outsiders must not read goes elsewhere, `references/security.md`. If the app does not follow the rule, open the bug.
    At night, with no right to push, leave it in the queue: the report says what is missing.
 
@@ -127,7 +128,7 @@ not a meeting. `triage.py ready` lists it, worst first, for the agent that fixes
 
 **The user's lane** is for what an agent has no right or no way to decide. A bug is *delicate* when:
 
-- **the right behaviour is not written anywhere**: not in the PRD, the code, the tests or an old issue, and the two
+- **the right behaviour is not written anywhere**: not in the project's documents (`sources`), the code, the tests or an old issue, and the two
   candidates are different products, not different wordings;
 - the fix **changes the rules** of payments, sign-in, permissions or personal data. A typo on the payment page does not;
 - data was **lost, exposed or written wrong** and has to be repaired, or people have to be told;

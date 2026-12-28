@@ -22,6 +22,7 @@
     triage.py answer  N --repo O/N --ask "the question, and what I would do"   nothing written says it: the user decides
     triage.py hold    N --repo O/N                       security: a person looks at it, nothing is said in public
     triage.py confirm N --repo O/N (--user-said "…" | --on-github) [--severity S2] [--priority P1]
+    triage.py sources --repo O/N                         the documents where this project writes its rules, in order
     triage.py ready   --repo O/N [--json] [--urgent]     the agents' lane: what a fix can start on, by priority; only P0 and P1
     triage.py doing   --repo O/N                         taken by a fix and not finished
     triage.py blockers --repo O/N                        what stops a release; exit 3 when there is something (reads only)
@@ -67,7 +68,19 @@ PUBLISH = "fix: ready to publish"  # a security fix that waits, private, for the
 # the first one that fits, in this order; what each means is in SKILL.md
 KINDS = ("security", "data", "performance", "interface", "function")
 TAG = re.compile(r"(kind|area)\s*(?:::?|/)\s*(.+)", re.I)
-TEST = re.compile(r"(^|/)(tests?|__tests__|e2e|spec)/|[._-](test|spec)\.|(^|/)test_", re.I)
+TEST = re.compile(r"(^|/)(tests?|__tests__|e2e|spec)/|[._-](test|spec)\.|(^|/)test_|\.results\.json$", re.I)
+GUESS = re.compile(r"\bAssumed:|\bneeds a human:|<TBD", re.I)   # how dev-flow marks what nobody has decided
+# where a project writes its rules, and what each document decides: references/rules.md
+DOCUMENTS = (
+    (r"\.workflow/PRD\.md", "what the product does: stories, acceptance criteria, non-goals, scope changes"),
+    (r"\.workflow/founder/founder-playbook\.md", "what the founder locked (§18); the rest is in the PRD"),
+    (r"(\.workflow/decisions|docs/adr)/.+\.md", "one decision each, with its reason"),
+    (r"\.workflow/DESIGN\.md", "how it looks"),
+    (r"docs/wireframes/(screen-inventory|page-argument)\.md", "which screens there are, for whom, in which states; what the public page says"),
+    (r"docs/compliance/.+\.md", "personal data: what is kept, for how long, who receives it"),
+    (r"docs/test-book/product\.md", "the expected results, from the requirements"),
+    (r"docs/test-book/.+\.md", "the expected results of one sprint or release, as they were then"),
+)
 AREA = re.compile(r"[^\W_]+(?:-[^\W_]+)*")
 COLORS = {"S1": "b60205", "S2": "d93f0b", "S3": "fbca04", "S4": "c5def5"}
 EVIDENCE = ("reproduced", "logs", "code")
@@ -530,6 +543,19 @@ def is_question(t: Tracker, i: dict) -> bool:
     return t.question_label().lower() in have and t.bug_label().lower() not in have and not t.severity_of(i)
 
 
+def documents(root: Path) -> list:
+    """The ones this project has, in the order they are asked: (path, what it decides)."""
+    r = subprocess.run(["git", "-C", str(root), "ls-files"], capture_output=True, text=True)
+    left, out = r.stdout.splitlines(), []
+    for pattern, decides in DOCUMENTS:
+        mine = [x for x in left if re.fullmatch(pattern, x)]
+        left = [x for x in left if x not in mine]
+        # the last decision and the last sprint first: 0010 after 0009, sprint-10 after sprint-9
+        out += [(x, decides) for x in sorted(mine, key=lambda x: [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", x)],
+                                             reverse=True)]
+    return out
+
+
 def cited(source: str, root: Path, t: Tracker | None = None, quote: str | None = None) -> str:
     """The line an answer rests on, read here and not retyped: from a file git already has, or from another issue. On public
     code a rule nobody outside may read is `private`: the answer says that it follows a rule, not which."""
@@ -567,6 +593,8 @@ def cited(source: str, root: Path, t: Tracker | None = None, quote: str | None =
         raise Refused(f"{source} is empty")
     if EMAIL.search(quote):
         raise Refused(f"{source} holds an email address")
+    if GUESS.search(quote):
+        raise Refused(f"{source} is a guess nobody has confirmed: --ask, and once they answer write their words in its place")
     return quote
 
 
@@ -1172,6 +1200,7 @@ def main(argv=None) -> int:
     c.add_argument("--json", action="store_true")
     c.add_argument("--urgent", action="store_true", help="only P0 and P1")
     cmd("doing", False)
+    cmd("sources", False)
     cmd("visibility", False)
     cmd("blockers", False)
     c = cmd("reviewed", False)
@@ -1244,6 +1273,9 @@ def main(argv=None) -> int:
             for x in [] if a.json else rows:
                 print(f"{x['severity']} · {x['priority']}\t{ref(x['number'])}\t{x['where']}"
                       f"{', fixed in develop' if x['fixed_in_develop'] else ''}{', paused' if x.get('paused') else ''}\t{x['title']}")
+        elif a.cmd == "sources":
+            print("\n".join(f"{p}\t{decides}" for p, decides in documents(a.root))
+                  or "none of dev-flow's documents: the README and what docs/ has, then the issues")
         elif a.cmd == "file":
             print(file(t, a.title, text_of(a.body_file), a.key, a.security, a.published))
         elif a.cmd == "apply":

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -108,6 +110,38 @@ class Base(unittest.TestCase):
 
     def queued(self):
         return {k: [i["number"] for i in v] for k, v in tr.queue(self.t).items()}
+
+
+class Documents(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        subprocess.run(["git", "init", "-q", d.name], check=True)
+
+    def write(self, *files, text="Returns within 30 days\n"):
+        for f in files:
+            (self.root / f).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / f).write_text(text)
+        subprocess.run(["git", "-C", str(self.root), "add", "-A"], check=True)
+
+    def test_the_ones_the_project_has_in_order(self):
+        self.assertEqual(tr.documents(self.root), [])
+        self.write("docs/test-book/sprint-9.md", "docs/test-book/sprint-10.md", "docs/test-book/product.md", "docs/adr/0002-b.md",
+                   "docs/adr/0001-a.md", ".workflow/DESIGN.md", ".workflow/PRD.md", "docs/test-book/sprint-9.results.json", "README.md")
+        self.assertEqual([p for p, _ in tr.documents(self.root)], [
+            ".workflow/PRD.md", "docs/adr/0002-b.md", "docs/adr/0001-a.md", ".workflow/DESIGN.md", "docs/test-book/product.md",
+            "docs/test-book/sprint-10.md", "docs/test-book/sprint-9.md"])
+
+    def test_what_answers_and_what_does_not(self):
+        self.write("docs/test-book/product.md", "docs/test-book/product.results.json")
+        self.assertEqual(tr.cited("docs/test-book/product.md:1", self.root), "Returns within 30 days")
+        with self.assertRaisesRegex(tr.Refused, "what the app does today"):
+            tr.cited("docs/test-book/product.results.json:1", self.root)
+        for guess in ("- Assumed: 30 days — because the brief is silent", "Returns: <TBD — needs user input>", "needs a human: returns"):
+            self.write(".workflow/PRD.md", text=guess + "\n")
+            with self.assertRaisesRegex(tr.Refused, "nobody has confirmed"):
+                tr.cited(".workflow/PRD.md:1", self.root)
 
 
 class TheRule(Base):
