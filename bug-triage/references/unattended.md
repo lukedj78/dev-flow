@@ -7,7 +7,7 @@
    decided issue leaves the queue, one being examined is refused to a second run for two hours (`start`), and a second `apply` changes
    nothing.
 3. **The second agent** is a subagent of the triage run, or a new session: the job must be allowed to start one.
-4. **The fix** starts from `ready` (`bug-fix/references/unattended.md`), an hour after the triage. A separate job.
+4. **The fix** starts from `ready` (`bug-fix/references/unattended.md`), an hour after the triage, and right after one that left a P0 or a P1. A separate job.
 5. **The user** reads one summary, answers the delicate ones, and from there works on it live with an agent.
 
 ## The guided step: ask once, in every project
@@ -25,7 +25,7 @@ any tracker (GitHub, Jira, Linear).
 Then one question, in the user's language, with your recommendation first:
 
 > **Attivo i lavori automatici sui bug?** Girerebbero su **<dove>**, ogni notte verso le 2: un agente classifica i bug,
-> anche a ogni nuova issue e appena chi l'ha segnalata risponde, e un altro li corregge. *E ogni notte un agente prova l'app in sviluppo come un cliente e
+> anche a ogni nuova issue e appena chi l'ha segnalata risponde, e un altro li corregge, di notte oppure subito quando il bug è urgente. *E ogni notte un agente prova l'app in sviluppo come un cliente e
 > apre le issue, così i bug saltano fuori subito e non il giorno della release: è il lavoro più caro, perché avvia l'app e la usa,
 > ma se in giornata non è cambiato niente si ferma subito. E ogni notte un agente rilegge le
 > novità cercando falle di sicurezza: è uno solo, di solito
@@ -46,7 +46,7 @@ each project**; a yes given elsewhere, or silence, is not one. Record the words:
 
 ```bash
 python3 <skills>/bug-triage/scripts/jobs.py decide --answer yes --jobs triage,fix,test,board \
-    --where <claude|github-actions|…> --at 02:07 --tz Europe/Rome --user-said "<their words>"      # --no-new-issues: only the fixed hour
+    --where <claude|github-actions|…> --at 02:07 --tz Europe/Rome --user-said "<their words>"      # --no-new-issues: only the fixed hour; --no-urgent: fixes only at night
 python3 <skills>/bug-triage/scripts/jobs.py decide --answer later --until "<what has to happen>" --user-said "…"
 ```
 
@@ -69,7 +69,8 @@ paste a secret) is one message with the link and the exact values.
    yes holds, and `status` keeps naming it.
 3. **Run each once, now, and read the run**: it found the skill, read the queue, could start a second agent, ended with
    the report. A job nobody has seen work is not created.
-4. **`jobs.py created --job triage --ref <link> --on schedule --on new-issue`**, only for the triggers that exist. Then commit
+4. **`jobs.py created --job triage --ref <link> --on schedule --on new-issue`**, only for the triggers that exist
+   (`--job fix`: `schedule`, `urgent`). Then commit
    `.github/bug-jobs.json`, together with `bug-fix.json` when that is new.
 5. Tell the user in two lines: what runs when, and the link where they can switch it off.
 

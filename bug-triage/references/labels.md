@@ -14,6 +14,7 @@ An issue shows where it is without opening it. The repository's own spelling win
 | `kind: …` | what sort of bug (below) | — |
 | `area: …` | which part of the app | — |
 | `fix: in progress` | an agent is fixing it | that agent, or the next run of the fixes |
+| `fix: paused` | with `fix: in progress`: asked to make room for a more urgent one. Alone: stopped, with its branch in the comment | the next run of the fixes, when there is a place |
 | `fix: second try` | one agent gave up, another one starts from its notes | the next run of the fixes |
 | `duplicate` | same bug as another issue | closed once a second agent agrees |
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """fix.py — what a bug fix must show before an agent may merge it, held by code.
 
-    fix.py claim   N  --repo O/N                          take a bug from the agents' lane; prints its decision
+    fix.py claim   N  --repo O/N                          take a bug from the agents' lane; prints its decision. Refused: no place
+    fix.py turn    N  --repo O/N [--files F [F …]]        between two steps: go on, or exit 3 and why to stop. F: what the fix changes
+    fix.py pause   N  --repo O/N --branch B --text-file F  make room: the branch stays, the bug goes back to the lane
     fix.py prove   --base origin/develop --tests T [T …] --run "pnpm vitest run T" [--pr P --repo O/N]
                                                           the test fails without the fix and passes with it
     fix.py review  P  --repo O/N --verdict ok|rules|no --text-file F      the second agent's reading of the diff
@@ -14,7 +16,7 @@ A security hole (`sec:12`) is fixed in private and shown to nobody before the us
     fix.py publish sec:12 --repo O/N --user-said "…"       the yes: now push, and open a pull request that does not say why
     fix.py gate|merge P --private sec:12                   the same gate, with the bug and its marks read in private
 
-    fix.py setup   --checks lint [--checks e2e …] --user-said "…" [--max-logic 120] [--delicate GLOB …]
+    fix.py setup   --checks lint [--checks e2e …] --user-said "…" [--max-logic 120] [--delicate GLOB …] [--at-once 3]
 
 `setup` writes `.github/bug-fix.json`, the user's standing yes to merges without them. It is read from the base branch,
 so a pull request cannot change the rule that judges it. Without that file nothing is merged. The pull request is always
@@ -34,6 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import triage as tr  # noqa: E402  (vendored from bug-triage, lint_skills.py keeps the two equal)
+import turns  # noqa: E402
 
 Refused = tr.Refused
 DOING, AGAIN = tr.DOING, "fix: second try"
@@ -73,16 +76,28 @@ def moved(b: tr.Tracker, n, step: str) -> str:
 
 
 # --- the bug --------------------------------------------------------------------------------------------------
-def claim(t: tr.Tracker, n: int) -> dict:
+def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path(".")) -> dict:
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
         raise Refused(f"{tr.ref(n)} is not in the agents' lane: not triaged, waiting for a person, or already taken")
     if row["kind"] == "security" and row["where"] != "unreleased" and not tr.is_private(n) and tr.code_is_public(t):
         raise Refused(f"{tr.ref(n)} is a hole users have, and the code is public now: its branch would show it. Tell the user, and "
                       "move it first (bug-triage/references/security.md)")
+    made = turns.room(row, boards or [t], root)
+    turns.take(t, n, row.get("files") or [])
     t.add(n, [t.ensure(DOING, "1d76db")])
-    note = moved(t, n, "in_progress")
-    return {**row, "note": note[2:]} if note else row
+    t.drop(n, t.any_issue(n), [tr.PAUSED])
+    note = "; ".join(x for x in (made, moved(t, n, "in_progress")[2:]) if x)
+    return {**row, "note": note} if note else row
+
+
+def boards_of(t: tr.Tracker, meta: dict) -> list:
+    """Everywhere a fix can be going on: a private one takes a place too."""
+    try:
+        other = tr.tracker(t.code, meta) if isinstance(t, tr.Vault) else tr.vault_of(t)
+    except (Refused, RuntimeError):
+        other = None
+    return [x for x in (t, other) if x]
 
 
 def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
@@ -91,7 +106,7 @@ def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
     if AGAIN not in have and not ask:
         t.say(n, {"kind": "dropped"}, text)
         t.add(n, [t.ensure(AGAIN, "c5def5")])
-        t.drop(n, i, [DOING])
+        t.drop(n, i, [DOING, tr.PAUSED])
         return f"{tr.ref(n)} back in the agents' lane for one more agent" + moved(t, n, "todo")
     if not ask:
         raise Refused(f"two agents could not fix {tr.ref(n)}: pass --ask with the one question that would unblock it")
@@ -102,7 +117,7 @@ def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
         raise Refused(f"{tr.ref(n)} was never triaged")
     t.say(n, {**mine[1], "decide": ask}, f"{mine[0]['body'].split(chr(10), 1)[1]}\n\n{text}\n\n**?** {ask}")
     t.add(n, [t.ensure(tr.CONFIRM, "d93f0b")])
-    t.drop(n, i, [DOING, AGAIN] + [t.priority_label(p) for p in tr.PRIORITY.values()])
+    t.drop(n, i, [DOING, AGAIN, tr.PAUSED] + [t.priority_label(p) for p in tr.PRIORITY.values()])
     return f"{tr.ref(n)} waits for the user: {ask}" + moved(t, n, "todo")
 
 
@@ -325,19 +340,20 @@ def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | Non
     bug = p.bugs(b)[0]
     left = moved(b, bug, "done")
     try:
-        b.drop(bug, b.any_issue(bug), [DOING, AGAIN, tr.PUBLISH])
+        b.drop(bug, b.any_issue(bug), [DOING, AGAIN, tr.PAUSED, tr.PUBLISH])
     except (Refused, RuntimeError) as e:   # the merge is done: never report it as failed
         left += f". {tr.ref(bug)} keeps the label {DOING!r}: {e}"
     return f"pull request {n} merged into {p.base} as {got['sha'][:9]}; now watch the checks on {p.base}{left}"
 
 
-def setup(root: Path, checks_: list, words: str, max_logic: int, delicate: list, method: str) -> str:
+def setup(root: Path, checks_: list, words: str, max_logic: int, delicate: list, method: str,
+          at_once: int = turns.AT_ONCE) -> str:
     path = root / CONFIG
     if path.exists():
         raise Refused(f"{CONFIG} exists: change it in a pull request the user merges")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"auto_merge": True, "user_said": words, "checks": checks_, "max_logic_lines": max_logic,
-                                "delicate": delicate, "method": method}, ensure_ascii=False, indent=2) + "\n",
+                                "delicate": delicate, "method": method, "at_once": at_once}, ensure_ascii=False, indent=2) + "\n",
                     encoding="utf-8")
     return f"{CONFIG} written. It counts once the user has merged it into the base branch"
 
@@ -346,13 +362,16 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = {}
-    for name in ("claim", "drop", "review", "publish", "gate", "merge"):
+    for name in ("claim", "turn", "pause", "drop", "review", "publish", "gate", "merge"):
         c[name] = sub.add_parser(name)
         c[name].add_argument("number", type=int if name in ("gate", "merge") else tr.issue_id)
         c[name].add_argument("--repo", required=True)
         if name in ("gate", "merge"):
             c[name].add_argument("--private", type=tr.issue_id, metavar="sec:N", help="the security bug it fixes")
     c["publish"].add_argument("--user-said", required=True)
+    c["turn"].add_argument("--files", nargs="+", default=[])
+    c["pause"].add_argument("--branch", required=True)
+    c["pause"].add_argument("--text-file", required=True, help="what was found, what is done, what comes next")
     c["drop"].add_argument("--text-file", required=True)
     c["drop"].add_argument("--ask", metavar="QUESTION")
     c["review"].add_argument("--verdict", required=True, choices=("ok", "rules", "no"))
@@ -369,6 +388,7 @@ def main(argv=None) -> int:
     s.add_argument("--user-said", required=True)
     s.add_argument("--max-logic", type=int, default=120)
     s.add_argument("--delicate", action="append", default=[], metavar="GLOB")
+    s.add_argument("--at-once", type=int, default=turns.AT_ONCE, help="fixes going on together")
     s.add_argument("--method", choices=("squash", "merge", "rebase"), default="squash")
     for p in (*c.values(), *[sub.choices[x] for x in ("prove", "setup")]):
         p.add_argument("--root", type=Path, default=Path("."))
@@ -386,7 +406,17 @@ def main(argv=None) -> int:
             raise Refused("--private needs --repo")
         bugs = lambda: tr.holder(t.repo, meta, secret)  # noqa: E731  only the commands that read a bug need its credentials
         if a.cmd == "claim":
-            print(json.dumps(claim(bugs(), a.number), ensure_ascii=False, indent=1))
+            b = bugs()
+            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root), ensure_ascii=False, indent=1))
+        elif a.cmd == "turn":
+            b = bugs()
+            go, why = turns.turn(b, a.number, boards_of(b, meta), a.root, a.files)
+            print(why)
+            return 0 if go else 3
+        elif a.cmd == "pause":
+            b = bugs()
+            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch)
+            print(f"{tr.ref(a.number)} paused, back in the lane with its branch" + moved(b, a.number, "todo"))
         elif a.cmd == "drop":
             print(drop(bugs(), a.number, tr.text_of(a.text_file), a.ask))
         elif a.cmd == "prove":
@@ -400,11 +430,14 @@ def main(argv=None) -> int:
                   "Read it: it must fail for the bug, not for an import or a missing file.")
             if secret:
                 note(bugs(), secret, got, f"`{a.run}`: ✗ → ✓ ({', '.join(a.tests)})")
+                turns.closing(bugs(), secret)
             elif a.pr:
                 pull = Pull(t, a.pr)
                 if pull.sha != got["sha"]:
                     raise Refused(f"pull request {a.pr} is at {pull.sha[:9]}: push this commit first")
                 pull.say(got, f"`{a.run}`: ✗ → ✓ ({', '.join(a.tests)})")
+                for n in pull.bugs(bugs()):
+                    turns.closing(bugs(), n)
                 print("".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())).lstrip(". "))
         elif a.cmd == "review" and secret:
             b, sha = bugs(), git("-C", str(a.root), "rev-parse", "HEAD").strip()
@@ -425,7 +458,7 @@ def main(argv=None) -> int:
         elif a.cmd == "merge":
             print(merge(t, a.number, bugs(), secret))
         else:
-            print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method))
+            print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method, a.at_once))
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2

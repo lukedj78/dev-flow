@@ -226,7 +226,7 @@ class Jira(Elsewhere):
 
     @property
     def known(self) -> dict:
-        names = [tr.CONFIRM, tr.INFO, tr.BUSY, tr.DOING, "fix: second try", CLOSED, *map(self.severity_label, tr.PRIORITY),
+        names = [tr.CONFIRM, tr.INFO, tr.BUSY, tr.DOING, tr.PAUSED, "fix: second try", CLOSED, *map(self.severity_label, tr.PRIORITY),
                  *map(self.priority_label, tr.PRIORITY.values())]
         return {self.slug(x).lower(): x for x in names}
 

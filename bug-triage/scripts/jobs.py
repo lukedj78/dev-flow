@@ -48,7 +48,7 @@ PROMPTS = {
     "triage": "Use the `bug-triage` skill on the queue of `{repo}`, unattended: put `BUG_TRIAGE_UNATTENDED=1` in front "
               "of every script it runs. If the queue is empty, say so and stop. Never push code. Finish with the report.",
     "fix": "Use the `bug-fix` skill on `{repo}`, unattended: put `BUG_TRIAGE_UNATTENDED=1` in front of every script it "
-           "runs. If the agents' lane is empty and no issue is left `fix: in progress`, say so and stop. At most 5 bugs, worst first, on the branch names the "
+           "runs. If the agents' lane is empty and no issue is left `fix: in progress`, say so and stop. At most 5 bugs, by priority, on the branch names the "
            "skill gives (`fix/…`, `hotfix/…`). Merge only what `fix.py merge` accepts: the user's standing yes is "
            "`.github/bug-fix.json` on the base branch. Finish with the report and the pull requests that wait for me.",
     "board": "Use the `scrum` skill on `{repo}`, unattended, by its `references/unattended.md`. Change only the tracker, "
@@ -67,6 +67,10 @@ FALLBACK = (" If the skill is not among yours, clone {source} outside the reposi
 EVENTS = {"github": "issue opened, and issue comment created where the scheduler has it (references/schedulers.md)",
           "jira": "a Jira Automation rule, work item created or commented, that calls this job (references/schedulers.md)",
           "linear": "Linear's issue and comment created events, where the scheduler listens to it (references/schedulers.md)"}
+
+
+AFTER_TRIAGE = ("the end of a triage that leaves a P0 or a P1 in the lane (`triage.py ready --urgent`), where the scheduler can start "
+                "one job from another (references/schedulers.md)")
 
 
 SECRETS = {"jira": ["JIRA_EMAIL", "JIRA_API_TOKEN"], "linear": ["LINEAR_API_KEY"]}
@@ -154,7 +158,9 @@ def names(jobs) -> str:
 
 
 def wanted(record: dict, job: str) -> set:
-    return {"schedule"} | ({"new-issue"} if job == "triage" and record.get("new_issues") else set())
+    """`urgent` is asked for since the fixes can start after a triage: a yes given before does not cover it."""
+    return ({"schedule"} | ({"new-issue"} if job == "triage" and record.get("new_issues") else set())
+            | ({"urgent"} if job == "fix" and record.get("urgent") else set()))
 
 
 def todo(root: Path) -> str | None:
@@ -181,7 +187,7 @@ def todo(root: Path) -> str | None:
 
 def decide(root: Path, answer: str, words: str, where: str | None = None, at: str | None = None, tz: str | None = None,
            new_issues: bool = True, until: str | None = None, jobs: list | None = None,
-           when: dict | None = None) -> str:
+           when: dict | None = None, urgent: bool | None = None) -> str:
     words = tr.said(words)
     if tr.EMAIL.search(words):
         raise Refused("the words hold an email address, and this file is committed: leave it out")
@@ -208,7 +214,11 @@ def decide(root: Path, answer: str, words: str, where: str | None = None, at: st
             raise Refused("--at HH:MM and --tz (Europe/Rome) are missing: the hour the user said yes to")
         old = load(root) if (root / RECORD).exists() else {}
         # what exists stays recorded, unless it runs somewhere else now or at another hour
-        record.update(new_issues=new_issues, where=where, at=at, tz=tz, when=when or {})
+        if urgent is None:   # a yes given before this trigger existed does not cover it
+            urgent = bool(old.get("urgent")) if "fix" in old.get("jobs", []) else True
+        # with no triage during the day nothing urgent can come up between two nights
+        urgent = urgent and new_issues and {"triage", "fix"} <= set(jobs)
+        record.update(new_issues=new_issues, urgent=urgent, where=where, at=at, tz=tz, when=when or {})
         record["created"] = {job: ref for job, ref in (old.get("created") or {}).items()
                              if job in jobs and old["tz"] == tz and times(old, job) == times(record, job)
                              and (old["where"] == where or job == "live")}
@@ -237,7 +247,8 @@ def show(root: Path, repo: str) -> list:
         out.append({
             "job": job, "name": f"{NAME[job]} {repo}", "where": r["where"], "repository": repo,
             "cron": f"CRON_TZ={r['tz']} {cron}",
-            "also_on": EVENTS.get(tracker, "issue created") if "new-issue" in wanted(r, job) else None,
+            "also_on": EVENTS.get(tracker, "issue created") if "new-issue" in wanted(r, job) else
+                       AFTER_TRIAGE if "urgent" in wanted(r, job) else None,
             "connectors": [], "environment": SECRETS.get(tracker, []),
             "prompt": PROMPTS[job].format(repo=repo) + FALLBACK.format(source=SOURCE, skill=skill),
             "created": (r.get("created") or {}).get(job)})
@@ -251,6 +262,8 @@ def head(root: Path, job: str) -> list:
              f"      timezone: {json.dumps(r['tz'])}", "  workflow_dispatch:"]
     if "new-issue" in wanted(r, job) and provider(root) == "github":
         lines += ["  issues:", "    types: [opened]", "  issue_comment:", "    types: [created]"]
+    if "urgent" in wanted(r, job):
+        lines += ["  workflow_run:", f"    workflows: [{NAME['triage']}]", "    types: [completed]"]
     return lines
 
 
@@ -305,8 +318,9 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
     # of all the comments, only the reply somebody is waiting for
     reply = ["    if: \"github.event_name != 'issue_comment' || (!github.event.issue.pull_request && github.event.comment.user.type "
              "!= 'Bot' && contains(github.event.issue.labels.*.name, 'triage: needs info'))\""]
+    after = ["    if: \"github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped'\""]
     lines += ["concurrency:", f"  group: {name}", "jobs:", f"  {job}:",
-              *(reply if any("issue_comment" in x for x in lines) else []), "    runs-on: ubuntu-latest",
+              *(reply if any("issue_comment" in x for x in lines) else after if any("workflow_run" in x for x in lines) else []), "    runs-on: ubuntu-latest",
               f"    timeout-minutes: {180 if job in ('fix', 'test') else 60}", "    env:", f"      GH_TOKEN: {token}",
               "      BUG_TRIAGE_UNATTENDED: '1'", *(f"      {x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), [])),
               "    steps:", "      - uses: actions/checkout@v6", "        with:"]
@@ -316,6 +330,9 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
     ask = 'python3 "$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py" {} --repo "$GITHUB_REPOSITORY"'
     first = (["todo=$(" + ask.format("ready") + ")", "left=$(" + ask.format("doing") + ")"] if fixes else
              [ask.format("tidy"), "todo=$(" + ask.format("queue") + ")", "left="])
+    if fixes and "urgent" in wanted(r, job):   # after a triage only what cannot wait for the night starts an agent
+        first = ['if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then', "  todo=$(" + ask.format("ready --urgent") + "); left=",
+                 "else", *(f"  {x}" for x in first), "fi"]
     if job in ("test", "security"):   # a day with nothing new is not tested again. The checkout is the default branch
         first = ["todo=$(git log -1 --since='24 hours ago' --format=%h)", "left="]
     if job == "security":   # the log of a public repository is public, and so would be whatever the agent finds
@@ -361,6 +378,8 @@ def main(argv=None) -> int:
     d.add_argument("--tz")
     d.add_argument("--new-issues", action=argparse.BooleanOptionalAction, default=True,
                    help="start the triage at every new issue too, whatever the tracker (the default)")
+    d.add_argument("--urgent", action=argparse.BooleanOptionalAction,
+                   help="start the fixes right after a triage that found a P0 or a P1 (the default, unless an earlier yes did not cover it)")
     d.add_argument("--until", help="with --answer later: what has to happen first")
     sub.add_parser("show").add_argument("--repo", required=True)
     w = sub.add_parser("workflow")
@@ -374,7 +393,7 @@ def main(argv=None) -> int:
     c = sub.add_parser("created")
     c.add_argument("--job", required=True, choices=tuple(SKILL))
     c.add_argument("--ref", required=True)
-    c.add_argument("--on", action="append", required=True, choices=("schedule", "new-issue"))
+    c.add_argument("--on", action="append", required=True, choices=("schedule", "new-issue", "urgent"))
     for p in sub.choices.values():
         p.add_argument("--root", type=Path, default=Path("."))
     a = ap.parse_args(argv)
@@ -386,7 +405,7 @@ def main(argv=None) -> int:
             return 1 if left else 0
         if a.cmd == "decide":
             print(decide(a.root, a.answer, a.user_said, a.where, a.at, a.tz, a.new_issues, a.until, a.jobs,
-                         dict(x.partition("=")[::2] for x in a.when)))
+                         dict(x.partition("=")[::2] for x in a.when), a.urgent))
         elif a.cmd == "workflow":
             if a.job == "live":
                 if not a.url or not a.junit:
