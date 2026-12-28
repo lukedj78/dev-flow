@@ -56,7 +56,7 @@ other question asked once (`bug-triage/references/unattended.md`).
 
    | | Then |
    |---|---|
-   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must exit 0 first, and a hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `release-testing` is installed |
+   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must exit 0 first; if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason. A hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `release-testing` is installed |
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |
    | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug |
