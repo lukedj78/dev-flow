@@ -3,7 +3,7 @@
 
     book.py new      sprint-7 [--scope sprint|release|hotfix]   the file to fill (a version number is a release)
     book.py check    sprint-7                 is the book complete? (exit 1 and the list when it is not)
-    book.py list     1.2.0 [--json]           every case this book runs, with its steps
+    book.py list     1.2.0 [--json]           what this book brings, and every case it runs
     book.py result   1.2.0 CASE pass|fail|blocked --observed "…" [--issue 51] [--evidence PATH] [--commit SHA]
                                               what the tester saw. `fail` needs --issue; `--was-not-the-app "why"` lets
                                               a failed case pass on the same code
@@ -224,10 +224,11 @@ def same_code(root: Path, a: str, b: str) -> bool:
 
 
 def clean(root: Path) -> None:
-    r = git(root, "status", "--porcelain", "--untracked-files=no", "--", ".", f":(exclude){DIR}")
+    r = git(root, "status", "--porcelain", "--", ".", f":(exclude){DIR}")
     if r.returncode or r.stdout.strip():
-        raise Refused("the working tree has uncommitted changes, so what was tested has no commit. Test a clean "
-                      "checkout, or pass --commit with the one the tested build was made from")
+        what = ", ".join(x[3:] for x in r.stdout.splitlines()[:3])
+        raise Refused(f"files that are in no commit ({what}), so what was tested has none. Test a clean checkout, have git "
+                      "ignore what is not code, or pass --commit with the one the tested build was made from")
 
 
 # --- results ------------------------------------------------------------------------------------------------------
@@ -308,7 +309,7 @@ def ready(root: Path, name: str, commit: str | None = None) -> dict:
     if not commit:
         clean(root)
     sha, data = commit_of(root, commit), results(root, name)
-    out: dict = {"version": name, "commit": sha, "passed": [], "failed": [], "to_run": [], "open": [], "untested": []}
+    out: dict = {"version": name, "commit": sha, "cases": len(cases), "passed": [], "failed": [], "to_run": [], "open": [], "untested": []}
     for c in cases:
         r = data["cases"].get(c["id"])
         what = f"{c['id']} — {c['title']}"
@@ -348,8 +349,8 @@ def show(r: dict) -> str:
     heads = (("failed", "Must pass, and failed"), ("to_run", "Not checked"), ("open", "Open: a serious one still stops a release"),
              ("untested", "Not tested, by choice"))
     parts = [f"{r['version']} on {r['commit'][:8]}: " + ("the test book passed" if r["ready"] else "NOT passed")
-             + f" — {len(r['passed'])} cases passed"]
-    parts += [f"{h} ({len(r[k])})\n" + "\n".join(f"- {x}" for x in r[k]) for k, h in heads if r[k]]
+             + f" — {len(r['passed'])} of {r['cases']} cases passed"]
+    parts += [f"{h}\n" + "\n".join(f"- {x}" for x in r[k]) for k, h in heads if r[k]]
     return "\n\n".join(parts)
 
 
@@ -381,11 +382,11 @@ def main(argv=None) -> int:
     c.add_argument("outcome", choices=("pass", "fail", "blocked"))
     c.add_argument("--observed", required=True, help="what was on the screen")
     c.add_argument("--issue", help="the issue filed for it: 51, SHOP-51")
-    c.add_argument("--evidence", help="where the screenshot or the log is")
+    c.add_argument("--evidence", help="what proves it, where others can open it")
     c.add_argument("--was-not-the-app", metavar="WHY", help="it failed because of the test environment, now repaired")
     c = sub.choices["explored"]
     c.add_argument("--areas", help="what was explored")
-    c.add_argument("--issue", action="append", default=[])
+    c.add_argument("--issue", action="append", default=[], help="one found while exploring; repeat it for each")
     c.add_argument("--private", type=int, default=0, metavar="N", help="security reports made in private")
     c.add_argument("--not-done", metavar="WHY")
     sub.choices["new"].add_argument("--scope", choices=SCOPES)
@@ -398,8 +399,10 @@ def main(argv=None) -> int:
         if a.cmd == "new":
             print(new(a.root, a.name, a.scope))
         elif a.cmd == "list":
-            cases = load(a.root, a.name)[1]
-            print(json.dumps(cases, ensure_ascii=False, indent=1) if a.json else "\n\n".join(
+            books, cases = load(a.root, a.name)
+            brings = [f"- {i['ref']} — {i['text']}" for k in books[:-1] for i in k["items"]]
+            head = "What it brings\n" + "\n".join(brings) + "\n\n"
+            print(json.dumps(cases, ensure_ascii=False, indent=1) if a.json else head + "\n\n".join(
                 f"{c['id']} — {c['title']}  ({'must pass, ' if c['is_must'] else ''}{c['book']}.md)\nGiven: {c['given']}\n"
                 f"Steps: {c['steps']}\nExpected: {c['expected']}" for c in cases))
         elif a.cmd == "check":

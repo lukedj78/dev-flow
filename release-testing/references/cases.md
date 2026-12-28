@@ -21,6 +21,7 @@ The labels stay in English, because `book.py` reads them. The rest is in the pro
   `verify-<app>` manual, and it would be written twice.
 - **Expected** can be seen and has one reading: what is on the screen, and what is still true after a reload. "It works"
   is not a result. An amount is written as a number, worked out from the requirement.
+- "A message" says whose: the app's own words, or the browser's bubble too, which changes with browser and language.
 - **A limit is tested at the limit**: "from €50 up" needs a case at exactly 50. Written once as "from" and once as "over", it is
   two requirements: ask which.
 - One case, one reason to fail. Two *and then* in the title are two cases.

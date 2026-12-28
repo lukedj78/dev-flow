@@ -228,7 +228,11 @@ class Ready(Case):
 
     def test_uncommitted_code_has_no_result(self):
         (self.root / "app.js").write_text("2")
-        with self.assertRaisesRegex(b.Refused, "uncommitted"):
+        with self.assertRaisesRegex(b.Refused, "app.js"):
+            b.record(self.root, "sprint-7", "buy", "pass", "seen")
+        self.commit()
+        (self.root / "extra.js").write_text("served, and in no commit")
+        with self.assertRaisesRegex(b.Refused, "extra.js"):
             b.record(self.root, "sprint-7", "buy", "pass", "seen")
         b.record(self.root, "sprint-7", "buy", "pass", "seen on the preview", commit="HEAD")
         with self.assertRaisesRegex(b.Refused, "not a commit"):
