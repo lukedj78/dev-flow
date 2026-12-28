@@ -364,7 +364,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 272,
+      "skill_md_lines": 273,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -534,7 +534,7 @@
         "test_linear_setup.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 143,
+      "skill_md_lines": 146,
       "bundle": "dist/scrum.skill"
     },
     {

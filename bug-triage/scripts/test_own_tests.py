@@ -149,7 +149,7 @@ class Command(unittest.TestCase):
         self.assertEqual(self.t.made, [])   # looking opens nothing
         with mock.patch.object(own.tr, "tracker", lambda *_: self.t):
             self.assertEqual(own.main(["file", "--repo", "o/r", "--from", str(self.out), "--cause", "The home has no title",
-                                       "--group", "1"]), 0)
+                                       "--group", "1-1"]), 0)
         self.assertIn("on `develop`, commit", self.t.made[0][2])
 
     def test_work_in_progress_opens_no_issue(self):

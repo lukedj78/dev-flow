@@ -31,8 +31,9 @@ $own run --repo O/N --suite e2e --root ../own-tests --out /tmp/red-e2e.json --ju
 then*, by error, with the open issue that already names a test. `--seen "<part of a name>"` adds one that CI saw failing and that passes here.
 
 1. **Find the causes.** A group is only a first guess: `expected true, got false` in three files can be three bugs, and a server
-   that does not answer gives ten different errors. Read the errors and the code they go through until each cause is one
-   sentence. Unit and end-to-end tests can share one too.
+   that does not answer gives ten different errors. On a real shop one wrong line in the total turned 15 tests red with ten errors.
+   Read the errors and the code they go through until each cause is one sentence. To be sure of what it explains, correct the
+   line in the worktree, run again, see which tests turn green, and take the change out. Unit and end-to-end tests can share one too.
 2. **Find the merge**, when it is quick: the same test on `git log --first-parent`, back to where it is green.
 3. **File once per cause**, with all its tests:
    `$own file --repo O/N --from /tmp/red-unit.json --cause "The cart total ignores the discount" --group 1 --test "receipt" --change "#41"`.

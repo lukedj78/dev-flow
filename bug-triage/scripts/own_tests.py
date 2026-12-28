@@ -144,6 +144,11 @@ def file(t, found: dict, cause: str, groups: list, parts: list, change: str = ""
     return tr.file(t, title[:140], body, new[0]["key"])
 
 
+def span(text: str) -> list:
+    a, _, b = text.partition("-")
+    return list(range(int(a), int(b or a) + 1))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -157,7 +162,7 @@ def main(argv=None) -> int:
     f = sub.add_parser("file")
     f.add_argument("--from", dest="found", type=Path, required=True)
     f.add_argument("--cause", required=True)
-    f.add_argument("--group", type=int, action="append", default=[])
+    f.add_argument("--group", type=span, action="extend", default=[], help="1, or 1-10; repeatable")
     f.add_argument("--test", action="append", default=[])
     f.add_argument("--change", default="", help="the merge that turned them red, when it is known")
     f.add_argument("--link", default="")
