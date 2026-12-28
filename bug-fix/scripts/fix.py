@@ -42,6 +42,7 @@ import turns  # noqa: E402
 
 Refused = tr.Refused
 DOING, AGAIN = tr.DOING, "fix: second try"
+SECURITY = "security-review"   # the status `app-security` writes on the commit it reviewed, or judged not to need it
 CONFIG = ".github/bug-fix.json"
 MARK = re.compile(r"\A<!-- bug-fix (\{.*?\}) -->")
 TEST = re.compile(r"(^|/)(__tests__|tests?|e2e|spec|evals|\.maestro)/|[._-](test|spec|eval)\.\w+$|(^|/)test_[^/]+\.py$"
@@ -418,6 +419,9 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     state = t.api("GET", f"repos/{t.repo}/commits/{p.sha}/status")
     if state["statuses"] and state["state"] != "success":
         fix.append(f"commit status: {state['state']}")
+    if needs_security(p, b, bugs, delicate or private) and not any(s["context"] == SECURITY for s in state["statuses"]):
+        fix.append(f"no '{SECURITY}' on this commit: start `app-security`'s light review (change-review.md), it says by itself "
+                   "when a change does not need it")
     if p.pr.get("mergeable") is False:
         fix.append(f"it conflicts with {p.base}")
     if p.pr.get("draft"):
@@ -426,6 +430,18 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
         if why:
             return verdict, why + ([f"then the user: {x}" for x in user] if verdict != "user" else [])
     return "merge", [f"{logic} lines of logic, {'proved' if proof else 'nothing to prove'}, read by a second agent, checks green"]
+
+
+def needs_security(p: Pull, b: tr.Tracker, bugs: list, delicate: object) -> bool:
+    """Where the project chose the review, every pull request carries its answer: it also reads the changed lines. Elsewhere,
+    the ones that touch something delicate or fix a security bug."""
+    try:
+        chosen = p.file(".github/security-review.json")
+    except ValueError:
+        return True   # written and unreadable: not a way to switch it off
+    if chosen is not None:
+        return not (isinstance(chosen, dict) and chosen.get("review") == "off")
+    return bool(delicate) or (len(bugs) == 1 and "kind: security" in tr.names_of(b.issue(bugs[0])))
 
 
 def checks(t: tr.Tracker, sha: str) -> list:

@@ -550,6 +550,8 @@ class Server(unittest.TestCase):
 
         def ask(*runs: dict, base: str = "develop", files: tuple = ("a.ts",), **pr: object) -> list[str]:
             def gh(path: str):
+                if "security-review.json" in path:
+                    raise gf.CannotCheck("HTTP 404")
                 if "/files?" in path:
                     return [{"filename": f} for f in files]
                 if "/pulls/" in path:
@@ -573,6 +575,8 @@ class Server(unittest.TestCase):
     def test_ready_stops_on_any_red_or_running_check(self) -> None:
         def ask(*runs: tuple, statuses: tuple = ()) -> list[str]:
             def gh(path: str):
+                if "security-review.json" in path:
+                    raise gf.CannotCheck("HTTP 404")
                 if "/files?" in path:
                     return [{"filename": "a.ts"}]
                 if "/pulls/" in path:
@@ -592,10 +596,44 @@ class Server(unittest.TestCase):
                     ask(statuses=("pending",)), ask(statuses=("failure",))):
             self.assertEqual(len(got), 1)
 
+    def test_ready_wants_the_security_review_on_the_last_commit_where_the_project_chose_it(self) -> None:
+        def ask(statuses: tuple = (), choice: str | None = '{"review": "delicate"}', head: str = "feature/a",
+                base: str = "develop", file: str = "a.ts") -> list[str]:
+            def gh(path: str):
+                if "security-review.json" in path:
+                    if choice is None:
+                        raise gf.CannotCheck("gh api GET x: gh: Not Found (HTTP 404)")
+                    return {"content": base64.b64encode(choice.encode()).decode()}
+                if "/contents/" in path:
+                    return {"content": base64.b64encode(b"## 1.2.1\nx\n").decode()}
+                if "/files?" in path:
+                    return [{"filename": file}]
+                if "/pulls/" in path:
+                    return {"state": "open", "base": {"ref": base}, "head": {"sha": "a" * 40, "ref": head}}
+                if "/status" in path:
+                    return {"statuses": [{"context": c, "state": x} for c, x in statuses]}
+                return {"total_count": 1, "check_runs": [{"id": 1, "name": f"git-flow ({base})", "conclusion": "success",
+                                                          "app": {"id": gf.ACTIONS_APP_ID}}]}
+            with mock.patch.object(gf, "gh", gh):
+                return gf.ready("o/r", 3, CFG)[0]
+        for name, got in {"never started, or a commit after it": ask(), "another status": ask((("deploy", "success"),)),
+                          "not passed": ask(((gf.SECURITY, "failure"),)), "still running": ask(((gf.SECURITY, "pending"),)),
+                          "no choice, a delicate name": ask(choice=None, file="lib/session.ts"),
+                          "a choice nobody can read": ask(choice="{"), "hotfix": ask(head="hotfix/1.2.1", base="main")}.items():
+            with self.subTest(name):
+                self.assertEqual(len(got), 1)
+                self.assertIn(gf.SECURITY, got[0])
+        for name, got in {"passed": ask(((gf.SECURITY, "success"),)), "switched off": ask(choice='{"review": "off"}'),
+                          "no choice, ordinary names": ask(choice=None), "back-merge": ask(head="backmerge/1.2.0")}.items():
+            with self.subTest(name):
+                self.assertEqual(got, [])
+
     def test_an_agent_merges_ordinary_work_and_asks_for_the_rest(self) -> None:
         def ask(*args: str, files: tuple = ("src/search.ts",), base: str = "develop", head: str = "feature/a",
                 fork: str = "o/r", tested: bool = True, changelog: str = "## 1.2.0\n- a\n", **cfg: object) -> tuple[int, str]:
             def gh(path: str):
+                if "security-review.json" in path:
+                    raise gf.CannotCheck("HTTP 404")
                 if "/contents/" in path:
                     return {"content": base64.b64encode(changelog.encode()).decode()}
                 if "/files?" in path:
@@ -603,6 +641,8 @@ class Server(unittest.TestCase):
                 if "/pulls/" in path:
                     return {"state": "open", "base": {"ref": base},
                             "head": {"sha": "a" * 40, "ref": head, "repo": {"full_name": fork}}}
+                if "/status" in path:
+                    return {"statuses": [{"context": gf.SECURITY, "state": "success"}]}
                 names = [f"git-flow ({base})", *(["ci"] if tested else [])]
                 return {"total_count": len(names), "check_runs": [
                     {"id": i, "name": n, "conclusion": "success", "app": {"id": gf.ACTIONS_APP_ID}}
@@ -721,6 +761,10 @@ class Setup(Repo):
         self.assertLess(push.index("gitflow.py"), push.index("pnpm test"))
         self.assertEqual(meta.read_text(), recorded)  # only dev-flow's own scripts write it
         self.assertEqual(json.loads((self.r / gf.CONFIG).read_text())["develop"], "dev")
+        self.assertEqual(json.loads((self.r / gf.REVIEW).read_text())["review"], "delicate")
+        (self.r / gf.REVIEW).write_text('{"review": "off"}')
+        self.run_setup()
+        self.assertIn("off", (self.r / gf.REVIEW).read_text())  # the project's choice stays
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
         (self.r / ".workflow").mkdir()
