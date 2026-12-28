@@ -33,6 +33,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -41,25 +42,28 @@ import turns  # noqa: E402
 
 Refused = tr.Refused
 DOING, AGAIN = tr.DOING, "fix: second try"
+SECURITY = "security-review"   # the status `app-security` writes on the commit it reviewed, or judged not to need it
 CONFIG = ".github/bug-fix.json"
 MARK = re.compile(r"\A<!-- bug-fix (\{.*?\}) -->")
-TEST = re.compile(r"(^|/)(__tests__|tests?|e2e|spec|evals|\.maestro)/|[._-](test|spec|eval)\.\w+$|(^|/)test_[^/]+\.py$",
-                  re.I)
+TEST = re.compile(r"(^|/)(__tests__|tests?|e2e|spec|evals|\.maestro)/|[._-](test|spec|eval)\.\w+$|(^|/)test_[^/]+\.py$"
+                  r"|(^|/)__snapshots__/|\.snap$", re.I)
 # not logic: a mistake here is seen, not computed
-PLAIN = re.compile(r"\.(css|scss|md|mdx|svg|png|jpe?g|webp|avif|ico|txt)$|(^|/)(messages|locales|i18n)/.+\.json$", re.I)
+PLAIN = re.compile(r"\.(css|scss|md|mdx|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$|(^|/)(?!requirements)[^/]*\.txt$|(^|/)(messages|locales|i18n)/.+\.json$", re.I)
 # the user reads these whatever the size: they change the rules that judge everyone
 GUARDS = (".github/*", ".claude/*", ".husky/*", ".githooks/*", "CODEOWNERS", "*/CODEOWNERS")
 # the second agent says whether the rules change (`rules`) or not (`ok`)
 DELICATE = ("*auth*", "*login*", "*signin*", "*sign-in*", "*session*", "*permission*", "*role*", "*middleware*",
             "*proxy.ts", "*payment*", "*checkout*", "*billing*", "*invoice*", "*stripe*", "*price*", "*pricing*",
-            "*migration*", "*schema*", "*drizzle/*", "*webhook*", "*package.json", "*lock*", "*.env*")
+            "*migration*", "*schema*", "*drizzle/*", "*webhook*", "*package.json", "*requirements*.txt", "*lock*", "*.env*")
 TELLS = re.compile(r"\bsec:\d+|security-reports|\bsecurity|\bsicurezza|vulnerab|exploit|\bCVE-|\bGHSA-|\bXSS\b|\bCSRF\b"
                    r"|injection|\bfalla\b|\bleak", re.I)
 # the test never ran: whatever it says, it is not the bug
 NEVER_RAN = re.compile(r"\berror TS\d+|Failed to compile|Cannot find (?:module|package)|Module not found|Failed to resolve import"
-                       r"|ModuleNotFoundError|ImportError|SyntaxError|No test files? found|no tests ran", re.I)
+                       r"|ModuleNotFoundError|ImportError|SyntaxError(?!.*JSON)|No test files? found|no tests ran", re.I)
 # the line that names the test that failed: its title is there whatever went wrong
-TITLE = re.compile(r"^\s*(?:FAIL\b|[×✕✗✘●]|\d+\)|(?:FAIL|ERROR):).*$", re.M)
+TITLE = re.compile(r"\s*(?:FAIL(?:ED)?\b|[×✕✗✘●]|\d+\)|ERROR:|_{3,} .* _{3,})")
+# a runner prints the lines of the test around the failure: `  4| expect(…)`, `> 12 | …`
+FRAME = re.compile(r"\s*[>❯]?\s*\d+\s*[|│]")
 COLOR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 NO_ANSWER = ("cancelled", "timed_out", "stale", "startup_failure")
 SKIPS = re.compile(r"\b(it|test|describe)\.(skip|only|todo|fixme)\b|\bx(it|describe)\("
@@ -145,6 +149,8 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
         raise Refused(f"not changed by this branch: {', '.join(missing)}. The proof is a test this fix adds or changes")
     source = [(s, p) for s, p in changed if p not in tests and not TEST.search(p)]
     logic = [p for _, p in source if not PLAIN.search(p)]
+    lines_of = {x.strip() for _, p in changed if TEST.search(p) or p in tests if Path(top, p).is_file()
+                for x in Path(top, p).read_text(encoding="utf-8", errors="replace").splitlines()}
     if breaks and logic:
         raise Refused(f"there is a fix to take out ({', '.join(logic)}): prove it without --break")
     if not breaks and not source:
@@ -156,14 +162,15 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
         judged = [line.split("\t")[-1] for line in git("-C", top, "apply", "--numstat", str(x)).splitlines()]
         if not judged or any(TEST.search(p) for p in judged):
             raise Refused(f"{x.name} must change the app, and no test")
-        if "create mode" in git("-C", top, "apply", "--summary", str(x)):
-            raise Refused(f"{x.name} adds a file, which would stay behind: change the ones there are")
+        if re.search(r"^ (create|rename|copy) ", git("-C", top, "apply", "--summary", str(x)), re.M):
+            raise Refused(f"{x.name} adds or moves a file, which would stay behind: change the ones there are")
     if len({x.read_text(encoding="utf-8") for x in patches}) < len(patches):
         raise Refused("the same break twice")
 
     def go() -> tuple[int, str]:
-        r = subprocess.run(run, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                           errors="replace")
+        with tempfile.TemporaryDirectory() as fresh:   # two versions of a file in one second: Python would run the first again
+            r = subprocess.run(run, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                               errors="replace", env={**os.environ, "PYTHONPYCACHEPREFIX": fresh})
         return r.returncode, COLOR.sub("", r.stdout)
 
     def red(what: str) -> tuple[int, str]:
@@ -171,15 +178,19 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
         if not code:
             raise Refused(f"the test passes {what} too: it does not show this bug" + ("" if breaks else
                           ". If the branch has no code to take out, --break a.patch b.patch"))
-        # a failed build prints the source, and with it the very text the test looks for
-        said = None if re.search(r"error TS\d+|Failed to compile", out) else next((x for x in shows if x in TITLE.sub("", out)), None)
+        # what the runner copies from the test (its title, its source) is there whatever went wrong. A failed build prints it too
+        lines = [x for x in out.splitlines() if not TITLE.match(x) and not FRAME.match(x)
+                 and re.sub(r"^\s*[>❯]?\s*", "", x).strip() not in lines_of]
+        said = None if re.search(r"error TS\d+|Failed to compile", out) else next((x for x in shows if x in "\n".join(lines)), None)
         if not said:
             why = ("it never got to the test. Leave types and build out of --run; if the fix changes a signature, run the test alone"
-                   if NEVER_RAN.search(out) else "this is another failure, or --shows is the title of the test and not what it says")
+                   if NEVER_RAN.search(out) else "this is another failure, or --shows is the title or a line of the test and not what it says. Lines that begin "
+                   "with ✗ or FAIL count as titles")
             raise Refused(f"it fails {what}, but does not say {' or '.join(map(repr, shows))}: {why}\n{out[-1500:]}")
-        if NEVER_RAN.search(said):
-            raise Refused(f"{said!r} says that the test never ran: --shows is the wrong value")
-        return code, excerpt(out, said)
+        at = next((x for x in lines if said in x), said)
+        if NEVER_RAN.search(at):
+            raise Refused(f"{at.strip()[:200]!r} says that the test never ran: --shows is the wrong value")
+        return code, excerpt(out, at)
 
     for n in range(1, times + 1):
         green, out = go()
@@ -196,7 +207,7 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
             for x in patches:
                 git("-C", top, "apply", str(x))
                 code, out = red(f"with {x.name}")
-                outs.append(f"{x.name}\n{out}")
+                outs.append(f"{x.name}\n{changes(x.read_text(encoding='utf-8'))}\n\n{out}")
                 git("reset", "--hard", "-q", "HEAD")
         else:
             for status, path in source:
@@ -212,12 +223,31 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
     return {**got, **({"breaks": len(breaks)} if breaks else {}), **({"times": times} if times > 1 else {})}
 
 
+def fresh_base(base: str, theirs: str) -> None:
+    """An old base takes out the fixes of others too, and their red would pass for this one's."""
+    if subprocess.run(["git", "cat-file", "-e", theirs + "^{commit}"], capture_output=True).returncode:
+        raise Refused("the base of the pull request moved: `git fetch` first")
+    mine, real = (git("merge-base", x, "HEAD").strip() for x in (base, theirs))
+    if mine != real and git("merge-base", mine, real).strip() == mine:
+        raise Refused(f"{base} is older than what this branch starts from: `git fetch`, and pass --base origin/<base>")
+
+
+def public(lines: list) -> str:
+    """Fit for a comment anyone may read."""
+    return tr.EMAIL.sub("<email>", "\n".join(x[:300] for x in lines).replace("```", "` ` `"))
+
+
+def changes(patch: str) -> str:
+    """What a break does: the second agent judges it, so it has to see it."""
+    got = [x for x in patch.splitlines() if x.startswith(("+", "-")) and not x.startswith("--- ")]
+    return public(got[:40] + ([f"… {len(got) - 40} more"] if len(got) > 40 else []))
+
+
 def excerpt(out: str, said: str) -> str:
-    """The lines around the failure, fit for a comment anyone may read."""
+    """The lines around the failure."""
     lines = out.splitlines()
-    at = next((i for i, x in enumerate(lines) if said in x and not TITLE.match(x)), len(lines) - 1)   # the end, if it runs over two lines
-    text = "\n".join(x[:300] for x in lines[max(at - 4, 0):at + 11])
-    return tr.EMAIL.sub("<email>", text.replace("```", "` ` `"))
+    at = next((i for i, x in enumerate(lines) if x == said), len(lines) - 1)   # the end, if it runs over two lines
+    return public(lines[max(at - 4, 0):at + 11])
 
 
 def proof_text(run: str, got: dict, out: str) -> str:
@@ -333,17 +363,21 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
         elif not mine:
             fix.append(f"{tr.ref(bugs[0])} was never triaged (`bug-triage`)")
 
-    logic, weak, delicate, changed = 0, [], [], t.pages(f"pulls/{n}/files")
+    logic, code, weak, delicate, changed = 0, False, [], [], t.pages(f"pulls/{n}/files")
     for f in changed:
         name, patch = f["filename"], f.get("patch") or ""
         added = [x[1:] for x in patch.splitlines() if x.startswith("+")]
         if hit(name, GUARDS):
             user.append(f"{name} is part of the rules that judge a pull request")
+        old = f.get("previous_filename")
+        # a file that moves or that is not text has no lines, and still changes what the app does
+        code = code or any(x and not TEST.search(x) and not PLAIN.search(x) for x in (name, old))
+        if old and TEST.search(old) and not TEST.search(name):
+            weak.append(old)
         if TEST.search(name):
             if f["status"] == "removed" or f["deletions"] > f["additions"] or any(SKIPS.search(x) for x in added):
                 weak.append(name)
             continue
-        old = f.get("previous_filename")
         g = hit(name, [*DELICATE, *cfg.get("delicate", [])]) or (old and hit(old, DELICATE))
         if g:
             delicate.append(name)
@@ -355,11 +389,11 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     if logic > top:
         user.append(f"{logic} lines of logic, over the {top} this project lets an agent merge")
 
-    proof, tested = p.mark("proof"), any(TEST.search(f["filename"]) for f in changed)
-    if (logic or tested) and not proof:
+    proof, tested = p.mark("proof"), any(TEST.search(f["filename"]) and f["status"] != "removed" for f in changed)
+    if (code or tested) and not proof:
         fix.append("no proof on this commit that the test fails without the fix: `fix.py prove … --pr`"
-                   + ("" if logic else ", with --break when there is no code to take out"))
-    elif logic and proof.get("breaks"):
+                   + ("" if code else ", with --break when there is no code to take out"))
+    elif code and proof.get("breaks"):
         fix.append("the proof breaks the app on purpose, and there is a fix to take out: `fix.py prove` without --break")
     seen = p.mark("review")
     if not seen:
@@ -385,6 +419,9 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     state = t.api("GET", f"repos/{t.repo}/commits/{p.sha}/status")
     if state["statuses"] and state["state"] != "success":
         fix.append(f"commit status: {state['state']}")
+    if needs_security(p, b, bugs, delicate or private) and not any(s["context"] == SECURITY for s in state["statuses"]):
+        fix.append(f"no '{SECURITY}' on this commit: start `app-security`'s light review (change-review.md), it says by itself "
+                   "when a change does not need it")
     if p.pr.get("mergeable") is False:
         fix.append(f"it conflicts with {p.base}")
     if p.pr.get("draft"):
@@ -393,6 +430,18 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
         if why:
             return verdict, why + ([f"then the user: {x}" for x in user] if verdict != "user" else [])
     return "merge", [f"{logic} lines of logic, {'proved' if proof else 'nothing to prove'}, read by a second agent, checks green"]
+
+
+def needs_security(p: Pull, b: tr.Tracker, bugs: list, delicate: object) -> bool:
+    """Where the project chose the review, every pull request carries its answer: it also reads the changed lines. Elsewhere,
+    the ones that touch something delicate or fix a security bug."""
+    try:
+        chosen = p.file(".github/security-review.json")
+    except ValueError:
+        return True   # written and unreadable: not a way to switch it off
+    if chosen is not None:
+        return not (isinstance(chosen, dict) and chosen.get("review") == "off")
+    return bool(delicate) or (len(bugs) == 1 and "kind: security" in tr.names_of(b.issue(bugs[0])))
 
 
 def checks(t: tr.Tracker, sha: str) -> list:
@@ -511,6 +560,8 @@ def main(argv=None) -> int:
                 raise Refused("--times is a number from 1")
             patches = [str(Path(x).resolve()) for x in a.breaks]
             os.chdir(a.root)
+            if a.pr:
+                fresh_base(a.base, Pull(t, a.pr).pr["base"]["sha"])
             got = prove(a.base, a.tests, a.run, a.shows, patches, a.times)
             out = got.pop("out")
             print(f"proved on {got['sha'][:9]}. {'Broken on purpose' if patches else 'Without the fix'} (exit {got['red']}) the test said:\n"

@@ -53,7 +53,8 @@ fix.py review P --repo O/N --sha <the commit you read> --verdict ok --text-file 
 ```
 
 It is a comment on the pull request, in the project's language, public where the code is. The verdict is written on top by the script: do
-not repeat it. If someone pushed while you were reading, it is refused: read what changed first. Checks still running are not a reason to
+not repeat it. For a security bug that nobody published yet there is no pull request: `fix.py review sec:12 --sha … --verdict …`, and it stays
+on the private issue. If someone pushed while you were reading, it is refused: read what changed first. Checks still running are not a reason to
 wait or to refuse: the gate looks at them.
 
 When the fix is unsound and also changes a rule, the verdict is `no`: name the rule in the text, so that it is not found only later.
@@ -68,4 +69,9 @@ gets `app-security`'s light review (`change-review.md`). Write what you checked,
 ## A second reading
 
 After a `no`, the author pushes a fix and you, or another agent, read again. Start from what changed since the commit you read
-(`git diff <that commit> HEAD`), repeat the check that failed, look once at the whole diff, and record a new verdict on the new commit.
+(`git diff <that commit> HEAD`), repeat the check that failed, see every test added after the `no` fail without the fix (a browser test that runs a build needs
+a new build each time), look once at the whole diff, and record a new verdict on the new commit.
+
+**After the base was merged into the branch**: read how the conflicts were resolved (`git show --remerge-diff <merge>`), check that what is
+left against the base is only the fix (`git diff origin/<base>...HEAD`), and try the two sides together. A fault that is in the base on its
+own is a bug you met on the way.

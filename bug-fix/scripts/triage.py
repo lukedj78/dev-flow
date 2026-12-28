@@ -13,7 +13,7 @@
                       fixed already and waiting for a version: --fixed-by <commit> --release 1.2.1 --tell "for the reporter"
     triage.py label   N --repo O/N --kind data [--area cart]   only the kind and the area, on a bug already decided or closed
     triage.py info    N --repo O/N --text-file F         ask the reporter for what is missing
-    triage.py duplicate N --of M --repo O/N --text-file F [--second-agrees]
+    triage.py duplicate N --of M --repo O/N --text-file F [--second-agrees [--adds-file F]]
     triage.py tidy    --repo O/N                         close what nobody answered in 20 days
     triage.py other   N --repo O/N --label enhancement   not a bug: an existing label takes it out of the queue
     triage.py answer  N --repo O/N --text-file F --source .workflow/PRD.md:41 [--user-said "…"]
@@ -710,13 +710,13 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
                       "its own severity; pass it with --second")
     if second and second < severity:  # "S1" < "S2": a smaller number is worse
         raise Refused(f"the second agent says {second}: the worse of the two stands, so --severity {second}")
+    if second_priority and second_priority < (priority or PRIORITY[severity]) and not user_said:
+        raise Refused(f"the second agent says {second_priority}: the more urgent of the two stands, so --priority {second_priority}")
     lower = lambda p: severity in SERIOUS and p and p > PRIORITY[severity]  # noqa: E731  "P2" > "P1": a bigger number is later
     if lower(priority) and not (user_said or needs_person):
         if not second_priority:
             raise Refused(f"{severity} is {PRIORITY[severity]}, and {priority} makes a serious bug wait: the second agent gives its own "
                           "priority too; pass it with --second-priority")
-        if second_priority < priority:
-            raise Refused(f"the second agent says {second_priority}: the more urgent of the two stands, so --priority {second_priority}")
     add, old = tags(t, i, kind, area, new_area, place["where"] == "production")
     p = priority or PRIORITY[severity]
     waits = bool(needs_person) and not user_said
@@ -795,10 +795,11 @@ def duplicate(t: Tracker, n: int, of: int, text: str, second_agrees: bool = Fals
     t.say(n, {"kind": "duplicate", "of": of}, f"{ref(of)}\n\n{text}")
     t.add(n, [t.ensure("duplicate", "cfd3d7")])
     t.drop(n, i, [INFO, BUSY])
+    if not second_agrees:
+        return (f"{ref(n)} marked as a duplicate of {ref(of)}, still open"
+                + (". What it adds goes there when it closes: pass --adds-file again with --second-agrees" if adds else ""))
     if adds:   # whoever fixes reads the original only
         t.comment(of, f"{ref(n)} → {ref(of)}\n\n{adds}")
-    if not second_agrees:
-        return f"{ref(n)} marked as a duplicate of {ref(of)}, still open"
     t.close(n, "duplicate")
     return f"{ref(n)} closed as a duplicate of {ref(of)}"
 
