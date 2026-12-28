@@ -395,9 +395,32 @@ def jobs_line(meta: dict, root: Path) -> str | None:
     return f"Bug jobs: {left}" if left else None
 
 
+def settings_line(chosen: dict, root: Path) -> str | None:
+    """The repository's settings on GitHub, until `git_flow.py repo` has read them back. Reads files only: a remote on
+    GitHub, whoever created it, and an installed gate older than the settings."""
+    try:
+        config = (root / ".git" / "config").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+    if "github.com" not in config:
+        return None
+    script = root / ".github" / "git-flow" / "gitflow.py"
+    try:
+        old = "delete_branch_on_merge" not in script.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        old = False
+    if old:
+        return ("The installed git-flow does not set the repository up (merged branches stay): run git-flow's setup again, "
+                "merge it, then git_flow.py repo <root> --repo <owner/name> --apply")
+    if (chosen.get("repository") or {}).get("checked_at"):
+        return None
+    return ("Repository settings NOT confirmed (default branch, merged branches deleted): do it now, nobody has to "
+            "remember it — git_flow.py repo <root> --repo <owner/name> --apply")
+
+
 def git_line(meta: dict, root: Path) -> str | None:
     """Before the first code: that the choice is still open. After it: where work starts, if git-flow was chosen.
-    Silent for `free` and for a project scaffolded before the question existed."""
+    For `free` only the repository's settings, while unconfirmed. Silent for a project scaffolded before the question existed."""
     import git_flow_gate
 
     chosen = git_flow_gate.decision(meta)
@@ -408,13 +431,14 @@ def git_line(meta: dict, root: Path) -> str | None:
             return ("Git: not decided — ask git-flow or free before the scaffold "
                     "(references/stack-decisions.md §How the project uses Git)")
         return None
+    settings = settings_line(chosen, root)
     if chosen["model"] != "git-flow":
-        return None
+        return settings and f"Git: free. {settings}"
     dev, main = chosen.get("develop") or "develop", chosen.get("main") or "main"
     missing = git_flow_gate.missing(root)
     if missing:
         return (f"Git: git-flow was chosen but {', '.join(missing)} is missing — nothing checks a pull request. "
-                "Run git-flow's setup")
+                "Run git-flow's setup" + (f". {settings}" if settings else ""))
     p = chosen.get("protections") or {}
     if p.get("verified_at"):
         state = f"GitHub enforced it on {str(p['verified_at'])[:10]}; gitflow.py verify --repo <owner/name> says whether it still does"
@@ -429,7 +453,8 @@ def git_line(meta: dict, root: Path) -> str | None:
     else:
         state = ("who turns the protections on was never asked — ask once, then git_flow.py protections <root> "
                  "--by agent|user --user-said \"<their words>\"")
-    return f"Git: git-flow — branch from {dev}, pull request to {dev}; {main} takes only release/ and hotfix/. {state}"
+    return f"Git: git-flow — branch from {dev}, pull request to {dev}; {main} takes only release/ and hotfix/. {state}" + (
+        f". {settings}" if settings else "")
 
 
 def release_line(meta: dict) -> str | None:
