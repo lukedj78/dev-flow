@@ -2,6 +2,7 @@
 """rounds.py — the tester's small round and the periodic one: what waits for it, what it saw, how long it took.
 
     rounds.py waiting  --repo O/N [--since 2027-01-04]   issues finished and not tried by the tester since they were closed
+                       [--ours]               with nobody there: only those written by who can write to the repository
     rounds.py tried N  --repo O/N --works|--fails|--nothing-to-see --commit SHA --started "$(date +%s)" --text-file F
                                               one finished issue, task or bug: what was seen, as a comment on it. `--fails`
                                               reopens that same issue. `--started` is the second its round began
@@ -199,6 +200,8 @@ def main(argv=None, tracker=None) -> int:
         c.add_argument("--root", type=Path, default=Path("."), help="reads .workflow/meta.json and docs/test-book/")
         if name in ("waiting", "times"):
             c.add_argument("--since", metavar="DAY", help="the sprint's first day")
+        if name == "waiting":
+            c.add_argument("--ours", action="store_true", help="leave out what others wrote: the tester has a shell and a token")
         if name in ("tried", "full-done"):
             c.add_argument("--commit", required=True)
             c.add_argument("--started", type=int, required=True, metavar="SECONDS", help="`date +%%s`, run when the round began")
@@ -216,7 +219,11 @@ def main(argv=None, tracker=None) -> int:
     try:
         t = tracker or tr.holder(a.repo, tr.meta_of(a.root), getattr(a, "number", None))
         if a.cmd == "waiting":
-            print("\n".join(f"{tr.ref(i['number'])}\t{i['title']}" for i in waiting(t, day(a.since, now))) or "nothing waits for the tester")
+            rows = waiting(t, day(a.since, now))
+            mine = [i for i in rows if not a.ours or i.get("author_association") in tr.TRUSTED]
+            print("\n".join(f"{tr.ref(i['number'])}\t{i['title']}" for i in mine) or "nothing waits for the tester")
+            if left := [tr.ref(i["number"]) for i in rows if i not in mine]:
+                print(f"left for a session with the user, written by others: {', '.join(left)}")
         elif a.cmd == "tried":
             print(tried(t, a.number, a.outcome, a.commit, a.started, tr.text_of(a.text_file)))
         elif a.cmd == "times":
