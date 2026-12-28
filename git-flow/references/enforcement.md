@@ -17,10 +17,11 @@ Only GitHub's rules bind everyone. The local layers save time by refusing early;
 | Push to `main` or `develop`, or merge locally and push | the ruleset refuses it. GitHub accepts a local merge only when it is an open pull request's own, already green and approved |
 | Name a feature branch `hotfix/1.2.1` | the gate finds commits that live on `develop` |
 | Open the pull request to `develop`, go green, retarget it to `main` | the required check is `git-flow (main)`; a green `git-flow (develop)` does not count |
-| Change the gate in the same pull request | `pull_request_target` runs the default branch's copy |
+| Change the rules in the same pull request | the gate reads `gitflow.py` and `config.json` from the default branch |
+| Rewrite the workflow file in the same pull request | **not stopped by the check itself**: `pull_request` runs the pull request's copy. `ready` refuses it, so agents leave it to the user; where GitHub enforces, the code owner's review is needed (approvals ≥ 1) |
 | Copy the gate's job name into another workflow | the real job still runs, and must pass |
 | Post a green status by hand | the ruleset accepts the check only from GitHub Actions |
-| `[skip ci]` | does not apply to `pull_request_target` ([docs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs)) |
+| `[skip ci]` | the gate does not run ([docs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs)): the required check stays pending, and `ready` finds it missing |
 | Push after the approval | approvals are dismissed, and the last push needs someone else's |
 | Skip the back-merge | the next release is refused: `main` is not contained in it |
 | Merge with `--admin` | no bypass list, nothing to use |

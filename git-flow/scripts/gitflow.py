@@ -518,6 +518,15 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
     k = kind(base, cfg)
     if k not in ("main", "develop", "release", "support"):
         return no, sha  # a stacked pull request: it is judged when it reaches a long-lived branch
+    files = gh(f"repos/{repo}/pulls/{number}/files?per_page=100")
+    if pr.get("changed_files", 0) > len(files):
+        files += [f for p in range(2, 31) for f in (gh(f"repos/{repo}/pulls/{number}/files?per_page=100&page={p}")
+                                                    if (p - 1) * 100 < pr["changed_files"] else [])]
+    if pr.get("changed_files", 0) > len(files):
+        raise CannotCheck(f"#{number} changes more files than GitHub lists")
+    own = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if ENFORCEMENT.search(n)})
+    if own:
+        no.append(f"it changes the check that judges it ({', '.join(own[:3])}): the user reads it and merges it.")
     runs = gh(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
     if runs["total_count"] > len(runs["check_runs"]):
         raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")
