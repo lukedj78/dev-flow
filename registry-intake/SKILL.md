@@ -21,7 +21,7 @@ commands on the host (`references/why.md`).
 | review, approve or change a **hook**, or `check` reports an H code | `references/hooks.md` |
 | clean up after a component **ported by hand** | `references/sweep.md` |
 | install a registry **live**, or work with `ui-sdk` or `coss` | `references/trust-levels.md` |
-| change this skill's script, add a gate, tighten a rule or add an exemption | `references/hooks-history.md` |
+| in the dev-flow repository: work on a gate, a rule or an exemption of `registry_intake.py` | `references/hooks-history.md` |
 
 **Every Bash, Write and Edit is suddenly refused?** Read the message. *"… is MISSING from a project that has
 registry-lock.json"* means something removed the gate: the user restores the script from git or runs `setup`; never switch
