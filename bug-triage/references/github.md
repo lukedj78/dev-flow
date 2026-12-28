@@ -21,6 +21,7 @@ files, written in the project's language; one that holds an email address is ref
 | Security | `file --security …`, and `hold N` when it is already on a public issue: `references/security.md` |
 | The person's answer | `confirm N --user-said "…" [--severity S2] [--priority P1]`, or `confirm N --on-github` |
 | The agents' lane | `ready [--json]` |
+| Where are the rules written? | `sources` |
 | Is the code public? | `visibility`, asked now: exit 3 is public or no answer |
 | Summary | `report --hours 24` |
 
