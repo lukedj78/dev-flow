@@ -180,6 +180,17 @@ class TheRule(Base):
                 tr.said("ok")
         self.assertEqual(tr.said("ok"), "ok")
 
+    def test_a_serious_bug_is_not_put_later_by_one_agent(self):
+        n = self.hub.add(labels=["bug"])
+        with self.assertRaisesRegex(tr.Refused, "--second-priority"):
+            self.apply(n, "S2", priority="P2")
+        with self.assertRaisesRegex(tr.Refused, "more urgent"):
+            self.apply(n, "S2", priority="P2", second_priority="P1")
+        self.apply(n, "S2", priority="P2", second_priority="P3")
+        self.assertEqual(self.t.priority_of(self.hub.issues[n]), "P2")
+        self.apply(self.hub.add(labels=["bug"]), "S2", priority="P0")   # sooner, and a minor one either way: one is enough
+        self.apply(self.hub.add(labels=["bug"]), "S3", priority="P3")
+
     def test_a_waiting_bug_is_not_decided_by_a_second_run(self):
         n = self.hub.add(labels=["bug"])
         self.wait(n, "S2")

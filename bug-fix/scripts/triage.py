@@ -693,7 +693,8 @@ def label(t: Tracker, n, kind: str | None, area: str | None, new_area: bool = Fa
 
 def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, text: str, priority: str | None = None,
           user_said: str | None = None, needs_person: str | None = None, second: str | None = None,
-          kind: str | None = None, area: str | None = None, new_area: bool = False) -> str:
+          kind: str | None = None, area: str | None = None, new_area: bool = False,
+          second_priority: str | None = None) -> str:
     place = where if isinstance(where, dict) else {"where": where}
     i = t.issue(n)
     have = t.severity_of(i)
@@ -709,6 +710,13 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
                       "its own severity; pass it with --second")
     if second and second < severity:  # "S1" < "S2": a smaller number is worse
         raise Refused(f"the second agent says {second}: the worse of the two stands, so --severity {second}")
+    lower = lambda p: severity in SERIOUS and p and p > PRIORITY[severity]  # noqa: E731  "P2" > "P1": a bigger number is later
+    if lower(priority) and not (user_said or needs_person):
+        if not second_priority:
+            raise Refused(f"{severity} is {PRIORITY[severity]}, and {priority} makes a serious bug wait: the second agent gives its own "
+                          "priority too; pass it with --second-priority")
+        if second_priority < priority:
+            raise Refused(f"the second agent says {second_priority}: the more urgent of the two stands, so --priority {second_priority}")
     add, old = tags(t, i, kind, area, new_area, place["where"] == "production")
     p = priority or PRIORITY[severity]
     waits = bool(needs_person) and not user_said
@@ -1177,6 +1185,7 @@ def main(argv=None) -> int:
     c.add_argument("--priority", choices=list(PRIORITY.values()))
     c.add_argument("--evidence", required=True, choices=EVIDENCE)
     c.add_argument("--second", choices=list(PRIORITY), help="the severity a second agent gave without seeing yours")
+    c.add_argument("--second-priority", choices=list(PRIORITY.values()), help="the priority it gave: needed to lower an S1 or S2")
     c.add_argument("--needs-person", metavar="QUESTION", help="what only a person can decide, whatever the severity")
     c.add_argument("--where", choices=("production", "unreleased"), help="without git-flow")
     c.add_argument("--published", metavar="TAG:broken|works", help="git-flow: the last release, or `none`")
@@ -1297,7 +1306,8 @@ def main(argv=None) -> int:
                 raise Refused("--needs-person is the question to answer, with no email address in it")
             place = placed(a.where, a.published, a.develop, a.fixed_by, flow_of(a.root), a.release, a.tell)
             print(apply(t, a.number, a.severity, a.evidence, place, text_of(a.text_file), a.priority,
-                        said(a.user_said), a.needs_person, a.second, a.kind, a.area, a.new_area))
+                        said(a.user_said), a.needs_person, a.second, a.kind, a.area, a.new_area,
+                        a.second_priority))
         elif a.cmd == "info":
             print(info(t, a.number, text_of(a.text_file), a.outside))
         elif a.cmd == "duplicate":

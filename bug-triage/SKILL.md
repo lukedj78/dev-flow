@@ -93,7 +93,8 @@ bug in the queue, `stop N`.
 | **S4** | cosmetic, copy | P3 |
 
 Severity is how broken it is; priority is how soon. The table's priority is the default. Move it by one for a reason
-you write down: a cosmetic error on the payment page is S4 and P2. Lowering an S1 or S2 is a doubt: ask the second agent that too.
+you write down: a cosmetic error on the payment page is S4 and P2. Lowering an S1 or S2 takes the second agent's own
+priority too (`--second-priority`): the more urgent of the two stands.
 
 - **One feature broken for everyone** is not S1: S2, or S3 when there is a way around it.
 - **A wrong amount** is S2 when the customer pays it, S3 when only a page shows it or it is off by a cent of rounding.

@@ -8,7 +8,7 @@ files, written in the project's language; one that holds an email address is ref
 |---|---|
 | Report | `file --title T --body-file B --key e2e/pay.spec.ts:card` |
 | What needs a decision | `queue --limit 20`: `confirmed` (a person removed the label), `answered` (the reporter replied), `new`, `question` |
-| Decide | `apply N --severity S3 --kind data [--area cart] --evidence reproduced --where production --text-file F [--priority P2] [--second S2] [--needs-person "…"]`; with git-flow, instead of `--where`: `--published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]` |
+| Decide | `apply N --severity S3 --kind data [--area cart] --evidence reproduced --where production --text-file F [--priority P2] [--second S2 [--second-priority P2]] [--needs-person "…"]`; with git-flow, instead of `--where`: `--published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]` |
 | Being examined, or not any more | `start N` · `stop N`; without a number, `stop` clears every one |
 | Fixed already, not out yet | `apply` … `--fixed-by <commit> --release 1.0.2 --tell "<words for the reporter>"` |
 | Kind and area only | `label N --kind data --area cart` |
