@@ -512,6 +512,7 @@
         "linear.md",
         "scrum-model.md",
         "sprint-end.md",
+        "sprint-page.md",
         "unattended.md"
       ],
       "scripts": [
@@ -524,6 +525,9 @@
         "linear_setup.py",
         "meta_io.py",
         "meta_tracker.py",
+        "sprint_history.py",
+        "sprint_page.html",
+        "sprint_page.py",
         "task_key.py",
         "tasks_file.py",
         "test_backlog.py",
@@ -533,9 +537,10 @@
         "test_jira_estimate.py",
         "test_jira_setup.py",
         "test_linear_setup.py",
-        "test_scripts.py"
+        "test_scripts.py",
+        "test_sprint_page.py"
       ],
-      "skill_md_lines": 148,
+      "skill_md_lines": 149,
       "bundle": "dist/scrum.skill"
     },
     {

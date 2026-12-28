@@ -120,7 +120,8 @@ setting would change for other people too (a Linear team with more members).
   Taking something out is always the user's answer (`references/backlog.md`).
 - **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
   and write its test book from them (`release-testing`, if installed). New work pushed into a running sprint extends the book.
-- **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. No report file.
+- **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. Then make the project's sprint page again
+  (`scripts/sprint_page.py`, `references/sprint-page.md`): burndown, velocity, reviews and retrospectives. Its link goes in the report.
   With git-flow, when the last issue planned for a version is done: `git-flow/references/release-readiness.md`.
 - An issue created mid-sprint that matches no PRD story is a **scope change**: it passes
   `prd-from-idea/references/scope-check.md` before it enters the sprint. A descoped story's issues go back to the
