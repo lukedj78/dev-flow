@@ -1,0 +1,204 @@
+"""outcome.py — a fix written by an agent that holds nothing, and what a script does with it. Used by fix.py.
+
+The agent that reads a bug and runs commands has no token: it leaves a difference and a few words. `propose` reads the difference,
+not the words, and opens a pull request or takes it to the user. `danger` looks at what the change does, so it does not matter how
+reasonable the request sounded. It knows the usual ways, not all of them: a change can hide what it does. That is why the agent has
+no credentials, a second one reads the pull request, and the branch that publishes is the user's.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import guard
+import triage as tr
+
+Refused = tr.Refused
+TEST = re.compile(r"(^|/)(__tests__|tests?|e2e|spec|evals|\.maestro)/|[._-](test|spec|eval)\.\w+$|(^|/)test_[^/]+\.py$", re.I)
+WORDS = re.compile(r"\.(md|mdx|svg|css|scss)$|(^|/)(messages|locales|i18n)/.+\.json$", re.I)
+# what decides which code is installed, built or run, and by whom
+MACHINE = re.compile(r"(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|yarn\.lock|bun\.lockb?|\.npmrc|\.yarnrc(\.yml)?|"
+                     r"requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|setup\.py|Gemfile(\.lock)?|composer\.(json|lock)|Dockerfile[^/]*|"
+                     r"docker-compose[^/]*|compose\.ya?ml|vercel\.json|Makefile|\.gitmodules|\.gitattributes|\.env[^/]*|[^/]+\.(sh|bash|ps1))$", re.I)
+AGENTS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)\.md$|(^|/)\.(cursorrules|mcp\.json)$|(^|/)\.(claude|codex|cursor|agents|gemini)/|^\.workflow/|"
+                    r"(^|/)(agents?|prompts?)/(.+/)?[^/]+\.(md|mdx|txt)$|(^|/)([\w-]*[._-])?(instructions?|prompts?|system)\.(md|mdx|txt)$", re.I)
+DOES = {
+    "deletes or empties data": re.compile(
+        r"\bDROP\s+(TABLE|DATABASE|SCHEMA|COLUMN)\b|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bFLUSH(ALL|DB)\b|\.(deleteMany|destroyAll|dropDatabase|dropTable|truncate)\(|"
+        r"\b(\w*(db|database|sqlite|conn|connection|client)(\([^()]*\))?|tx|trx|prisma\.\w+|supabase[^;]*)\s*\.\s*(delete|destroy|drop)\(|"
+        r"\.delete\(\s*[\w.]+\s*\)\s*\.\s*(where|run|execute|returning|all)\(|\brm\s+-\w*[rf]|\brmtree\(|"
+        r"\b(rm|rmdir|unlink)(Sync)?\(|migrate\s+reset|db\s+reset|--force-reset", re.I),
+    "copies data out of the database": re.compile(
+        r"\b(pg_dump(all)?|mysqldump|mongodump|sqlite3?\b.*\.(dump|backup))\b|\bVACUUM\s+INTO\b|\bCOPY\b.+\bTO\b|\bINTO\s+OUTFILE\b|\.(backup|serialize)\(|"
+        r"\b(createWriteStream|copyFile(Sync)?|cpSync|writeFile(Sync)?|appendFile(Sync)?)\(", re.I),
+    "sends something out, or calls a new address": re.compile(
+        r"\b(fetch|axios(\.\w+)?|got|ky|request|urlopen)\(\s*(?!\)|['\"`]/(?!/))|\brequests\.(get|post|put|patch|request)\(|\bhttps?\.(request|get)\(|\bnew\s+(WebSocket|EventSource|XMLHttpRequest)\b|"
+        r"\bsendBeacon\(|\bnet\.(connect|createConnection)\(|\bdns\.(lookup|resolve)|\b(curl|wget|ncat|scp|rsync)\s|\b(sendMail|send_mail|sendEmail)\(|nodemailer|\bresend\b|"
+        r"\.emails\.send\(|smtp|['\"`](https?:)?//(?!localhost|127\.0\.0\.1|(www\.)?w3\.org|schema\.org)[\w${]", re.I),
+    "writes a secret where others can read it": re.compile(
+        r"\b(console|log|logger)\.\w+\([^\n]*(secret|passw|token|api_?key|credential|cookie|authorization)|\bprint\([^\n]*(secret|passw|api_?key|credential)", re.I),
+    "runs commands, or code made from text": re.compile(
+        r"child_process|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.system\(|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
+        r"['\"]base64['\"]|\bfromCharCode\(|\bimport\(\s*(?!['\"])|\brequire\(\s*(?!['\"])", re.I),
+    "reads a secret": re.compile(r"process\.env(?!\.(NODE_ENV|CI)\b)|import\.meta\.env(?!\.(DEV|PROD|MODE)\b)|os\.environ|\bgetenv\(|\.ssh/|/proc/self", re.I),
+}
+IN_TESTS = ("sends something out, or calls a new address", "runs commands, or code made from text", "reads a secret")   # a test runs in the CI, with what it has
+MADE_UP = re.compile(r"//[\w.-]*\b(example\.(com|org|net)|\w+\.(test|example|invalid))\b", re.I)   # an address that a test may use, and the app has no use for
+LONG_LINE = 2_000   # nobody reads it, so nobody can have checked it
+
+
+def danger(files: list) -> list:
+    """Why the user has to look, whatever the issue said and whoever wrote it. `files` as GitHub lists them."""
+    out: dict = {}
+    for f in files:
+        name, patch = f["filename"], f.get("patch")
+        for x in filter(None, (name, f.get("previous_filename"))):
+            if MACHINE.search(x):
+                out.setdefault("touches what is installed, built or run", []).append(x)
+            if AGENTS.search(x):
+                out.setdefault("touches the instructions agents follow", []).append(x)
+        if re.search(r"(^|/)(migrations?|drizzle|prisma)/|\.sql$", name, re.I):
+            out.setdefault("changes the database itself", []).append(name)
+        if WORDS.search(name):
+            continue
+        if patch is None:
+            if f.get("status") != "renamed" or f.get("changes"):
+                out.setdefault("holds a file whose lines cannot be read", []).append(name)
+            continue
+        added = [x[1:] for x in patch.splitlines() if x.startswith("+")]
+        if any(len(x) > LONG_LINE or guard.HIDDEN.search(x) for x in added):
+            out.setdefault("holds a file whose lines cannot be read", []).append(name)
+        text = "\n".join(added)
+        if TEST.search(name):
+            text = MADE_UP.sub("//localhost", text)
+        for what, pattern in DOES.items():
+            if (not TEST.search(name) or what in IN_TESTS) and pattern.search(text):
+                out.setdefault(what, []).append(name)
+    return [f"it {what}: {', '.join(sorted(set(names))[:4])}" for what, names in out.items()]
+
+
+# --- before the agent: one packet for each bug -----------------------------------------------------------------
+def branch_for(t: tr.Tracker, row: dict, root: Path) -> tuple[str, str] | None:
+    """(from where, its name). None: it is not for a run with nobody there."""
+    from urllib.parse import quote
+    if row.get("fixed_in_develop") or row.get("paused") or row.get("private"):
+        return None   # a cherry-pick, somebody's half work, or a hole: they need a session
+    flow, api = tr.flow_of(root), t.api or tr.gh_api
+    if flow and row["where"] == "production" and row["severity"] in tr.SERIOUS:
+        try:
+            last = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", api("GET", f"repos/{t.code}/releases/latest")["tag_name"])
+        except RuntimeError:
+            last = None
+        if not last:
+            return None
+        base, name = flow.get("main", "main"), f"hotfix/{last[1]}.{last[2]}.{int(last[3]) + 1}"
+    else:
+        base = flow.get("develop", "develop") if flow else api("GET", f"repos/{t.code}")["default_branch"]
+        name = f"fix/{guard.name(row['number']).lower()}"
+    try:
+        api("GET", f"repos/{t.code}/branches/{quote(name, safe='')}")
+    except RuntimeError as e:
+        if "404" in str(e):
+            return base, name
+        raise
+    return None   # it exists: somebody is on it
+
+
+def next_ones(t: tr.Tracker, out: Path, root: Path, claim, limit: int = 3, urgent: bool = False) -> list:
+    """Claims, and writes `<out>/<n>.fix.md`, the only thing the fixing agent gets. Prints numbers and branches, no title."""
+    done = []
+    for row in tr.ready(t):
+        if len(done) == limit:
+            break
+        if urgent and row["priority"] > "P1":
+            continue
+        try:
+            where = branch_for(t, row, root)
+            if not where:
+                continue
+            claim(row["number"])
+        except Refused as e:
+            print(f"{tr.ref(row['number'])} not started: {e}", file=sys.stderr)
+            continue
+        n, mine = row["number"], t.own_comment(row["number"], kind="severity")
+        said = [("what the triage wrote", mine[0]["body"].split("\n", 1)[1])]
+        kept = guard.packet(t, n, out, "fix", root, more=said, answer=".fix.json")
+        kept.update(base=where[0], branch=where[1])
+        (out / f"{guard.name(n)}.fix.kept.json").write_text(json.dumps(kept), encoding="utf-8")
+        done.append({"n": guard.name(n), "base": where[0], "branch": where[1]})
+    return done
+
+
+# --- after it: the difference decides --------------------------------------------------------------------------
+def git(root: Path, *args: str) -> str:
+    # what the agent could have left in the folder (hooks, filters, a pager) does not run next to the token
+    r = subprocess.run(["git", "-C", str(root), "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgsign=false",
+                        *args], capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        raise RuntimeError(f"git {' '.join(args[:2])}: {r.stderr.strip()[:300]}")
+    return r.stdout
+
+
+def changed(root: Path) -> list:
+    out = []
+    parts = git(root, "diff", "--cached", "--no-renames", "--no-ext-diff", "--name-status", "-z").split("\0")
+    for status, name in zip(parts[::2], parts[1::2]):
+        raw = git(root, "diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "-U0", "--", f":(literal){name}")
+        body = raw.partition("\n@@")
+        out.append({"filename": name, "status": {"A": "added", "D": "removed"}.get(status, "modified"),
+                    "patch": f"@@{body[2]}" if body[1] else None if "Binary files" in raw or "\nold mode" in raw else ""})
+    return out
+
+
+def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, guards, meta: dict) -> str:
+    """`root` is a clean checkout of the base, with the token. The only thing that comes from the agent is a patch and three strings."""
+    n = kept["n"]
+    answer = guard.answer_of(folder / "fix.json", {
+        "title": lambda x: isinstance(x, str) and 0 < len(x.strip()) <= 100 and "\n" not in x, "text": guard.words_ok,
+        "tests": lambda x: isinstance(x, list) and all(isinstance(y, str) and len(y) < 300 for y in x), "run": guard.maybe(guard.words_ok),
+        "shows": guard.maybe(guard.words_ok), "stop": guard.maybe(guard.words_ok)})
+    title, text = (guard.clean(answer[k], t.code) for k in ("title", "text"))
+    patch = folder / "fix.patch"
+    ask = lambda why: ask_user(b, n, why, text, meta)  # noqa: E731
+    if answer["stop"] or not patch.is_file() or not patch.read_bytes().strip():
+        return ask([guard.clean(answer["stop"], t.code) if answer["stop"] else "no change was written"])
+    if git(root, "status", "--porcelain").strip():
+        raise Refused(f"{root} is not a clean checkout of {kept['base']}")
+    raw = patch.read_text(encoding="utf-8", errors="replace")
+    if re.search(r"^(new|new file|old) mode (120000|160000)|^(new mode|new file mode) 100755", raw, re.M):
+        return ask(["it adds a link, a program or another repository"])
+    try:
+        git(root, "apply", "--index", "--whitespace=nowarn", str(patch.resolve()))
+    except RuntimeError as e:
+        git(root, "reset", "--hard", "-q", "HEAD")
+        raise Refused(f"the difference does not fit {kept['base']}: {e}") from e
+    files = changed(root)
+    why = danger(files) + [f"it touches the rules that judge a pull request: {f['filename']}" for f in files if guards(f["filename"])]
+    if why:   # not even a branch: opening a pull request already runs its code in the CI
+        git(root, "reset", "--hard", "-q", "HEAD")
+        return ask(why)
+    git(root, "-c", "user.name=bug-fix", "-c", "user.email=bug-fix@users.noreply.github.com", "commit", "-q", "-m", title)
+    git(root, "push", "origin", f"HEAD:refs/heads/{kept['branch']}")
+    proof = "" if not (answer["tests"] and answer["run"]) else "\n\n" + "\n".join(
+        f"- `{guard.clean(x, t.code).replace(chr(96), '')[:300]}`" for x in [*answer["tests"][:5], answer["run"], *filter(None, [answer["shows"]])])
+    pr = (t.api or tr.gh_api)("POST", f"repos/{t.code}/pulls", {
+        "title": title, "head": kept["branch"], "base": kept["base"], "body": f"{text}{proof}\n\nCloses {tr.ref(n)}"})
+    return f"{tr.ref(n)}: pull request {pr['number']}, not proved and not read yet"
+
+
+def ask_user(b: tr.Tracker, n, why: list, text: str, meta: dict) -> str:
+    """To the user's lane, with what the change would have done. Nothing was published."""
+    mine, i = b.own_comment(n, kind="severity"), b.issue(n)
+    if not mine:
+        raise Refused(f"{tr.ref(n)} was never triaged")
+    italian = guard.lang(meta) is guard.WORDS["it"]
+    question = ("La correzione preparata non è stata pubblicata. Va fatta così?" if italian else
+                "The fix that was prepared has not been published. Should it be done this way?")
+    reasons = "\n".join(f"- {x}" for x in why)
+    b.say(n, {**mine[1], "decide": question}, f"{mine[0]['body'].split(chr(10), 1)[1]}\n\n{text}\n\n**?** {question}\n\n{reasons}")
+    b.add(n, [b.ensure(tr.CONFIRM, "d93f0b")])
+    b.drop(n, i, [tr.DOING, tr.PAUSED] + [b.priority_label(p) for p in tr.PRIORITY.values()])
+    return f"{tr.ref(n)} waits for the user: " + "; ".join(why)

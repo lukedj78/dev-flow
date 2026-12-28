@@ -1,13 +1,17 @@
 # Unattended
 
 The third job of the chain in `bug-triage/references/unattended.md`: test agents file, triage decides, this one fixes.
-Keep it apart from triage: triage reads what strangers write and needs no push, this one pushes and reads only bugs that
-were already decided.
+
+**It ends at a pull request.** The agent that reads the bug has files and tests and no token; `fix.py propose`, which has the token, reads the difference
+and never the words. One that deletes, copies or sends data, runs commands, calls a new address, reads a secret, or touches dependencies, pipelines or
+agents' files is not even pushed: the bug goes to the user's lane with the reason. Why, and what this does not hold:
+`bug-triage/references/untrusted-text.md`. It exists on GitHub Actions only (`jobs.py workflow --job fix`). What follows about merges, pauses and reverts is for fixes
+that several agents do while the user is there.
 
 **It is asked and created together with the triage**, in the guided step of `bug-triage/references/unattended.md`: one
 question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py` holds the prompt and says what is missing.
 
-- **Rights**: Contents, Issues and Pull requests write, Checks and Commit statuses read, Actions write
+- **Rights**, of the script that publishes: Contents, Issues and Pull requests write, Checks and Commit statuses read, Actions write
   (to re-run a check that found no runner; with read alone, that stays the user's), on that repository.
   With bugs on Jira or Linear, that tracker's key too. No admin, no Workflows, no production credentials. Branch protection stays on: the gate is the skill's own rule,
   GitHub's is the one nobody walks around.

@@ -84,7 +84,9 @@ class Jobs(unittest.TestCase):
         self.assertEqual((triage["also_on"], fix["also_on"]), (jobs.EVENTS["github"], jobs.AFTER_TRIAGE))
         self.assertIn("bug-triage/SKILL.md", triage["prompt"])
         self.assertIn("Never push code", triage["prompt"])
-        self.assertIn(".github/bug-fix.json", fix["prompt"])
+        self.assertIn("never open an issue", triage["prompt"])
+        self.assertNotIn("prompt", fix)   # one agent that reads issues and holds a token is not started here
+        self.assertIn("GitHub Actions", fix["blocked"])
         with self.assertRaises(jobs.Refused):
             jobs.show(self.root, "o/n; rm")
 
@@ -98,10 +100,8 @@ class Jobs(unittest.TestCase):
         jobs.decide(self.root, "yes", "sì", jobs=["triage"], **YES)
         self.assertIn("Jira Automation", jobs.show(self.root, "o/n")[0]["also_on"])
         self.assertIn("triage (new-issue, schedule)", jobs.todo(self.root))
-        text = jobs.workflow(self.root, "triage", "i", 'a "$PROMPT"', "KEY")
-        self.assertIn("fetch-depth: 0", text)   # the release tags: both versions are tried
+        text = jobs.workflow(self.root, "triage", "i", "a --only-read", "KEY", "a --nothing")
         self.assertNotIn("issues:\n    types", text)     # Jira's rule starts it through workflow_dispatch
-        self.assertIn("steps.work", text)
         self.assertIn("JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}", text)
 
     def board(self, provider="github"):
@@ -244,41 +244,62 @@ class Jobs(unittest.TestCase):
             with self.assertRaises(jobs.Refused):
                 go(**bad)
 
-    def test_the_workflow_for_any_agent(self):
+    def split(self, job, **kw):
+        import yaml
+        return yaml.safe_load(jobs.workflow(self.root, job, "npm i -g agent", "agent -p --work", "KEY", **kw))
+
+    def test_who_reads_an_issue_holds_no_token_and_who_holds_one_runs_no_agent(self):
         with self.assertRaises(jobs.Refused):
-            jobs.workflow(self.root, "triage", "i", 'a "$PROMPT"', "KEY")
+            jobs.workflow(self.root, "triage", "i", "a", "KEY", "a")
         jobs.decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
-        go = lambda job: jobs.workflow(self.root, job, "npm i -g agent", 'agent -p "$PROMPT"', "KEY")  # noqa: E731
-        triage, fix = go("triage"), go("fix")
-        self.assertIn("  contents: read\n  issues: write\n", triage)
-        self.assertNotIn("contents: write", triage)
-        self.assertIn("persist-credentials: false", triage)
-        self.assertNotIn("BUG_FIX_TOKEN", triage)
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("no yaml")
+        (self.root / ".github" / "git-flow").mkdir()
+        for flow in (False, True):
+            if flow:
+                (self.root / ".github" / "git-flow" / "config.json").write_text("{}")
+            for got in (self.split("triage", read="agent -p --nothing"), self.split("fix", prepare="npm ci")):
+                self.assertEqual(got["permissions"], {})
+                agents = 0
+                for name, job in got["jobs"].items():
+                    text = json.dumps(job)
+                    if "agent -p" in text:
+                        agents += 1
+                        self.assertNotIn("GH_TOKEN", text, name)
+                        self.assertNotIn("github.token", text, name)
+                        self.assertNotIn("BUG_FIX_TOKEN", text, name)
+                        self.assertIn(job["permissions"], ({}, {"contents": "read"}))
+                        self.assertNotIn('"persist-credentials": true', text)
+                        self.assertEqual(text.count("actions/checkout"), text.count('"persist-credentials": false'))
+                    else:
+                        self.assertNotIn("secrets.KEY", text, name)
+                self.assertEqual(agents, 3 if "read" in got["jobs"] else 1)
+        triage = jobs.workflow(self.root, "triage", "i", "a --files", "KEY", "a --nothing")
         self.assertIn("types: [opened]", triage)
-        self.assertNotIn("types: [opened]", fix)
-        self.assertIn("contains(github.event.issue.labels.*.name, 'triage: needs info')", triage)
-        self.assertNotIn("issue_comment", fix)
+        self.assertIn("'triage: needs info'", triage)
+        self.assertIn("'triage: set aside'", triage)   # a person's yes starts it
+        self.assertNotIn("contents: write", triage)
+        fix = jobs.workflow(self.root, "fix", "i", "a", "KEY")
         self.assertIn("  workflow_run:\n    workflows: [bug-triage]", fix)
-        self.assertIn("ready --urgent", fix)
-        jobs.decide(self.root, "yes", "sì, solo di notte", jobs=BOTH, urgent=False, **{**YES, "where": "github-actions"})
-        self.assertNotIn("workflow_run", go("fix"))
+        self.assertIn("--urgent", fix)
+        self.assertNotIn("fix.py merge", fix)
         self.assertIn("cron: '7 3 * * *'\n      timezone: \"Europe/Rome\"", fix)
-        self.assertIn("BUG_FIX_TOKEN", fix)
-        for bad in (("i", "agent -p", "KEY"), ("i", 'a "$PROMPT"', "sk-123"), ("i\nx", 'a "$PROMPT"', "KEY")):
+        jobs.decide(self.root, "yes", "sì, solo di notte", jobs=BOTH, urgent=False, **{**YES, "where": "github-actions"})
+        self.assertNotIn("workflow_run", jobs.workflow(self.root, "fix", "i", "a", "KEY"))
+
+    def test_an_agent_with_its_limits_taken_away_is_refused(self):
+        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
+        for bad in ("claude --dangerously-skip-permissions", "claude --permission-mode bypassPermissions", "codex exec --yolo",
+                    "codex exec --sandbox danger-full-access", 'a "$PROMPT"', "a\nb"):
+            with self.assertRaises(jobs.Refused):
+                jobs.workflow(self.root, "fix", "i", bad, "KEY")
+            with self.assertRaises(jobs.Refused):
+                jobs.workflow(self.root, "triage", "i", "a", "KEY", bad)
+        for bad in (("i", "a", "sk-123", "a"), ("i\nx", "a", "KEY", "a"), ("i", "a", "KEY", None)):
             with self.assertRaises(jobs.Refused):
                 jobs.workflow(self.root, "triage", *bad)
-        try:
-            import yaml
-        except ImportError:
-            return
-        for text in (triage, fix):
-            steps = next(iter(yaml.safe_load(text)["jobs"].values()))["steps"]
-            agent = steps[-2 if text is triage else -1]
-            self.assertEqual(agent["run"], 'agent -p "$PROMPT"')
-            self.assertEqual(agent["if"], "steps.work.outputs.any == 'yes'")
-        last = next(iter(yaml.safe_load(triage)["jobs"].values()))["steps"][-1]
-        self.assertIn("triage.py\" stop --repo", last["run"])
-        self.assertTrue(last["if"].startswith("always()"))   # also when the agent died
 
     def test_refusals(self):
         for bad in ({"at": "2"}, {"at": "24:00"}, {"tz": None}):

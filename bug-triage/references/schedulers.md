@@ -31,13 +31,18 @@ name of the secret that signs it in, all from the agent's documentation:
 
 ```bash
 python3 <skills>/bug-triage/scripts/jobs.py workflow --job triage --install "npm install -g <cli>" \
-    --run '<cli> -p "$PROMPT" <flags>' --secret <NAME> > .github/workflows/bug-triage.yml
+    --read '<cli, no tool at all>' --run '<cli, reads files only>' --secret <NAME> > .github/workflows/bug-triage.yml
+python3 <skills>/bug-triage/scripts/jobs.py workflow --job fix --install "npm install -g <cli>" \
+    --run '<cli, edits files and runs commands>' --setup "npm ci" --secret <NAME> > .github/workflows/bug-fix.yml
 ```
+
+These two get the packet on standard input, and what they print is the answer: no `$PROMPT`, no token of GitHub in their job. The flags,
+and what they do not hold: `untrusted-text.md` §Agent by agent. The other jobs keep `--run '<cli> -p "$PROMPT" <flags>'`.
 
 Documentation to read the flags from: [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/automate-with-actions),
 [Codex](https://developers.openai.com/codex/github-action), [Gemini CLI](https://github.com/google-github-actions/run-gemini-cli),
-[Claude Code](https://code.claude.com/docs/en/github-actions). The command must let the agent use the shell and the
-network (`gh api`), and never wait for a person.
+[Claude Code](https://code.claude.com/docs/en/github-actions). It never waits for a person. For `board`, `test` and `security` the agent also needs the
+shell and the network (`gh api`).
 
 - **An empty queue starts no agent**: a script looks first, on any tracker. For the board (`--job board`, file
   `board-check.yml`) the script makes the plain moves itself and calls the agent only for the rest; for the night test

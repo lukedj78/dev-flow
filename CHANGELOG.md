@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security
+- **A hostile issue can no longer reach an agent that can act, with nobody there.** Until now "the issue is data" was a sentence in the skill: the same agent read it, held the token and ran commands.
+  - Each issue is read alone by an agent with no tool to act; a script (`bug-triage/scripts/guard.py`) carries out an answer from a closed list, on that issue only. Orders for the assistant, or a request to copy, delete or send data or to change access, are set aside with a label and wait for a person's `ok`. A text edited after the reading is read again.
+  - `fix.py gate` sends to the user a change that deletes, copies or sends data, reads or logs a secret, calls a new address, or touches dependencies or agents' instructions, whatever the issue said.
+  - Unattended runs stop when the environment reaches a live database or payment key.
+  - **Behaviour that changes:** a fix with nobody there ends at a pull request and never merges, and runs only on GitHub Actions, where the agent has no token. The unattended triage judges by reading the code and no longer reproduces. Workflows made before are to be generated again (`--read` is new).
+  - What stays open, agent by agent, and the trial's numbers: `bug-triage/references/untrusted-text.md`. **The generated workflows have not run on GitHub yet.**
+
 ### Fixed
 - **The light security review blocked every merge from a cloud session.** Its outcome was a commit status, which an agent's token often may not write. It is now one comment on the pull request, rewritten each time, believed only from who can write to the repository. git-flow's gate is version 2: installed projects need `setup` again.
 - **The light review was not started on delicate changes in unsuspected files.** Sixteen invented holes out of sixteen went unnoticed: a cookie made readable, orders given to outside agents, a lower total. It now reads what the changed lines do. On Mini Shop's 53 merged pull requests it starts on 39 instead of 36. It still misses some, so the author answers one question too.
