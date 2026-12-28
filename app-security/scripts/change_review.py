@@ -73,6 +73,9 @@ UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u034f\u061c\u115f\u1160\
                     "\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\U000e0000-\U000e0fff]")
 PNPM_PLAIN = {"integrity", "engines", "dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta", "cpu", "os", "libc",
               "hasBin", "bin", "deprecated", "bundledDependencies", "transitivePeerDependencies", "optional"}   # anything else may say where it comes from
+CJS = {f"{n}-cjs": n for n in ("string-width", "strip-ansi", "wrap-ansi")}   # aliases that half of the projects have, through one package
+# A line of pnpm's own YAML: `key:`, `key: value` or `- value`. Another way to write the same thing is not wrong, but nobody wrote it by accident
+PNPM_LINE = re.compile(r" *(?:('[^'\n]+'|[^\s'\"#&*!|>%@`?{}\[\],-][^\s'\"]*):(?: ('[^'\n]*'|\{\}|[^\s'\"#&*!|>%@`{}\[\]](?:[^\n#]|(?<! )#)*))?|- [^\n]*)")
 REGISTRY = re.compile(r"https://registry\.(?:npmjs\.org|yarnpkg\.com)/((?:@[\w.-]+(?:/|%2[fF]))?[\w.-]+)/-/([\w.+-]+)\.tgz(?:#\w+)?")
 QUICK_BYTES = 80_000   # about one read of an agent's tool. Above, it goes to the review, which knows how to say what it left out
 LINE = 1500   # and a longer line would be cut by the same tool
@@ -158,6 +161,7 @@ def direct(cfg: dict, files: list[str]) -> dict[str, list[str]]:
     """{reason: files}: what goes to the review without a quick read. A document or a test in the project's own
     list is only read: the review does not open that kind of file."""
     if cfg["review"] == "all":
+        files = [f for f in files if matters(f)]
         return {"every change is reviewed here": files} if files else {}
     out = {"it changes the checks themselves": [f for f in files if CONTROLS.search(f)],
            **{f"the project's own list ({x})": [f for f in files if matters(f) and re.search(x, f, re.I)] for x in cfg["also"]}}
@@ -177,6 +181,8 @@ def lock_entries(file: str, text: str) -> dict[str, tuple[str, str, str, str]]:
                 if e.get("link") is True and re.fullmatch(r"(?!/|.*\.\.)[\w@./-]+", address):
                     address = ""   # a package of this same repository
                 name = key.rsplit("node_modules/", 1)[-1] if "node_modules/" in key or where else str(e.get("name") or key)
+                if e.get("name") and e["name"] == CJS.get(name):
+                    name = e["name"]
                 if e.get("name") not in (None, name):
                     address = f"{e['name']}, under another name"
                 out[where + key] = (name, version, address, str(e.get("integrity") or ""))
@@ -190,18 +196,27 @@ def lock_entries(file: str, text: str) -> dict[str, tuple[str, str, str, str]]:
             name, version = re.fullmatch(r"(@?[^@]+)@(.*)", e[0]).groups()
             inside = version.startswith("workspace:")
             address = "" if inside or len(e) < 3 else str(e[1])
-            if key != name and not key.endswith("/" + name):
-                address = f"{name}, under another name"
-            out[key] = (key, "" if inside else version, address, str(e[-1]))
+            if key.rsplit("/", 1)[-1] not in CJS or CJS[key.rsplit("/", 1)[-1]] != name:
+                if key != name and not key.endswith("/" + name):
+                    address = f"{name}, under another name"
+            out[key] = (name, "" if inside else version, address, str(e[-1]))
     elif file.endswith("yarn.lock"):
         for block in re.split(r"\n(?=[^\s#])", "\n" + text):
             head, _, body = block.strip("\n").partition("\n")
             if not head or head.startswith("#") or head == "__metadata:":
                 continue
-            fields = dict(re.findall(r'^  "?(version|resolved|resolution|integrity|checksum)"?:? "?([^"\n]*)"?$', body, re.M))
+            fields = {}
+            for line in body.rstrip().split("\n"):
+                field = re.fullmatch(r'(  |    |      )("[^"\\]+"|[^\s":\\]+)(?::|:? ("[^"\\]*"|[^\s"\\][^"\\]*))', line)
+                if not field or field.group(1) == "  " and field.group(2).strip('"') in fields:
+                    raise ValueError(line[:80])
+                if field.group(1) == "  ":
+                    fields[field.group(2).strip('"')] = (field.group(3) or "").strip('"')
             if not (named := re.fullmatch(r'"?(@?[^@"]+)@.*:', head)) or "version" not in fields:
                 raise ValueError(head[:80])
-            name, address = named.group(1), fields.get("resolved") or fields.get("resolution") or ""
+            name, address = named.group(1), fields.get("resolved") or fields.get("resolution") or "a place that is not written"
+            if name in CJS and ("resolved" in fields or address.startswith(f"{CJS[name]}@npm:")):
+                name = CJS[name]
             n, v = re.escape(name), re.escape(fields["version"])
             if re.fullmatch(rf"{n}@patch:{n}@npm%3A{v}#optional!builtin<compat/{n}>(::version={v}&hash=\w+)?", address):
                 address = ""   # Yarn's own patch, which comes with Yarn
@@ -213,8 +228,10 @@ def lock_entries(file: str, text: str) -> dict[str, tuple[str, str, str, str]]:
             for key, v in node.items():
                 if isinstance(v, dict):
                     alias(v, key)
-                elif isinstance(v, str) and key not in ("specifier", "deprecated", "integrity") and re.match(r"/?@?[A-Za-z][^\s@(]*@", v):
+                elif isinstance(v, str) and key not in ("specifier", "deprecated", "integrity") and "@" in v.split("(")[0][1:] and not v.startswith("npm:"):   # `npm:` is what was asked for, not what is installed
                     name = parent if key == "version" else key
+                    if name in CJS and re.fullmatch(rf"{CJS[name]}@\d[\w.+-]*", v):
+                        continue
                     out[f"{name} is {v}"] = (name, "", f"{v}, under another name", "")
 
         # pnpm: one or more documents in a file, the newest ones in JSON
@@ -225,17 +242,25 @@ def lock_entries(file: str, text: str) -> dict[str, tuple[str, str, str, str]]:
                 got = [(*re.fullmatch(r"(@?[^@]+)@(.*)", key).groups(), "" if set(e) <= PNPM_PLAIN else json.dumps(e, sort_keys=True), str(e.get("integrity") or ""))
                        for key, e in (doc.get("packages") or {}).items()]
             else:
-                part = re.sub(r"^(    resolution: \{[^\n]*\})\n    version: \S+$", r"\1", part, flags=re.M)   # said again next to a git address
-                direct_ones = re.findall(r"^ +'?([^\s':]+)'?:\n +specifier: [^\n]*\n +version: '?([^\s']+)'?$", part, re.M)
-                if len(direct_ones) != len(re.findall(r"^\W*version[\"']?\s*:|[{,]\s*[\"']?version[\"']?\s*:", part, re.M)):
-                    raise ValueError("version")
-                alias(dict(enumerate({k: v} for k, v in direct_ones + re.findall(r"^ +'?([^\s':]+)'?: '?([^\s'{\[]+)'?$", part, re.M) if k != "version")))
+                parent = ""
+                for line in re.sub(r"^    deprecated: .*(?:\n(?: {6}.*)?(?=\n))*", "", part + "\n", flags=re.M).split("\n"):
+                    if not line.strip() or re.fullmatch(r"    (resolution|engines|cpu|os|libc): [{\[][^{}\[\]\n]*[}\]]", line):
+                        continue
+                    if not (pair := PNPM_LINE.fullmatch(line)):
+                        raise ValueError(line[:80])
+                    key, value = ((x or "").strip("'") for x in pair.groups())
+                    if value:
+                        alias({key: value}, parent)
+                    else:
+                        parent = key
                 got = [(name, version, "" if re.fullmatch(r"integrity: [\w+/=-]+", body) else body, body) for name, version, body in
                        re.findall(r"^  '?(@?[^@'\s]+)@([^'\s]+?)'?:\n    resolution: \{([^{}\n]*)\}$", part, re.M)]
                 if len(got) != len(re.findall(r"resolution[\"']?\s*:", part, re.I)) or not got and re.search(r"^packages:\s*$", part, re.M):
                     raise ValueError("resolution")
             for entry in got:
                 key = f"{entry[0]}@{entry[1]}"
+                if not re.fullmatch(r"/?(@[\w.~-]+/)?[\w.~-]+", entry[0]):
+                    raise ValueError(key)
                 if key in out and out[key] != entry:   # which one counts depends on who reads the file
                     raise ValueError(key)
                 out[key] = entry

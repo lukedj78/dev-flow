@@ -208,6 +208,17 @@ class Quick(Fixture):
         self.assertIn("odd comes from even@1.0.0", said(tree % ("even@1.0.0", "1.0.0"), file="pnpm-lock.yaml"))
         self.assertIn("b comes from @x/even@1.0.0", said(tree % ("1.0.0", "'@x/even@1.0.0'"), file="pnpm-lock.yaml"))
         self.assertIn("not written as", said((tree % ("1.0.0", "1.0.0")).replace("      odd:\n        specifier: ^1.0.0\n        version: 1.0.0", "      odd: {specifier: ^1.0.0, version: even@1.0.0}"), file="pnpm-lock.yaml"))
+        for bad in ('"even@1.0.0"', " even@1.0.0", "even@1.0.0 # x", "7even@1.0.0", "&a even@1.0.0", "\teven@1.0.0"):
+            self.assertTrue(said(tree % (bad, "1.0.0"), file="pnpm-lock.yaml"), bad)
+            self.assertTrue(said(tree % ("1.0.0", bad), file="pnpm-lock.yaml"), bad)
+        self.assertTrue(said((tree % ("1.0.0", "1.0.0")).replace("    dependencies:\n      b: 1.0.0", "    dependencies: {b: even@1.0.0}"), file="pnpm-lock.yaml"))
+        self.assertEqual(said(tree % ("1.0.0", "1.0.0") + "  wrap@1.0.0:\n    dependencies:\n      strip-ansi-cjs: strip-ansi@6.0.1\n", file="pnpm-lock.yaml"), "")
+        self.assertEqual(said(pnpm % ("1.0.0", "a") + "    deprecated: |-\n      Use b@2: \"it\" is # better\n\n      Really\n    engines: {node: '>=1'}\n", file="pnpm-lock.yaml"), "")
+        self.assertTrue(said((pnpm % ("1.0.0", "a")).replace("left@", "npm:left@"), file="pnpm-lock.yaml"))
+        one = yarn % ("a", "https://evil.example/a.tgz", "x")
+        for bad in (one.replace("resolved ", "resolved  "), one.replace("resolved ", "resolved\t"), one.replace("  resolved", "   resolved"),
+                    one.replace('  resolved "https://evil.example/a.tgz"\n', "")):
+            self.assertTrue(said(bad, file="yarn.lock"), bad)
         self.assertEqual(said(tree % ("even@1.0.0", "1.0.0"), tree % ("even@1.0.0", "1.0.0"), "pnpm-lock.yaml"), "")
         self.assertIn("another name", said(newest % ("1.0.0", '"dependencies": {"odd": "even@1.0.0"}'), file="pnpm-lock.yaml"))
         berry = '"a@npm:^1.0.0":\n  version: 1.0.0\n  resolution: "%s"\n  checksum: 10/x\n'
