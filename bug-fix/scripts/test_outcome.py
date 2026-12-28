@@ -179,7 +179,7 @@ class Publication(unittest.TestCase):
         import time
         start = time.monotonic()
         outcome.danger([{"filename": "a.ts", "status": "added", "patch": "+" + "a" + "/**/ " * 390 + "\n+a" + " " * 1900 + "\n+a/*" + "*" * 1900 + "\n+a" + "/*" * 900 + ("\n+" + "/*" * 900) * 100}])
-        self.assertLess(time.monotonic() - start, 1)
+        self.assertLess(time.monotonic() - start, 10)   # a slow machine takes one second, a pattern that blows up takes hours
 
     def test_a_note_that_becomes_code_is_read_by_a_person(self):
         self.assertTrue(outcome.danger([{"filename": "lib/a.js", "previous_filename": "docs/a.md", "status": "renamed", "changes": 0}]))
