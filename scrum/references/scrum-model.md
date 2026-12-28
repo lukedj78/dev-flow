@@ -38,6 +38,12 @@ Derive `web` vs `agent` from `meta.json#stack` and each task's `*(addressed by �
 
 - **Priority** orders the planned work: native on Linear and Jira, the `priority: Pn` label on GitHub (P1–P3, the
   user's rule; P0 only for an S1 bug). Sprint planning pulls by priority.
-- **Severity** (S1–S4, `scrum.severity_labels`) is for bugs only, set by Triage (`triage.md`). A bug has both: S1/S2
-  take the highest priority and enter the current sprint outside the velocity target.
+- **Severity** (S1–S4, `scrum.severity_labels`) is for bugs only, set by the `bug-triage` skill with the
+  priority. S1/S2 enter the current sprint outside the velocity target.
 - The velocity report lists open bugs by severity.
+
+## A single small feature
+
+It passes `prd-from-idea/references/scope-check.md` (four questions), is recorded with
+`scope.py record`, becomes one task in `tasks.md` (`prd-to-tasks` revise mode), and Sync pushes it. The PRD is not
+rewritten.

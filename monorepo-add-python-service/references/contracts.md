@@ -211,7 +211,7 @@ other skills read it and must not write it.
 `board_id` (Jira), `repo` (GitHub). `issue_map` keys are `task_key()` digests of `tasks.md` lines (see
 `scrum/scripts/task_key.py`) so re-syncing never duplicates issues; `unmatched` keeps old title-keyed entries whose
 title is no longer in `tasks.md`. The tracker is the source of truth for status/ordering/estimates after Setup;
-`tasks.md` stays the append-only intake for new work; bugs go straight to the tracker (`scrum` Triage, severity
+`tasks.md` stays the append-only intake for new work; bugs go straight to the tracker (`bug-triage`, severity
 S1–S4). On GitHub a sprint is a milestone named by its goal and every issue carries `priority: Pn`.
 
 **Older shapes** — the `linear` block written by the former `linear-scrum`, and hand-written blocks with `kind`, `repo`, a map

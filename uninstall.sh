@@ -54,6 +54,7 @@ SKILLS=(
   wireframe-canvas
   project-infra-setup
   scrum
+  bug-triage
   compliance-audit
   app-security
   app-verification

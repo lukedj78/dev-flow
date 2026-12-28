@@ -49,13 +49,14 @@ except ImportError:
 # role:   orchestrator | discovery | operative | knowledge
 # ---------------------------------------------------------------------------
 TAXONOMY: dict[str, tuple[str, str]] = {
-    # --- core (17): stack-agnostic, used by every stack ----------------------
+    # --- core (18): stack-agnostic, used by every stack ----------------------
     "dev-flow":                     ("core", "orchestrator"),
     "founder-intelligence":         ("core", "discovery"),
     "prd-from-idea":                ("core", "discovery"),
     "prd-to-tasks":                 ("core", "discovery"),
     "wireframe-canvas":             ("core", "discovery"),
     "project-infra-setup":          ("core", "operative"),
+    "bug-triage":                   ("core", "operative"),
     "scrum":                        ("core", "operative"),
     "compliance-audit":             ("core", "operative"),
     "app-security":                 ("core", "operative"),

@@ -96,8 +96,8 @@ required — the user's words. That is the artefact the retro reads. The alterna
 in a thread, is indistinguishable a month later from a decision nobody took.
 
 Then, and only then, the loop back into the backlog: what the incident revealed goes through
-`prd-from-idea/references/scope-check.md` if it is a change of scope, or `scrum` Triage with a
-severity if it is a bug. **Not into a document only this skill reads** — dev-flow has one register
+`prd-from-idea/references/scope-check.md` if it is a change of scope, or `bug-triage`
+if it is a bug. **Not into a document only this skill reads** — dev-flow has one register
 for work, and it is the tracker.
 
 ## What makes the next incident cheaper

@@ -218,17 +218,17 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    answer, propose one ("three test users hit the same wall, or a story cannot be completed without it") and mark it
    as your proposal. On the founder path it is not asked: the evidence and the exclusions come from Playbook §12, and `Who decides` is the founder.
 8. **What technical constraints exist?** (must use Postgres, must be GDPR-compliant, must integrate with X, etc. — `null` is a fine answer)
-8b. **Dove gestiamo il lavoro: Linear, Jira o GitHub?** — the project's tracker, where `scrum` will run the sprints.
+8b. **Dove gestiamo il lavoro: GitHub, Linear o Jira?** — the project's tracker, where `scrum` will run the sprints.
    🔴 **Ask it, with `AskUserQuestion`, like every other closed choice** (`contracts.md` §Asking the user). Measured
    2026-11-18 on a real run: this one was *assumed* and Linear appeared in the plan without anyone choosing it. The
    cause is the wording this line used to carry — *"propose the default"* — which an agent reads as **state it**, not
    as **ask it**. "Propose" means the recommended option goes first inside the widget and marked; it never means
    skipping the question.
    The recommended option is the tracker the project or the client **already uses** — an existing repo with issues, a
-   client's Jira — and Linear only when there is no such signal. Say which of the two cases you are in, in the option's
+   client's Jira — and GitHub when there is no such signal. Say which of the two cases you are in, in the option's
    one-line description, so the user can correct the premise rather than just the answer.
    Record it with `scrum/scripts/meta_tracker.py <root>/.workflow/meta.json choose --provider linear|jira|github`.
-   Only on an autonomous run (§Autonomous runs below — nobody can answer) is it taken without asking: Linear, recorded
+   Only on an autonomous run (§Autonomous runs below — nobody can answer) is it taken without asking: GitHub, recorded
    as `Assumed:`.
 
 If the user pastes a long brief, parse it and ask only the unanswered questions. Don't make them re-state things they already wrote.

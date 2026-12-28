@@ -1,6 +1,6 @@
 ---
 name: scrum
-description: 'Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target — and triages bugs by severity (S1–S4) without a PRD round-trip. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "setup scrum", "pianifica lo sprint", "report di velocity", "adotta questo progetto", "ho trovato un bug", "triage", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync, Triage. Not for: writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill), the headless server loop (docs/loop-engineering.md).'
+description: 'Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target, triaged bugs placed in it. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "setup scrum", "pianifica lo sprint", "report di velocity", "adotta questo progetto", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync. Not for: triaging a bug (`bug-triage`), writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill), the headless server loop (docs/loop-engineering.md).'
 ---
 
 # scrum — agile scrum on Linear, Jira or GitHub
@@ -17,7 +17,8 @@ The method is the same on every tracker (`references/scrum-model.md`); only the 
 | Jira | `references/jira.md` | the Atlassian Rovo MCP; story points with `scripts/jira_estimate.py` |
 | GitHub | `references/github.md` | `gh`; issues with `scripts/github_sync.py`; a sprint is a milestone |
 
-Issue bodies follow `references/issue-standard.md` on every tracker. Bugs follow `references/triage.md`.
+Issue bodies follow `references/issue-standard.md` on every tracker. Bugs are triaged by
+`bug-triage`, which owns severity, priority and duplicates; this skill only places them in a sprint.
 The `.workflow/` contract is `references/contracts.md`.
 
 ## Preconditions
@@ -41,13 +42,15 @@ Run `python3 scripts/meta_tracker.py <root>/.workflow/meta.json migrate` first w
 - A provider, no `tracker.project`, `tasks.md` present → **Setup**.
 - The project already exists on the tracker but `tracker.project` or `issue_map` is missing → **Adopt**.
 - `tracker.project` present → **Sync**.
-- A bug reported (by the user, a test, an alert) → **Triage**, whatever the state.
+- A bug reported (by the user, a test, an alert), or bugs with no severity on the tracker → the `bug-triage` skill,
+  whatever the state; then place what it decided (Sync).
 
 Do **one** logical operation per invocation, then stop. Every mode is idempotent.
 
 ## Choose (normally done by prd-from-idea)
 
-Ask once where the work is managed. Default: the tracker the project or the client already uses; otherwise Linear.
+Ask once where the work is managed. Default: the tracker the project or the client already uses; otherwise GitHub
+(the user's choice, 2026-12-28).
 Record it: `meta_tracker.py <meta> choose --provider linear|jira|github`.
 
 ## Setup (new project)
@@ -84,6 +87,9 @@ Record it: `meta_tracker.py <meta> choose --provider linear|jira|github`.
 - **Push new tasks**: each `tasks.md` line whose `task_key` is not in `issue_map` (GitHub: `github_sync.py` does
   exactly this; `--milestone` puts that run's new issues straight into the current sprint). Never edit or re-push existing issues — the tracker owns status, ordering, estimates.
 - **Pull status and velocity** from the tracker (the reference says how).
+- **Place the triaged bugs** (read the severity, never set it): S1/S2 into the current sprint, outside the velocity
+  target; S3 raised at the next sprint planning; S4 in the backlog. One that still has `triage: to confirm` is reported
+  as waiting for the user. Bugs with no severity yet: run `bug-triage` first.
 - **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`).
 - **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. No report file.
 - An issue created mid-sprint that matches no PRD story is a **scope change**: it passes
@@ -91,25 +97,15 @@ Record it: `meta_tracker.py <meta> choose --provider linear|jira|github`.
   backlog with the reason in a comment — never deleted.
 - History `action: sync`.
 
-## Triage (a bug)
-
-`references/triage.md`: reproduce on the real app (`verify-<app>`), give the severity (S1–S4) with a one-line
-reason, create the issue (`bug` + severity, steps, expected, observed, evidence — **never an end user's personal
-data**), put S1/S2 in the current sprint, S3 up for the next sprint planning and S4 in the backlog, history
-`action: triage`. **Triage stops there**:
-the fix is the normal path — a test that reproduces it (red → green), the skill that owns the code, a PR that cites
-the issue, verification on the app, then the issue closed with the commit.
-
 ## Definition of Done (per run)
 
 - **Setup**: the tracker lists the pushed issues; `meta.json#tracker` populated; a re-run creates **no duplicates**.
 - **Sync**: the sprint holds planned issues up to the velocity target, and a report was given.
-- **Triage**: the issue exists with severity and evidence, in the right sprint or the backlog.
 - Scripts green: `cd scrum/scripts && python3 -m unittest discover -p 'test_*.py'`.
 
 ## What this skill does NOT do
 
-- Write or estimate the tasks (`prd-to-tasks`), fix a bug or build the app (the owning skill).
+- Write or estimate the tasks (`prd-to-tasks`), triage a bug (`bug-triage`), fix it or build the app (the owning skill).
 - Run human ceremonies (standup, retro).
 - Move a project from one tracker to another, or support other trackers.
 - Bump `phase`.

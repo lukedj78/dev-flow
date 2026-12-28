@@ -7,7 +7,7 @@
 <sub>The poster above is the interactive map (dark/light): [`docs/dev-flow-skill-map.html`](./docs/dev-flow-skill-map.html)</sub>
 
 > **A filesystem contract for agent-driven SDLC.**
-> One folder (`.workflow/`), one state file (`meta.json`), and **61 skills (17 core + 20 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
+> One folder (`.workflow/`), one state file (`meta.json`), and **62 skills (18 core + 20 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
 >
 > **v1.0.0** — install as a Claude Code plugin: `/plugin marketplace add lukedj78/dev-flow` then `/plugin install dev-flow@dev-flow`. Other runtimes (Codex · Copilot · Gemini · Cursor) use [`install.sh`](#1-install-the-skills). See the [CHANGELOG](./CHANGELOG.md).
 >
@@ -151,7 +151,7 @@ The `dist/` folder contains packaged `.skill` archives. Drag them into your Clau
 
 ```bash
 ls ~/.claude/skills/ | wc -l
-# Should print 61. Restart Claude Code if you don't see them in /skills.
+# Should print 62. Restart Claude Code if you don't see them in /skills.
 ```
 
 The **core happy-path** skills (the web flow most projects start with):
@@ -164,7 +164,8 @@ The **core happy-path** skills (the web flow most projects start with):
 | `prd-to-tasks` | `PRD.md` → `tasks.md` (importable into beads / Linear / GitHub Issues) |
 | `wireframe-canvas` | Screen inventory → every screen as a desktop + phone artboard on a Design canvas, approved before any scaffold; then the PNGs on the issues |
 | `project-infra-setup` | GitHub repo, Vercel project, Neon / Blob / Resend connectors, DNS and secrets, set up from the CLI |
-| `scrum` | Run a project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub: sprints, estimates, planning, velocity, bug triage; the tracker as source of truth |
+| `scrum` | Run a project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub: sprints, estimates, planning, velocity; the tracker as source of truth |
+| `bug-triage` | Every bug found by a person or a test agent, from report to decision: one issue each, severity, priority, a second agent on doubts and serious bugs, the user only for the delicate ones |
 | `compliance-audit` | GDPR + EU AI Act audit of an existing project (11-point risk register) + safe auto-remediation; flags legal decisions. Horizontal; proposed as a pre-deploy gate |
 | `app-security` | Can this code be attacked? Vulnerable dependencies, secrets in code and git history, Server Actions and routes with no session or ownership check (IDOR), data over-exposure — scanned, then read against an OWASP checklist; an opt-in Strix level proves exploits. The fifth pre-deploy gate |
 | `app-verification` | A manual, written once into the project (`.claude/skills/verify-<app>/`), for proving features on the real app: launch until usable, a doctor check, the real selectors, what counts as proof, cleanup of only what the run started; one feature file per PRD story, seeded from the wireframe inventory. Proven live once; a maintain pass keeps it true |
@@ -953,7 +954,14 @@ The step between `design_extracted` and the scaffold, on every project with a UI
 **Input**: `.workflow/meta.json` (+ `.workflow/tasks.md` for the first Setup) and the tracker chosen at design time (`meta.json#tracker.provider`, asked by `prd-from-idea`): Linear (its MCP), Jira (the Atlassian Rovo MCP; story points through `scripts/jira_estimate.py`, token from the environment) or GitHub (`gh`; `scripts/github_sync.py`).
 **Output**: the project's issues — estimated, prioritised, labelled, written to the issue standard — and 2-week sprints (Linear cycles, Jira sprints, GitHub milestones named by their goal), plus `meta.json#tracker` (issue map keyed by `task_key`) and `#scrum`. The tracker is the source of truth: Sync pushes only new tasks and pulls status and velocity.
 
-**Modes**: Choose, Setup, Adopt (an existing project, backfilled), Sync (push new tasks, plan the sprint, report), **Triage** (a bug: reproduce, severity S1–S4, the issue in the right sprint — the fix is the normal path). `scripts/meta_tracker.py migrate` moves every older shape — `linear-scrum`'s `linear` block, hand-written GitHub blocks with a title-keyed map — into `tracker` without dropping a key.
+**Modes**: Choose, Setup, Adopt (an existing project, backfilled), Sync (push new tasks, plan the sprint, report). `scripts/meta_tracker.py migrate` moves every older shape — `linear-scrum`'s `linear` block, hand-written GitHub blocks with a title-keyed map — into `tracker` without dropping a key.
+
+### `bug-triage` — from "it is broken" to a decision
+
+**Input**: a bug, reported by a person or by an agent that was testing, or the open issues nobody has classified. Any GitHub repository; Linear or Jira in a dev-flow project.
+**Output**: one issue per bug with its severity (S1–S4), where it is, the evidence and a priority; the agents' lane in order (`triage.py ready`); and a summary whose first lines are what waits for the user.
+
+**How it works**: agents first, a second agent when in doubt, the user last. Every bug an agent can decide goes to the agents' lane with nobody asked, at night too; S1, S2 and doubts need a second agent that has not seen the first answer, and the worse severity stands. Only delicate bugs (a product decision nobody wrote down, the rules of payments or access, damaged data, security) get `triage: to confirm`, and no fix starts on them before the user answers, in words or by removing the label on GitHub. `scripts/triage.py` holds that rule in code, refuses a security hole on a public issue, keeps one issue per failing check, and closes only duplicates two agents agree on and questions unanswered for 20 days. It does not fix: that is the skill that owns the code. `scrum` places the result in a sprint and never sets severity again.
 
 ### `registry-intake` — third-party registry components: allowlisted, reviewed, pinned, enforced
 
