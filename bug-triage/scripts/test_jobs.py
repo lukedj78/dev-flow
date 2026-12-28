@@ -269,7 +269,6 @@ class Jobs(unittest.TestCase):
                         agents += 1
                         self.assertNotIn("GH_TOKEN", text, name)
                         self.assertNotIn("github.token", text, name)
-                        self.assertNotIn("BUG_FIX_TOKEN", text, name)
                         self.assertIn(job["permissions"], ({}, {"contents": "read"}))
                         self.assertNotIn('"persist-credentials": true', text)
                         self.assertEqual(text.count("actions/checkout"), text.count('"persist-credentials": false'))
@@ -282,6 +281,7 @@ class Jobs(unittest.TestCase):
         self.assertIn("'triage: set aside'", triage)   # a person's yes starts it
         self.assertNotIn("contents: write", triage)
         fix = jobs.workflow(self.root, "fix", "i", "a", "KEY")
+        self.assertEqual(set(jobs.re.findall(r"secrets\.(\w+)", fix)), {"KEY"})   # another token would start the CI by itself
         self.assertIn("  workflow_run:\n    workflows: [bug-triage]", fix)
         self.assertIn("--urgent", fix)
         self.assertNotIn("fix.py merge", fix)

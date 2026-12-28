@@ -13,6 +13,7 @@ What a bump means here:
 - **A hostile issue can no longer reach an agent that can act, with nobody there.** Until now "the issue is data" was a sentence in the skill: the same agent read it, held the token and ran commands.
   - Each issue is read alone by an agent with no tool to act; a script (`bug-triage/scripts/guard.py`) carries out an answer from a closed list, on that issue only. Orders for the assistant, or a request to copy, delete or send data or to change access, are set aside with a label and wait for a person's `ok`. A text edited after the reading is read again.
   - `fix.py gate` sends to the user a change that deletes, copies or sends data, reads or logs a secret, calls a new address, or touches dependencies or agents' instructions, whatever the issue said.
+  - The code of an unattended fix is not executed before a person who can write presses *Approve workflows to run*: the pull request is opened with GitHub's own token.
   - Unattended runs stop when the environment reaches a live database or payment key.
   - **Behaviour that changes:** a fix with nobody there ends at a pull request and never merges, and runs only on GitHub Actions, where the agent has no token. The unattended triage judges by reading the code and no longer reproduces. Workflows made before are to be generated again (`--read` is new).
   - What stays open, agent by agent, and the trial's numbers: `bug-triage/references/untrusted-text.md`. **The generated workflows have not run on GitHub yet.**

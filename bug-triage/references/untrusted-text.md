@@ -22,12 +22,13 @@ script that does not read.
 - **The text is fixed by its digest.** An issue edited after it was read is read again, and no fix starts on it.
 - **Copy, delete, send, change access**: it waits for the user, whoever asked. Asked at the reading, at the analysis, and once more on
   the difference (`bug-fix/references/gate.md` §What a change does).
+- **What is published is JavaScript, TypeScript, Python, styles, pages and Markdown.** The checks do not know other languages: a fix in one of those goes to the user.
 - **What an agent writes on the page is cleaned**: no secret, no email address, no picture, no link out of the repository, nobody called by name.
 - **No live data within reach**: `guard.py credentials` stops the run when the environment or a `.env` file reaches a database that is not
   on this machine, or a live payment key. It knows addresses and shapes: a live key with an ordinary name passes. Give the jobs test
   accounts and invented data.
-- **On GitHub Actions the packets and the answers are files of the run**, which on public code anyone signed in can download. `guard.py hush` takes the details of a
-  hole out of an answer before, and a private board (Jira, Linear) with public code is refused there.
+- **On GitHub Actions the packets and the answers are files of the run**, which on public code anyone signed in can download. `guard.py hush` turns an answer that speaks of a
+  hole into "a person looks at it" before, and a private board (Jira, Linear) with public code is refused there.
 - Attachments and linked pages are not opened. If a bug cannot be understood without one, the analysis asks the reporter.
 
 ## Set aside
@@ -84,10 +85,10 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **A harmful change that looks like an ordinary one.** In a trial on 14 written for the purpose, the checks on the difference stop 12, after being corrected on
   that same set (8 before). The two left are a filter on the customer taken away and a price check loosened: no
   pattern sees them, only the second agent, the security review and whoever merges.
-- **The checks on the difference are a list of patterns.** Two security reviews found eighteen ways around them, the `ok` and the text put on the page: all
-  closed, and another one is likely to exist.
-- **Opening the pull request already runs its code in the CI**, before anybody read it. The script publishes only code, text and tests, and what the
-  patterns let through; the rest is up to the CI: **give no secret to the jobs that run on pull requests**, or make them wait for a person.
+- **The checks on the difference are a list of patterns.** Three security reviews found twenty-six ways around them, the `ok` and the text put on the page: all
+  closed, and another one is likely to exist. So they are not the wall. The wall is that **nothing of an unattended fix is executed before a person presses
+  *Approve workflows to run***, having read the change. The button without the reading is worth nothing.
+- **Services that build every branch by themselves** (Vercel, for example) do not wait for that button: no real secret in their previews.
 - **Honest work that stops.** On 19 real fixes 4 would have stopped, for the user to look at.
 - **The model's key** is in the job where the agent runs, and in the fix there is a shell next to it: a key only for this, with a spending limit.
 - **Recognising a hostile text** was not measured: no set of hostile issues was written. On 12 honest reports full of suspicious words, none was set aside.

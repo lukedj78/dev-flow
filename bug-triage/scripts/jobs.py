@@ -395,7 +395,9 @@ def triage_jobs(root: Path, install: str, run: str, read: str, secret: str, repl
 
 def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, after: str, urgent: bool) -> list:
     """The agent that fixes holds no token: it leaves a difference. A script opens the pull request, or asks the user."""
-    token = "${{ secrets.BUG_FIX_TOKEN }}"   # a pull request opened with GITHUB_TOKEN starts no CI
+    # GitHub's own token on purpose: what it opens runs no workflow until a person who can write presses "Approve workflows to run", so
+    # the code that an agent left is not executed before somebody looked at it
+    token = "${{ github.token }}"
     env = [f"GH_TOKEN: {token}", "BUG_TRIAGE_UNATTENDED: '1'", *(f"{x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), []))]
     fix, box = "bug-fix/scripts/fix.py", OUT + "/${{ matrix.bug.n }}"
     ask = SCRIPT.format(fix, "next")
@@ -403,7 +405,7 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
              if urgent else [f"got=$({ask})"])
     ran = "needs.take.outputs.bugs != '[]'"
     return [
-        *section("take", ["contents: read"], [*checkout(), DEV_FLOW, *script('mkdir -p "' + OUT + '"', *first, 'echo "bugs=$got" >> "$GITHUB_OUTPUT"'),
+        *section("take", ["contents: read", "issues: write", "pull-requests: read"], [*checkout(), DEV_FLOW, *script('mkdir -p "' + OUT + '"', *first, 'echo "bugs=$got" >> "$GITHUB_OUTPUT"'),
                  *put("packets", "${{ runner.temp }}/out/")], when=after, env=env, outputs=["bugs"]),
         *section("fix", ["contents: read"], [*checkout(ref="${{ matrix.bug.base }}", deep=True), DEV_FLOW, *take("packets"),
                  *([f"      - run: {json.dumps(prepare)}"] if prepare else []),
@@ -412,7 +414,7 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
                  f'          git add -A && git diff --cached --binary --no-renames --no-ext-diff > "{box}/fix.patch"',
                  *put("fix-${{ matrix.bug.n }}", "${{ runner.temp }}/out/${{ matrix.bug.n }}/")],
                  ["take"], ran, "needs.take.outputs.bugs", minutes=90),
-        *section("propose", ["contents: read"], [*checkout(token, "${{ matrix.bug.base }}"), DEV_FLOW, *take("packets"),
+        *section("propose", ["contents: write", "issues: write", "pull-requests: write"], [*checkout(token, "${{ matrix.bug.base }}"), DEV_FLOW, *take("packets"),
                  "      - uses: actions/download-artifact@v4", "        continue-on-error: true", "        with:", "          name: fix-${{ matrix.bug.n }}",
                  "          path: ${{ runner.temp }}/out/${{ matrix.bug.n }}",
                  *script(SCRIPT.format(fix, "propose") + f' --bug "${{{{ matrix.bug.n }}}}" --base "${{{{ matrix.bug.base }}}}" --branch "${{{{ matrix.bug.branch }}}}" --from "{box}" >> "$GITHUB_STEP_SUMMARY"')],

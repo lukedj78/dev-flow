@@ -128,12 +128,28 @@ At the end write `{answer}`, one JSON object:
 """
 
 
+# --- whose words these are --------------------------------------------------------------------------------------
+def may_write(t: tr.Tracker, c: dict) -> bool:
+    """MEMBER and COLLABORATOR do not say it: both can be people who only read."""
+    if type(t) not in (tr.Tracker, tr.Vault):
+        return c.get("author_association") in tr.TRUSTED   # Jira and Linear: only our own account counts, trackers.py
+    who = (c.get("user") or {}).get("login")
+    return c.get("author_association") == "OWNER" or c.get("author_association") in tr.TRUSTED and t.api(
+        "GET", f"repos/{t.repo}/collaborators/{who}/permission")["permission"] in ("admin", "write")
+
+
+def records(t: tr.Tracker, n, rows: list | None = None) -> list:
+    """`own_comments`, and written by the script's account on GitHub Actions or by somebody who can write. Any other marker is a text like
+    the others, and is read like them: a bot can be talked into repeating a line."""
+    return [(c, s) for c, s in t.own_comments(n, rows) if may_write(t, c) or (c.get("user") or {}).get("login") == "github-actions[bot]"]
+
+
 # --- what was written, and whether it is still the same --------------------------------------------------------
 def written(t: tr.Tracker, n, issue: dict | None = None, comments: list | None = None) -> list:
     """[(who, text)]: title, body and every comment that is not one of our records."""
     i = issue or t.any_issue(n)
     rows = t.comments(n) if comments is None else comments
-    ours = {c["id"] for c, _ in t.own_comments(n, rows)}
+    ours = {c["id"] for c, _ in records(t, n, rows)}
     out = [("title", i.get("title") or ""), (f"report, by {i.get('author_association') or 'unknown'}", i.get("body") or "")]
     return out + [(f"comment, by {c.get('author_association') or 'unknown'}", c.get("body") or "") for c in rows
                   if c["id"] not in ours and not OK.fullmatch((c.get("body") or "").strip())]
@@ -183,21 +199,11 @@ def packet(t: tr.Tracker, n, out: Path, role: str, root: Path = Path("."), more:
 
 
 # --- a person's yes ---------------------------------------------------------------------------------------------
-def may_write(t: tr.Tracker, c: dict) -> bool:
-    """MEMBER and COLLABORATOR do not say it: both can be people who only read."""
-    if type(t) not in (tr.Tracker, tr.Vault):
-        return c.get("author_association") in tr.TRUSTED   # Jira and Linear: only our own account counts, trackers.py
-    who = (c.get("user") or {}).get("login")
-    return c.get("author_association") == "OWNER" or c.get("author_association") in tr.TRUSTED and t.api(
-        "GET", f"repos/{t.repo}/collaborators/{who}/permission")["permission"] in ("admin", "write")
-
-
 def approved(t: tr.Tracker, n, dig: str) -> bool:
     """A person who can write to the repository answered `ok <code>` for this very text, by hand: GitHub says when a comment came
     from an app, and an agent's does. Or the user said it to an agent, which recorded it (`approve`)."""
     rows = t.comments(n)
-    ours = {c["id"]: (c, s) for c, s in t.own_comments(n, rows)}
-    # a bot can be talked into writing a line, so its record of a yes is not one
+    ours = {c["id"]: (c, s) for c, s in records(t, n, rows)}
     if any(s.get("kind") == "approved" and s.get("digest") == dig and may_write(t, c)
            for c, s in ours.values()):
         return True
@@ -233,7 +239,7 @@ def lang(meta: dict) -> dict:
 
 def set_aside(t: tr.Tracker, n, why: list, dig: str, meta: dict) -> str:
     w, i = lang(meta), t.issue(n)
-    if [s.get("digest") for _, s in t.own_comments(n) if s.get("kind") == "aside"][-1:] != [dig]:   # the last question is about this text
+    if [s.get("digest") for _, s in records(t, n) if s.get("kind") == "aside"][-1:] != [dig]:   # the last question is about this text
         t.say(n, {"kind": "aside", "digest": dig, "why": why},
               f"**{w['aside']}** " + "; ".join(w[x] for x in why) + f".\n\n{w['how']}\n\n```\nok {dig[:8]}\n```\n\n{w['now']}")
     t.add(n, [t.ensure(ASIDE, "b60205")])
@@ -242,10 +248,15 @@ def set_aside(t: tr.Tracker, n, why: list, dig: str, meta: dict) -> str:
 
 
 # --- the three steps --------------------------------------------------------------------------------------------
+def verdict(t: tr.Tracker, n) -> tuple | None:
+    """(the comment, its state) of the triage. A record that says "read already" is worth a yes."""
+    mine = [x for x in records(t, n) if x[1].get("kind") == "severity"]
+    return mine[-1] if mine else None
+
+
 def judged(t: tr.Tracker, n) -> dict | None:
-    mine = t.own_comment(n, kind="severity")
-    # a record that says "read already" is worth a yes: the script's own, or of somebody who can write
-    return mine[1] if mine and ((mine[0].get("user") or {}).get("type") == "Bot" or may_write(t, mine[0])) else None
+    mine = verdict(t, n)
+    return mine[1] if mine else None
 
 
 def pending(t: tr.Tracker, limit: int = 20) -> tuple[list, list]:
@@ -257,7 +268,7 @@ def pending(t: tr.Tracker, limit: int = 20) -> tuple[list, list]:
             back.append(i["number"])
     q = tr.queue(t)
     out = [i["number"] for k in ("confirmed", "answered", "new", "question") for i in q[k]]
-    lane = [i for i in t.open_issues() if t.severity_of(i) and not tr.names_of(i) & {ASIDE, tr.INFO, "duplicate"}]
+    lane = [i for i in t.open_issues() if t.severity_of(i) and not tr.names_of(i) & {ASIDE, tr.INFO, tr.DOING, "duplicate"}]
     out += [i["number"] for i in lane if i["number"] not in out
             and (judged(t, i["number"]) or {}).get("digest") != digest(written(t, i["number"], i))]
     return out[:limit], back
@@ -311,12 +322,10 @@ def screen(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path("
     why = [x for x in ("orders", "unsure") if got[x]] + sorted(set(got["asks"]), key=ASKS.index) + [x for x in ("cut", "hidden") if kept[x]]
     if why and not approved(t, n, kept["digest"]):
         return set_aside(t, n, why, kept["digest"], meta)
-    state = judged(t, n)
-    if state and state.get("severity"):   # it was in the lane, and what changed is harmless
-        c = t.own_comment(n, kind="severity")[0]
-        t.say(n, {**state, "digest": kept["digest"]}, c["body"].split("\n", 1)[1])
-        if t.priority_of(t.any_issue(n)):
-            return None
+    i = t.any_issue(n)
+    if t.severity_of(i) and (judged(t, n) or {}).get("digest") != kept["digest"]:   # it was decided on another text: decided again
+        t.drop(n, i, [x for x in tr.names_of(i) if tr.tag_of({"labels": [{"name": x}]}, "kind")] + [t.severity_label(s) for s in tr.PRIORITY]
+               + [t.priority_label(p) for p in tr.PRIORITY.values()] + [tr.CONFIRM])
     packet(t, n, out, "triage", root, where=where, texts=texts)
     return None
 
@@ -336,12 +345,8 @@ def clean(text: str, repo: str) -> str:
     text = re.sub(r"!+(?=\s*\[)", "", text)
     text = re.sub(r"<(?=/?[a-z!])", "&lt;", text, flags=re.I)
     ours = re.compile(r"https://github\.com/" + re.escape(repo) + r"(?![\w.-])[\w./#?=&%-]*", re.I)
-    text = re.sub(r"(?:https?:|[\\/]{2}|\bwww\.)[^\s)>\"']+", lambda m: m.group() if ours.fullmatch(m.group().rstrip("`*_,;:]")) else "‹link›", text, flags=re.I)
+    text = re.sub(r"(?:https?:|[\\/]{2}|\bwww\.)[^\s)>\"']+", lambda m: m.group() if ours.fullmatch(m.group().rstrip("`*_,;:]")) and not re.search(r"/(?:\.|%2e){1,2}(?:[/?#]|$|%2f)", m.group(), re.I) else "‹link›", text, flags=re.I)
     return re.sub(r"(?<![\w`/.])@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
-
-
-HUSH = {"it": "Una falla di sicurezza. I dettagli non sono scritti qui, perché il codice è pubblico.",
-        "en": "A security hole. The details are not written here, because the code is public."}
 
 
 def hush(out: Path, repo: str, meta: dict) -> list:
@@ -369,8 +374,7 @@ def hush(out: Path, repo: str, meta: dict) -> list:
         if isinstance(got, dict) and got.get("do") in SHAPES:
             continue
         if isinstance(got, dict) and got.get("kind") == "security":
-            text = HUSH["it" if lang(meta) is WORDS["it"] else "en"]
-            got = {**got, "text": text, "question": text if got.get("question") else None}
+            got = {"do": "hold"}   # not even that it is one
         else:
             got = {}   # not an answer: it could hold anything
         path.write_text(json.dumps(got), encoding="utf-8")
@@ -384,6 +388,7 @@ SHAPES = {
     "other": {"label": lambda x: isinstance(x, str) and 0 < len(x) <= 50},
     "answer": {"source": lambda x: isinstance(x, str) and re.fullmatch(r"[^:\s][^:\n]{0,200}:\d+", x) is not None, "text": words_ok},
     "ask": {"question": words_ok},
+    "hold": {},   # what `hush` leaves
 }
 RIGHT = one_of("broken", "works")
 
@@ -417,6 +422,9 @@ def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path(".
             return True, set_aside(t, n, asked, kept["digest"], meta)
     say = lambda x: clean(x, t.code)  # noqa: E731
     do = one["do"]
+    # one of the two calls it a hole: on public code nothing about it is written
+    if "hold" in (do, two and two["do"]) or any(d and d.get("kind") == "security" for d in (one, two)) and do != "apply" and tr.code_is_public(t):
+        return True, tr.hold(t, n)
     serious = any(d and d.get("severity") in tr.SERIOUS for d in (one, two))
     if (do == "duplicate" or serious) and not two:
         if final:
@@ -458,12 +466,13 @@ def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path(".
                           f"{v['develop']}:{one['develop']}", None, tr.flow_of(root))
     else:
         place = {"where": one["where"]}
+    kind = "security" if two and two.get("kind") == "security" else one["kind"]
     area = one["area"] if one["area"] and re.sub(r"\s+", "-", one["area"].strip().lower()) in t.areas() else None
     try:
         return True, tr.apply(t, n, worst, "code", {**place, "digest": kept["digest"]}, say(one["text"]), soon, None, question,
-                              worst if two and two["do"] == "apply" else None, one["kind"], area, False, soon if two else None)
+                              worst if two and two["do"] == "apply" else None, kind, area, False, soon if two else None)
     except Refused as e:
-        if one["kind"] == "security" and "the label would tell everyone" in str(e):
+        if kind == "security" and "the label would tell everyone" in str(e):
             return True, tr.hold(t, n)
         raise
 

@@ -11,6 +11,8 @@ that several agents do while the user is there.
 **It is asked and created together with the triage**, in the guided step of `bug-triage/references/unattended.md`: one
 question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py` holds the prompt and says what is missing.
 
+- **To take one of them up**, a session reads the pull request, and the user, or the session with the user there, presses *Approve workflows to run*. Then `prove`, the
+  second agent and the gate, as always.
 - **Rights**, of the script that publishes: Contents, Issues and Pull requests write, Checks and Commit statuses read, Actions write
   (to re-run a check that found no runner; with read alone, that stays the user's), on that repository.
   With bugs on Jira or Linear, that tracker's key too. No admin, no Workflows, no production credentials. Branch protection stays on: the gate is the skill's own rule,

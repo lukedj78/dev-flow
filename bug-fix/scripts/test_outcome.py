@@ -152,7 +152,7 @@ class Publication(unittest.TestCase):
             self.assertFalse(self.published())
 
     def test_what_the_agent_writes_does_not_steer_the_publication(self):
-        self.propose({"cart.ts": "export const total = 2\n"}, {**SAID, "title": "Fixes #15", "text": "Closes o/r#7, resolves: #8"})
+        self.propose({"cart.ts": "export const total = 2\n"}, {**SAID, "title": "Fixes #15", "text": "Closes o/r#7, resolves: #8", "run": "npm test\n\nCloses #5"})
         (pr,) = self.hub.pulls
         said = pr["title"] + pr["body"] + self.sh(self.origin, "log", "-1", "--format=%B", "fix/1")
         self.assertEqual(outcome.re.findall(r"(?i)(?:close|fixe|resolve)s:? \S*#\d+", said), ["Closes #1"])
@@ -162,6 +162,8 @@ class Publication(unittest.TestCase):
     def test_only_code_text_and_tests_are_published_and_names_are_shown_as_text(self):
         said = self.propose({"data/![x](www.evil.com).bin2": "a\n"})
         self.assertIn("not code, text or tests", said)
+        self.setUp()
+        self.assertIn("not code, text or tests", self.propose({"main.go": "package main\n"}))   # a language the patterns do not know
         self.assertNotIn("evil", self.hub.comments[0]["body"])
 
     def test_an_edit_during_the_claim_does_not_reach_the_agent(self):
@@ -213,6 +215,8 @@ class Danger(unittest.TestCase):
                 ("lib/a.ts", "import x from '@/e2e/helpers'", "kept with the tests"),
                 ("a.test.ts", "import { env } from 'node:process'", "reads a secret"), ("a.test.ts", "const { env } = process;", "reads a secret"),
                 ("a.test.ts", "globalThis['pro' + 'cess']", "reads a secret"), ("a.test.ts", "import { get } from 'node:https'", "sends something"),
+                ("test_x.py", "os.popen('env')", "runs commands"), ("a.py", "from os import popen", "runs commands"),
+                ("a.test.ts", "const { process: p } = globalThis", "reads a secret"), ("notes.md", "sk-ant-" + "a" * 30, "like a secret"),
                 ("a.test.ts", "const go = fetch", "sends something"), ("go.mod", "require x v1", "installed, built or run"),
                 ("requirements/base.txt", "x==1", "installed, built or run"), (".circleci/config.yml", "run: x", "installed, built or run"),
                 ("vitest.config.ts", "a", "installed, built or run")):

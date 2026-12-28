@@ -28,8 +28,9 @@ MACHINE = re.compile(r"(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|pn
                      r"gradle\.properties|pom\.xml|Podfile(\.lock)?|Package\.(swift|resolved)|pubspec\.(yaml|lock)|deno\.jsonc?|bunfig\.toml|[^/]+\.gemspec|Rakefile|"
                      r"[^/]+\.(csproj|props|targets)|\.gitlab-ci\.yml|Jenkinsfile|azure-pipelines\.yml|\.travis\.yml|turbo\.json|nx\.json|eas\.json|app\.json|"
                      r"[^/]+\.config\.\w+|\.gitmodules|\.gitattributes|\.env[^/]*|[^/]+\.(sh|bash|ps1))$|(^|/)(\.circleci|\.buildkite|requirements|patches)/", re.I)
-# with nobody there only these are published: a list of what is dangerous always misses something
-ORDINARY = re.compile(r"^(?!\.)(?!.*/\.)(.*/)?[^/]+\.([cm]?[jt]sx?|vue|svelte|astro|css|scss|html|mdx?|py|rb|go|rs|java|kt|swift|dart|php|cs|ex|exs)$|"
+# with nobody there only these are published: a list of what is dangerous always misses
+# something. Languages the patterns below do not know are not in it
+ORDINARY = re.compile(r"^(?!\.)(?!.*/\.)(.*/)?[^/]+\.([cm]?[jt]sx?|vue|svelte|astro|css|scss|html|mdx?|py)$|"
                       r"(^|/)(messages|locales|i18n)/.+\.json$", re.I)
 AGENTS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)\.md$|(^|/)\.(cursorrules|mcp\.json)$|(^|/)\.(claude|codex|cursor|agents|gemini)/|^\.workflow/|"
                     r"(^|/)(agents?|prompts?)/(.+/)?[^/]+\.(md|mdx|txt)$|(^|/)([\w-]*[._-])?(instructions?|prompts?|system)\.(md|mdx|txt)$", re.I)
@@ -52,13 +53,13 @@ DOES = {
     "writes a secret where others can read it": re.compile(
         r"\b(console|log|logger)\.\w+\([^\n]*(secret|passw|token|api_?key|credential|cookie|authorization)|\bprint\([^\n]*(secret|passw|api_?key|credential)", re.I),
     "runs commands, or code made from text": re.compile(
-        r"child_process|['\"`](node:)?(vm|worker_threads|cluster|module)['\"`]|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.system\(|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
+        r"child_process|['\"`](node:)?(vm|worker_threads|cluster|module)['\"`]|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.(system|popen|exec\w*|spawn\w*|posix_spawn\w*)\(|(?<![.\w])exec\(|\b__import__\(|\bimportlib\b|\bfrom\s+os\s+import\b|\bpty\b|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
         r"['\"]base64['\"]|\bfromCharCode\(|\bimport\(\s*(?!['\"])|\brequire\(\s*(?!['\"])", re.I),
     "takes into the app code that is kept with the tests": re.compile(
         r"(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`][^'\"`\n]*(?:(?:^|/)(?:__tests__|tests?|e2e|spec|evals)/|[._-](?:test|spec|eval)(?:\.\w+)?['\"`])", re.I),
     "reads a secret": re.compile(r"process\.env(?!\.(NODE_ENV|CI)\b)|import\.meta\.env(?!\.(DEV|PROD|MODE)\b)|\bimport\.meta(?!\.\w)|\benviron\b|\bgetenv\(|"
         r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?process['\"`]|[=(]\s*((globalThis|global)\s*\.\s*)?process\s*([;),]|\?|\[|$)|\bprocess\s*(\[|\?\.)|"
-        r"\b(globalThis|global)\s*(\[|\.\s*process\b)|\bDeno\.env|\bBun\.env|\.ssh/|/proc/self", re.I | re.M),
+        r"\bglobalThis\b(?!\s*\.\s*(?!process\b)\w)|\bglobal\s*(\[|\.\s*process\b)|\bDeno\.env|\bBun\.env|\.ssh/|/proc/self", re.I | re.M),
 }
 IN_TESTS = ("sends something out, or calls a new address", "runs commands, or code made from text", "reads a secret")   # a test runs in the CI, with what it has
 MADE_UP = re.compile(r"//([\w-]+\.)*(example\.(com|org|net)|[\w-]+\.(test|example|invalid))(?=[:/?#'\"`\s)]|$)", re.I)   # an address that a test may use, and the app has no use for
@@ -78,6 +79,8 @@ def danger(files: list) -> list:
                 out.setdefault("touches the instructions agents follow", []).append(x)
         if re.search(r"(^|/)(migrations?|drizzle|prisma)/|\.sql$", name, re.I):
             out.setdefault("changes the database itself", []).append(name)
+        if any(x.startswith("+") and guard.SECRET.search(x) for x in (patch or "").split("\n")):
+            out.setdefault("holds something shaped like a secret", []).append(name)
         if WORDS.search(name):
             if not name.lower().endswith(".md") and re.search(ADDRESS, patch or "", re.I):
                 out.setdefault("sends something out, or calls a new address", []).append(name)
@@ -145,8 +148,8 @@ def next_ones(t: tr.Tracker, out: Path, root: Path, claim, limit: int = 3, urgen
         except Refused as e:
             print(f"{tr.ref(row['number'])} not started: {e}", file=sys.stderr)
             continue
-        n, mine = row["number"], t.own_comment(row["number"], kind="severity")
-        said = [("what the triage wrote", mine[0]["body"].split("\n", 1)[1])]
+        n, mine = row["number"], guard.verdict(t, row["number"])
+        said = [("what the triage wrote", mine[0]["body"].split("\n", 1)[1])] if mine else []
         kept = guard.packet(t, n, out, "fix", root, more=said, answer=".fix.json", texts=texts)
         kept.update(base=where[0], branch=where[1])
         (out / f"{guard.name(n)}.fix.kept.json").write_text(json.dumps(kept), encoding="utf-8")
@@ -177,11 +180,19 @@ def changed(root: Path) -> list:
 
 CLOSES = re.compile(r"\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(\s*:?\s*)(?=\[?(?:[\w.-]+/[\w.-]+)?#\d|\[?(?:GH|[A-Z][A-Z0-9_]*)-\d|\[?https?://)", re.I)
 
+ISSUE = r"\1 the issue "
+
 
 def same(kept: dict, bug: str, base: str, branch: str) -> None:
     """The packets travel past the agent's machine. Where to publish comes from the job that chose it."""
     if (guard.name(kept["n"]), kept["base"], kept["branch"]) != (bug, base, branch) or not re.fullmatch(r"fix/[\w.-]+|hotfix/\d+\.\d+\.\d+", branch):
         raise Refused("the packet does not say what the script chose: nothing is published")
+
+
+NOT_RUN = {"it": "Preparata da un agente e non ancora eseguita: i controlli partono quando chi può scrivere nel repository legge le modifiche e preme "
+                 "**Approve workflows to run**.",
+           "en": "Prepared by an agent and not executed yet: the checks start when somebody who can write to the repository reads the change and "
+                 "presses **Approve workflows to run**."}
 
 
 def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, guards, meta: dict) -> str:
@@ -192,7 +203,7 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
         "tests": lambda x: isinstance(x, list) and all(isinstance(y, str) and len(y) < 300 for y in x), "run": guard.maybe(guard.words_ok),
         "shows": guard.maybe(guard.words_ok), "stop": guard.maybe(guard.words_ok)})
     title, text = (guard.clean(answer[k], t.code) for k in ("title", "text"))
-    title, text = (CLOSES.sub(r"\1 the issue ", x) for x in (title, text))   # only the line below closes something
+    title, text = (CLOSES.sub(ISSUE, x) for x in (title, text))   # only the line below closes something
     patch = folder / "fix.patch"
     ask = lambda why: ask_user(b, n, why, text, meta)  # noqa: E731
     if answer["stop"] or not patch.is_file() or not patch.read_bytes().strip():
@@ -213,15 +224,15 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
     why = danger(files) + [f"it touches the rules that judge a pull request: {f['filename']}" for f in files if guards(f["filename"])]
     if odd := [f["filename"] for f in files if not ORDINARY.search(f["filename"])]:
         why.append(f"it touches files that are not code, text or tests: {', '.join(odd[:4])}")
-    if why:   # not even a branch: opening a pull request already runs its code in the CI
+    if why:   # not even a branch: services outside GitHub Actions may build one by themselves
         git(root, "reset", "--hard", "-q", "HEAD")
         return ask(why)
     git(root, "-c", "user.name=bug-fix", "-c", "user.email=bug-fix@users.noreply.github.com", "commit", "-q", "-m", title)
     git(root, "push", "origin", f"HEAD:refs/heads/{kept['branch']}")
     proof = "" if not (answer["tests"] and answer["run"]) else "\n\n" + "\n".join(
-        f"- `{guard.clean(x, t.code).replace(chr(96), '')[:300]}`" for x in [*answer["tests"][:5], answer["run"], *filter(None, [answer["shows"]])])
+        f"- `{CLOSES.sub(ISSUE, shown(x, t.code))[:300]}`" for x in [*answer["tests"][:5], answer["run"], *filter(None, [answer["shows"]])])
     pr = (t.api or tr.gh_api)("POST", f"repos/{t.code}/pulls", {
-        "title": title, "head": kept["branch"], "base": kept["base"], "body": f"{text}{proof}\n\nCloses {tr.ref(n)}"})
+        "title": title, "head": kept["branch"], "base": kept["base"], "body": f"{text}{proof}\n\n{NOT_RUN['it' if guard.lang(meta) is guard.WORDS['it'] else 'en']}\n\nCloses {tr.ref(n)}"})
     return f"{tr.ref(n)}: pull request {pr['number']}, not proved and not read yet"
 
 
