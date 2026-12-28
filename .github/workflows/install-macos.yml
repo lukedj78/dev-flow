@@ -1,0 +1,47 @@
+name: install-macos
+
+# install.sh and uninstall.sh run on the user's machine, and most users are on macOS: bash 3.2, BSD tools,
+# shasum rather than sha256sum. lint-skills runs the same tests on Linux for every change; this runs them on a Mac.
+#
+# Its own workflow, not a job of lint-skills, because GitHub's Macs are scarce: on 2026-12-28 this ran on every push,
+# waited about two hours at the median, and was often cancelled by GitHub without ever starting ("not acquired by Runner").
+# So: when a pull request changes what the installers are made of, and once a day on main for everything else.
+#
+# Where it is not needed it does not appear at all on the pull request. A job skipped by an `if:` would, and GitHub counts
+# a skipped job as a passed one. For the same reason do not make this a required check: a workflow left out
+# by `paths` never reports, and the pull request would wait for it forever.
+
+on:
+  pull_request:
+    paths:
+      - "install.sh"
+      - "uninstall.sh"
+      - "bootstrap/**"
+      - "scripts/test_install.py"
+      # install.sh --projects runs these two setups, and the guard's files are what they copy.
+      - "registry-intake/scripts/registry_intake.py"
+      - "design-md-to-app/scripts/setup_primitives_guard.py"
+      - "design-md-to-app/assets/guard/**"
+      - ".github/workflows/install-macos.yml"
+  schedule:
+    - cron: "17 3 * * *"   # every day, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its older run. On main nothing running is cancelled.
+concurrency:
+  group: install-macos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  install-macos:
+    name: installers on macOS
+    runs-on: macos-latest
+    timeout-minutes: 15   # counts from the start, not from the queue; it takes about 75 seconds
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install, reinstall, uninstall and restore on every runtime
+        run: cd scripts && python3 -m unittest test_install -v
