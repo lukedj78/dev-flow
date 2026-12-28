@@ -273,6 +273,12 @@ class Flow:
         tr.confirm(self.t, n, on_github=True)
         self.assertEqual(tr.ready(self.t)[0]["priority"], "P2")
 
+    def test_what_is_set_aside_stays_aside(self):
+        n = self.bug()
+        self.t.add(n, [tr.ASIDE])
+        self.assertIn(tr.ASIDE, tr.names_of(self.t.issue(n)))
+        self.assertNotIn(n, [i["number"] for rows in tr.queue(self.t).values() for i in rows])
+
     def test_only_our_account_speaks_for_the_triage(self):
         n = self.bug()
         self.apply(n)

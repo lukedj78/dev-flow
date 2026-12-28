@@ -253,8 +253,19 @@ class Gate(Base):
 
 class Fetch(Base):
     def test_a_skill_called_source_and_one_whose_skill_md_is_a_link(self):
+        self.assertEqual([p.name for p in self.fetch("source").rglob("*")], ["SKILL.md"])
+
+    def test_a_skill_called_like_the_licence_file(self):
+        self.assertIn("refused", self.fetch("LICENSE", rc=2))      # the licence is copied beside the skill, on that name
+
+    def test_the_licence_comes_along(self):
+        self.assertEqual(ss.licence(self.fetch("a", "Permission is hereby granted, free of charge")), ("MIT", True))
+
+    def fetch(self, name, licence="", rc=0):
         repo = self.tmp / "repo"
-        self.put("source/SKILL.md", SKILL.replace("name: demo", "name: source"), repo)
+        self.put("source/SKILL.md", SKILL.replace("name: demo", f"name: {name}"), repo)
+        if licence:
+            self.put("LICENSE", licence, repo)
         (repo / "link").mkdir()
         (repo / "link/SKILL.md").symlink_to("/etc/hostname")
         g = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
@@ -269,11 +280,12 @@ class Fetch(Base):
         ss.subprocess = type("S", (), {"run": staticmethod(local)})
         self.addCleanup(setattr, ss, "subprocess", subprocess)
         with redirect_stdout(out), redirect_stderr(out):
-            rc = ss.main(["fetch", "o/r"])
-        self.assertEqual(rc, 0, out.getvalue())
+            self.assertEqual(ss.main(["fetch", "o/r"]), rc, out.getvalue())
+        if rc:
+            return out.getvalue()
         folder = Path(out.getvalue().splitlines()[1])
         self.addCleanup(shutil.rmtree, folder.parent, True)
-        self.assertEqual([p.name for p in folder.rglob("*")], ["SKILL.md"])
+        return folder
 
 
 if __name__ == "__main__":

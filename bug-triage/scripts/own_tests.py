@@ -2,12 +2,12 @@
 """own_tests.py — the project's own tests are red on the integration branch: one issue per cause, never one per test.
 
     own_tests.py run  --repo O/N --suite unit --run "npx vitest run --reporter=junit --outputFile=/tmp/unit.xml" --junit /tmp/unit.xml
-                      --out /tmp/red.json [--branch develop] [--runs 2] [--seen "<part of a test's name>"] [--root R]
+                      --out /tmp/red.json [--branch develop] [--runs 5] [--minutes 5] [--seen "<part of a test's name>"] [--root R]
     own_tests.py file --repo O/N --from /tmp/red.json --cause "<what is wrong, in one sentence>" (--group 1 | --test "<part of a name>")…
                       [--change "#41"] [--link <the CI run>] [--issue 12] [--root R]
 
-`run` opens nothing. It tries the last commit of the branch, tries everything again when something fails, and lists what is red:
-every time or now and then, gathered by error, and what an open issue already names. The same error is only a first guess at the
+`run` opens nothing. It tries the last commit of the branch, tries everything again when something fails (twice at least, then up
+to `--runs` times for as long as `--minutes` allows: an unstable test can fail twice in a row), and lists what is red: every time or now and then, gathered by error, and what an open issue already names. The same error is only a first guess at the
 same cause: who reads it decides, and calls `file` once per cause. `file` opens one issue that lists every test (key
 `tests/<suite>/…`), or adds them to `--issue` when its cause is the same. A test that an open issue names is never filed twice.
 A red test on a pull request is not for here: it stops that merge. The rules: references/own-tests.md.
@@ -21,6 +21,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -47,15 +48,16 @@ def tested_commit(root: Path, branch: str) -> str:
     return here[:10]
 
 
-def look(suite: str, attempt, runs: int, seen: list = ()) -> list:
+def look(suite: str, attempt, runs: int, seen: list = (), minutes: float = 5, clock=time.monotonic) -> list:
     """Every red test: its name, its key, its error, and whether it is red every time."""
+    start = clock()
     got = [attempt()]
     asked = {x: next((n for n in got[0] if x in n), None) for x in seen}
     if lost := [x for x, n in asked.items() if n is None]:
         raise tr.Refused(f"no test here is called {', '.join(map(repr, lost))}: write a part of its name as the runner prints it")
     if not asked and not any(got[0].values()):
         return []
-    while len(got) < runs:
+    while len(got) < runs and (len(got) < 2 or (clock() - start) * (len(got) + 1) / len(got) <= minutes * 60):
         try:
             got.append(attempt())
         except (DidNotRun, subprocess.TimeoutExpired):   # what the first run saw still stands
@@ -157,7 +159,8 @@ def main(argv=None) -> int:
         r.add_argument(name, required=True)
     r.add_argument("--out", type=Path, required=True, help="where `file` will read it from, outside the repository")
     r.add_argument("--branch", default="develop", help="the branch everybody merges into")
-    r.add_argument("--runs", type=int, default=2)
+    r.add_argument("--runs", type=int, default=5, help="at most, when something is red")
+    r.add_argument("--minutes", type=float, default=5, help="after the second run, stop when one more would go past this")
     r.add_argument("--seen", action="append", default=[], help="a test that CI saw failing on this branch, repeatable")
     f = sub.add_parser("file")
     f.add_argument("--from", dest="found", type=Path, required=True)
@@ -179,10 +182,12 @@ def main(argv=None) -> int:
         if not re.fullmatch(r"[a-z0-9-]{2,20}", a.suite) or a.runs < 1:
             raise tr.Refused("--suite is one short word, always the same (unit, e2e), and --runs at least 1")
         at = tested_commit(a.root, a.branch)
-        red = look(a.suite, lambda: run_once(a.run, None, a.root / a.junit, a.root), a.runs, a.seen)
+        red = look(a.suite, lambda: run_once(a.run, None, a.root / a.junit, a.root), a.runs, a.seen, a.minutes)
         a.out.write_text(json.dumps({"branch": a.branch, "commit": at, "command": clean(a.run), "red": red}, ensure_ascii=False,
                                     indent=1), encoding="utf-8")
-        print(shown(grouped(red), known(t)) if red else f"every {a.suite} test passes on {a.branch}, commit {at}")
+        few = ("\nonly a run or two: an unstable test can fail both. Run one test of each group alone, ten times, before calling "
+               "it broken" if red and int(re.search(r"of (\d+)", red[0]["how"]).group(1)) < 3 else "")
+        print(shown(grouped(red), known(t)) + few if red else f"every {a.suite} test passes on {a.branch}, commit {at}")
         return 1 if red else 0
     except tr.Refused as e:
         print(f"refused: {e}", file=sys.stderr)

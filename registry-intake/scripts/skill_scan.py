@@ -263,8 +263,9 @@ def cmd_fetch(args) -> int:
         shutil.rmtree(clone, ignore_errors=True)
         return 2
     name = declared_name(named[0])
-    if not re.fullmatch(r"[\w.-]+", name) or name in (".", ".."):
-        print(f"refused: {name!r} is not a folder name", file=sys.stderr)
+    if not re.fullmatch(r"[\w.-]+", name) or name in (".", "..", *LICENCES):
+        shutil.rmtree(clone, ignore_errors=True)
+        print(f"refused: {name!r} is not a name for a skill's folder", file=sys.stderr)
         return 2
     dest = base / name
     shutil.copytree(named[0], dest, symlinks=True, ignore=shutil.ignore_patterns(".git"))
