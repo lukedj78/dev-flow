@@ -14,6 +14,7 @@ An issue shows where it is without opening it. The repository's own spelling win
 | `kind: …` | what sort of bug (below) | — |
 | `area: …` | which part of the app | — |
 | `fix: in progress` | an agent is fixing it | that agent, or the next run of the fixes |
+| `fix: paused` | with `fix: in progress`: asked to make room for a more urgent one. Alone: stopped, with its branch in the comment | the next run of the fixes, when there is a place |
 | `fix: second try` | one agent gave up, another one starts from its notes | the next run of the fixes |
 | `duplicate` | same bug as another issue | closed once a second agent agrees |
 
@@ -31,7 +32,7 @@ Judge the effect on the user, not where the wrong line is: a total wrong because
 
 **`security` starts the light review of `app-security`** on the files the hole goes through, once: the same mistake is often made
 twice. What it finds is filed with `file --security --key audit/<id>`, and an `audit/` bug starts no other review.
-**On public code the label would tell everyone**, so `apply` refuses it on a hole that users have: `references/security.md`.
+Only on public code, where the label would tell everyone, `apply` refuses it on a hole that users have: `references/security.md`.
 
 ## The area: at most one
 

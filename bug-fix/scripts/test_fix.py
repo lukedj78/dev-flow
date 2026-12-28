@@ -12,11 +12,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fix  # noqa: E402
 import triage as tr  # noqa: E402
 
+AT = "2026-12-28T03:00:00Z"
 PY = f'"{sys.executable}"'
 CFG = {"auto_merge": True, "checks": ["test"], "max_logic_lines": 50, "delicate": ["*tariff*"], "method": "squash"}
 
@@ -42,8 +44,20 @@ class Proof(unittest.TestCase):
         self.sh("git", "add", "-A")
         self.sh("git", "commit", "-qm", "c")
 
-    def prove(self):
-        return fix.prove("main", ["test_calc.py"], f"{PY} -B test_calc.py")
+    def prove(self, *shows, **kw):
+        shows = shows or ("wrong sum",)
+        return fix.prove("main", ["test_calc.py"], f"{PY} -B test_calc.py", list(shows), **kw)
+
+    def patch(self, name, old, new):
+        """A break, kept outside the repository."""
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        text = Path("calc.py").read_text()
+        Path("calc.py").write_text(text.replace(old, new))
+        out = Path(d.name, name)
+        out.write_text(fix.git("diff"))
+        fix.git("checkout", "--", "calc.py")
+        return str(out)
 
     def test_red_without_the_fix_green_with_it_and_the_tree_comes_back(self):
         self.write({"calc.py": "from helper import plus as add\n", "helper.py": "def plus(a, b):\n    return a + b\n",
@@ -65,6 +79,82 @@ class Proof(unittest.TestCase):
                     "test_calc.py": "from calc import add\nassert add(1, 2) == 3\n"})
         with self.assertRaisesRegex(tr.Refused, "does not pass with the fix"):
             self.prove()
+
+    def test_red_for_another_reason_is_not_a_proof(self):
+        # the fix renames the function: without it the test cannot even import
+        self.write({"calc.py": "def plus(a, b):\n    return a + b\n",
+                    "test_calc.py": "from calc import plus\nassert plus(1, 2) == 3, 'wrong sum'\n"})
+        with self.assertRaisesRegex(tr.Refused, "never got to the test"):
+            self.prove()
+        with self.assertRaisesRegex(tr.Refused, "says that the test never ran"):
+            self.prove("ImportError")
+        self.assertIn("a + b", Path("calc.py").read_text())
+
+    def test_a_build_that_prints_the_test_is_not_the_test(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", "test_calc.py":
+                    "from calc import add\nassert add(1, 2) == 3, 'calc.ts(1,1): error TS2554: Expected 1 arguments\\n3 | \\'wrong sum\\''\n"})
+        with self.assertRaisesRegex(tr.Refused, "never got to the test"):
+            self.prove()
+
+    def test_the_title_of_the_test_is_not_what_it_says(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", "test_calc.py": "from calc import add\n"
+                    "if add(1, 2) != 3:\n    print(' FAIL  test_calc.py > adds two numbers')\n    raise SystemExit('wrong sum')\n"})
+        with self.assertRaisesRegex(tr.Refused, "title of the test"):
+            self.prove("adds two numbers")
+        self.assertIn("wrong sum", self.prove()["out"])
+
+    def test_what_it_shows_is_only_in_the_failure(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n",
+                    "test_calc.py": "from calc import add\nprint('adds two numbers')\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        with self.assertRaisesRegex(tr.Refused, "when the test passes too"):
+            self.prove("adds two numbers")
+        with self.assertRaisesRegex(tr.Refused, "--shows"):
+            self.prove(" ")
+
+    def test_a_test_that_passes_only_sometimes(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", ".gitignore": "seen\n",
+                    "test_calc.py": "import os\nfrom calc import add\nassert not os.path.exists('seen'), 'again'\n"
+                                    "open('seen', 'w').close()\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        with self.assertRaisesRegex(tr.Refused, "1 times yes and then no"):
+            self.prove(times=2)
+
+    def test_no_code_to_take_out_so_the_app_is_broken_on_purpose(self):
+        self.sh("git", "switch", "-q", "main")
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n"})
+        self.sh("git", "switch", "-qC", "fix/2-rule")
+        self.write({"PRD.md": "Adding adds.\n", "test_calc.py": "from calc import add\nassert add(2, 2) == 4, 'wrong sum'\n"})
+        with self.assertRaisesRegex(tr.Refused, "--break"):
+            self.prove()
+        minus, zero = self.patch("minus.patch", "a + b", "a - b"), self.patch("zero.patch", "a + b", "0")
+        times = self.patch("times.patch", "a + b", "a * b")   # 2 × 2 is 4 too: the test does not see it
+        with self.assertRaisesRegex(tr.Refused, "one break is not enough"):
+            self.prove(breaks=[minus])
+        with self.assertRaisesRegex(tr.Refused, "the same break twice"):
+            self.prove(breaks=[minus, minus])
+        with self.assertRaisesRegex(tr.Refused, "passes with times.patch too"):
+            self.prove(breaks=[minus, times])
+        got = self.prove(breaks=[minus, zero])
+        self.assertEqual(got["breaks"], 2)
+        self.assertEqual(got["out"].count("AssertionError: wrong sum"), 2)
+        self.assertIn("a + b", Path("calc.py").read_text())
+        self.assertEqual(fix.git("status", "--porcelain").strip(), "")
+
+    def test_a_break_does_not_replace_the_proof_of_a_fix(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n",
+                    "test_calc.py": "from calc import add\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        minus = self.patch("minus.patch", "a + b", "a - b")
+        with self.assertRaisesRegex(tr.Refused, "without --break"):
+            self.prove(breaks=[minus, minus])
+
+    def test_the_second_agent_reads_the_failure_and_no_address(self):
+        got = {"tests": ["t.py"], "times": 40}
+        out = fix.excerpt("\n".join(["noise"] * 50 + ["to anna@mail.it: wrong sum ```", "end"]), "wrong sum")
+        text = fix.proof_text("run", got, out)
+        self.assertIn("wrong sum", text)
+        self.assertIn("✓ × 40", text)
+        self.assertNotIn("anna", text)
+        self.assertEqual(text.count("```"), 2)
+        self.assertLess(text.count("noise"), 6)
 
     def test_uncommitted_work_is_never_touched(self):
         self.write({"calc.py": "a = 1\n", "test_calc.py": "import calc\n"})
@@ -96,7 +186,7 @@ class Hub:
         return {"filename": name, "additions": add, "deletions": rem, "status": status, "patch": patch}
 
     def say(self, n, mark, who="OWNER"):
-        self.comments[n].append({"id": len(self.comments[n]) + n * 100, "body": f"<!-- {mark} -->\ntext",
+        self.comments[n].append({"id": len(self.comments[n]) + n * 100, "body": f"<!-- {mark} -->\ntext", "created_at": AT,
                                  "author_association": who, "user": {"type": "User"}})
 
     def __call__(self, method, path, body=None):
@@ -134,7 +224,7 @@ class Hub:
         n = int(path.split("/")[1])
         if path.endswith("/comments"):
             if method == "POST":
-                self.comments[n].append({"id": 999 + len(self.comments[n]), "body": body["body"],
+                self.comments[n].append({"id": 999 + len(self.comments[n]), "body": body["body"], "created_at": AT,
                                          "author_association": "OWNER", "user": {"type": "User"}})
             return self.comments[n]
         if method == "POST":
@@ -171,6 +261,25 @@ class Gate(unittest.TestCase):
     def test_a_push_after_the_proof_or_the_review_voids_them(self):
         self.hub.pr["head"]["sha"] = "new"
         self.expect("fix", "no proof on this commit")
+
+    def test_a_verdict_is_on_the_commit_that_was_read(self):
+        head = "abc1234" + "0" * 33
+        fix.read_at("abc1234", head)
+        fix.read_at(head, head)
+        for other in ("def5678", "abc", ""):
+            with self.assertRaisesRegex(tr.Refused, "read what changed"):
+                fix.read_at(other, head)
+
+    def test_a_test_alone_needs_its_proof_and_words_alone_do_not(self):
+        self.hub.comments[9] = [c for c in self.hub.comments[9] if "proof" not in c["body"]]
+        self.hub.files = [self.hub.f("messages/it.json", 1, 1)]
+        self.expect("merge", "nothing to prove")
+        self.hub.files.append(self.hub.f("lib/cart.test.ts", 12, 0))
+        self.expect("fix", "--break")
+        self.hub.say(9, 'bug-fix {"kind": "proof", "sha": "abc", "breaks": 2}')
+        self.expect("merge", "proved")
+        self.hub.files.append(self.hub.f("lib/cart.ts", 3, 1))
+        self.expect("fix", "a fix to take out")
 
     def test_a_proof_pasted_by_a_stranger_does_not_count(self):
         self.hub.comments[9] = []
@@ -361,6 +470,16 @@ class TheBug(Gate):
         self.t.drop(1, self.hub.issue, [fix.DOING])
         self.assertEqual(fix.claim(self.t, 1)["severity"], "S2")
         with self.assertRaises(tr.Refused):
+            fix.claim(self.t, 1)
+
+    def test_a_hole_in_a_repository_that_was_opened_is_not_started(self):
+        row = {"number": 1, "kind": "security", "where": "production", "severity": "S1", "priority": "P0"}
+        self.t.drop(1, self.hub.issue, [fix.DOING])
+        with mock.patch.object(tr, "ready", return_value=[row]), mock.patch.object(tr, "code_is_public", return_value=True) as public:
+            with self.assertRaisesRegex(tr.Refused, "public now"):
+                fix.claim(self.t, 1)
+            self.assertNotIn(fix.DOING, tr.names_of(self.hub.issue))
+            public.return_value = False
             fix.claim(self.t, 1)
 
     def test_one_more_agent_then_the_user(self):

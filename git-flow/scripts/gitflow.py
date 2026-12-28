@@ -54,6 +54,7 @@ PROJECT_DIR = ".github/git-flow"
 SCRIPT = f"{PROJECT_DIR}/gitflow.py"
 CONFIG = f"{PROJECT_DIR}/config.json"
 WORKFLOW = ".github/workflows/git-flow.yml"
+SECURITY = "security-review"  # the status `app-security` writes on the commit it reviewed, or judged not to need it
 ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status posted by hand
 RULESET = "git-flow: "
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
@@ -639,10 +640,30 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
         state = r.get("conclusion") or r.get("status")
         if state not in ("success", "neutral", "skipped") and not (app == ACTIONS_APP_ID and name in must):
             no.append(f"'{name}' is {state} on {sha[:7]}.")
+    reviewed = False
     for s in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", []):
+        reviewed = reviewed or s["context"] == SECURITY
         if s["state"] != "success":
             no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}.")
+    # A back-merge carries what was already judged on its own pull request; a release is judged by its own checks.
+    if not reviewed and kind(pr["head"].get("ref", ""), cfg) in ("topic", "unknown", "hotfix") and wants_security(repo, base, files):
+        no.append(f"'{SECURITY}' is missing on {sha[:7]}: `app-security`'s light review was not started on the last commit. Run it: it "
+                  "says by itself when a change does not need it.")
     return no, sha
+
+
+def wants_security(repo: str, base: str, files: list[dict]) -> bool:
+    """The project's own choice, on the branch the change goes into: then every pull request must carry an answer, because
+    the review also reads the changed lines. With no choice written, the ones with a delicate name."""
+    try:
+        there = json.loads(base64.b64decode(gh(f"repos/{repo}/contents/.github/security-review.json?ref={base}")["content"]))
+    except CannotCheck as e:
+        if "404" in str(e):
+            return any(p.search(f["filename"]) for f in files for what, p in SENSITIVE.items() if what != "the database")
+        raise
+    except ValueError:
+        return True   # written and unreadable: not a way to switch it off
+    return not (isinstance(there, dict) and there.get("review") == "off")
 
 
 def gate_state(repo: str) -> str:

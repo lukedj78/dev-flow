@@ -126,6 +126,9 @@ one yes to git-flow, never a question of their own:
 command; it changes only what differs. For a project whose git-flow is older than this, run `setup` again and merge that
 pull request first. Without dev-flow, `gitflow.py protect --apply` does it with the rulesets. `verify` reports a setting that changed.
 
+**Making a private repository public** is never in the user's yes to git-flow. Before it, tell them what everyone would read:
+`references/enforcement.md` §Before a private repository becomes public.
+
 ## Work
 
 | Step | From | Into | Name |
@@ -178,7 +181,9 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
   files, which stays with the user (`references/enforcement.md`).
 - What only an eye can judge (a page's look, a text) does not hold a merge into `develop`: list it for the release, where
   the user tries the app (`references/release-readiness.md`).
-- A change that touches sign-in, personal data or payments also gets `app-security`'s light review, while the CI runs.
+- `app-security`'s light review (`app-security/references/change-review.md`) is started on every pull request into `develop` after its last push:
+  it says by itself when it is not needed. `ready` refuses the merge without it. **GitHub's own merge button does not ask**: a person
+  can still press it, and the red or missing `security-review` on the page is all that tells them.
 - `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate.
 - A project that wants a yes for each merge: `"merges": "user"` in `config.json`.
 

@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """change_review.py — the light security review: one change, one read-only agent, timed from start to end.
 
-    change_review.py pick   --base origin/develop [--head HEAD]          does this change need it? exit 0 yes, 10 no
-    change_review.py start  --base origin/develop --out DIR [--pr 12]    write the prompt, start the clock
+    change_review.py start  --base origin/develop --out DIR --repo O/N --pr 12
+                                                                         needed? write the prompt, start the clock (exit 10: not needed)
+    change_review.py pick   --base origin/develop [--head HEAD]          only the question, without starting: exit 0 yes, 10 no
     change_review.py start  --night --out DIR                            the same, on what landed in the last 24 hours
     change_review.py start  --files app/a.ts lib/b.ts --out DIR          the same, on whole files, changed or not
     change_review.py finish --out DIR                                    judge DIR/replies/change.txt, stop the clock
+    change_review.py accept --repo O/N --pr 12 --user-said "…"           the user merges without it, or in spite of it
+    change_review.py check  --repo O/N --pr 12                           is the last commit covered? exit 0 yes, 1 no
 
 Between `start` and `finish` one agent that did not write the code answers DIR/packets/change.md
 (references/change-review.md). Prompt and verdict are Cloudflare's security-audit skill, from a pinned copy
 (references/full-audit.md §2); this script chooses the change, keeps the time, and says what may be written in public.
+With --repo the outcome is a commit status, `security-review`, on that exact commit: a new commit has none, so what was
+pushed after the review is not covered by it, and git-flow's `ready` stops there.
 
 `finish` exits 0 nothing serious, 1 something to fix before the merge, 2 the review did not run, 4 only part was read.
 2 and 4 are never a pass. The project's choice is `.github/security-review.json`, read from the base of the change:
@@ -34,6 +39,7 @@ PIN = "ff8913ca900023b4b50b7d0db54fb9c321d7d29f"
 CONFIG = ".github/security-review.json"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "dev-flow"
 NOTHING = 10
+STATUS = "security-review"
 
 # Read in the path. A name proves nothing; here a wrong guess costs one short review, so it leans towards yes.
 PATHS = {
@@ -41,7 +47,7 @@ PATHS = {
                                r"polic(y|ies)|role|middleware|(^|/)proxy\.[jt]s|admin|cors|csrf",
     "payments": r"payment|checkout|billing|invoice|stripe|refund|subscription|receipt|webhook",
     "personal data": r"account|profile|customer|(^|/)users?([/._-]|$)|orders?([/._-]|$)|address|consent|privacy|gdpr|export|upload",
-    "secrets and pipelines": r"(^|/)\.env|secret|credential|(^|/)\.github/workflows/",
+    "secrets and pipelines": r"(^|/)\.env|(^|/)security-review\.json$|secret|credential|(^|/)\.github/workflows/",
 }
 # Read in the changed lines: who is asking, and whose data it is. A page named receipt/[id] is caught by neither its
 # folder nor its author, so the code has the last word.
@@ -50,6 +56,10 @@ LINES = {
                                r"\bcookies\(|\bjwt|is_?admin|\brole\b(?!=[\"'{])|authorization['\"]?\s*[:\]]",
     "personal data": r"\b(user|owner|customer|account|tenant|org)_?id\b",
 }
+# A door the browser can knock on is delicate whoever wrote it: nobody else checks who is asking.
+DOOR = re.compile(r"^\s*export\s+(?:async\s+function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b|dangerouslySetInnerHTML|\bsql\.raw\(|"
+                  r"\$queryRawUnsafe|child_process", re.M)
+ACTION = re.compile(r"^\s*export\s+(?:async\s+function|const)\s+\w+", re.M)
 SKIP = re.compile(r"(^|/)(__tests__|tests?|e2e|fixtures|docs|node_modules|dist)/|\.(test|spec)\.[a-z]+$|\.(md|mdx|png|jpe?g|svg|webp|ico|"
                   r"css|woff2?|snap)$|(^|/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?)$", re.I)
 
@@ -83,6 +93,11 @@ def config(root: Path, base: str) -> dict:
     return {"review": c.get("review", "delicate"), "also": also}
 
 
+def text_at(root: Path, head: str, file: str) -> str:
+    got = subprocess.run(["git", "-C", str(root), "show", f"{head}:{file}"], capture_output=True, text=True, errors="replace")
+    return got.stdout if got.returncode == 0 else ""
+
+
 def why(root: Path, base: str, head: str, cfg: dict) -> dict[str, list[str]]:
     """{reason: files}. Empty means that nothing in the change is delicate."""
     out: dict[str, list[str]] = {}
@@ -97,6 +112,8 @@ def why(root: Path, base: str, head: str, cfg: dict) -> dict[str, list[str]]:
             changed = "\n".join(x[1:] for x in git(root, "diff", "--no-renames", "-U0", span, "--", f":(literal){f}").splitlines()
                                 if x[:1] in "+-" and x[:3] not in ("+++", "---"))
             reasons += [name for name, rx in LINES.items() if name not in reasons and re.search(rx, changed, re.I)]
+            if DOOR.search(changed) or (ACTION.search(changed) and "use server" in text_at(root, head, f)):
+                reasons.append("something new the browser can call")
         for r in reasons:
             out.setdefault(r, []).append(f)
     return out
@@ -116,6 +133,40 @@ def node(script: Path, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(["node", str(script), *args], capture_output=True, text=True)
     except FileNotFoundError as e:
         raise CannotRun("Node 18 or later is missing") from e
+
+
+def gh(path: str, **fields: str):
+    args = [x for k, v in fields.items() for x in ("-f", f"{k}={v}")]
+    try:
+        got = subprocess.run(["gh", "api", path, *(["-X", "POST", *args] if fields else [])], capture_output=True, text=True)
+    except FileNotFoundError as e:
+        raise CannotRun("gh is missing") from e
+    if got.returncode:
+        raise CannotRun(f"GitHub, {path}: {(got.stderr or got.stdout).strip()[:300]}")
+    return json.loads(got.stdout or "null")
+
+
+# The same words whether a hole was found or the review broke: on a public repository anyone reads them.
+SAID = {"pending": "Running, or waiting to run", "failure": "Not passed yet: who opened the pull request has the details"}
+
+
+def mark(repo: str | None, sha: str, state: str, text: str = "") -> None:
+    """The outcome on that commit. When it cannot be written it is said: silence would read as a review nobody ran."""
+    if not repo:
+        return
+    try:
+        gh(f"repos/{repo}/statuses/{sha}", state=state, context=STATUS, description=text or SAID[state])
+        print(f"on GitHub: {STATUS} is {state} on {sha[:8]}")
+    except CannotRun as e:
+        print(f"NOT written on GitHub ({e}): the merge check will not see this review. The token needs Commit statuses, write", file=sys.stderr)
+
+
+def covered(repo: str, pr: str) -> tuple[bool, str]:
+    sha = gh(f"repos/{repo}/pulls/{pr}")["head"]["sha"]
+    last = next((s for s in gh(f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"] if s["context"] == STATUS), None)
+    if last is None:
+        return False, f"no security review on {sha[:8]}, the last commit: run `start` on it, also when an earlier commit had one"
+    return last["state"] == "success", f"{last['state']} on {sha[:8]}: {last['description']}"
 
 
 def spoken(seconds: float) -> str:
@@ -156,7 +207,7 @@ def without(root: Path, head: str, files: list[str]) -> str:
 
 
 def start(root: Path, base: str | None, head: str, out: Path, night: bool = False, pr: str | None = None,
-          files: list[str] | None = None, because: str | None = None) -> int:
+          files: list[str] | None = None, because: str | None = None, repo: str | None = None) -> int:
     chosen = base or head   # whose choice counts: the branch the change goes into, or the code itself
     if files:
         base = without(root, head, files)
@@ -178,21 +229,26 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     reasons = {} if night or files else why(root, base, head, cfg)
     if because:
         reasons[because] = files or []
+    repo = None if night or files else repo   # only a pull request has a merge to hold
+    sha = git(root, "rev-parse", head).strip()
     if cfg["review"] == "off" or not (night or files or reasons):
+        mark(repo, sha, "success", "Not needed for this change")
         print("switched off by the project" if cfg["review"] == "off" else "nothing delicate in this change")
         return NOTHING
     for d in ("packets", "replies"):
         (out / d).mkdir(parents=True, exist_ok=True, mode=0o700)
-    (out / "replies" / "change.txt").unlink(missing_ok=True)
+    for x in ("packets/verify.md", "replies/change.txt", "replies/verify.txt"):
+        (out / x).unlink(missing_ok=True)
     got = node(skill() / "diff-review" / "build-packet.cjs", "--repo", str(root), "--base", base, "--head", head,
                "--out", str(out / "packets" / "change.md"), "--meta", str(out / "meta.json"), *(["--no-merge-base"] if files else []))
     if got.returncode == NOTHING:
+        mark(repo, sha, "success", "Not needed for this change")
         print("only documents, tests or generated files: nothing to review")
         return NOTHING
     if got.returncode:
         raise CannotRun(f"build-packet: {(got.stderr or got.stdout).strip()[:500]}")
     kind = "night" if night else "files" if files else "change"
-    state = {"kind": kind, "pr": pr, "base": git(root, "rev-parse", base).strip(), "head": git(root, "rev-parse", head).strip(),
+    state = {"kind": kind, "pr": pr, "base": git(root, "rev-parse", base).strip(), "head": sha, "repo": repo,
              "why": reasons, "started": time.time()}
     (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
     print(f"start: {'night' if night else 'light'} security review of "
@@ -201,7 +257,21 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
         print(f"why: {r}{' — ' if touched else ''}{', '.join(touched[:4])}{f' and {len(touched) - 4} more' if len(touched) > 4 else ''}")
     print(f"expected: {expected(kind)}")
     print(f"packet: {out / 'packets' / 'change.md'}")
+    print(f"reply goes in: {out / 'replies' / 'change.txt'}")
+    print(f"without sub-agents: {runner(root, out, '=== CHANGE DATA ===')}")
+    mark(repo, sha, "pending")
+    if repo and not on_base(root, chosen):
+        print(f"{CONFIG} is not on {chosen}: until it is, git-flow's `ready` does not notice a review that nobody ran. Propose adding it.")
     return 0
+
+
+def on_base(root: Path, base: str) -> bool:
+    return bool(text_at(root, base, CONFIG))
+
+
+def runner(root: Path, out: Path, marker: str) -> str:
+    return (f"node {skill() / 'delegate' / 'run-agents.cjs'} --harness <claude|codex|opencode> --model <model> --effort medium "
+            f"--packets {out / 'packets'} --replies {out / 'replies'} --repo {root.resolve()} --marker '{marker}' --yes")
 
 
 def finish(root: Path, out: Path) -> int:
@@ -213,9 +283,11 @@ def finish(root: Path, out: Path) -> int:
     seconds = (reply.stat().st_mtime if reply.is_file() else time.time()) - state["started"]
     reply.parent.mkdir(parents=True, exist_ok=True)
     reply.touch()   # an empty answer makes the gate say that the review did not run
+    verdict, check = out / "replies" / "verify.txt", out / "packets" / "verify.md"
+    second = ["--verdicts", str(verdict)] if verdict.is_file() else ["--check-packet", str(check), "--packet", str(out / "packets" / "change.md")]
     got = node(skill() / "diff-review" / "gate.cjs", "--input", str(reply), "--meta", str(out / "meta.json"), "--repo", str(root),
-               "--markdown", str(out / "report.md"), "--json", str(out / "result.json"))
-    code = got.returncode if got.returncode in (0, 1, 4) else 2
+               "--markdown", str(out / "report.md"), "--json", str(out / "result.json"), *second)
+    code = {0: 0, 1: 1, 3: 1, 4: 4}.get(got.returncode, 2)
     said = {0: "nothing to fix before the merge", 1: "something to fix before the merge",
             2: "NOT completed", 4: "only part of the change was read"}[code]
     name = {"night": "Night security review"}.get(state["kind"], "Light security review")
@@ -229,7 +301,8 @@ def finish(root: Path, out: Path) -> int:
             f.write(json.dumps({"kind": state["kind"], "seconds": round(seconds), "exit": code, "head": state["head"][:8]}) + "\n")
     print(f"result: {said}")
     print(f"took: {spoken(seconds)} ({round(seconds)} s)")
-    print(f"for a public pull request, only this: {line}")
+    print(f"for a public pull request, only this: {line}" if code == 0 else
+          "for a public pull request: nothing yet. Even \"it found something\" tells a stranger where to look")
     print(f"details, private: {out / 'report.md'}")
     try:
         found = json.loads((out / "result.json").read_text(encoding="utf-8")).get("findings", []) if code != 2 else []
@@ -237,6 +310,10 @@ def finish(root: Path, out: Path) -> int:
         found = []
     for key, f in keyed(found):
         print(f"  {f['severity']:<8} {key}  {f['file']}:{f['line']}  {f['title']}")
+    if code == 1 and not verdict.is_file():
+        print(f"a false alarm? Not for the author to say: a second agent answers {check}, its reply goes in {verdict}, then `finish` again\n"
+              f"without sub-agents: {runner(root, out, '=== FINDINGS TO CHECK ===')}")
+    mark(state.get("repo"), state["head"], "success" if code == 0 else "failure", "Completed" if code == 0 else "")
     if code == 2:
         print((got.stderr or got.stdout).strip()[:500], file=sys.stderr)
     return code
@@ -264,7 +341,13 @@ def main(argv=None) -> int:
     s.add_argument("--files", nargs="+", help="read these whole, changed or not: paths from the repository's root")
     s.add_argument("--because", help="review it even if nothing in it looks delicate, and say this as the reason")
     s.add_argument("--pr", help="the pull request's number, for the announcement")
+    s.add_argument("--repo", help="owner/name: writes the outcome on the commit, where `ready` reads it")
     f = sub.add_parser("finish")
+    y, c = sub.add_parser("accept"), sub.add_parser("check")
+    for x in (y, c):
+        x.add_argument("--repo", required=True)
+        x.add_argument("--pr", required=True)
+    y.add_argument("--user-said", required=True, help="their own words, for this pull request")
     for x in (p, s):
         x.add_argument("--head", default="HEAD")
     for x in (s, f):
@@ -276,7 +359,16 @@ def main(argv=None) -> int:
         if a.cmd == "finish":
             return finish(a.root, a.out)
         if a.cmd == "start":
-            return start(a.root, a.base, a.head, a.out, a.night, a.pr, a.files, a.because)
+            return start(a.root, a.base, a.head, a.out, a.night, a.pr, a.files, a.because, a.repo)
+        if a.cmd == "accept":
+            sha = gh(f"repos/{a.repo}/pulls/{a.pr}")["head"]["sha"]
+            gh(f"repos/{a.repo}/statuses/{sha}", state="success", context=STATUS, description="Accepted by the user")
+            print(f"accepted on {sha[:8]}, by the user: \"{a.user_said}\". A new commit needs a new review")
+            return 0
+        if a.cmd == "check":
+            fine, text = covered(a.repo, a.pr)
+            print(text)
+            return 0 if fine else 1
         cfg = config(a.root, a.base)
         reasons = {} if cfg["review"] == "off" else why(a.root, a.base, a.head, cfg)
         for r, files in reasons.items():

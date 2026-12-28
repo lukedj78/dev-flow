@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 """fix.py — what a bug fix must show before an agent may merge it, held by code.
 
-    fix.py claim   N  --repo O/N                          take a bug from the agents' lane; prints its decision
-    fix.py prove   --base origin/develop --tests T [T …] --run "pnpm vitest run T" [--pr P --repo O/N]
-                                                          the test fails without the fix and passes with it
-    fix.py review  P  --repo O/N --verdict ok|rules|no --text-file F      the second agent's reading of the diff
+    fix.py claim   N  --repo O/N                          take a bug from the agents' lane; prints its decision. Refused: no place
+    fix.py turn    N  --repo O/N [--files F [F …]]        between two steps: go on, or exit 3 and why to stop. F: what the fix changes
+    fix.py pause   N  --repo O/N --branch B --text-file F  make room: the branch stays, the bug goes back to the lane
+    fix.py prove   --base origin/develop --tests T [T …] --run "pnpm vitest run T" --shows "<the wrong value>" [--pr P --repo O/N]
+                                                          the test fails without the fix, for the bug, and passes with it
+    fix.py prove   … --break a.patch b.patch               no code to take out (only a test, only a rule): break it on purpose
+    fix.py review  P  --repo O/N --sha C --verdict ok|rules|no --text-file F   the second agent's reading of commit C
     fix.py gate    P  --repo O/N                          merge, or who has to act and why (reads only)
     fix.py merge   P  --repo O/N                          the gate, then the merge of exactly that commit
     fix.py drop    N  --repo O/N --text-file F [--ask "…"]   first time: another agent tries; then: the user
 
 A security hole (`sec:12`) is fixed in private and shown to nobody before the user's yes:
-    fix.py claim sec:12 · prove --base … --private sec:12 · review sec:12 --verdict ok   before any push, marks on the private issue
+    fix.py claim sec:12 · prove --base … --private sec:12 · review sec:12 --sha C --verdict ok   before any push, marks on the private issue
     fix.py publish sec:12 --repo O/N --user-said "…"       the yes: now push, and open a pull request that does not say why
     fix.py gate|merge P --private sec:12                   the same gate, with the bug and its marks read in private
 
-    fix.py setup   --checks lint [--checks e2e …] --user-said "…" [--max-logic 120] [--delicate GLOB …]
+    fix.py setup   --checks lint [--checks e2e …] --user-said "…" [--max-logic 120] [--delicate GLOB …] [--at-once 3]
 
 `setup` writes `.github/bug-fix.json`, the user's standing yes to merges without them. It is read from the base branch,
 so a pull request cannot change the rule that judges it. Without that file nothing is merged. The pull request is always
@@ -34,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import triage as tr  # noqa: E402  (vendored from bug-triage, lint_skills.py keeps the two equal)
+import turns  # noqa: E402
 
 Refused = tr.Refused
 DOING, AGAIN = tr.DOING, "fix: second try"
@@ -51,6 +55,12 @@ DELICATE = ("*auth*", "*login*", "*signin*", "*sign-in*", "*session*", "*permiss
             "*migration*", "*schema*", "*drizzle/*", "*webhook*", "*package.json", "*lock*", "*.env*")
 TELLS = re.compile(r"\bsec:\d+|security-reports|\bsecurity|\bsicurezza|vulnerab|exploit|\bCVE-|\bGHSA-|\bXSS\b|\bCSRF\b"
                    r"|injection|\bfalla\b|\bleak", re.I)
+# the test never ran: whatever it says, it is not the bug
+NEVER_RAN = re.compile(r"\berror TS\d+|Failed to compile|Cannot find (?:module|package)|Module not found|Failed to resolve import"
+                       r"|ModuleNotFoundError|ImportError|SyntaxError|No test files? found|no tests ran", re.I)
+# the line that names the test that failed: its title is there whatever went wrong
+TITLE = re.compile(r"^\s*(?:FAIL\b|[×✕✗✘●]|\d+\)|(?:FAIL|ERROR):).*$", re.M)
+COLOR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 NO_ANSWER = ("cancelled", "timed_out", "stale", "startup_failure")
 SKIPS = re.compile(r"\b(it|test|describe)\.(skip|only|todo|fixme)\b|\bx(it|describe)\("
                    r"|@pytest\.mark\.(skip|xfail)|unittest\.skip")
@@ -73,13 +83,28 @@ def moved(b: tr.Tracker, n, step: str) -> str:
 
 
 # --- the bug --------------------------------------------------------------------------------------------------
-def claim(t: tr.Tracker, n: int) -> dict:
+def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path(".")) -> dict:
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
         raise Refused(f"{tr.ref(n)} is not in the agents' lane: not triaged, waiting for a person, or already taken")
+    if row["kind"] == "security" and row["where"] != "unreleased" and not tr.is_private(n) and tr.code_is_public(t):
+        raise Refused(f"{tr.ref(n)} is a hole users have, and the code is public now: its branch would show it. Tell the user, and "
+                      "move it first (bug-triage/references/security.md)")
+    made = turns.room(row, boards or [t], root)
+    turns.take(t, n, row.get("files") or [])
     t.add(n, [t.ensure(DOING, "1d76db")])
-    note = moved(t, n, "in_progress")
-    return {**row, "note": note[2:]} if note else row
+    t.drop(n, t.any_issue(n), [tr.PAUSED])
+    note = "; ".join(x for x in (made, moved(t, n, "in_progress")[2:]) if x)
+    return {**row, "note": note} if note else row
+
+
+def boards_of(t: tr.Tracker, meta: dict) -> list:
+    """Everywhere a fix can be going on: a private one takes a place too."""
+    try:
+        other = tr.tracker(t.code, meta) if isinstance(t, tr.Vault) else tr.vault_of(t)
+    except (Refused, RuntimeError):
+        other = None
+    return [x for x in (t, other) if x]
 
 
 def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
@@ -88,7 +113,7 @@ def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
     if AGAIN not in have and not ask:
         t.say(n, {"kind": "dropped"}, text)
         t.add(n, [t.ensure(AGAIN, "c5def5")])
-        t.drop(n, i, [DOING])
+        t.drop(n, i, [DOING, tr.PAUSED])
         return f"{tr.ref(n)} back in the agents' lane for one more agent" + moved(t, n, "todo")
     if not ask:
         raise Refused(f"two agents could not fix {tr.ref(n)}: pass --ask with the one question that would unblock it")
@@ -99,46 +124,106 @@ def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
         raise Refused(f"{tr.ref(n)} was never triaged")
     t.say(n, {**mine[1], "decide": ask}, f"{mine[0]['body'].split(chr(10), 1)[1]}\n\n{text}\n\n**?** {ask}")
     t.add(n, [t.ensure(tr.CONFIRM, "d93f0b")])
-    t.drop(n, i, [DOING, AGAIN] + [t.priority_label(p) for p in tr.PRIORITY.values()])
+    t.drop(n, i, [DOING, AGAIN, tr.PAUSED] + [t.priority_label(p) for p in tr.PRIORITY.values()])
     return f"{tr.ref(n)} waits for the user: {ask}" + moved(t, n, "todo")
 
 
 # --- the proof ------------------------------------------------------------------------------------------------
-def prove(base: str, tests: list, run: str) -> dict:
-    """Run the tests on the fix, then on the same tree with everything but the tests put back as it was."""
+def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), times: int = 1) -> dict:
+    """Run the tests on the fix, then on the same tree with everything but the tests put back as it was. The failure must say
+    one of `shows`, and the green run must not: a red for another reason proves nothing.
+    `breaks` are patches, for a branch with no code to take out: each one breaks the behaviour, and the test must see it."""
     if git("status", "--porcelain", "--untracked-files=no").strip():
         raise Refused("commit first: the proof swaps files in place and puts back what is committed")
+    if not any(x.strip() for x in shows) or not all(x.strip() for x in shows):
+        raise Refused("--shows is what the failure says when it is the bug: the wrong value, the missing text")
     fork = git("merge-base", base, "HEAD").strip()
+    top = git("rev-parse", "--show-toplevel").strip()
     changed = [line.split("\t") for line in git("diff", "--no-renames", "--name-status", fork, "HEAD").splitlines()]
     missing = [x for x in tests if not any(p == x for _, p in changed)]
     if missing:
         raise Refused(f"not changed by this branch: {', '.join(missing)}. The proof is a test this fix adds or changes")
     source = [(s, p) for s, p in changed if p not in tests and not TEST.search(p)]
-    if not source:
-        raise Refused("the branch changes only tests: there is no fix to prove")
+    logic = [p for _, p in source if not PLAIN.search(p)]
+    if breaks and logic:
+        raise Refused(f"there is a fix to take out ({', '.join(logic)}): prove it without --break")
+    if not breaks and not source:
+        raise Refused("the branch changes only tests: there is no fix to take out. Break the behaviour on purpose, --break a.patch b.patch")
+    if breaks and len(breaks) < 2:
+        raise Refused("one break is not enough: a test can see one and miss the next. Give two, that break it in different ways")
+    patches = [Path(x).resolve() for x in breaks]
+    for x in patches:
+        judged = [line.split("\t")[-1] for line in git("-C", top, "apply", "--numstat", str(x)).splitlines()]
+        if not judged or any(TEST.search(p) for p in judged):
+            raise Refused(f"{x.name} must change the app, and no test")
+        if "create mode" in git("-C", top, "apply", "--summary", str(x)):
+            raise Refused(f"{x.name} adds a file, which would stay behind: change the ones there are")
+    if len({x.read_text(encoding="utf-8") for x in patches}) < len(patches):
+        raise Refused("the same break twice")
 
     def go() -> tuple[int, str]:
         r = subprocess.run(run, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                            errors="replace")
-        return r.returncode, r.stdout[-1500:]
+        return r.returncode, COLOR.sub("", r.stdout)
 
-    green, out = go()
-    if green:
-        raise Refused(f"the test does not pass with the fix (exit {green}):\n{out}")
+    def red(what: str) -> tuple[int, str]:
+        code, out = go()
+        if not code:
+            raise Refused(f"the test passes {what} too: it does not show this bug" + ("" if breaks else
+                          ". If the branch has no code to take out, --break a.patch b.patch"))
+        # a failed build prints the source, and with it the very text the test looks for
+        said = None if re.search(r"error TS\d+|Failed to compile", out) else next((x for x in shows if x in TITLE.sub("", out)), None)
+        if not said:
+            why = ("it never got to the test. Leave types and build out of --run; if the fix changes a signature, run the test alone"
+                   if NEVER_RAN.search(out) else "this is another failure, or --shows is the title of the test and not what it says")
+            raise Refused(f"it fails {what}, but does not say {' or '.join(map(repr, shows))}: {why}\n{out[-1500:]}")
+        if NEVER_RAN.search(said):
+            raise Refused(f"{said!r} says that the test never ran: --shows is the wrong value")
+        return code, excerpt(out, said)
+
+    for n in range(1, times + 1):
+        green, out = go()
+        if green:
+            again = f", {n - 1} times yes and then no: it is not stable" if n > 1 else ""
+            raise Refused(f"the test does not pass with the fix (exit {green}{again}):\n{out[-1500:]}")
+        if said := next((x for x in shows if x in out), None):
+            raise Refused(f"{said!r} is there when the test passes too: --shows is what only the failure says")
     if git("status", "--porcelain", "--untracked-files=no").strip():
         raise Refused("the test run changes tracked files: the proof could not put them back safely")
+    outs = []
     try:
-        for status, path in source:
-            if status == "A":
-                Path(git("rev-parse", "--show-toplevel").strip(), path).unlink()
-            else:
-                git("-C", git("rev-parse", "--show-toplevel").strip(), "checkout", fork, "--", path)
-        red, out = go()
+        if breaks:
+            for x in patches:
+                git("-C", top, "apply", str(x))
+                code, out = red(f"with {x.name}")
+                outs.append(f"{x.name}\n{out}")
+                git("reset", "--hard", "-q", "HEAD")
+        else:
+            for status, path in source:
+                if status == "A":
+                    Path(top, path).unlink()
+                else:
+                    git("-C", top, "checkout", fork, "--", path)
+            code, out = red("without the fix")
+            outs.append(out)
     finally:
         git("reset", "--hard", "-q", "HEAD")
-    if not red:
-        raise Refused("the test passes without the fix too: it does not show this bug")
-    return {"kind": "proof", "sha": git("rev-parse", "HEAD").strip(), "tests": tests, "red": red, "out": out}
+    got = {"kind": "proof", "sha": git("rev-parse", "HEAD").strip(), "tests": tests, "red": code, "out": "\n\n".join(outs)}
+    return {**got, **({"breaks": len(breaks)} if breaks else {}), **({"times": times} if times > 1 else {})}
+
+
+def excerpt(out: str, said: str) -> str:
+    """The lines around the failure, fit for a comment anyone may read."""
+    lines = out.splitlines()
+    at = next((i for i, x in enumerate(lines) if said in x and not TITLE.match(x)), len(lines) - 1)   # the end, if it runs over two lines
+    text = "\n".join(x[:300] for x in lines[max(at - 4, 0):at + 11])
+    return tr.EMAIL.sub("<email>", text.replace("```", "` ` `"))
+
+
+def proof_text(run: str, got: dict, out: str) -> str:
+    """What the second agent reads: the failure itself, not only that there was one."""
+    how = f"{got['breaks']} breaks on purpose: ✗ each time" if got.get("breaks") else "✗ → ✓"
+    return f"`{run}`: {how} ({', '.join(got['tests'])})" + (f" · ✓ × {got['times']}" if got.get("times") else "") + f"\n\n```\n{out}\n```"
 
 
 # --- the pull request -----------------------------------------------------------------------------------------
@@ -200,6 +285,12 @@ class Pull:
         if self.private:
             return [self.private[1]]
         return b.closes(re.sub(r"<!--.*?-->", "", self.pr.get("body") or "", flags=re.S))
+
+
+def read_at(sha: str, head: str) -> None:
+    """A verdict is on the commit that was read: a push during the reading must not pass for read."""
+    if not re.fullmatch(r"[0-9a-f]{7,40}", sha) or not head.startswith(sha):
+        raise Refused(f"you read {sha}, and it is now at {head[:9]}: read what changed since, then record the verdict on that commit")
 
 
 def hit(path: str, globs) -> str | None:
@@ -264,8 +355,12 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     if logic > top:
         user.append(f"{logic} lines of logic, over the {top} this project lets an agent merge")
 
-    if logic and not p.mark("proof"):
-        fix.append("no proof on this commit that the test fails without the fix: `fix.py prove … --pr`")
+    proof, tested = p.mark("proof"), any(TEST.search(f["filename"]) for f in changed)
+    if (logic or tested) and not proof:
+        fix.append("no proof on this commit that the test fails without the fix: `fix.py prove … --pr`"
+                   + ("" if logic else ", with --break when there is no code to take out"))
+    elif logic and proof.get("breaks"):
+        fix.append("the proof breaks the app on purpose, and there is a fix to take out: `fix.py prove` without --break")
     seen = p.mark("review")
     if not seen:
         review.append("no second agent has read this commit"
@@ -297,7 +392,7 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     for verdict, why in (("fix", fix), ("review", review), ("user", user)):
         if why:
             return verdict, why + ([f"then the user: {x}" for x in user] if verdict != "user" else [])
-    return "merge", [f"{logic} lines of logic, proved, read by a second agent, checks green"]
+    return "merge", [f"{logic} lines of logic, {'proved' if proof else 'nothing to prove'}, read by a second agent, checks green"]
 
 
 def checks(t: tr.Tracker, sha: str) -> list:
@@ -322,19 +417,20 @@ def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | Non
     bug = p.bugs(b)[0]
     left = moved(b, bug, "done")
     try:
-        b.drop(bug, b.any_issue(bug), [DOING, AGAIN, tr.PUBLISH])
+        b.drop(bug, b.any_issue(bug), [DOING, AGAIN, tr.PAUSED, tr.PUBLISH])
     except (Refused, RuntimeError) as e:   # the merge is done: never report it as failed
         left += f". {tr.ref(bug)} keeps the label {DOING!r}: {e}"
     return f"pull request {n} merged into {p.base} as {got['sha'][:9]}; now watch the checks on {p.base}{left}"
 
 
-def setup(root: Path, checks_: list, words: str, max_logic: int, delicate: list, method: str) -> str:
+def setup(root: Path, checks_: list, words: str, max_logic: int, delicate: list, method: str,
+          at_once: int = turns.AT_ONCE) -> str:
     path = root / CONFIG
     if path.exists():
         raise Refused(f"{CONFIG} exists: change it in a pull request the user merges")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"auto_merge": True, "user_said": words, "checks": checks_, "max_logic_lines": max_logic,
-                                "delicate": delicate, "method": method}, ensure_ascii=False, indent=2) + "\n",
+                                "delicate": delicate, "method": method, "at_once": at_once}, ensure_ascii=False, indent=2) + "\n",
                     encoding="utf-8")
     return f"{CONFIG} written. It counts once the user has merged it into the base branch"
 
@@ -343,21 +439,30 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = {}
-    for name in ("claim", "drop", "review", "publish", "gate", "merge"):
+    for name in ("claim", "turn", "pause", "drop", "review", "publish", "gate", "merge"):
         c[name] = sub.add_parser(name)
         c[name].add_argument("number", type=int if name in ("gate", "merge") else tr.issue_id)
         c[name].add_argument("--repo", required=True)
         if name in ("gate", "merge"):
             c[name].add_argument("--private", type=tr.issue_id, metavar="sec:N", help="the security bug it fixes")
     c["publish"].add_argument("--user-said", required=True)
+    c["turn"].add_argument("--files", nargs="+", default=[])
+    c["pause"].add_argument("--branch", required=True)
+    c["pause"].add_argument("--text-file", required=True, help="what was found, what is done, what comes next")
     c["drop"].add_argument("--text-file", required=True)
     c["drop"].add_argument("--ask", metavar="QUESTION")
     c["review"].add_argument("--verdict", required=True, choices=("ok", "rules", "no"))
+    c["review"].add_argument("--sha", required=True, help="the commit you read: `git rev-parse HEAD` in your worktree")
     c["review"].add_argument("--text-file", required=True)
     s = sub.add_parser("prove")
     s.add_argument("--base", required=True)
     s.add_argument("--tests", nargs="+", required=True)
     s.add_argument("--run", required=True)
+    s.add_argument("--shows", action="append", required=True, metavar="TEXT",
+                   help="what the test says when the bug is there, and never when it passes; more than one with --break")
+    s.add_argument("--break", dest="breaks", nargs="+", default=[], metavar="PATCH",
+                   help="no code to take out: patches that break the behaviour, two at least")
+    s.add_argument("--times", type=int, default=1, help="how many times in a row it must pass, when chance or time plays a part")
     s.add_argument("--pr", type=int)
     s.add_argument("--private", type=tr.issue_id, metavar="sec:N", help="record the proof there: nothing is pushed yet")
     s.add_argument("--repo")
@@ -366,6 +471,7 @@ def main(argv=None) -> int:
     s.add_argument("--user-said", required=True)
     s.add_argument("--max-logic", type=int, default=120)
     s.add_argument("--delicate", action="append", default=[], metavar="GLOB")
+    s.add_argument("--at-once", type=int, default=turns.AT_ONCE, help="fixes going on together")
     s.add_argument("--method", choices=("squash", "merge", "rebase"), default="squash")
     for p in (*c.values(), *[sub.choices[x] for x in ("prove", "setup")]):
         p.add_argument("--root", type=Path, default=Path("."))
@@ -383,7 +489,17 @@ def main(argv=None) -> int:
             raise Refused("--private needs --repo")
         bugs = lambda: tr.holder(t.repo, meta, secret)  # noqa: E731  only the commands that read a bug need its credentials
         if a.cmd == "claim":
-            print(json.dumps(claim(bugs(), a.number), ensure_ascii=False, indent=1))
+            b = bugs()
+            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root), ensure_ascii=False, indent=1))
+        elif a.cmd == "turn":
+            b = bugs()
+            go, why = turns.turn(b, a.number, boards_of(b, meta), a.root, a.files)
+            print(why)
+            return 0 if go else 3
+        elif a.cmd == "pause":
+            b = bugs()
+            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch)
+            print(f"{tr.ref(a.number)} paused, back in the lane with its branch" + moved(b, a.number, "todo"))
         elif a.cmd == "drop":
             print(drop(bugs(), a.number, tr.text_of(a.text_file), a.ask))
         elif a.cmd == "prove":
@@ -391,20 +507,28 @@ def main(argv=None) -> int:
                 raise Refused("--pr needs --repo")
             if a.pr and secret:
                 raise Refused("--private or --pr: the proof of a security fix is recorded before anything is public")
+            if a.times < 1:
+                raise Refused("--times is a number from 1")
+            patches = [str(Path(x).resolve()) for x in a.breaks]
             os.chdir(a.root)
-            got = prove(a.base, a.tests, a.run)
-            print(f"proved on {got['sha'][:9]}. Without the fix (exit {got['red']}) the test said:\n{got.pop('out')}\n"
-                  "Read it: it must fail for the bug, not for an import or a missing file.")
+            got = prove(a.base, a.tests, a.run, a.shows, patches, a.times)
+            out = got.pop("out")
+            print(f"proved on {got['sha'][:9]}. {'Broken on purpose' if patches else 'Without the fix'} (exit {got['red']}) the test said:\n"
+                  f"{out}\nRead it: it must fail for the bug.")
             if secret:
-                note(bugs(), secret, got, f"`{a.run}`: ✗ → ✓ ({', '.join(a.tests)})")
+                note(bugs(), secret, got, proof_text(a.run, got, out))
+                turns.closing(bugs(), secret)
             elif a.pr:
                 pull = Pull(t, a.pr)
                 if pull.sha != got["sha"]:
                     raise Refused(f"pull request {a.pr} is at {pull.sha[:9]}: push this commit first")
-                pull.say(got, f"`{a.run}`: ✗ → ✓ ({', '.join(a.tests)})")
+                pull.say(got, proof_text(a.run, got, out))
+                for n in pull.bugs(bugs()):
+                    turns.closing(bugs(), n)
                 print("".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())).lstrip(". "))
         elif a.cmd == "review" and secret:
             b, sha = bugs(), git("-C", str(a.root), "rev-parse", "HEAD").strip()
+            read_at(a.sha, sha)
             note(b, secret, {"kind": "review", "sha": sha, "verdict": a.verdict}, f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
             if a.verdict != "no":
                 b.add(secret, [b.ensure(tr.PUBLISH, "0e8a16")])
@@ -413,6 +537,7 @@ def main(argv=None) -> int:
             print(publish(bugs(), secret, tr.said(a.user_said)))
         elif a.cmd == "review":
             pull = Pull(t, a.number)
+            read_at(a.sha, pull.sha)
             pull.say({"kind": "review", "sha": pull.sha, "verdict": a.verdict},
                      f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
             print(f"recorded on {pull.sha[:9]}" + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
@@ -422,7 +547,7 @@ def main(argv=None) -> int:
         elif a.cmd == "merge":
             print(merge(t, a.number, bugs(), secret))
         else:
-            print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method))
+            print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method, a.at_once))
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2

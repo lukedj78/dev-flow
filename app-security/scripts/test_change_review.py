@@ -82,6 +82,15 @@ class Pick(Fixture):
         self.assertEqual(self.picked({"components/hero.tsx": '<div role="search">Ciao</div>', "docs/login.md": "x",
                                       "tests/auth.test.ts": "x", "lib/authors.ts": "export const a = 1"}), cr.NOTHING)
 
+    def test_a_new_door_in_an_ordinary_file(self):
+        self.commit({"lib/server/cart.ts": "'use server'\nconst a = 1\n", "lib/plain.ts": "const a = 1\n"})
+        self.git("branch", "before")
+        self.commit({"lib/plain.ts": "const a = 1\nexport async function add(n: number) {}\n"})
+        self.assertEqual(self.run_it("pick", "--base", "before")[0], cr.NOTHING)
+        self.commit({"lib/server/cart.ts": "'use server'\nconst a = 1\nexport async function again(n: number) {}\n"})
+        code, text = self.run_it("pick", "--base", "before")
+        self.assertEqual((code, "the browser can call: lib/server/cart.ts" in text), (0, True), text)
+
     def test_a_change_cannot_switch_off_its_own_review(self):
         self.assertEqual(self.picked({cr.CONFIG: '{"review": "off"}', "lib/session.ts": "x"}), 0)
 
@@ -118,7 +127,8 @@ class Review(Fixture):
         code, text = self.go(1, [self.HOLE])
         self.assertEqual(code, 1)
         self.assertRegex(text, r"took: less than a minute \(\d+ s\)")
-        public = next(x for x in text.splitlines() if x.startswith("for a public"))
+        self.assertNotIn("only this", text)
+        public = next(x for x in self.go(0, [self.HOLE])[1].splitlines() if x.startswith("for a public"))
         for secret in ("receipt", "session.ts", "fix", "high"):
             self.assertNotIn(secret, public)
 
@@ -126,7 +136,7 @@ class Review(Fixture):
         for gate, want in ((2, 2), (4, 4), (99, 2)):
             code, text = self.go(gate, reply=None)
             self.assertEqual(code, want)
-            self.assertIn("not completed", text)
+            self.assertNotIn("for a public pull request, only this", text)
 
     def test_the_next_one_knows_how_long_it_took(self):
         self.go(0)
@@ -148,6 +158,97 @@ class Review(Fixture):
         two = [k for k, _ in cr.keyed([self.HOLE, again])]
         self.assertEqual(two[1], two[0] + "-2")
         self.assertRegex(two[0], r"^audit/[0-9a-f]{12}$")
+
+
+class OnGitHub(Fixture):
+    """What `ready` will read, on which commit, and in words that say nothing to a stranger."""
+    def setUp(self) -> None:
+        super().setUp()
+        self.wrote, self.refuse = [], False
+
+        def gh(path, **fields):
+            if self.refuse:
+                raise cr.CannotRun("403")
+            if fields:
+                self.wrote.insert(0, {"sha": path.rsplit("/", 1)[1], **fields})
+                return None
+            sha = self.git("rev-parse", "HEAD")
+            return {"head": {"sha": sha}} if "/pulls/" in path else {"statuses": [w for w in self.wrote if w["sha"] == sha]}
+        p = mock.patch.object(cr, "gh", gh)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def review(self, gate: int, name: str = "lib/session.ts") -> int:
+        self.commit({name: f"x{gate}{len(self.wrote)}"})
+        with self.answers(gate):
+            code = self.run_it("start", "--base", "main", "--repo", "o/r", "--pr", "1", "--out", str(self.out))[0]
+            return code or self.run_it("finish", "--out", str(self.out))[0]
+
+    def state(self) -> str:
+        return self.wrote[0]["state"]
+
+    def check(self) -> int:
+        return cr.main(["check", "--repo", "o/r", "--pr", "1"])
+
+    def test_every_end_is_written_and_only_a_pass_passes(self):
+        words = set()
+        for gate, want in ((0, "success"), (1, "failure"), (3, "failure"), (2, "failure"), (4, "failure")):
+            self.review(gate)
+            self.assertEqual(self.state(), want)
+            self.assertEqual(self.wrote[1]["state"], "pending")
+            if gate:
+                words.add(self.wrote[0]["description"])
+        self.assertEqual(len(words), 1)   # a hole and a broken review read the same from outside
+
+    def test_not_needed_is_written_too(self):
+        self.commit({"components/hero.tsx": "x"})
+        self.assertEqual(self.run_it("start", "--base", "main", "--repo", "o/r", "--out", str(self.out))[0], cr.NOTHING)
+        self.assertEqual((self.state(), self.wrote[0]["description"]), ("success", "Not needed for this change"))
+
+    def test_a_commit_after_the_review_is_not_covered(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.review(0)
+            self.assertEqual(self.check(), 0)
+            self.commit({"lib/x.ts": "later"})
+            self.assertEqual(self.check(), 1)
+            cr.main(["accept", "--repo", "o/r", "--pr", "1", "--user-said", "va bene così"])
+            self.assertEqual(self.check(), 0)
+
+    def test_a_status_that_cannot_be_written_is_said(self):
+        self.refuse = True
+        self.commit({"lib/session.ts": "x"})
+        with self.answers(0):
+            self.assertIn("NOT written on GitHub", self.run_it("start", "--base", "main", "--repo", "o/r", "--out", str(self.out))[1])
+
+    def test_the_night_and_whole_files_hold_no_merge(self):
+        self.commit({"lib/x.ts": "x"})
+        with self.answers(0):
+            self.run_it("start", "--night", "--repo", "o/r", "--out", str(self.out))
+            self.run_it("start", "--files", "lib/x.ts", "--repo", "o/r", "--out", str(self.out))
+        self.assertEqual(self.wrote, [])
+
+
+class SecondLook(Fixture):
+    def test_a_false_alarm_goes_through_a_second_agent(self):
+        seen = []
+
+        def node(script, *args):
+            if script.name == "gate.cjs":
+                seen.append(args)
+                Path(args[args.index("--json") + 1]).write_text('{"findings": []}')
+                return subprocess.CompletedProcess([], 0 if "--verdicts" in args else 3, "", "")
+            return subprocess.CompletedProcess([], 0, "", "")
+        self.commit({"lib/session.ts": "x"})
+        with mock.patch.object(cr, "node", node):
+            self.run_it("start", "--base", "main", "--out", str(self.out))
+            (self.out / "replies" / "change.txt").write_text("{}")
+            code, text = self.run_it("finish", "--out", str(self.out))
+            self.assertEqual((code, "a second agent" in text), (1, True))
+            self.assertIn("--check-packet", seen[0])
+            (self.out / "replies" / "verify.txt").write_text("{}")
+            self.assertEqual(self.run_it("finish", "--out", str(self.out))[0], 0)
+            self.run_it("start", "--base", "main", "--out", str(self.out))
+        self.assertFalse((self.out / "replies" / "verify.txt").exists())   # an old verdict does not judge a new commit
 
 
 class Files(Fixture):

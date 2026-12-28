@@ -54,12 +54,12 @@ class Jobs(unittest.TestCase):
 
     def test_a_yes_stays_open_until_every_trigger_exists(self):
         jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
-        self.assertIn("triage (new-issue, schedule); fix (schedule)", jobs.todo(self.root))
+        self.assertIn("triage (new-issue, schedule); fix (schedule, urgent)", jobs.todo(self.root))
         jobs.created(self.root, "triage", "link", ["schedule"])
         self.assertIn("triage (new-issue)", jobs.todo(self.root))
         jobs.created(self.root, "triage", "link", ["schedule", "new-issue"])
-        self.assertIn("fix (schedule)", jobs.todo(self.root))
-        jobs.created(self.root, "fix", "link", ["schedule"])
+        self.assertIn("fix (schedule, urgent)", jobs.todo(self.root))
+        jobs.created(self.root, "fix", "link", ["schedule", "urgent"])
         self.assertIsNone(jobs.todo(self.root))
         # the same answer again keeps them; another hour means they have to be changed
         jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
@@ -81,7 +81,7 @@ class Jobs(unittest.TestCase):
         triage, fix = jobs.show(self.root, "o/n")
         self.assertEqual((triage["cron"], fix["cron"]),
                          ("CRON_TZ=Europe/Rome 30 23 * * *", "CRON_TZ=Europe/Rome 30 0 * * *"))
-        self.assertEqual((triage["also_on"], fix["also_on"]), (jobs.EVENTS["github"], None))
+        self.assertEqual((triage["also_on"], fix["also_on"]), (jobs.EVENTS["github"], jobs.AFTER_TRIAGE))
         self.assertIn("bug-triage/SKILL.md", triage["prompt"])
         self.assertIn("Never push code", triage["prompt"])
         self.assertIn(".github/bug-fix.json", fix["prompt"])
@@ -207,7 +207,7 @@ class Jobs(unittest.TestCase):
         go()
         self.assertEqual(cron(), {"triage": "7 2 * * *", "fix": "7 3 * * *", "live": "7 1 * * *"})
         for job in (*BOTH, "live"):
-            jobs.created(self.root, job, "link", ["schedule", "new-issue"])
+            jobs.created(self.root, job, "link", ["schedule", "new-issue", "urgent"])
         go(live="07:15,19:15 mon-fri")
         self.assertEqual(cron()["live"], "15 7,19 * * 1-5")
         self.assertEqual(jobs.todo(self.root).split(". ")[0],      # only the job that moved has to be changed
@@ -258,6 +258,10 @@ class Jobs(unittest.TestCase):
         self.assertNotIn("types: [opened]", fix)
         self.assertIn("contains(github.event.issue.labels.*.name, 'triage: needs info')", triage)
         self.assertNotIn("issue_comment", fix)
+        self.assertIn("  workflow_run:\n    workflows: [bug-triage]", fix)
+        self.assertIn("ready --urgent", fix)
+        jobs.decide(self.root, "yes", "sì, solo di notte", jobs=BOTH, urgent=False, **{**YES, "where": "github-actions"})
+        self.assertNotIn("workflow_run", go("fix"))
         self.assertIn("cron: '7 3 * * *'\n      timezone: \"Europe/Rome\"", fix)
         self.assertIn("BUG_FIX_TOKEN", fix)
         for bad in (("i", "agent -p", "KEY"), ("i", 'a "$PROMPT"', "sk-123"), ("i\nx", 'a "$PROMPT"', "KEY")):

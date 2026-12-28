@@ -65,9 +65,9 @@ It still **never blocks** the merge (the user's decision, 2026-11-06). What chan
 and that forgetting is now visible.
 
 **A delicate pull request also gets the light security review**, at the same time and while the CI runs:
-`app-security/scripts/change_review.py pick` says whether the change touches sign-in, permissions, personal data or
-payments. It takes about a minute, starts by itself, and is said in the chat when it starts and when it ends, with the time
-it took (`app-security/references/change-review.md`). An open serious finding is fixed before the merge.
+`app-security/scripts/change_review.py start`, run on every pull request after its last push, says whether the change touches
+sign-in, permissions, personal data or payments. It takes about a minute and is said in the chat when it starts and when it
+ends, with the time it took (`app-security/references/change-review.md`). `ready` refuses a delicate one that did not pass.
 
 ## 4. Run it, and report three columns
 
@@ -99,6 +99,8 @@ section warns about.
   change the PRD through `prd-from-idea/references/scope-check.md`, or remove the code.
 
 ## After the merge
+
+**Its issue is Done on the tracker**, today and not at the next sprint: `scrum/references/flow.md`.
 
 `set-phase feature_complete` when the planned work is done — then `app-verification`, the five gates,
 deploy. The level is recorded in `meta.json#spec_review.level`; it never bumps `phase` and never

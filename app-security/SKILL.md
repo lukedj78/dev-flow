@@ -23,7 +23,7 @@ sends a POST.
 | Level | What | When |
 |---|---|---|
 | **1. Base** | A **scan** (`scripts/scan_security.py`: dependencies, secrets, static analysis, our own Next.js checks; it calls OSV-Scanner or `pnpm audit` / `npm audit`, gitleaks and Semgrep when installed), then a **review**: you read the code with `references/review.md`, every flagged file and **every** Server Action and mutating route | before shipping, and after material changes |
-| **2. Light review** | one read-only agent on one change, a minute or so — `references/change-review.md` | **by itself** on pull requests that touch sign-in, permissions, personal data, payments or secrets, while the CI runs. At night on what landed, only where the user said yes to that job — `references/unattended.md` |
+| **2. Light review** | one read-only agent on one change, a minute or so — `references/change-review.md` | **by itself, and it holds the merge**, on pull requests that touch sign-in, permissions, personal data, payments or secrets, while the CI runs. At night on what landed, only where the user said yes to that job — `references/unattended.md` |
 | **3. Full audit** | dozens of agents read every file, a second check on every finding; no code runs — `references/full-audit.md` | **only when the user asks, after a yes to its time and cost, each time** |
 | **4. Strix** | real attacks on a disposable copy of the running app, with invented data — `references/dynamic.md`, `references/test-environment.md` | **only when the user asks, after a yes to its time and cost, each time.** Never production |
 

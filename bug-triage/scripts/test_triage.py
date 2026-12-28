@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -110,6 +112,38 @@ class Base(unittest.TestCase):
         return {k: [i["number"] for i in v] for k, v in tr.queue(self.t).items()}
 
 
+class Documents(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        subprocess.run(["git", "init", "-q", d.name], check=True)
+
+    def write(self, *files, text="Returns within 30 days\n"):
+        for f in files:
+            (self.root / f).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / f).write_text(text)
+        subprocess.run(["git", "-C", str(self.root), "add", "-A"], check=True)
+
+    def test_the_ones_the_project_has_in_order(self):
+        self.assertEqual(tr.documents(self.root), [])
+        self.write("docs/test-book/sprint-9.md", "docs/test-book/sprint-10.md", "docs/test-book/product.md", "docs/adr/0002-b.md",
+                   "docs/adr/0001-a.md", ".workflow/DESIGN.md", ".workflow/PRD.md", "docs/test-book/sprint-9.results.json", "README.md")
+        self.assertEqual([p for p, _ in tr.documents(self.root)], [
+            ".workflow/PRD.md", "docs/adr/0002-b.md", "docs/adr/0001-a.md", ".workflow/DESIGN.md", "docs/test-book/product.md",
+            "docs/test-book/sprint-10.md", "docs/test-book/sprint-9.md"])
+
+    def test_what_answers_and_what_does_not(self):
+        self.write("docs/test-book/product.md", "docs/test-book/product.results.json")
+        self.assertEqual(tr.cited("docs/test-book/product.md:1", self.root), "Returns within 30 days")
+        with self.assertRaisesRegex(tr.Refused, "what the app does today"):
+            tr.cited("docs/test-book/product.results.json:1", self.root)
+        for guess in ("- Assumed: 30 days — because the brief is silent", "Returns: <TBD — needs user input>", "needs a human: returns"):
+            self.write(".workflow/PRD.md", text=guess + "\n")
+            with self.assertRaisesRegex(tr.Refused, "nobody has confirmed"):
+                tr.cited(".workflow/PRD.md:1", self.root)
+
+
 class TheRule(Base):
     def test_minor_bugs_are_decided(self):
         for s, p in (("S3", "P2"), ("S4", "P3")):
@@ -146,6 +180,17 @@ class TheRule(Base):
                 tr.said("ok")
         self.assertEqual(tr.said("ok"), "ok")
 
+    def test_a_serious_bug_is_not_put_later_by_one_agent(self):
+        n = self.hub.add(labels=["bug"])
+        with self.assertRaisesRegex(tr.Refused, "--second-priority"):
+            self.apply(n, "S2", priority="P2")
+        with self.assertRaisesRegex(tr.Refused, "more urgent"):
+            self.apply(n, "S2", priority="P2", second_priority="P1")
+        self.apply(n, "S2", priority="P2", second_priority="P3")
+        self.assertEqual(self.t.priority_of(self.hub.issues[n]), "P2")
+        self.apply(self.hub.add(labels=["bug"]), "S2", priority="P0")   # sooner, and a minor one either way: one is enough
+        self.apply(self.hub.add(labels=["bug"]), "S3", priority="P3")
+
     def test_a_waiting_bug_is_not_decided_by_a_second_run(self):
         n = self.hub.add(labels=["bug"])
         self.wait(n, "S2")
@@ -168,6 +213,20 @@ class TheRule(Base):
         self.assertEqual((self.hub.issues[c]["state"], self.hub.issues[c]["state_reason"]), ("closed", "duplicate"))
         with self.assertRaises(tr.Refused):
             tr.duplicate(self.t, b, c, "closed one")
+
+    def test_what_a_duplicate_adds_reaches_the_original(self):
+        a, b = (self.hub.add(labels=["bug"]) for _ in range(2))
+        tr.duplicate(self.t, b, a, "same", adds="It also happens after a purchase")
+        self.assertIn("after a purchase", self.hub.comments[a][-1]["body"])
+
+    def test_a_reporter_who_is_not_here_is_asked_by_the_user(self):
+        n = self.hub.add("no email", ["bug"])
+        tr.info(self.t, n, "which browser?", outside=True)
+        self.hub.comments[n][0]["created_at"] = "2026-12-01T00:00:00Z"
+        self.assertEqual(tr.tidy(self.t, now=tr.when(NOW)), [])
+        self.assertTrue(tr.report(self.t, now=tr.when(NOW)).startswith("## To confirm: waits for you (1)\n- a question to carry"))
+        self.hub.comment(n, "Safari")
+        self.assertEqual(self.queued()["answered"], [n])
 
     def test_tidy_closes_only_what_nobody_answered(self):
         old, answered, fresh = (self.hub.add(labels=["bug"]) for _ in range(3))
@@ -327,9 +386,15 @@ class Out(Base):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "x.md"
-            f.write_text("seen by mario.rossi@example.com")
+            f.write_text("seen by mario.rossi@mail.it")
             with self.assertRaises(tr.Refused):
                 tr.text_of(f)
+            f.write_text("the demo account ada@example.com, or q@shop.test")   # reserved: nobody's
+            self.assertIn("ada@", tr.text_of(f))
+            for real in ("a@example.com.evil.org", "a@myexample.com", "a@example.it"):
+                f.write_text(real)
+                with self.assertRaises(tr.Refused):
+                    tr.text_of(f)
 
 
 class Security(Base):
@@ -446,6 +511,22 @@ class Labels(Base):
         self.hub.private = True
         m = self.hub.add(labels=["bug"], body="<!-- bug-report audit/idor -->\nb")
         self.assertNotIn("light review", self.apply(m, "S1", kind="security", where="production"))
+
+    def test_a_repository_that_was_opened_later(self):
+        self.hub.private = True
+        n = self.hub.add("Anyone reads a receipt", ["bug"])
+        self.apply(n, "S1", kind="security", where="production")
+        self.assertEqual(tr.exposed(self.t), "")
+        self.hub.private = False
+        self.assertIn(f"- #{n}\n", tr.exposed(self.t))
+        self.assertNotIn("receipt", tr.exposed(self.t))
+
+    def test_no_answer_counts_as_public(self):
+        for got in (RuntimeError("HTTP 500"), {}, None, {"private": None}):
+            api = mock.Mock(side_effect=got) if isinstance(got, Exception) else mock.Mock(return_value=got)
+            self.assertTrue(tr.code_is_public(tr.Tracker("o/r", api=api)), got)
+        self.hub.private = True
+        self.assertFalse(tr.code_is_public(self.t))
 
     def test_a_private_hole_keeps_its_area_out_of_the_lists(self):
         self.hub.vault = Hub(private=True, labels=("bug", "area: other-project"))
@@ -578,6 +659,47 @@ class Questions(Base):
             with self.assertRaises(tr.Refused, msg=source):
                 tr.answer(self.t, n, "x", source, self.root)
         self.assertEqual((self.hub.comments[n], self.hub.issues[n]["state"]), ([], "open"))
+
+    def test_the_criteria_of_an_issue_of_the_project(self):
+        story = self.hub.add(body="## Acceptance criteria\n- The discount is fixed\n  at payment.", author_association="OWNER")
+        outside = self.hub.add(body="The discount never expires at all.")
+        n = self.hub.add(labels=["question"], body="The discount never expires at all.", author_association="OWNER")
+        go = lambda s, q: tr.answer(self.t, n, "At payment.", s, self.root, quote=q)  # noqa: E731
+        for s, q in ((f"#{outside}", "The discount never expires"), (f"#{n}", "The discount never expires"),
+                     (f"#{story}", "The discount is fixed at the cart"), (f"#{story}", "discount"), ("PRD.md:3", "A discount is fixed")):
+            with self.assertRaises(tr.Refused, msg=(s, q)):
+                go(s, q)
+        self.assertEqual(self.hub.comments[n], [])
+        go(f"#{story}", "The discount is fixed at payment.")
+        self.assertTrue(self.hub.comments[n][-1]["body"].endswith(f"> The discount is fixed at payment.\n\n#{story}"))
+
+    def test_a_test_decides_nothing(self):
+        n = self.hub.add(labels=["question"])
+        for path in ("e2e/pay.spec.ts:3", "tests/pay.py:1", "lib/pay.test.ts:9", "a/test_pay.py:2"):
+            with self.assertRaisesRegex(tr.Refused, "--ask"):
+                tr.answer(self.t, n, "x", path, self.root)
+
+    def test_a_rule_that_must_not_be_public(self):
+        n = self.hub.add(labels=["question"])
+        go = lambda: tr.answer(self.t, n, "It follows a rule of the shop.", "private", self.root)  # noqa: E731
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GITHUB_ACTIONS", None)
+            self.hub.private = True
+            with self.assertRaisesRegex(tr.Refused, "cite the PRD"):
+                go()
+            self.hub.private = False
+            vault = Hub(private=True)
+
+            def empty(m, path, body=None):
+                if "/contents/" in path:
+                    raise RuntimeError("HTTP 404")
+                return vault(m, path, body)
+            self.hub.vault = empty
+            with self.assertRaisesRegex(tr.Refused, "rules/r.md"):
+                go()
+            self.hub.vault = lambda m, path, body=None: {} if path.endswith("/contents/rules/r.md") else vault(m, path, body)
+            go()
+        self.assertTrue(self.hub.comments[n][-1]["body"].endswith("\nIt follows a rule of the shop."))
 
     def test_the_user_is_asked_once(self):
         n = self.hub.add(labels=["question"])

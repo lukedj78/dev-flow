@@ -195,7 +195,7 @@ Read `.workflow/meta.json`. The next move per phase is §Stack-aware routing's t
 - **Inventory** — before building anything new, look for what already exists (Step 0, and each new capability).
 - **Wireframes** — every screen drawn and approved before any code, on every project with a UI.
 - **Infrastructure** — `project-infra-setup` before a module needs an account that does not exist yet.
-- **Project management** — every project runs with agile scrum on the tracker chosen at design time (GitHub unless the project or client already uses another).
+- **Project management** — every project runs with agile scrum on the tracker chosen at design time (GitHub unless the project or client already uses another). Whoever does the work moves its issue: in progress before the first change, in review with the pull request, done after the merge (`scrum/references/flow.md`).
 - **Bugs** — `bug-triage`, at any phase: whoever finds one (the user, a test agent, an audit) files it there; it gives severity and priority, with a second agent on doubts and serious ones. The agents' lane (`triage.py ready`) goes to `bug-fix`, one pull request per bug, merged without the user when its gate allows (`.github/bug-fix.json`, their standing yes, asked once); only delicate bugs wait for the user, and no fix starts on them first. **Running both by themselves is a guided step, asked once in every project** from `module_added` on: `show_state.py` prints it until the user has answered and the jobs exist (`bug-triage/references/unattended.md`; any code agent, any tracker, created only on their yes).
 - **Compliance** — `compliance-audit` any time, and as a pre-deploy gate.
 - **Cost/perf** — `vercel-doctor`, the pre-deploy gate for web projects on Vercel.
