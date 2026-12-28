@@ -31,13 +31,19 @@ in the wild.
 
 On a dev-flow project the user usually chose already, before the scaffold: read `meta.json#stack_config.git_flow` and
 do not ask again. Otherwise recommend one with its reason, wait for the user's words, and record them with
-`dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`; `setup` refuses a
+`dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"` (git-flow: plus
+`--protections agent|user`, asked in the same question); `setup` refuses a
 dev-flow project without that record. In an autonomous run take `free` with `--assumed`. For `free`, stop here:
 install nothing; GitHub flow is the habit to suggest, with `main` protected (`docs/loop-engineering.md` §2).
 
 ## Step 2 — Set it up
 
-Read `references/enforcement.md` first: it says what each layer stops and what it cannot.
+Read `references/enforcement.md` first: it says what each layer stops and what it cannot. Then find out whether GitHub
+can enforce the rules here, and tell the user before any work. Expect the answer to be no: a private repository on the free plan is the normal case.
+
+```bash
+python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   # 0 yes, 1 no (a convention), 2 unknown
+```
 
 1. Ask who can approve a pull request. Agents that open pull requests as the user leave nobody else to approve
    them: recommend a separate identity for the agents, without admin rights. Only if the user declines, `--approvals 0`.
@@ -47,21 +53,64 @@ Read `references/enforcement.md` first: it says what each layer stops and what i
    python3 <skills>/git-flow/scripts/gitflow.py setup <root> \
      --owners @<reviewer> --prefix claude/ --check <the CI job that must pass>
    ```
-   Without `.workflow/meta.json`, add `--user-said "<their words>"`. `--prefix` once per prefix the project's agents and bots use; `--check` once per required CI job, spelled as
+   Without `.workflow/meta.json`, add `--user-said "<their words>"` and `--protections agent|user`. `--prefix` once per prefix the project's agents and bots use; `--check` once per required CI job, spelled as
    the pull request shows it.
 4. Point the project's CI at the new branches: `pull_request` with no `branches` filter, `push` on `main` and `develop`.
 5. Open the pull request to `develop` and let the user merge it.
-6. **The user** makes `develop` the default branch (after checking that the host's production branch is set to
-   `main` by name) and runs, from an admin login:
+6. **Turn the protections on.** Who does it was decided with git-flow: `meta.json#stack_config.git_flow.protections`,
+   copied into `config.json`. Never ask it again. Missing on an older project: ask once and record it
+   (`dev-flow/scripts/git_flow.py protections`), then run `setup` again and merge that pull request.
+   First check that the host's production branch is set to `main` by name. Then:
+   - **`agent`**: run it yourself, without asking, and say it is done. It makes `develop` the default branch and applies
+     the rulesets as merged; it refuses to loosen them (`references/enforcement.md` §The user's yes).
+     ```bash
+     python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply --agent
+     ```
+     **The yes is not the access**: a cloud environment or a token without admin rights may be stopped even so. Do not
+     look for a way around it: hand over the commands below, already filled in, and say why.
+   - **`user`**: give them the commands in one message, once, filled in and ready to paste into a terminal where `gh` is
+     logged in as an admin. They need no clone of the project beforehand:
+     ```bash
+     gh api -X PATCH repos/<owner/name> -f default_branch=develop
+     gh repo clone <owner/name> <name>-protect -- -b develop
+     cd <name>-protect
+     python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply
+     ```
+   After a handover go on with other work. When the user says it is done, check it yourself with step 7; their pasted
+   output is a good sign, not the proof. If `verify` cannot see the bypass list with your token, say that this one line
+   rests on their output.
+7. Prove it: `gitflow.py verify --repo <owner/name>` exits 0, and a throwaway pull request
+   to `main` is refused by GitHub. **It gets its own branch and its own commit**, never the branch of real work: checks
+   belong to the commit, so its red would show on the real pull request too and block it.
    ```bash
-   python3 .github/git-flow/gitflow.py protect --repo <owner/name>           # prints the rulesets
-   python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply
+   git fetch origin && git switch -c feature/gate-proof --no-track origin/develop
+   git commit --allow-empty -m "Prove that the gate refuses this" && git push origin feature/gate-proof
    ```
-7. Prove it: `gitflow.py verify --repo <owner/name>` exits 0, and a throwaway pull request from a `feature/` branch
-   to `main` is refused by GitHub. Close it.
+   Open it with base `main` and a title that says it is a test meant to fail, see the refusal, close it, delete the
+   branch. On a dev-flow project record it with
+   `dev-flow/scripts/git_flow.py verified <root> --repo <owner/name>`: until then `show_state.py` keeps naming the step.
 
-Done when `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**. On a private
-repository of a free plan GitHub has no rulesets: say so, and that the flow is then a convention.
+Done when `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**.
+
+### The normal case: a private repository on the free plan
+
+`enforceable` exits 1: GitHub enforces nothing, and the free safeguards do the work. Do everything above except the rulesets: `develop` still
+becomes the default branch, because the gate runs from there. Then:
+
+1. Tell the user once, plainly, what still protects the branches and what does not: "I controlli partono su ogni pull
+   request e diventano rossi, gli hook fermano i push diretti da questo computer e gli agenti non uniscono senza controlli
+   verdi. Ma GitHub non blocca nulla: chi unisce a mano, o salta gli hook, passa; il
+   controllo di ogni giorno lo segnala dopo." Do not propose a paid plan or a public repository; if the user asks how to
+   have real blocks, `references/enforcement.md` §Which plan.
+2. Record it: `dev-flow/scripts/git_flow.py unavailable <root> --why "private repository, free plan"`. `show_state.py`
+   then repeats it, and nobody asks again.
+3. **No agent merges without `gitflow.py ready --repo <owner/name> --pr <n>` at exit 0.** It asks GitHub whether the gate
+   and every required check are green on the last commit. Missing, running or skipped is a no, for the user's hurry too. The
+   agent hook refuses a merge that does not carry the commit `ready` checked.
+4. Enable the `pre-push` hook in every clone (`git config core.hooksPath .githooks`; husky does it by itself), the
+   user's included: give them the line.
+5. Prove the gate runs: the throwaway pull request of step 7, on its own branch and commit, turns red. Close it.
+6. If the plan changes, run `enforceable` again and finish step 6.
 
 ## Work
 
@@ -74,6 +123,7 @@ repository of a free plan GitHub has no rulesets: say so, and that the flow is t
 | After every merge into `main` | `develop`, or the open release | the same | `backmerge/X.Y.Z` |
 | Patch an old version | its tag | `support/X.Y` | `hotfix/X.Y.Z` |
 
+- Before every merge: `gitflow.py ready --repo <owner/name> --pr <n>`, and merge with the command it prints.
 - A task: `git fetch origin && git switch -c feature/x --no-track origin/develop`, small commits, pull request with
   `--base develop`, merged with a merge commit, branch deleted.
 - Release, hotfix, back-merge, cherry-pick, support lines, reverts: follow the matching section of
