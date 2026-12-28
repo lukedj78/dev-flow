@@ -225,7 +225,9 @@ class Reading(Base):
 class Yes(Base):
     def test_a_later_comment_does_not_take_the_answer_away(self):
         n = self.hub.add()
+        self.t.add(n, [self.t.ensure(tr.QUEUED, "ededed")])
         guard.set_aside(self.t, n, ["delete"], guard.digest(guard.written(self.t, n)), {})
+        self.assertNotIn(tr.QUEUED, self.hub.names(n))
         self.hub.comment(n, "+1", who="NONE")
         old = self.code(n)
         self.assertEqual(guard.pending(self.t)[0], [])

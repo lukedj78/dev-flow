@@ -641,7 +641,65 @@ class Labels(Base):
         self.assertIn("a run began it and stopped", tr.report(self.t, now=later))
         tr.start(self.t, n, later)
         self.assertEqual(tr.stop(self.t, dead_only=True, now=later), [n])   # the fake never moves updated_at
-        self.assertEqual(self.hub.names(n), set())
+        self.assertEqual(self.hub.names(n), {tr.QUEUED})   # nobody examines it, and it still waits
+        self.assertEqual(self.queued()["new"], [n])
+
+    def test_what_waits_says_it(self):
+        bare, bug, done, feature = self.hub.add(), self.hub.add(labels=["bug"]), self.hub.add(labels=["bug"]), self.hub.add(labels=["idea"])
+        self.apply(done, "S3", kind="data")
+        self.hub.issues[done]["labels"].append({"name": tr.QUEUED})   # left there by hand
+        self.assertEqual(tr.mark(self.t), 2)
+        self.assertEqual([tr.QUEUED in self.hub.names(n) for n in (bare, bug, done, feature)], [True, True, False, False])
+        self.assertEqual(self.queued()["new"], [bare, bug])   # the label is not a decision
+        tr.start(self.t, bug, tr.when(NOW))
+        self.assertNotIn(tr.QUEUED, self.hub.names(bug))
+        self.apply(bare, "S4", kind="interface")
+        self.assertNotIn(tr.QUEUED, self.hub.names(bare))
+
+    def test_nothing_is_left_without_an_outcome(self):
+        left = lambda: {i["number"]: why for i, why in tr.no_outcome(self.t)}  # noqa: E731
+        new, idea, asked, twin, old, mine = (self.hub.add(labels=x) for x in (["bug"], ["idea"], ["bug"], ["bug"], ["bug"], ["bug"]))
+        self.hub.add(milestone={"title": "1.2"})   # planned work, not a report
+        self.hub.add(type={"name": "Task"})
+        hand = self.hub.add(labels=["bug", "severity: S2", "priority: P1", "kind: data"])
+        tr.info(self.t, asked, "which browser?")
+        tr.duplicate(self.t, twin, new, "same page")
+        self.apply(old, "S3")
+        self.wait(mine, "S3", kind="data")
+        self.assertEqual(sorted(left()), [new, twin, old, hand])
+        self.assertIn("by hand", left()[hand])
+        self.assertIn("never judged", left()[new])
+        self.assertIn("second agent", left()[twin])
+        self.assertIn("--kind", left()[old])
+        tr.start(self.t, new, tr.when(NOW))
+        self.assertIn("examined", left()[new])
+        self.apply(new, "S3", kind="data")
+        tr.label(self.t, old, "data", None)
+        tr.duplicate(self.t, twin, new, "same page", second_agrees=True)
+        tr.confirm(self.t, hand, words="yes, that bad")
+        self.assertEqual(left(), {})
+
+    def test_two_reports_opened_together(self):
+        tr.file(self.t, "one", "body", "e2e/pay.spec.ts:card")
+        listed = self.hub.issues.pop(1)
+        first = tr.Tracker.open_issues
+        self.hub.issues[1] = listed
+        with mock.patch.object(tr.Tracker, "open_issues", lambda t: [i for i in first(t) if i["number"] != 1]):   # the list is late
+            said = tr.file(self.t, "two", "body", "e2e/pay.spec.ts:card")
+        self.assertIn("#1 already open", said)
+        self.assertEqual((self.hub.issues[1]["state"], self.hub.issues[2]["state"]), ("open", "closed"))
+        self.assertIn("duplicate", self.hub.names(2))
+        self.assertIn("#3 created", tr.file(self.t, "three", "body", "e2e/pay.spec.ts:cash"))
+
+    def test_a_key_with_spaces_is_told_how(self):
+        with self.assertRaisesRegex(tr.Refused, "--key e2e/pay:the-card$"):
+            tr.file(self.t, "t", "body", "e2e/pay:the card")
+
+    def test_the_report_names_the_answered_questions(self):
+        n = self.hub.add(labels=["question"])
+        with mock.patch.object(tr, "cited", return_value="Within 30 days"):
+            tr.answer(self.t, n, "yes", "PRD.md:3", Path("."))
+        self.assertIn(f"#{n} t — answered from PRD.md:3", tr.report(self.t, now=tr.when(NOW)))
 
     def test_the_report_says_where_they_are(self):
         for kind, area in (("data", "cart"), ("function", "cart"), ("data", None)):
@@ -663,7 +721,7 @@ class Labels(Base):
             self.assertEqual(tr.main(["start", str(n), "--repo", "o/r"]), 0)
             self.assertEqual(tr.main(["label", str(n), "--repo", "o/r", "--kind", "data"]), 0)
             self.assertEqual(tr.main(["stop", str(n), "--repo", "o/r"]), 0)
-        self.assertEqual(self.hub.names(n), {"bug", "kind: data"})
+        self.assertEqual(self.hub.names(n), {"bug", "kind: data", tr.QUEUED})
 
 
 class Coming(Base):
@@ -963,6 +1021,9 @@ class TwoVersions(Base):
                 self.assertEqual(tr.flow_of(root), {"main": "stable", "develop": "develop"})
                 self.assertEqual(tr.main(call + ["--where", "production"]), 2)
                 self.hub.private = True   # private code: no other place to look at
+                self.assertEqual(tr.main(call + ["--published", "v1:works", "--develop", "abc1234:broken"]), 2)   # another branch
+                self.hub.main.add("abc1234")
+                self.assertEqual(tr.main(["check", "--repo", "o/r", "--root", d]), 3)
                 self.assertEqual(tr.main(call + ["--published", "v1:works", "--develop", "abc1234:broken"]), 0)
                 self.assertEqual(tr.main(["blockers", "--repo", "o/r", "--root", d]), 0)
                 self.hub.add("new", ["bug"])

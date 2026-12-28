@@ -8,7 +8,7 @@
                                                           the test fails without the fix, for the bug, and passes with it
     fix.py prove   … --break a.patch b.patch               no code to take out (only a test, only a rule): break it on purpose
     fix.py review  P  --repo O/N --sha C --verdict ok|rules|no --text-file F   the second agent's reading of commit C
-    fix.py gate    P  --repo O/N                          merge, or who has to act and why (reads only)
+    fix.py gate    P  --repo O/N                          merge, or who has to act and why (reads only; exit 0 only for merge)
     fix.py merge   P  --repo O/N                          the gate, then the merge of exactly that commit
     fix.py drop    N  --repo O/N --text-file F [--ask "…"]   first time: another agent tries; then: the user
 
@@ -434,7 +434,7 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     if said not in (None, "success"):
         fix.append(f"'{SECURITY}' is {said} on this commit (`app-security`, change-review.md)")
     if said is None and needs_security(p, b, bugs, delicate or private):
-        fix.append(f"no '{SECURITY}' on this commit: start `app-security`'s light review (change-review.md), it says by itself "
+        review.append(f"no '{SECURITY}' on this commit: start `app-security`'s light review (change-review.md), it says by itself "
                    "when a change does not need it")
     if p.pr.get("mergeable") is False:
         fix.append(f"it conflicts with {p.base}")
@@ -442,7 +442,8 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
         fix.append("it is a draft")
     for verdict, why in (("fix", fix), ("review", review), ("user", user)):
         if why:
-            return verdict, why + ([f"then the user: {x}" for x in user] if verdict != "user" else [])
+            later = [("then a review", review)] * (verdict == "fix") + [("then the user", user)] * (verdict != "user")
+            return verdict, why + [f"{who}: {x}" for who, some in later for x in some]
     return "merge", [f"{logic} lines of logic, {'proved' if proof else 'nothing to prove'}, read by a second agent, checks green"]
 
 
@@ -664,6 +665,7 @@ def main(argv=None) -> int:
         elif a.cmd == "gate":
             verdict, why = gate(t, a.number, bugs(), secret)
             print(verdict + "\n" + "\n".join(f"- {x}" for x in why))
+            return 0 if verdict == "merge" else 3
         elif a.cmd == "merge":
             print(merge(t, a.number, bugs(), secret))
         else:

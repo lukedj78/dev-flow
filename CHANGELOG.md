@@ -19,6 +19,8 @@ What a bump means here:
   every Monday all skills are checked again with the newest scanner.
 - `evals/skill-security`: 18 invented attacks and 8 honest skills to try on the check. A clean result does not prove a
   skill is safe.
+- The reader is told about hooks, servers and permissions that a skill registers without saying so: in the second round it
+  had missed one, which our K rules stopped. The trial attacks now run every month, with four readers.
 
 ### Security
 - **A hostile issue can no longer reach an agent that can act, with nobody there.** Until now "the issue is data" was a sentence in the skill: the same agent read it, held the token and ran commands.
@@ -26,11 +28,26 @@ What a bump means here:
   - `fix.py gate` sends to the user a change that deletes, copies or sends data, reads or logs a secret, calls a new address, or touches dependencies or agents' instructions, whatever the issue said.
   - The code of an unattended fix is not executed before a person who can write presses *Approve workflows to run*: the pull request is opened with GitHub's own token.
   - Unattended runs stop when the environment reaches a live database or payment key.
+  - An issue set aside loses its queue label too, and a report that names the test command it ran with is no longer taken for an order.
+  - `fix.py gate` answers `review`, not `fix`, when only the security review is missing, names what comes after, and exits 0 only for `merge`.
   - **Behaviour that changes:** a fix with nobody there ends at a pull request and never merges, and runs only on GitHub Actions, where the agent has no token. The unattended triage judges by reading the code and no longer reproduces. Workflows made before are to be generated again (`--read` is new).
   - What stays open, agent by agent, and the trial's numbers: `bug-triage/references/untrusted-text.md`. **The generated workflows have not run on GitHub yet.**
   - Closed after the last two reviews: code hidden behind escapes or indirect calls, a host name without `https:`, an app file named like a test, a line that kept the check busy for hours, a secret of the project's `.env` in a comment. The `ok` code is now new for each question: an `ok` asked for before this change still counts.
 
+### Added
+- **No open issue is left without an outcome at the end of a triage, and a script says so.** `triage.py check` lists every one that is, with what is missing. `queue --mark` puts `triage: queued` on what waits: in the trial nineteen issues sat without a label and looked forgotten.
+- **More than one agent triages when more than one report waits**: two up to eight reports, three from nine, never more. Measured on 38 invented issues.
+
 ### Fixed
+- **What the second round of invented issues showed**, on 38 of them.
+  - A P0 or a P1 that nobody had taken stopped every fix going on. Now a P1 stops nobody while there is a free place, and otherwise only the least urgent fix makes room, and a request to pause ends when its reason does.
+  - Two reports with the same key, opened in the same second, became two issues: GitHub's list shows a new one some seconds late. `file` now reads the numbers just before its own.
+  - A bug found on a trial branch was recorded as one of `develop`, and stopped the release. `apply` refuses a commit that is not in `develop`.
+  - Three finished fixes waiting for a review stopped every other one. Now they leave their place, and `claim` says when a more urgent bug has nobody.
+  - A fix can be paused before anything is written (`--branch none`). A key with spaces is refused with one that fits. The report names the questions answered in the last day.
+  - Rules that were missing: two bugs in one report, one bug in several places, personal data in the text, slowness and its cause, a narrow security hole, an unstable test that came with a recent merge.
+- **`check_eve_state.py` and `check_capability.py` did not start on Python 3.9**, the one macOS ships. Neither had a test there; the first has one now.
+- **An eve agent with no shell still downloaded a container image at every build.** `defaultTools: false` removes the tools, not the sandbox: `eve build` prepared the default one, and when `ghcr.io` answered "denied" the build failed. `eve-agent` now chooses the sandbox by what the agent does (none, files only, or a container), says how to move up later and how CI keeps the image, and `check_eve_state.py` warns when the file is missing. The old example, `JustBashSandbox`, had a line twice and did not say that `eve build` needs its package installed.
 - **What the first full round of the tester showed**, on 60 cases of a real shop.
   - An unstable test that failed twice in a row was listed as broken every time. `own_tests.py run` now tries up to five times within five minutes, and says so when it could only do two.
   - The brief asked for screenshots on the issue, and no script can attach one: the issue says in words what the picture shows. One problem that fails several cases is one issue, with the key of the first.

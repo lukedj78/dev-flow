@@ -5,6 +5,7 @@ An issue shows where it is without opening it. The repository's own spelling win
 
 | Label | Means | Who moves it on |
 |---|---|---|
+| `triage: queued` | seen, and waits for its turn | off by itself when the examination starts |
 | `triage: in progress` | an agent is examining it now | off by itself at the end; `tidy` removes one left by a run that died |
 | `triage: needs info` | the reporter was asked one question | the reporter; closed after 20 days |
 | `triage: to confirm` | only the user can decide, the question is in the comment | the user: an answer, or removing the label for "as you propose" |
@@ -42,7 +43,8 @@ discount codes"`. `scrum`'s Setup writes it. `--area` takes one of those and not
 the count. None fits: leave it out and propose the new one in a pull request. A project with no list yet goes by the labels in use,
 with `--new-area` for another; write the list from the PRD's pages at the first change you make there. One or two words, in English like
 every label name, whatever the language of the issues: `area: cart`, not `area: carrello`. The pages and stories of the PRD are the
-place to look. About ten are enough. A bug that hits the whole app has none.
+place to look. About ten are enough. A bug that hits the whole app, or several parts at once, has none: that is a
+right answer, not a missing one.
 
 **`area:` is only this**, a part of the app. A sprint's group of work is `epic:` (`scrum`). Where a project's `area:` labels are the
 epics of `tasks.md`, `--area` is refused and `report` says so: rename those first, in the tracker, so the issues keep them. A project

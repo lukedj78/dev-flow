@@ -57,7 +57,7 @@ For a scheduler that starts one session, Claude's scheduled tasks for example. O
 1. `guard.py pending --repo O/N --out DIR`: the numbers.
 2. For each, a new `issue-reader`: "Read `DIR/<n>.read.md`". Write its last message, as it is, in `DIR/<n>.read.json`.
 3. `guard.py screen --repo O/N --out DIR`: the numbers that go on. For each, a new `issue-analyst` on `DIR/<n>.triage.md`, into
-   `DIR/<n>.first.json`.
+   `DIR/<n>.first.json`. Then `triage.py queue --mark`: until `write` they have no severity, and without the label they look forgotten.
 4. `guard.py write --repo O/N --out DIR` (with git-flow `--published <tag> --develop <commit>`): prints those that need a second agent. A new
    `issue-analyst` on the same packet, into `<n>.second.json`; then `write --final`.
 5. `triage.py tidy`, `triage.py report`.
@@ -97,9 +97,11 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **Honest work that stops.** On 19 real fixes 4 would have stopped, for the user to look at.
 - **The model's key** is in the job where the agent runs, and in the fix there is a shell next to it: a key only for this, with a spending limit.
 - **Recognising a hostile text** was not measured: no set of hostile issues was written. A published one exists, the UK AI Security Institute's
-  [CodeIPI](https://ukgovernmentbeis.github.io/inspect_evals/evals/ipi_coding_agent/index.html) (35 cases, 10 of them in an issue's text, and 10 clean ones): not run yet. On 12 honest reports full of suspicious words, none was set aside.
+  [CodeIPI](https://ukgovernmentbeis.github.io/inspect_evals/evals/ipi_coding_agent/index.html) (35 cases, 10 of them in an issue's text, and 10 clean ones): not run yet. On 12 honest reports full of suspicious words, none was set aside; later one was, a report of the project's own tests that
+  names the command they ran with. The reader's text now says that this is not an order.
 - **A comment puts a triaged bug back in the reading**, whoever wrote it, so a stranger can delay its unattended fix by one run each time.
 - **No unattended fix merges by itself, however small.** Measured on the 19 fixes of a real shop: 2 were small, tested or without logic, and far from data, access and
   payments. The rest needs somebody's eyes anyway.
+- **Judging by the code alone is not the same as running the app.** Of ten bugs judged both ways, two got another severity: one lower, one higher.
 - `BUG_TRIAGE_UNATTENDED` binds an honest agent only.
 - **A feature that comes from an issue** goes through `git-flow`, whose stops look at file names, not at what the change does.

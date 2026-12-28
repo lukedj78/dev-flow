@@ -154,7 +154,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 167,
+      "skill_md_lines": 177,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -190,7 +190,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 216,
+      "skill_md_lines": 244,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -450,7 +450,7 @@
         "test_registry_intake.py",
         "test_skill_scan.py"
       ],
-      "skill_md_lines": 916,
+      "skill_md_lines": 917,
       "bundle": "dist/registry-intake.skill"
     },
     {
@@ -1032,7 +1032,8 @@
       ],
       "scripts": [
         "check_capability.py",
-        "check_eve_state.py"
+        "check_eve_state.py",
+        "test_check_eve_state.py"
       ],
       "skill_md_lines": 213,
       "bundle": "dist/eve-agent.skill"

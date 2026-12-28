@@ -327,7 +327,7 @@ class Gate(unittest.TestCase):
 
     def test_the_light_security_review_must_have_passed_on_this_commit(self):
         self.hub.files = [self.hub.f("lib/auth/session.ts", 5, 2), self.hub.f("lib/cart.test.ts", 12, 0)]
-        self.expect("fix", "security-review")   # a delicate name is enough
+        self.expect("review", "security-review")   # a delicate name is enough
         self.hub.reviewed("failure")
         self.expect("fix", "is failure")
         self.hub.reviewed()
@@ -340,19 +340,30 @@ class Gate(unittest.TestCase):
         self.hub.reviewed(who="CONTRIBUTOR")
         self.hub.permission = "read"
         self.hub.reviewed(who="COLLABORATOR")
-        self.expect("fix", "no 'security-review'")
+        self.expect("review", "no 'security-review'")
         self.hub.permission = "write"
         self.assertEqual(fix.gate(self.t, 9)[0], "merge")
 
     def test_where_the_project_chose_the_review_every_fix_carries_its_answer(self):
         choice = ".github/security-review.json"
         self.hub.contents[choice] = {"review": "delicate"}
-        self.expect("fix", "security-review")
+        self.expect("review", "security-review")
         self.hub.contents[choice] = {"review": "off"}
         self.assertEqual(fix.gate(self.t, 9)[0], "merge")
         del self.hub.contents[choice]
         self.hub.issue["labels"].append({"name": "kind: security"})
-        self.expect("fix", "security-review")
+        self.expect("review", "security-review")
+
+    def test_what_comes_after_is_said_at_once(self):
+        self.hub.files = [self.hub.f("lib/auth/session.ts", 5, 2), self.hub.f("lib/cart.test.ts", 12, 0)]
+        self.hub.pr["draft"] = True
+        self.expect("fix", "it is a draft\nthen a review: no 'security-review'")
+
+    def test_the_exit_code_is_0_only_for_merge(self):
+        for draft, code in ((False, 0), (True, 3)):
+            self.hub.pr["draft"] = draft
+            with mock.patch.object(tr, "Tracker", return_value=self.t), mock.patch("sys.stdout", io.StringIO()):
+                self.assertEqual(fix.main(["gate", "9", "--repo", "o/r"]), code)
 
     def test_a_push_after_the_proof_or_the_review_voids_them(self):
         self.hub.pr["head"]["sha"] = "new"

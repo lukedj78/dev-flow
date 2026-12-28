@@ -1,7 +1,8 @@
 # The gate
 
 `fix.py gate P` only reads. Every rule looks at the commit that would be merged; `merge` passes that commit to GitHub,
-which refuses if someone pushed meanwhile.
+which refuses if someone pushed meanwhile. It exits 0 only for `merge`, 3 for the others, and lists what
+comes after too: a missing review is named even while something is still to fix.
 
 | Check | Fails to |
 |---|---|
