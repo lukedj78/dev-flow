@@ -74,6 +74,10 @@ rule broken in three ways (negative, zero, fractional quantity) is one, and so i
 key of the first, and the others cite that issue. Key: `test-book/<case id>`, or `explore/<short name>` off the book. The issue
 says steps, expected, observed, evidence (screenshot, console error, failed request), commit, device and language. No
 severity, no guess about the cause, no real person's data. An issue already open for the same key is the one to cite.
+**Before filing, read the titles of the open bugs**, and the text of the ones that could be yours: another key can hold the same
+problem, above all `tests/…`, what the project's own tests found just before you. It is there: cite it, and add what you saw as a
+comment. In doubt, file it: the triage joins them. Look only then, not before trying the case, so that nobody else's report
+tells you what to see.
 Screenshots go where the manual's *Evidence* section says. The scripts cannot attach a picture to an issue, so **the issue says in words
 what it shows**, exact texts and numbers included; add a link only when others can open it. A path on your machine is no use to
 anyone else, and the same goes for `--evidence` on a result.

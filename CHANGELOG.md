@@ -12,6 +12,7 @@ What a bump means here:
 ### Fixed
 - **What the first full round of the tester showed**, on 60 cases of a real shop.
   - An unstable test that failed twice in a row was listed as broken every time. `own_tests.py run` now tries up to five times within five minutes, and says so when it could only do two.
+  - The tester opened a second issue for what the project's own tests had just filed under another key: before filing it now reads the open bugs.
   - The brief asked for screenshots on the issue, and no script can attach one: the issue says in words what the picture shows. One problem that fails several cases is one issue, with the key of the first.
   - On public code a results file with a `private` failure pointed at the hole: it is committed only once the fix is published.
   - How to write a *Given* that can be prepared, and what a file that must not exist answers.
