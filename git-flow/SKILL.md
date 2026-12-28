@@ -137,7 +137,8 @@ pull request first. Without dev-flow, `gitflow.py protect --apply` does it with 
 | After every merge into `main` | `develop`, or the open release | the same | `backmerge/X.Y.Z` |
 | Patch an old version | its tag | `support/X.Y` | `hotfix/X.Y.Z` |
 
-- Before every merge: `gitflow.py ready --repo <owner/name> --pr <n>`, and merge with the command it prints.
+- Before every merge: `gitflow.py ready --repo <owner/name> --pr <n>`, and merge with the command it prints. Who decides
+  is in *Who merges*, below.
 - A task: `git fetch origin && git switch -c feature/x --no-track origin/develop`, small commits, pull request with
   `--base develop`, merged with a merge commit, branch deleted at once (below).
 - **The agent says when a version is ready, the user does not have to work it out**: when the last planned issue lands on
@@ -154,6 +155,30 @@ pull request first. Without dev-flow, `gitflow.py protect --apply` does it with 
   no faster one.
 - Merging into `main` publishes the version, and anything that deploys goes live: both need the user's go-ahead for that
   release. One yes covers the merge, the tag, the release and the back-merge.
+
+### Who merges
+
+**The agent merges ordinary work into `develop`, or into an open release, as soon as `ready` exits 0.** It does not ask;
+it says so in one line. The user's yes to git-flow covers it. A yes is still needed, always in chat and never on a GitHub page, for:
+
+| Subject | Who recognises it |
+|---|---|
+| Money: prices, payments, discounts, refunds | `ready` stops on the file names; you read the diff |
+| Personal data, sign-in, who may see or do what | the same |
+| The database | `ready` always stops on a migration; a schema or a webhook you read |
+| A rule of the product: what the app does, for whom, within which limits, when nobody asked for that change | **only you**: no name shows it. What the issue or `PRD.md` already asks for was decided |
+| A release: anything into `main` or `support/` | `ready` always stops |
+
+- `ready` stopped on a name only (a colour on the payment page): `--harmless "<why>"`. The user said yes: `--yes "<their words>"`,
+  for this pull request only. Write the line it prints in the pull request. In doubt, ask.
+- Ask one plain question about the change, not about the merge: "Lo sconto ora vale anche sui prodotti in saldo: va bene?".
+  Go on with other work meanwhile.
+- `ready` also stops when no check has tested the code, on a fork's pull request, and on a change to the enforcement
+  files, which stays with the user (`references/enforcement.md`).
+- What only an eye can judge (a page's look, a text) does not hold a merge into `develop`: list it for the release, where
+  the user tries the app (`references/release-readiness.md`).
+- `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate.
+- A project that wants a yes for each merge: `"merges": "user"` in `config.json`.
 
 ### After the merge, the branch goes
 
