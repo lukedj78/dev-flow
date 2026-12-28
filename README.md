@@ -972,7 +972,7 @@ The step between `design_extracted` and the scaffold, on every project with a UI
 **Input**: the agents' lane of `bug-triage` (`triage.py ready`), and `.github/bug-fix.json`, the user's one-time yes to merges without them. The bug can be on GitHub, Jira or Linear.
 **Output**: one pull request per bug, with the cause, a test recorded as failing without the fix and passing with it, and a second agent's verdict; merged when the gate allows, otherwise open with the reason.
 
-**How it works**: `scripts/fix.py prove` puts the old code back under the new test and wants it red. A second agent reads the diff without the author's explanation. `gate` then answers with who acts next: `merge`, `fix`, `review` or `user`. The user gets business rules, logic over the project's limit (120 lines by default), changes to the checks or the tests, and releases. Two agents that fail bring the user one question, not a workaround.
+**How it works**: `scripts/fix.py prove` puts the old code back under the new test and wants it red, with the words that show the bug: a build that fails is not a proof. Where there is no code to take out, the app is broken on purpose and the test must notice. A second agent reads the diff without the author's explanation. `gate` then answers with who acts next: `merge`, `fix`, `review` or `user`. The user gets business rules, logic over the project's limit (120 lines by default), changes to the checks or the tests, and releases. Two agents that fail bring the user one question, not a workaround.
 
 ### `release-testing` — the test book, and the agent that carries it out
 

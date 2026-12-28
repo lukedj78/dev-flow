@@ -626,6 +626,8 @@ class Server(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertIn("sì, unisci", said)
         self.assertEqual(ask("--yes", "sì", base="main", head="release/1.2.0", changelog="## 1.2.0\n")[0], 1)
+        self.assertIn("triage.py blockers", ask(base="main", head="release/1.2.0", changelog="## 1.2.0\nx\n")[1])
+        self.assertNotIn("blockers", ask(base="main", head="hotfix/1.2.1", changelog="## 1.2.1\nx\n")[1])
         for f in ("app/checkout/page.tsx", "lib/auth.ts", "db/schema.ts"):
             with self.subTest(f):
                 self.assertEqual(ask(files=(f,))[0], 1)

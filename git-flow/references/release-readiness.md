@@ -20,7 +20,7 @@ checked**. Not checked is never a yes: a check that did not run, an unreadable t
 |---|---|---|
 | 1 | **Everything planned is in.** Every issue of the version is closed by a pull request merged into `develop`; what was left out is named, with where it went | The plan: the version's milestone, Jira's fix version, or the sprints of this release (`.workflow/sprints.md`). A closed issue is not enough: find its merge. Then the other way round, what is in without being planned: `git log --first-parent --oneline origin/main..origin/develop` |
 | 2 | **The CI is green** on that exact commit | `gh api repos/<owner/name>/commits/<sha>/check-runs`, with the required checks of `config.json`. Missing, running or skipped is not green |
-| 3 | **No serious bug is open.** No S1 or S2, nothing in `triage: to confirm`, nothing still without a severity | `bug-triage`: triage the new ones first. S3 and S4 do not stop a release; list them |
+| 3 | **No serious bug is open.** No S1 or S2, nothing in `triage: to confirm`, nothing still without a severity | `bug-triage`: triage the new ones first, then `triage.py blockers --repo <owner/name>` at exit 0. It names each one. S3 and S4 do not stop a release; list them |
 | 4 | **The project's checks were done on this code** | Requirements: `spec-review`. The whole application tried by an agent that did not write it: `release-testing`, `book.py ready <X.Y.Z>` at exit 0. Then the pre-deploy gates that apply to the stack, with what makes each one stale: `vercel-deploy/references/deploy-checklist.md` §2; on mobile, dev-flow's `feature_complete` row |
 | 5 | **The user can judge it.** They tried the app, or have in front of them what the version contains and what it does not | The proposal below, with a link to try it |
 
@@ -32,7 +32,8 @@ checked**. Not checked is never a yes: a check that did not run, an unreadable t
 - **The test book is the exception: it does stop.** A must-pass case that failed, was blocked, or ran on older code makes
   point 4 a no; so does a version with no book. The other failures go in the proposal, and in the release notes, as
   known problems.
-- **An S1 or S2 already in production** does not wait for this release: it is a hotfix.
+- **An S1 or S2 already in production** does not wait for this release: it is a hotfix, back-merged before the release is
+  cut. One already right in `develop` does not stop the release, which carries the fix.
 - `release-intelligence` enabled on the project (`meta.json#release`): its risk level and its `NOT CHECKED` list go in
   the proposal too. Not enabled: do not bring it up.
 - Outside dev-flow use what the project has: its tracker, its CI, its own release notes. Same five points.

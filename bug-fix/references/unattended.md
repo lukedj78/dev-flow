@@ -11,12 +11,22 @@ question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py
   (to re-run a check that found no runner; with read alone, that stays the user's), on that repository.
   With bugs on Jira or Linear, that tracker's key too. No admin, no Workflows, no production credentials. Branch protection stays on: the gate is the skill's own rule,
   GitHub's is the one nobody walks around.
+- **Security fixes** (`sec:12`): prepared up to the user's yes and left on this machine's branch, so finish them in a session that lasts, or
+  write the patch on the private issue. On GitHub Actions of a public repository they are not touched: the log is public.
 - **Bounds**: a number of bugs per run, and a time limit per bug in the scheduler. After **two reverts in a run, stop
   merging**: finish as pull requests and say so. Something is wrong with the checks, not with the bugs.
-- **Several agents**: one worktree each. `claim` keeps them off the same bug, but it is a label, not a lock: two claims in
-  the same second can both succeed, so start them from one orchestrator that hands out the numbers. Merge one at a
-  time; the others then need the base merged in, and with it a new proof and review.
+- **Several agents**: one worktree each, as many as `at_once`. Everything they need to know of each other is on the issues, so they can be different
+  agents, on different machines, with the bugs on GitHub, Jira or Linear.
+  - *The same bug*: `claim` leaves a comment, and of two that arrive together the first comment wins. The other is refused.
+  - *The same files*: `turn --files` compares them. The one with the lower priority pauses, and cannot be claimed again while the
+    other is on those files. A P0 or a hotfix is never held: whoever merges second brings the other's change in.
+  - *A low priority does not wait for ever*: a fix is paused once, and a bug goes up one priority in the queue for each
+    week it waits, as far as just behind the P1s. The label does not change, and it makes nobody pause.
+  - A paused bug has `fix: paused`, is in the report with how long it has been there, and comes back through `ready` with its branch.
+  Merge one at a time; the others then need the base merged in, and with it a new proof and review.
+- **An urgent bug by day**: where the scheduler allows it, the fixes also start when a triage ends and has left a P0 or a P1 (the
+  `urgent` trigger, `bug-triage/references/schedulers.md`). Without it, an urgent bug waits for the night: say so in the report.
 - **A run that dies** leaves `fix: in progress`. The next one looks at each: an open pull request is continued from the
-  gate; none in a day, `drop` it with that as the note.
+  gate; none in a day, `drop` it with that as the note. Until then it keeps its place.
 - **The summary**, in this order: what waits for the user and the one-line question, what was merged (bug, cause, pull
   request), what was reverted, what went back to the lane.

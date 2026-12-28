@@ -27,7 +27,8 @@ prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
 5. Test the release's preview: `book.py ready 1.2.0` lists the must-pass cases to run again on this code
    (`release-testing`). Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
    moving meanwhile.
-6. With the user's go-ahead (the yes to the proposal, if nothing they approved changed since), PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
+6. Ask again for serious bugs, because days may have passed: `bug-triage`'s `triage.py blockers --repo <owner/name>` at exit 0. One found
+   only on `develop`, in work that is not in this release, is named to the user and does not hold it. With the user's go-ahead (the yes to the proposal, if nothing they approved changed since), PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
    is the deploy: follow `vercel-deploy` for staging it.
 7. **GitHub tags and publishes it by itself**: the `git-flow publish` job starts at the merge, puts `v1.2.0` on the merge
    commit and creates the GitHub release, with the changelog section as its
@@ -82,7 +83,7 @@ git merge origin/develop && git push                                            
 ## Hotfix
 
 1. `git switch -c hotfix/1.2.1 --no-track origin/main`.
-2. If the fix is already on `develop`, take it with [cherry-pick](#cherry-pick). Otherwise write it here, with the
+2. If the fix is already on `develop` (the triage says so: `fixed_in_develop`), take it with [cherry-pick](#cherry-pick). Otherwise write it here, with the
    test that fails without it. Only the fix: no clean-up, no dependency bump.
 3. Bump the patch version and write its section in `CHANGELOG.md`. An agent that did not write the fix tries it on the running
    app before it ships: the bug's case and the critical paths, not the whole book (`release-testing`, `book.py ready 1.2.1`

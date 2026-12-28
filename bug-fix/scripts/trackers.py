@@ -20,7 +20,7 @@ import os
 import re
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
 import triage as tr
@@ -80,10 +80,6 @@ class Elsewhere(tr.Tracker):
         return [x.upper() for x in re.findall(
             r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+\[?([a-z][a-z0-9_]*-\d+)\b", body, re.I)]
 
-    def private(self) -> bool:
-        raise tr.Refused("everyone who can open this project would read it, and this script cannot tell who they are: "
-                         "tell the user, and open an issue only on their word")
-
     def priority_of(self, issue: dict) -> str | None:
         return (issue.get("native") or super().priority_of(issue)) if super().priority_of(issue) else None
 
@@ -91,6 +87,9 @@ class Elsewhere(tr.Tracker):
     def status(self, step: str) -> str:
         default = {"todo": "Todo", "in_progress": "In Progress", "in_review": "In Review", "done": "Done"}
         return ((self.scrum.get("states") or {}).get(step) or default[step]).lower()
+
+    def closed_duplicates(self) -> list:
+        return [i for i in self.closed_issues("1970-01-02T00:00:00Z") if "duplicate" in tr.names_of(i)]
 
     def _open(self, issue: dict, n) -> dict:
         if issue["state"] != "open":
@@ -217,12 +216,17 @@ class Jira(Elsewhere):
             self._labels = {x.lower(): x for x in out}
         return self._labels
 
+    def areas(self) -> dict:
+        """The labels of a Jira site are shared by every project: only the ones on this project's issues count."""
+        since = (datetime.now(timezone.utc) - timedelta(days=180)).strftime("%Y-%m-%d")
+        return tr.areas_in(x["name"] for i in self.open_issues() + self.closed_issues(since) for x in i["labels"])
+
     def ensure(self, name: str, color: str = "") -> str:
         return name   # a label exists there as soon as an issue carries it
 
     @property
     def known(self) -> dict:
-        names = [tr.CONFIRM, tr.INFO, tr.DOING, "fix: second try", CLOSED, *map(self.severity_label, tr.PRIORITY),
+        names = [tr.CONFIRM, tr.INFO, tr.BUSY, tr.DOING, tr.PAUSED, "fix: second try", CLOSED, *map(self.severity_label, tr.PRIORITY),
                  *map(self.priority_label, tr.PRIORITY.values())]
         return {self.slug(x).lower(): x for x in names}
 

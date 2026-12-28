@@ -1,0 +1,225 @@
+"""Tests for turns.py: several fixes at once, on the in-memory GitHub, Jira and Linear of bug-triage's tests."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from datetime import timedelta
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bug-triage" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fix  # noqa: E402
+import triage as tr  # noqa: E402
+import turns  # noqa: E402
+import test_trackers as fakes  # noqa: E402
+import test_triage  # noqa: E402
+
+
+class Turns:
+    def setUp(self):
+        env = mock.patch.dict(os.environ, {"JIRA_EMAIL": "a@b.it", "JIRA_API_TOKEN": "t", "LINEAR_API_KEY": "key"})
+        env.start()
+        self.addCleanup(env.stop)
+        for k in ("JIRA_SITE", "BUG_TRIAGE_UNATTENDED"):
+            os.environ.pop(k, None)
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        (self.root / ".github").mkdir()
+        self.slots(1)
+        self.make()
+
+    def slots(self, n):
+        (self.root / turns.CONFIG).write_text(json.dumps({"at_once": n}))
+
+    def bug(self, priority, severity=None, where="unreleased"):
+        severity = severity or "S" + str(int(priority[1]) + 1)
+        n = self.file()
+        tr.apply(self.t, n, severity, "reproduced", where, "why", priority=priority,
+                 second=severity if severity in tr.SERIOUS else None)
+        return n
+
+    def claim(self, n):
+        return fix.claim(self.t, n, [self.t], self.root)
+
+    def turn(self, n, *files):
+        return turns.turn(self.t, n, [self.t], self.root, list(files))
+
+    def pause(self, n):
+        turns.pause(self.t, n, "cause found, test written", f"fix/{n}")
+
+    def has(self, n, label):
+        return label in tr.names_of(self.t.issue(n))
+
+    def order(self):
+        return [r["number"] for r in tr.in_order(tr.ready(self.t), tr.when("2026-12-28T04:00:00Z"))]
+
+    def test_priority_then_severity_then_age(self):
+        a, b, c, d = self.bug("P2", "S3"), self.bug("P1", "S3"), self.bug("P1", "S2"), self.bug("P1", "S2")
+        self.assertEqual(self.order(), [c, d, b, a])
+
+    def test_a_low_one_climbs_but_never_over_a_p1(self):
+        low, mid, top = self.bug("P3"), self.bug("P2"), self.bug("P1")
+        rows = tr.ready(self.t)
+        now = max(tr.when(r["since"]) for r in rows)
+        next(r for r in rows if r["number"] == mid)["since"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        next(r for r in rows if r["number"] == low)["since"] = (now - timedelta(days=60)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertEqual([r["number"] for r in tr.in_order(rows, now)], [top, low, mid])
+
+    def test_a_p1_pauses_the_lowest_and_that_one_comes_back(self):
+        self.slots(2)
+        low, mid, top = self.bug("P3"), self.bug("P2"), self.bug("P1")
+        self.claim(low), self.claim(mid)
+        self.assertEqual(self.turn(low, "a.ts"), (False, mock.ANY))   # the P1 waits, and nobody has it
+        self.assertIn(f"{tr.ref(low)} (P3) was asked to pause", self.claim(top)["note"])
+        self.assertTrue(self.has(low, tr.PAUSED) and self.has(low, tr.DOING))
+        self.assertTrue(self.turn(mid)[0])
+        go, why = self.turn(low)
+        self.assertFalse(go)
+        self.assertIn("pause", why)
+        self.pause(low)
+        self.assertFalse(self.has(low, tr.DOING))
+        self.assertIn("Paused: goes on when a fix ends", tr.report(self.t))
+        with self.assertRaisesRegex(tr.Refused, "starts when one ends"):
+            self.claim(low)
+        fix.drop(self.t, top, "tried")
+        self.t.close(top, "completed")
+        row = self.claim(low)
+        self.assertEqual((row["branch"], row["files"]), (f"fix/{low}", ["a.ts"]))
+        self.assertFalse(self.has(low, tr.PAUSED))
+        again = self.bug("P1")   # once is enough: the other one makes room now
+        self.assertIn(tr.ref(mid), self.claim(again)["note"])
+
+    def test_a_p2_waits_and_a_p0_never_does(self):
+        low, mid, worst = self.bug("P3"), self.bug("P2"), self.bug("P0")
+        self.claim(low)
+        with self.assertRaisesRegex(tr.Refused, "1 at once"):
+            self.claim(mid)
+        self.assertNotIn("note", self.claim(worst))
+        self.assertFalse(self.has(low, tr.PAUSED))
+        self.assertTrue(self.turn(worst)[0])
+
+    def test_a_hotfix_starts_at_once_with_git_flow(self):
+        low, hot = self.bug("P2"), self.bug("P1", "S2")
+        self.claim(low)
+        row = {**next(r for r in tr.ready(self.t) if r["number"] == hot), "where": "production"}
+        (self.root / ".github" / "git-flow").mkdir()
+        (self.root / ".github" / "git-flow" / "config.json").write_text("{}")
+        self.assertEqual(turns.room(row, [self.t], self.root), "")
+        self.assertFalse(self.has(low, tr.PAUSED))
+
+    def test_almost_done_is_finished(self):
+        low, top = self.bug("P3"), self.bug("P1")
+        self.claim(low)
+        turns.closing(self.t, low)
+        with self.assertRaisesRegex(tr.Refused, "starts when one ends"):
+            self.claim(top)
+        self.assertEqual(self.turn(low), (True, "almost done: finish it"))
+
+    def test_two_fixes_on_the_same_file(self):
+        self.slots(3)
+        a, b = self.bug("P2"), self.bug("P3")
+        self.claim(a), self.claim(b)
+        self.assertTrue(self.turn(a, "cart.ts")[0])
+        self.assertTrue(self.turn(b, "other.ts")[0])
+        go, why = self.turn(b, "cart.ts")
+        self.assertFalse(go)
+        self.assertIn("cart.ts", why)
+        self.pause(b)
+        with self.assertRaisesRegex(tr.Refused, "still is"):
+            self.claim(b)
+        fix.drop(self.t, a, "tried")
+        self.claim(b)
+        self.claim(a)   # b was paused once: now it keeps the file, and only one of the two stops
+        self.assertTrue(self.turn(b)[0])
+        self.assertFalse(self.turn(a, "cart.ts")[0])
+
+    def test_two_claims_together(self):
+        n = self.bug("P2")
+        self.t.comment(n, turns.record({"kind": "claim", "token": "other"}, "x"))
+        with self.assertRaisesRegex(tr.Refused, "a moment before"):
+            self.claim(n)
+        self.assertFalse(self.has(n, tr.DOING))
+        self.t.say(n, {"kind": "dropped"}, "x")   # that run ended
+        self.claim(n)
+
+    def test_what_is_not_pushed_is_not_paused(self):
+        n = self.bug("P2")
+        self.claim(n)
+        with mock.patch.object(self, "branches", False), self.assertRaisesRegex(tr.Refused, "push it first"):
+            self.pause(n)
+        self.assertTrue(self.has(n, tr.DOING))
+
+    def test_a_wrong_number_of_places(self):
+        n = self.bug("P2")
+        for bad in (0, "3", True):
+            self.slots(bad)
+            with self.assertRaisesRegex(tr.Refused, "at_once"):
+                self.claim(n)
+
+
+class OnGitHub(Turns, unittest.TestCase):
+    branches = True
+
+    def make(self):
+        self.hub = test_triage.Hub()
+        self.t = tr.Tracker("o/r", api=self.api)
+
+    def api(self, method, path, body=None):
+        if "/branches/" in path:
+            if not self.branches:
+                raise RuntimeError("gh api: HTTP 404")
+            return {}
+        return self.hub(method, path, body)
+
+    def file(self):
+        return self.hub.add(labels=["bug"])
+
+    def test_the_command_line(self):
+        n = self.bug("P2")
+        self.claim(n)
+        out = io.StringIO()
+        with mock.patch.object(tr, "tracker", return_value=self.t), contextlib.redirect_stdout(out):
+            go = ["turn", str(n), "--repo", "o/r", "--root", str(self.root)]
+            self.assertEqual(fix.main(go), 0)
+            self.bug("P1")
+            self.assertEqual(fix.main(go), 3)
+        self.assertIn("nobody has it", out.getvalue())
+
+
+class Elsewhere(Turns):
+    branches = True
+
+    def api(self, method, path, body=None):
+        if not self.branches:
+            raise RuntimeError("gh api: HTTP 404")
+        return {}
+
+    def file(self):
+        tr.file(self.t, "Pay fails", "x", f"e2e/pay.spec.ts:{len(self.hub.issues)}")
+        return next(reversed(self.hub.issues))
+
+    def make(self):
+        self.hub = self.FAKE()
+        self.build()
+        self.t.api = self.api
+
+
+class OnJira(Elsewhere, unittest.TestCase):
+    FAKE = fakes.FakeJira
+    build = fakes.JiraFlow.make
+
+
+class OnLinear(Elsewhere, unittest.TestCase):
+    FAKE = fakes.FakeLinear
+    build = fakes.LinearFlow.make
+
+
+if __name__ == "__main__":
+    unittest.main()

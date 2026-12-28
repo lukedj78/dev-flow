@@ -211,12 +211,55 @@ class Flow:
         self.assertEqual((row["number"], row["severity"], row["priority"], row["where"]), (n, "S2", "P1", "production"))
         self.assertIn(f"S2 · P1 — {n} Pay fails", tr.report(self.t, hours=10 ** 6))
 
+    def test_kind_area_and_in_progress(self):
+        n = self.bug()
+        soon = tr.when("2026-12-28T03:30:00Z")
+        tr.start(self.t, n, soon)
+        with self.assertRaisesRegex(tr.Refused, "another run"):
+            tr.start(self.t, n, soon)
+        self.assertEqual([i["number"] for i in tr.queue(self.t)["new"]], [n])
+        self.apply(n, kind="data", area="Sign in", new_area=True)
+        self.assertFalse(tr.names_of(self.t.issue(n)) & {tr.BUSY})
+        self.assertEqual((tr.ready(self.t)[0]["kind"], tr.ready(self.t)[0]["area"]), ("data", "sign-in"))
+        tr.label(self.t, n, "interface", "sign-in")   # known now, and one kind only
+        self.assertEqual({k for x in self.t.issue(n)["labels"] for k in [tr.tag(x["name"])] if k},
+                         {("area", "sign-in"), ("kind", "interface")})
+
+    def test_a_question_is_answered_from_the_documents_and_done(self):
+        n = self.bug()
+        with mock.patch.object(tr, "cited", return_value="Returns within 30 days"):
+            tr.answer(self.t, n, None, None, Path("."), ask="30 days or 14? I would say 30")
+            self.assertEqual(sum(map(len, tr.queue(self.t).values())), 0)
+            self.assertIn("a question — ", tr.report(self.t))
+            self.hub.unlabel(n, tr.CONFIRM)   # the user removes the label: a yes to the recommendation
+            self.assertEqual([i["number"] for i in tr.queue(self.t)["confirmed"]], [n])
+            tr.answer(self.t, n, "30 days.", "PRD.md:3", Path("."))
+        self.assertEqual((self.t.any_issue(n)["state"], self.hub.status_of(n)), ("closed", "Done"))
+
+    def test_a_night_check_closed_as_a_duplicate_leads_to_the_original(self):
+        n = self.bug("customer-pay")
+        again = self.bug("test-book/pay-1")
+        tr.duplicate(self.t, again, n, "same", second_agrees=True)
+        self.assertEqual(tr.file(self.t, "x", "y", "test-book/pay-1"), f"{n} already open for test-book/pay-1")
+
+    def test_with_git_flow_the_two_versions_travel_and_the_release_closes_it(self):
+        n = self.bug()
+        place = tr.placed(None, "v1.0.0:broken", "abc1234:works", "def5678", {"main": "main"})
+        tr.apply(self.t, n, "S3", "reproduced", place, "why")
+        self.assertEqual(self.t.own_comment(n)[1]["fixed_by"], "def5678")
+        self.assertEqual((tr.ready(self.t), tr.blockers(self.t)), ([], []))
+        asked = []
+        with mock.patch.object(tr, "gh_api", lambda m, path, body=None: asked.append(path) or {"status": "ahead"}):
+            self.assertIn("closed", tr.sweep(self.t, "main")[0])   # the code is on GitHub, the bug is not
+        self.assertIn("/compare/def5678...main", asked[0])
+        self.assertEqual(tr.queue(self.t)["new"] + self.t.open_issues(), [])
+
     def test_a_delicate_bug_waits_and_the_answer_reaches_the_fix(self):
         n = self.bug()
         self.apply(n, needs_person="Before `VAT` or after?")
         self.assertEqual(tr.ready(self.t), [])
         self.assertIn("Before `VAT` or after?", tr.report(self.t))
-        self.assertEqual(tr.queue(self.t), {"new": [], "answered": [], "confirmed": []})
+        self.assertEqual(tr.queue(self.t), {"new": [], "answered": [], "confirmed": [], "question": []})
         tr.confirm(self.t, n, words="prima")
         self.assertEqual(tr.ready(self.t)[0]["answer"], "prima")
         self.assertIn("**→** prima", self.t.own_comment(n)[0]["body"])
@@ -259,8 +302,13 @@ class Flow:
         a, b = self.bug(), self.bug("other")
         tr.duplicate(self.t, b, a, "same cause", second_agrees=True)
         self.assertEqual(self.t.any_issue(b)["state"], "closed")
-        with self.assertRaisesRegex(tr.Refused, "tell the user"):
-            tr.file(self.t, "x", "y", "k:1", security=True)
+        code = {"private": True}
+        with mock.patch.object(tr, "gh_api", lambda *a: code), mock.patch.dict(os.environ):
+            os.environ.pop("GITHUB_ACTIONS", None)
+            self.assertIn("created", tr.file(self.t, "x", "y", "k:1", security=True))   # private code: only members read it
+            code["private"] = False   # public code: not even here, and security-reports itself answers "public"
+            with self.assertRaisesRegex(tr.Refused, "is PUBLIC"):
+                tr.file(self.t, "x", "y", "k:2", security=True)
 
     def test_the_board_goes_forward_only(self):
         n = self.bug()

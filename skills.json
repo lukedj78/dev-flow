@@ -138,10 +138,12 @@
       "scripts": [
         "fix.py",
         "test_fix.py",
+        "test_turns.py",
         "trackers.py",
-        "triage.py"
+        "triage.py",
+        "turns.py"
       ],
-      "skill_md_lines": 101,
+      "skill_md_lines": 158,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -152,9 +154,13 @@
       "skill_file": "bug-triage/SKILL.md",
       "references": [
         "github.md",
+        "labels.md",
         "other-trackers.md",
         "production-check.md",
+        "rules.md",
         "schedulers.md",
+        "security.md",
+        "two-versions.md",
         "unattended.md"
       ],
       "scripts": [
@@ -167,7 +173,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 153,
+      "skill_md_lines": 202,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -347,7 +353,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 242,
+      "skill_md_lines": 245,
       "bundle": "dist/git-flow.skill"
     },
     {
