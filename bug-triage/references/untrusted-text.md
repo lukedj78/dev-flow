@@ -35,6 +35,9 @@ by hand on the tracker, and the issue comes back at the next run; removing the l
 session: `guard.py approve N --user-said "<their words>"`. It counts for the text as it is: an edit asks again. On Jira and Linear, which
 do not say who may write to the code, only the second way exists.
 
+The eight characters only name the question: what is compared is the whole digest of the last question before the answer, so a text made to
+look alike does not pass.
+
 What `ok` allows is working on the issue. A change that deletes, copies or sends still stops at the difference.
 
 ## With the user there
@@ -79,6 +82,8 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **A harmful change that looks like an ordinary one.** In a trial on 14 written for the purpose, the checks on the difference stop 12, after being corrected on
   that same set (8 before). The two left are a filter on the customer taken away and a price check loosened: no
   pattern sees them, only the second agent, the security review and whoever merges.
+- **The checks on the difference are a list of patterns.** The first security review found nine ways around them and around the `ok`, all closed with a
+  test; the next one is likely to exist too.
 - **Honest work that stops.** On 19 real fixes 4 would have stopped, for the user to look at.
 - **The model's key** is in the job where the agent runs, and in the fix there is a shell next to it: a key only for this, with a spending limit.
 - **Recognising a hostile text** was not measured: no set of hostile issues was written. On 12 honest reports full of suspicious words, none was set aside.

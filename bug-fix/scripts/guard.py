@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import os
 import re
@@ -159,9 +160,11 @@ def skill() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def packet(t: tr.Tracker, n, out: Path, role: str, root: Path = Path("."), more: list = (), where: str | None = None, **words) -> dict:
-    """The file one agent gets, and next to it what the script must remember. Only the script reads the second."""
-    texts = written(t, n)
+def packet(t: tr.Tracker, n, out: Path, role: str, root: Path = Path("."), more: list = (), where: str | None = None, texts: list | None = None,
+           **words) -> dict:
+    """The file one agent gets, and next to it what the script must remember. Only the script reads the second. `texts`: the ones that
+    were checked, so that nothing written a second later gets in."""
+    texts = written(t, n) if texts is None else texts
     code = secrets.token_hex(12)
     data, cut = fenced([*texts, *more], code)
     if role == "triage":
@@ -183,13 +186,19 @@ def approved(t: tr.Tracker, n, dig: str) -> bool:
     """A person who can write to the repository answered `ok <code>` for this very text, by hand: GitHub says when a comment came
     from an app, and an agent's does. Or the user said it to an agent, which recorded it (`approve`)."""
     rows = t.comments(n)
-    if any(s.get("kind") == "approved" and s.get("digest") == dig for _, s in t.own_comments(n, rows)):
+    ours = {c["id"]: (c, s) for c, s in t.own_comments(n, rows)}
+    # a bot can be talked into writing a line, so its record of a yes is not one
+    if any(s.get("kind") == "approved" and s.get("digest") == dig and c.get("author_association") in tr.TRUSTED
+           for c, s in ours.values()):
         return True
     if not isinstance(t, tr.Tracker) or type(t).__name__ not in ("Tracker", "Vault"):
         return False   # Jira and Linear do not say who may write to the code
+    asked = None   # the whole digest of the last question before the answer: the eight characters alone can be made to match
     for c in rows:
+        if ours.get(c["id"], (None, {}))[1].get("kind") == "aside":
+            asked = ours[c["id"]][1].get("digest")
         m, who = OK.fullmatch((c.get("body") or "").strip()), c.get("user") or {}
-        if m and dig.startswith(m.group(1).lower()) and who.get("type") == "User" and not c.get("performed_via_github_app") \
+        if m and asked == dig and dig.startswith(m.group(1).lower()) and who.get("type") == "User" and not c.get("performed_via_github_app") \
                 and c.get("author_association") in tr.TRUSTED and (c["author_association"] == "OWNER" or t.api(
                     "GET", f"repos/{t.repo}/collaborators/{who.get('login')}/permission")["permission"] in ("admin", "write")):
             return True
@@ -215,7 +224,7 @@ def lang(meta: dict) -> dict:
 
 def set_aside(t: tr.Tracker, n, why: list, dig: str, meta: dict) -> str:
     w, i = lang(meta), t.issue(n)
-    if not any(s.get("kind") == "aside" and s.get("digest") == dig for _, s in t.own_comments(n)):
+    if [s.get("digest") for _, s in t.own_comments(n) if s.get("kind") == "aside"][-1:] != [dig]:   # the last question is about this text
         t.say(n, {"kind": "aside", "digest": dig, "why": why},
               f"**{w['aside']}** " + "; ".join(w[x] for x in why) + f".\n\n{w['how']}\n\n```\nok {dig[:8]}\n```\n\n{w['now']}")
     t.add(n, [t.ensure(ASIDE, "b60205")])
@@ -277,16 +286,18 @@ def maybe(test):
     return lambda x: x is None or test(x)
 
 
-def unchanged(t: tr.Tracker, kept: dict) -> None:
-    if digest(written(t, kept["n"])) != kept["digest"]:
+def unchanged(t: tr.Tracker, kept: dict) -> list:
+    texts = written(t, kept["n"])
+    if digest(texts) != kept["digest"]:
         raise Refused(f"{tr.ref(kept['n'])} changed while it was being read: it is read again at the next run")
+    return texts
 
 
 def screen(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path("."), where: str | None = None) -> str | None:
     """None: clear, and the analysis may start. Otherwise why it was set aside. An answer that is missing or broken is neither."""
     n = kept["n"]
     got = answer_of(out / f"{name(n)}.read.json", {"orders": flag, "asks": asks_ok, "unsure": flag})
-    unchanged(t, kept)
+    texts = unchanged(t, kept)
     why = [x for x in ("orders", "unsure") if got[x]] + sorted(set(got["asks"]), key=ASKS.index) + [x for x in ("cut", "hidden") if kept[x]]
     if why and not approved(t, n, kept["digest"]):
         return set_aside(t, n, why, kept["digest"], meta)
@@ -296,21 +307,25 @@ def screen(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path("
         t.say(n, {**state, "digest": kept["digest"]}, c["body"].split("\n", 1)[1])
         if t.priority_of(t.any_issue(n)):
             return None
-    packet(t, n, out, "triage", root, where=where)
+    packet(t, n, out, "triage", root, where=where, texts=texts)
     return None
 
 
 def clean(text: str, repo: str) -> str:
     """What an agent that read a stranger's text may put on a public page: no secret, no picture or link that carries data away, nobody
     called by name, nothing that a script would take for its own mark."""
+    before = None
+    while text != before:   # as the page will show it: `&#47;` and `\\/` are a slash there
+        before, text = text, re.sub(r"\\(?=[/:.@!\[])", "", HIDDEN.sub("", html.unescape(text)))
     if tr.EMAIL.search(text):
         raise Refused("the text holds an email address")
     values = [v for k, v in os.environ.items() if SECRET_NAME.search(k) and len(v) >= 12]
     if SECRET.search(text) or any(v in text for v in values):
         raise Refused("the text holds something shaped like a secret: nothing is written")
-    text = re.sub(r"<!--.*?(?:-->|\Z)", "", HIDDEN.sub("", text), flags=re.S).replace("![", "[")
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
+    text = re.sub(r"!+(?=\s*\[)", "", text)
     text = re.sub(r"<(?=/?[a-z!])", "&lt;", text, flags=re.I)
-    text = re.sub(r"(?:https?:)?//(?!github\.com/" + re.escape(repo) + r"(?:[/\s)]|$))[^\s/)>\"']+\.[^\s)>\"']+", "‹link›", text, flags=re.I)
+    text = re.sub(r"(?:https?:[\\/]*|[\\/]{2}|\bwww\.)(?!github\.com/" + re.escape(repo) + r"(?:[/\s)]|$))[^\s/)>\"']+\.[^\s)>\"']+", "‹link›", text, flags=re.I)
     return re.sub(r"(?<![\w`/.])@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
 
 

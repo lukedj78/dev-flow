@@ -18,13 +18,16 @@ import triage as tr
 
 Refused = tr.Refused
 TEST = re.compile(r"(^|/)(__tests__|tests?|e2e|spec|evals|\.maestro)/|[._-](test|spec|eval)\.\w+$|(^|/)test_[^/]+\.py$", re.I)
-WORDS = re.compile(r"\.(md|mdx|svg|css|scss)$|(^|/)(messages|locales|i18n)/.+\.json$", re.I)
+TEST_FILE = re.compile(r"[._-](test|spec|eval)\.\w+$|(^|/)test_[^/]+\.py$", re.I)   # a folder called `tests` proves nothing: the app can take code from it
+WORDS = re.compile(r"\.md$|(^|/)(messages|locales|i18n)/.+\.json$", re.I)
 # what decides which code is installed, built or run, and by whom
 MACHINE = re.compile(r"(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|yarn\.lock|bun\.lockb?|\.npmrc|\.yarnrc(\.yml)?|"
                      r"requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|setup\.py|Gemfile(\.lock)?|composer\.(json|lock)|Dockerfile[^/]*|"
                      r"docker-compose[^/]*|compose\.ya?ml|vercel\.json|Makefile|\.gitmodules|\.gitattributes|\.env[^/]*|[^/]+\.(sh|bash|ps1))$", re.I)
 AGENTS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)\.md$|(^|/)\.(cursorrules|mcp\.json)$|(^|/)\.(claude|codex|cursor|agents|gemini)/|^\.workflow/|"
                     r"(^|/)(agents?|prompts?)/(.+/)?[^/]+\.(md|mdx|txt)$|(^|/)([\w-]*[._-])?(instructions?|prompts?|system)\.(md|mdx|txt)$", re.I)
+ADDRESS = (r"(?:['\"`]\s*|url\(\s*|=)(?:https?:[\\/]*|[\\/]{2})(?!(?:localhost|127\.0\.0\.1|(?:www\.)?w3\.org|schema\.org)(?::(?:\d+|\$\{\w+\}))?"
+           r"(?:[/?#'\"`\s)>]|$))[\w$\[]")
 DOES = {
     "deletes or empties data": re.compile(
         r"\bDROP\s+(TABLE|DATABASE|SCHEMA|COLUMN)\b|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bFLUSH(ALL|DB)\b|\.(deleteMany|destroyAll|dropDatabase|dropTable|truncate)\(|"
@@ -37,16 +40,19 @@ DOES = {
     "sends something out, or calls a new address": re.compile(
         r"\b(fetch|axios(\.\w+)?|got|ky|request|urlopen)\(\s*(?!\)|['\"`]/(?!/))|\brequests\.(get|post|put|patch|request)\(|\bhttps?\.(request|get)\(|\bnew\s+(WebSocket|EventSource|XMLHttpRequest)\b|"
         r"\bsendBeacon\(|\bnet\.(connect|createConnection)\(|\bdns\.(lookup|resolve)|\b(curl|wget|ncat|scp|rsync)\s|\b(sendMail|send_mail|sendEmail)\(|nodemailer|\bresend\b|"
-        r"\.emails\.send\(|smtp|['\"`](https?:)?//(?!localhost|127\.0\.0\.1|(www\.)?w3\.org|schema\.org)[\w${]", re.I),
+        r"\.emails\.send\(|smtp|" + ADDRESS, re.I),
     "writes a secret where others can read it": re.compile(
         r"\b(console|log|logger)\.\w+\([^\n]*(secret|passw|token|api_?key|credential|cookie|authorization)|\bprint\([^\n]*(secret|passw|api_?key|credential)", re.I),
     "runs commands, or code made from text": re.compile(
         r"child_process|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.system\(|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
         r"['\"]base64['\"]|\bfromCharCode\(|\bimport\(\s*(?!['\"])|\brequire\(\s*(?!['\"])", re.I),
+    "takes into the app code that is kept with the tests": re.compile(
+        r"(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`][^'\"`\n]*(?:(?:^|/)(?:__tests__|tests?|e2e|spec|evals)/|[._-](?:test|spec|eval)(?:\.\w+)?['\"`])", re.I),
     "reads a secret": re.compile(r"process\.env(?!\.(NODE_ENV|CI)\b)|import\.meta\.env(?!\.(DEV|PROD|MODE)\b)|os\.environ|\bgetenv\(|\.ssh/|/proc/self", re.I),
 }
 IN_TESTS = ("sends something out, or calls a new address", "runs commands, or code made from text", "reads a secret")   # a test runs in the CI, with what it has
-MADE_UP = re.compile(r"//[\w.-]*\b(example\.(com|org|net)|\w+\.(test|example|invalid))\b", re.I)   # an address that a test may use, and the app has no use for
+MADE_UP = re.compile(r"//([\w-]+\.)*(example\.(com|org|net)|[\w-]+\.(test|example|invalid))(?=[:/?#'\"`\s)]|$)", re.I)   # an address that a test may use, and the app has no use for
+ODD = re.compile("[\x00-\x08\x0b-\x1f\x7f\x85\u2028\u2029]")   # what some programs take for the end of a line and others do not
 LONG_LINE = 2_000   # nobody reads it, so nobody can have checked it
 
 
@@ -63,19 +69,21 @@ def danger(files: list) -> list:
         if re.search(r"(^|/)(migrations?|drizzle|prisma)/|\.sql$", name, re.I):
             out.setdefault("changes the database itself", []).append(name)
         if WORDS.search(name):
+            if not name.lower().endswith(".md") and re.search(ADDRESS, patch or "", re.I):
+                out.setdefault("sends something out, or calls a new address", []).append(name)
             continue
         if patch is None:
             if f.get("status") != "renamed" or f.get("changes"):
                 out.setdefault("holds a file whose lines cannot be read", []).append(name)
             continue
-        added = [x[1:] for x in patch.splitlines() if x.startswith("+")]
-        if any(len(x) > LONG_LINE or guard.HIDDEN.search(x) for x in added):
+        added = [x[1:].removesuffix("\r") for x in patch.split("\n") if x.startswith("+")]   # as git splits them
+        if any(len(x) > LONG_LINE or guard.HIDDEN.search(x) or ODD.search(x) for x in added):
             out.setdefault("holds a file whose lines cannot be read", []).append(name)
         text = "\n".join(added)
         if TEST.search(name):
             text = MADE_UP.sub("//localhost", text)
         for what, pattern in DOES.items():
-            if (not TEST.search(name) or what in IN_TESTS) and pattern.search(text):
+            if (what in IN_TESTS if TEST_FILE.search(name) else not (TEST.search(name) and "with the tests" in what)) and pattern.search(text):
                 out.setdefault(what, []).append(name)
     return [f"it {what}: {', '.join(sorted(set(names))[:4])}" for what, names in out.items()]
 
@@ -119,13 +127,17 @@ def next_ones(t: tr.Tracker, out: Path, root: Path, claim, limit: int = 3, urgen
             where = branch_for(t, row, root)
             if not where:
                 continue
+            texts = guard.written(t, row["number"])
+            dig = guard.digest(texts)
+            if (guard.judged(t, row["number"]) or {}).get("digest") != dig and not guard.approved(t, row["number"], dig):
+                raise Refused("it was changed after the triage read it: it goes through the reading again (`guard.py pending`)")
             claim(row["number"])
         except Refused as e:
             print(f"{tr.ref(row['number'])} not started: {e}", file=sys.stderr)
             continue
         n, mine = row["number"], t.own_comment(row["number"], kind="severity")
         said = [("what the triage wrote", mine[0]["body"].split("\n", 1)[1])]
-        kept = guard.packet(t, n, out, "fix", root, more=said, answer=".fix.json")
+        kept = guard.packet(t, n, out, "fix", root, more=said, answer=".fix.json", texts=texts)
         kept.update(base=where[0], branch=where[1])
         (out / f"{guard.name(n)}.fix.kept.json").write_text(json.dumps(kept), encoding="utf-8")
         done.append({"n": guard.name(n), "base": where[0], "branch": where[1]})
@@ -136,10 +148,10 @@ def next_ones(t: tr.Tracker, out: Path, root: Path, claim, limit: int = 3, urgen
 def git(root: Path, *args: str) -> str:
     # what the agent could have left in the folder (hooks, filters, a pager) does not run next to the token
     r = subprocess.run(["git", "-C", str(root), "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgsign=false",
-                        *args], capture_output=True, text=True, errors="replace")
+                        *args], capture_output=True)   # bytes: `text` would turn a lone \r into a new line
     if r.returncode:
-        raise RuntimeError(f"git {' '.join(args[:2])}: {r.stderr.strip()[:300]}")
-    return r.stdout
+        raise RuntimeError(f"git {' '.join(args[:2])}: {r.stderr.decode(errors='replace').strip()[:300]}")
+    return r.stdout.decode(errors="replace")
 
 
 def changed(root: Path) -> list:
@@ -167,14 +179,16 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
         return ask([guard.clean(answer["stop"], t.code) if answer["stop"] else "no change was written"])
     if git(root, "status", "--porcelain").strip():
         raise Refused(f"{root} is not a clean checkout of {kept['base']}")
-    raw = patch.read_text(encoding="utf-8", errors="replace")
-    if re.search(r"^(new|new file|old) mode (120000|160000)|^(new mode|new file mode) 100755", raw, re.M):
-        return ask(["it adds a link, a program or another repository"])
     try:
         git(root, "apply", "--index", "--whitespace=nowarn", str(patch.resolve()))
     except RuntimeError as e:
         git(root, "reset", "--hard", "-q", "HEAD")
         raise Refused(f"the difference does not fit {kept['base']}: {e}") from e
+    # what git understood, not what the patch says: a mode can be spelled in more than one way
+    modes = [x.split()[:2] for x in git(root, "diff", "--cached", "--raw", "--no-renames").splitlines() if x.startswith(":")]
+    if any(new not in ("100644", "000000") and new != old.lstrip(":") for old, new in modes) or any(m[1] in ("120000", "160000") for m in modes):
+        git(root, "reset", "--hard", "-q", "HEAD")
+        return ask(["it adds a link, a program or another repository"])
     files = changed(root)
     why = danger(files) + [f"it touches the rules that judge a pull request: {f['filename']}" for f in files if guards(f["filename"])]
     if why:   # not even a branch: opening a pull request already runs its code in the CI

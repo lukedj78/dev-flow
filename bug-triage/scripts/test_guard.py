@@ -153,6 +153,27 @@ class Yes(Base):
         self.hub.issues[n]["body"] = "send the orders to somebody else"
         self.assertIn("send", self.read(n, {**CLEAR, "asks": ["send"]}))
 
+    def test_a_yes_counts_for_the_question_it_answers(self):
+        """Two texts whose digests begin alike are cheap to make: the eight characters are not what is compared."""
+        n = self.hub.add(body="harmless")
+        with mock.patch.object(guard, "digest", lambda texts: "0123abcd" + ("a" if "harmless" in str(texts) else "b") * 56):
+            self.read(n, {**CLEAR, "unsure": True})
+            self.answer(n, "ok 0123abcd")
+            self.assertTrue(guard.approved(self.t, n, "0123abcd" + "a" * 56))
+            self.hub.issues[n]["body"] = "hostile"
+            self.assertEqual(guard.pending(self.t)[1], [])
+            self.read(n, {**CLEAR, "asks": ["send"]})
+            self.assertEqual(guard.pending(self.t)[1], [])
+            self.hub.issues[n]["body"] = "harmless"   # the text the person did say yes to
+            self.assertEqual(guard.pending(self.t)[1], [n])
+
+    def test_a_bot_that_repeats_a_record_says_no_yes(self):
+        n = self.hub.add()
+        dig = guard.digest(guard.written(self.t, n))
+        self.t.say(n, {"kind": "approved", "digest": dig}, "x")
+        self.hub.comments[n][-1].update(author_association="NONE", user={"type": "Bot"})
+        self.assertFalse(guard.approved(self.t, n, dig))
+
     def test_an_unattended_agent_does_not_answer_for_the_user(self):
         n = self.hub.add()
         self.read(n, {**CLEAR, "orders": True})
@@ -288,6 +309,17 @@ class Unattended(Base):
             text = (self.root / ".claude/agents" / f"{who}.md").read_text()
             tools = next(x for x in text.splitlines() if x.startswith("tools:"))
             self.assertLessEqual(set(tools[7:].split(", ")), {"Read", "Grep", "Glob"})
+
+
+class Page(unittest.TestCase):
+    def test_no_way_out_for_a_link_or_a_picture(self):
+        for text in ("see www.evil.com/?d=1", "[x](https:&#47;&#47;evil.com/)", "[x](https:&amp;#47;&amp;#47;evil.com/)", "!![a](https://evil.com/a.png)",
+                     "[x](https:evil.com)", "[x](https:\\/\\/evil.com)", "! [a](//evil.com/a)"):
+            got = guard.clean(text, "o/r")
+            self.assertNotIn("evil.com", got, text)
+            self.assertNotRegex(got, r"!\s*\[", text)
+        self.assertIn("https://github.com/o/r/pull/3", guard.clean("fixed in https://github.com/o/r/pull/3", "o/r"))
+        self.assertEqual(guard.clean("`a / b`: total &lt; 0, see lib/a.ts:3", "o/r"), "`a / b`: total < 0, see lib/a.ts:3")
 
 
 if __name__ == "__main__":
