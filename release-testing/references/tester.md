@@ -46,15 +46,18 @@ book.py result 1.2.0 pay-declined-card pass --observed "message shown, cart stil
 
 `bug-triage` §Report, on the project's tracker, and stop there: whoever started you runs the triage, even where
 that skill says to go on with it. One issue per problem: the same
-rule broken in three ways (negative, zero, fractional quantity) is one. Key: `test-book/<case id>`, or `explore/<short name>` off the book. The issue
+rule broken in three ways (negative, zero, fractional quantity) is one, and so is one problem that fails several cases: it has the
+key of the first, and the others cite that issue. Key: `test-book/<case id>`, or `explore/<short name>` off the book. The issue
 says steps, expected, observed, evidence (screenshot, console error, failed request), commit, device and language. No
 severity, no guess about the cause, no real person's data. An issue already open for the same key is the one to cite.
-Screenshots go where the manual's *Evidence* section says, and the ones that show the problem on the issue: a path on your
-machine is no use to anyone else, so `--evidence` on a result is only for a link others can open.
+Screenshots go where the manual's *Evidence* section says. The scripts cannot attach a picture to an issue, so **the issue says in words
+what it shows**, exact texts and numbers included; add a link only when others can open it. A path on your machine is no use to
+anyone else, and the same goes for `--evidence` on a result.
 
 **A security problem** goes on no issue others can read, and nothing about it in the results: `bug-triage` §Security. With no
 private channel, tell only whoever started you, and add `--private 1` when you record the exploration, so that it is not lost. If it is a case of the book that
-failed, its `--issue` is `private`.
+failed, its `--issue` is `private`. Say it to whoever started you: on public code that results file is itself a hint, and is not
+committed until the hole is closed.
 
 A feature whose issue is still in development gets no bug: write what you saw on that issue.
 
