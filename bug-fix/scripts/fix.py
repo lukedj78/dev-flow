@@ -599,7 +599,7 @@ def main(argv=None) -> int:
                 return 0
             try:
                 print(outcome.propose(t, bugs(), kept, a.folder, a.root, lambda x: hit(x, GUARDS), meta))
-            except Refused as e:   # the place is given back: otherwise three bad answers stop every other fix
+            except (Refused, RuntimeError, OSError, ValueError, KeyError) as e:   # the place is given back: otherwise three bad answers stop every other fix
                 b, note = bugs(), outcome.shown(str(e), t.code)
                 again = AGAIN in tr.names_of(b.issue(kept["n"]))
                 print(drop(b, kept["n"], f"✗ {note}", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))

@@ -166,6 +166,11 @@ class Publication(unittest.TestCase):
         self.assertIn("not code, text or tests", self.propose({"main.go": "package main\n"}))   # a language the patterns do not know
         self.assertNotIn("evil", self.hub.comments[0]["body"])
 
+    def test_a_note_that_becomes_code_is_read_by_a_person(self):
+        self.assertTrue(outcome.danger([{"filename": "lib/a.js", "previous_filename": "docs/a.md", "status": "renamed", "changes": 0}]))
+        self.assertEqual(outcome.danger([{"filename": "lib/b.js", "previous_filename": "lib/a.js", "status": "renamed", "changes": 0}]), [])
+        self.assertEqual(outcome.danger([{"filename": "a.py", "status": "added", "patch": "+from x import (\n+    y,\n+)"}]), [])
+
     def test_a_name_git_cannot_say_stops_everything(self):
         kept = self.taken()
         (self.folder / "fix.patch").write_bytes(b'diff --git "a/x\\377.ts" "b/x\\377.ts"\nnew file mode 100644\n--- /dev/null\n+++ "b/x\\377.ts"\n@@ -0,0 +1 @@\n+db.delete(users)\n')
@@ -230,7 +235,8 @@ class Danger(unittest.TestCase):
                 ("app.py", "from test_cleanup import run", "kept with the tests"), ("a.ts", "import './a.test.ts?x'", "kept with the tests"),
                 ("a.ts", "db.update(users).set({ role: 'admin' })", "who can do what"), ("a.py", "User.objects.all().update(name='')", "in bulk"),
                 ("test_x.py", "os.popen('env')", "runs commands"), ("a.py", "from os import popen", "runs commands"),
-                ("a.py", "import os as o", "runs commands"), ("a.ts", 'window["fetch"](x)', "new address"), ("a.ts", 'const a = "https:" + b', "new address"),
+                ("a.py", "import os as o", "runs commands"), ("a.py", "exec (x)", "runs commands"), ("a.ts", "eval?.(x)", "runs commands"),
+                ("a.ts", 'await fetch (u)', "new address"), ("a.ts", 'await fetch/* */?.(u)', "new address"), ("a.ts", 'const u = "https" + "://h/"', "new address"), ("a.ts", 'window["fetch"](x)', "new address"), ("a.ts", 'const a = "https:" + b', "new address"),
                 ("a.test.ts", "const { process: p } = globalThis", "reads a secret"), ("notes.md", "sk-ant-" + "a" * 30, "like a secret"),
                 ("a.test.ts", "const go = fetch", "sends something"), ("go.mod", "require x v1", "installed, built or run"),
                 ("requirements/base.txt", "x==1", "installed, built or run"), (".circleci/config.yml", "run: x", "installed, built or run"),

@@ -417,7 +417,7 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
         *section("fix", ["contents: read"], [*checkout(ref="${{ matrix.bug.base }}", deep=True), DEV_FLOW, *take("packets"),
                  *([f"      - run: {json.dumps(prepare)}"] if prepare else []),
                  *agent(install, run, secret, OUT + "/${{ matrix.bug.n }}.fix.md", "$RUNNER_TEMP/said.txt"),
-                 "      - if: always()", "        run: |", f'          mkdir -p "{box}"', f'          if [ -f .fix.json ]; then mv .fix.json "{box}/fix.json"; fi',
+                 "      - if: always()", "        run: |", f'          rm -rf "{box}" && mkdir -p "{box}"', f'          if [ -f .fix.json ]; then mv .fix.json "{box}/fix.json"; fi',
                  f'          git add -A && git diff --cached --binary --no-renames --no-ext-diff > "{box}/fix.patch"',
                  *no_key(secret, " --secrets-only", "always()"),
                  *put("fix-${{ matrix.bug.n }}", "${{ runner.temp }}/out/${{ matrix.bug.n }}/", "success()")],

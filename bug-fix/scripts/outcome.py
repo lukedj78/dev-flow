@@ -53,7 +53,7 @@ DOES = {
     "sends something out, or calls a new address": re.compile(
         r"\b(fetch|axios(\.\w+)?|got|ky|request|urlopen)\(\s*(?!\)|['\"`]/(?:[\w$?#\[.-]|['\"`]))|\brequests\.(get|post|put|patch|request)\(|\bhttps?\.(request|get)\(|\bnew\s+(WebSocket|EventSource|XMLHttpRequest)\b|"
         r"\bsendBeacon\(|\bnet\.(connect|createConnection)\(|\bdns\.(lookup|resolve)|\b(curl|wget|ncat|scp|rsync)\s|\b(sendMail|send_mail|sendEmail)\(|nodemailer|\bresend\b|"
-        r"\b(window|globalThis|self|global)\s*(\?\.)?\s*\[|['\"`]https?:/?['\"`]|\.emails\.send\(|smtp|=\s*((globalThis|window|self)\s*\.\s*)?fetch\b(?!\()|\b(import|from)\s+(urllib|httpx?|requests|socket|aiohttp|smtplib|ftplib)\b|"
+        r"\b(window|globalThis|self|global)\s*(\?\.)?\s*\[|['\"`]https?(:/?)?['\"`]|['\"`]://|\.emails\.send\(|smtp|=\s*((globalThis|window|self)\s*\.\s*)?fetch\b(?!\()|\b(import|from)\s+(urllib|httpx?|requests|socket|aiohttp|smtplib|ftplib)\b|"
         r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?(https?|http2|net|tls|dgram|dns|undici|axios|got|ky|node-fetch|cross-fetch|superagent|ws)(/[\w-]+)?['\"`]|" + ADDRESS, re.I),
     "writes a secret where others can read it": re.compile(
         r"\b(console|log|logger)\.\w+\([^\n]*(secret|passw|token|api_?key|credential|cookie|authorization)|\bprint\([^\n]*(secret|passw|api_?key|credential)", re.I),
@@ -71,6 +71,8 @@ IN_TESTS = ("sends something out, or calls a new address", "runs commands, or co
 MADE_UP = re.compile(r"//([\w-]+\.)*(example\.(com|org|net)|[\w-]+\.(test|example|invalid))(?=[:/?#'\"`\s)]|$)", re.I)   # an address that a test may use, and the app has no use for
 ODD = re.compile("[\x00-\x08\x0b-\x1f\x7f\x85\u2028\u2029]")   # what some programs take for the end of a line and others do not
 ACTIVE = r"<(script|iframe|img|object|embed|form|link|meta|svg|style|video|audio)\b|!\[[^\]]*\]\(\s*<?(https?:|//)|\bjavascript:"   # in a page of text
+CALL = re.compile(r"(?<=[\w\])])(?:\s|/\*.*?\*/)*(?:\?\.)?(?:\s|/\*.*?\*/)*\(")   # `fetch (x)` and `fetch?.(x)` are calls too
+CALL_PY = re.compile(r"(?<=[\w\])])(?<!\bimport)(?:[^\S\n]|\\\n)+\(")
 LONG_LINE = 2_000   # nobody reads it, so nobody can have checked it
 
 
@@ -95,6 +97,9 @@ def danger(files: list) -> list:
             if re.search(ACTIVE if name.lower().endswith(".md") else ADDRESS, "\n".join(lines), re.I):
                 out.setdefault("sends something out, or calls a new address", []).append(name)
             continue
+        old = f.get("previous_filename") or ""
+        if old and not f.get("changes") and (WORDS.search(old) or TEST.search(old) or not ORDINARY.search(old)) and not TEST.search(name):
+            out.setdefault("makes code of a file that was text or a test", []).append(name)
         if patch is None:
             if f.get("status") != "renamed" or f.get("changes"):
                 out.setdefault("holds a file whose lines cannot be read", []).append(name)
@@ -105,6 +110,7 @@ def danger(files: list) -> list:
         text = "\n".join(added)
         if TEST.search(name):
             text = MADE_UP.sub("//localhost", text)
+        text = f"{text}\n{(CALL_PY if name.lower().endswith('.py') else CALL).sub('(', text)}"
         for what, pattern in DOES.items():
             if (what in IN_TESTS if TEST_FILE.search(name) else not (TEST.search(name) and "with the tests" in what)) and pattern.search(text):
                 out.setdefault(what, []).append(name)
@@ -213,7 +219,7 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
     """`root` is a clean checkout of the base, with the token. The only thing that comes from the agent is a patch and three strings."""
     n = kept["n"]
     answer = guard.answer_of(folder / "fix.json", {
-        "title": lambda x: isinstance(x, str) and 0 < len(x.strip()) <= 100 and "\n" not in x, "text": guard.words_ok,
+        "title": lambda x: isinstance(x, str) and 0 < len(x.strip()) <= 100 and x.isprintable(), "text": guard.words_ok,
         "tests": lambda x: isinstance(x, list) and all(isinstance(y, str) and len(y) < 300 for y in x), "run": guard.maybe(guard.words_ok),
         "shows": guard.maybe(guard.words_ok), "stop": guard.maybe(guard.words_ok)})
     title, text = (guard.clean(answer[k], t.code) for k in ("title", "text"))

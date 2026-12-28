@@ -382,7 +382,9 @@ def clean(text: str, repo: str) -> str:
     text = re.sub(r"<(?=/?[a-z!])", "&lt;", text, flags=re.I)
     ours = re.compile(r"https://github\.com/" + re.escape(repo) + r"(?![\w.-])[\w./#?=&%-]*", re.I)
     text = re.sub(r"(?:https?:|[\\/]{2}|\bwww\.)[^\s)>\"']+", lambda m: m.group() if ours.fullmatch(m.group().rstrip("`*_,;:]")) and not re.search(r"/(?:\.|%2e){1,2}(?:[/?#]|$|%2f)", m.group(), re.I) else "‹link›", text, flags=re.I)
-    return re.sub(r"(?<!\w)@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
+    # a link that starts from this page can end in anybody's repository
+    text = re.sub(r"(\]\(\s*<?|^[ >]*\[[^\]\n]+\]:\s*<?)(?!https://github\.com/|#|‹link›)[^\s)>]+", r"\1‹link›", text, flags=re.M)
+    return re.sub(r"(?<![a-z\d])@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
 
 
 def carries(text: str, key: str) -> bool:
@@ -401,8 +403,9 @@ def keyless(out: Path, name_: str) -> list:
     """The key of the model is next to the agent. An answer that holds it, or anything shaped like a secret, does not leave the machine."""
     key, done = os.environ.get(name_, ""), []
     for path in sorted(x for x in out.rglob("*") if x.suffix in (".json", ".patch") and not x.name.endswith(".kept.json")):
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if SECRET.search(text) or carries(text, key):
+        text = "" if path.is_symlink() else path.read_text(encoding="utf-8", errors="replace")
+        # what is packed in a binary patch cannot be read here, and only a person could publish it anyway
+        if path.is_symlink() or path.suffix == ".patch" and re.search(r"^GIT binary patch", text, re.M) or SECRET.search(text) or carries(text, key):
             path.unlink()
             done.append(path.name)
     return done
@@ -430,9 +433,7 @@ def hush(out: Path, repo: str, meta: dict) -> list:
             got = None
         if isinstance(got, dict) and not isinstance(got.get("do"), str):
             got = None
-        if isinstance(got, dict) and got.get("do") == "apply" and got.get("kind") != "security":
-            continue
-        if isinstance(got, dict) and got.get("do") in SHAPES:
+        if isinstance(got, dict) and got.get("kind") != "security" and any(valid(path, flow) for flow in (True, False)):
             continue
         if isinstance(got, dict) and got.get("kind") == "security":
             got = {"do": "hold"}   # not even that it is one
@@ -474,6 +475,13 @@ def decision(path: Path, flow: bool) -> dict:
     else:
         raise Unreadable(f"{path.name}: nothing here does {do!r}. That agent has to answer again")
     return answer_of(path, {"do": lambda x: True, **shape})
+
+
+def valid(path: Path, flow: bool) -> bool:
+    try:
+        return bool(decision(path, flow))
+    except Refused:
+        return False
 
 
 def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path("."), versions: dict | None = None,

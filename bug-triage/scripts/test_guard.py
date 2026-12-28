@@ -163,6 +163,18 @@ class Reading(Base):
                 with self.assertRaises(guard.Unreadable):
                     guard.decision(Path(d) / "1.first.json", False)
 
+    def test_what_the_scan_cannot_read_does_not_leave(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "fix.patch").write_text("diff\nGIT binary patch\nliteral 3\n")
+            (Path(d) / "a.json").symlink_to("/etc/hostname")
+            self.assertEqual(guard.keyless(Path(d), "MODEL"), ["a.json", "fix.patch"])
+
+    def test_a_link_from_this_page_and_a_name_after_an_underscore(self):
+        said = guard.clean("[fix](/evil/repo) [x](../../evil/repo) _@someone_\n[a]: /evil/repo\n[ok](https://github.com/o/r/issues/2)", "o/r")
+        self.assertNotIn("evil", said)
+        self.assertNotIn("@s", said)
+        self.assertIn("(https://github.com/o/r/issues/2)", said)
+
     def test_the_key_written_another_way_is_still_the_key(self):
         key = "abcd-Efgh1-ijkl-mnop"
         import base64

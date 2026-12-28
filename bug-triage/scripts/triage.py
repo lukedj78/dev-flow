@@ -1126,6 +1126,7 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
                 " — the question is on the issue" if titles_hidden() else f" — {mine[1]['decide']}")
             rows["confirm"].append((s or ("S9" if asked else "S0"), f"{s} · {p or PRIORITY[s]} — {line}{ask}{since}" if s
                                     else f"a question — {line}{ask}{since}" if asked
+                                    else f"waits for a person — {line}{since}" if os.environ.get("GITHUB_ACTIONS") == "true"   # that page is public
                                     else f"no severity on the issue: a security report, look among the private ones — {line}{since}"))
         elif INFO in have:
             mine = t.own_comment(i["number"], kind="info")
