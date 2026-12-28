@@ -394,7 +394,8 @@ class Server(unittest.TestCase):
     def test_a_free_plan_still_gets_the_settings(self) -> None:
         cfg = {**CFG, "protections": "agent"}
         self.assertEqual(self.agent(cfg, cfg, plan=False), (3, [("PATCH", "")]))
-        self.assertEqual((self.repo["default_branch"], self.repo["delete_branch_on_merge"]), ("develop", True))
+        self.assertEqual((self.repo["default_branch"], self.repo["delete_branch_on_merge"], self.repo["allow_squash_merge"]),
+                         ("develop", True, False))
         self.assertEqual(self.agent(cfg, cfg, plan=False, default="develop", ready=True), (3, []))
 
     def test_a_check_that_cannot_start_is_never_required(self) -> None:

@@ -395,7 +395,7 @@ def settings_line(chosen: dict, root: Path) -> str | None:
 
 def git_line(meta: dict, root: Path) -> str | None:
     """Before the first code: that the choice is still open. After it: where work starts, if git-flow was chosen.
-    Silent for `free` and for a project scaffolded before the question existed."""
+    For `free` only the repository's settings, while unconfirmed. Silent for a project scaffolded before the question existed."""
     import git_flow_gate
 
     chosen = git_flow_gate.decision(meta)
@@ -406,9 +406,9 @@ def git_line(meta: dict, root: Path) -> str | None:
             return ("Git: not decided — ask git-flow or free before the scaffold "
                     "(references/stack-decisions.md §How the project uses Git)")
         return None
-    if chosen["model"] != "git-flow":
-        return None
     settings = settings_line(chosen, root)
+    if chosen["model"] != "git-flow":
+        return settings and f"Git: free. {settings}"
     dev, main = chosen.get("develop") or "develop", chosen.get("main") or "main"
     missing = git_flow_gate.missing(root)
     if missing:

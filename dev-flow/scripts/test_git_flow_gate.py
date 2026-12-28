@@ -122,7 +122,8 @@ print(json.dumps(live))
         return r.returncode, r.stdout + r.stderr
 
     def test_the_repository_is_set_up_in_one_step_and_again(self) -> None:
-        new = {"default_branch": "main", "delete_branch_on_merge": False}
+        new = {"default_branch": "main", "delete_branch_on_merge": False, "allow_merge_commit": True,
+               "allow_squash_merge": True, "allow_rebase_merge": True}
         self.assertNotEqual(self.github(new, "--apply")[0], 0)  # nothing chosen yet
         self.decide("--model", "git-flow", "--user-said", "git flow", "--protections", "agent")
         self.assertEqual(self.github(new)[0], 1)  # only reads
@@ -134,7 +135,8 @@ print(json.dumps(live))
         for part in ("gh api -X PATCH repos/o/r", "-f default_branch=develop", "-F delete_branch_on_merge=true"):
             self.assertIn(part, out)
         self.assertEqual(self.github(new, "--apply")[0], 0)
-        self.assertEqual((self.live["default_branch"], self.live["delete_branch_on_merge"]), ("develop", True))
+        self.assertEqual((self.live["default_branch"], self.live["delete_branch_on_merge"], self.live["allow_squash_merge"]),
+                         ("develop", True, False))
         self.assertEqual(self.meta()["stack_config"]["git_flow"]["repository"]["name"], "o/r")
         self.assertEqual((self.github(self.live, "--apply")[0], self.live["writes"]), (0, 1))  # again: nothing to write
 
@@ -143,10 +145,11 @@ print(json.dumps(live))
         code, out = self.github({"default_branch": "main"}, "--apply")
         self.assertEqual((code, "gh api -X PATCH" in out, "writes" in self.live), (2, True, False))
 
-    def test_free_changes_nothing(self) -> None:
+    def test_free_only_deletes_merged_branches(self) -> None:
         self.decide("--model", "free", "--user-said", "liberi")
-        self.assertEqual(self.github({"default_branch": "main"}, "--apply")[0], 0)
-        self.assertNotIn("writes", self.live)
+        self.assertEqual(self.github({"default_branch": "main", "allow_squash_merge": True}, "--apply")[0], 0)
+        self.assertEqual((self.live["default_branch"], self.live["allow_squash_merge"],
+                          self.live["delete_branch_on_merge"]), ("main", True, True))
 
     def test_a_free_plan_is_recorded_without_being_asked(self) -> None:
         self.decide("--model", "git-flow", "--user-said", "git flow", "--protections", "agent")
@@ -161,7 +164,7 @@ print(json.dumps(live))
     def test_the_settings_are_the_same_in_both_scripts(self) -> None:
         text = (HERE.parents[1] / "git-flow/scripts/gitflow.py").read_text()
         self.assertEqual(ast.literal_eval(text.split("\nSETTINGS = ")[1].split("}")[0] + "}"),
-                         git_flow.SETTINGS)
+                         git_flow.SETTINGS["git-flow"])
 
     def test_free_does_not_switch_off_an_installed_git_flow(self) -> None:
         self.install()
