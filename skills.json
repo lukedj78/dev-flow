@@ -625,7 +625,7 @@
         "test_setup_primitives_guard.py",
         "test_templates.py"
       ],
-      "skill_md_lines": 1412,
+      "skill_md_lines": 1416,
       "bundle": "dist/design-md-to-app.skill"
     },
     {
@@ -840,11 +840,13 @@
       "references": [
         "artifacts.md",
         "contracts.md",
+        "from-style.md",
         "measure.md",
         "requirements.md",
         "review.md"
       ],
       "scripts": [
+        "adopt_style.py",
         "analyze.py",
         "collect.py",
         "extract.js",
@@ -857,12 +859,13 @@
         "render_guide.py",
         "render_media.py",
         "run_log.py",
+        "test_adopt_style.py",
         "test_analyze.py",
         "test_render.py",
         "verify.py",
         "verify_page.js"
       ],
-      "skill_md_lines": 368,
+      "skill_md_lines": 376,
       "bundle": "dist/url-to-design-md.skill"
     },
     {

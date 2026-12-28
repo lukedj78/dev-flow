@@ -86,6 +86,23 @@ def reject_if_not_design_md(frontmatter: dict[str, Any], path: Path) -> None:
     raise SystemExit(2)
 
 
+def reject_if_style_export(frontmatter: dict[str, Any], body: str, path: Path) -> None:
+    """Refuse a Refero Styles export nobody has adapted yet.
+
+    It has no frontmatter, so it would pass as a body-only DESIGN.md: a warning, exit 0, and a real
+    brand's name, proprietary fonts and unchecked contrasts would go straight into the app.
+    """
+    if frontmatter:
+        return
+    if re.search(r"^# .+ — Style Reference\s*$", body, re.M) and re.search(r"^## Tokens — ", body, re.M):
+        sys.stderr.write(
+            f"{path}: this is a Refero Styles export, not a DESIGN.md of this project.\n"
+            "  It describes somebody else's brand, in tables this parser does not read as tokens.\n"
+            "  Adapt it first: url-to-design-md/references/from-style.md\n"
+        )
+        raise SystemExit(2)
+
+
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     """Split YAML frontmatter from markdown body. Body may be empty."""
     m = FRONTMATTER_RE.match(text)
@@ -207,6 +224,7 @@ def main(argv: list[str]) -> int:
     body_sections, body_warnings = parse_body_sections(body)
     warnings: list[str] = list(body_warnings)
     reject_if_not_design_md(frontmatter, path)
+    reject_if_style_export(frontmatter, body, path)
     resolved_components = resolve_components(frontmatter, warnings)
     if not (DESIGN_TOKEN_KEYS & set(frontmatter or {})):
         warnings.append(

@@ -333,3 +333,8 @@ deduplicates the furniture — in an app the sidebar *is* the product.
 **D4 — A review questionnaire** (`references/review.md`) sits between the guide and the DESIGN.md.
 The source has no such step because its output is the guide itself; ours feeds a build, and a value
 that is about to become code is worth a question first.
+
+**D5 — A second entrance, from a ready-made style.** `references/from-style.md` starts from a Refero
+Styles export instead of a page. R2–R8 do not apply to it: nothing is measured and no guide is built.
+What stays is R1 (no copied assets, no brand), the divergence record, and the check with the
+consumer's own parser. The user chose this over a separate skill on 2026-12-28.

@@ -1,6 +1,6 @@
 ---
 name: url-to-design-md
-description: 'Measure a live website or a signed-in web app and turn it into a DESIGN.md (Google design.md spec) plus shadcn theme, a visual review page and social slides. Reads COMPUTED styles from the rendered DOM — colour roles with usage share, the type scale at two viewports, spacing grid, radii, shadows, motion, components and states — never the authored stylesheet, so it works on Tailwind and CSS-in-JS. Use when the user hands over a URL and wants to start a project from an existing design: "parti da questo sito", "estrai il design system da <url>", "rifacciamo questo sito", "measure this app''s design". Produces a review page with the decisions the measurement could not settle, then writes `.workflow/DESIGN.md` only after the user approves. Not for: Figma (use `figma-to-design-md`), raster images (use `image-to-design-md`), building the app (use `design-md-to-app` after), one page from a screenshot (use `screenshot-to-page`).'
+description: 'Measure a live website or a signed-in web app and turn it into a DESIGN.md (Google design.md spec) plus shadcn theme, a visual review page and social slides. Reads COMPUTED styles from the rendered DOM — colour roles with usage share, the type scale at two viewports, spacing grid, radii, shadows, motion, components and states — never the authored stylesheet, so it works on Tailwind and CSS-in-JS. Also adapts a ready-made Refero Styles DESIGN.md: brand, fonts and contrast fixed. Use when the user hands over a URL or a Refero style and wants to start a project from an existing design: "parti da questo sito", "estrai il design system da <url>", "parti da questo stile Refero". Produces a review page with the decisions the measurement could not settle, then writes `.workflow/DESIGN.md` only after the user approves. Not for: Figma (use `figma-to-design-md`), raster images (use `image-to-design-md`), building the app (use `design-md-to-app` after), one page from a screenshot (use `screenshot-to-page`).'
 ---
 
 # URL → brand guide → DESIGN.md
@@ -19,6 +19,11 @@ entrances.
 
 The third entrance to `DESIGN.md`, beside `figma-to-design-md` and `image-to-design-md`. The exit is
 identical, so nothing downstream changes: `wireframe-canvas` → `design-md-to-app`.
+
+**A Refero style is the other entrance, and it does not follow the steps below.** When the user
+brings a DESIGN.md downloaded from styles.refero.design, or a link to one of its pages, read
+`references/from-style.md` and follow that instead. Nothing is measured there, and the file it
+writes says so.
 
 ## Why this exists, in one measurement
 
@@ -347,6 +352,7 @@ schema. Key facts:
   two of the thirteen pages simply absent.
 - `references/measure.md` — what to measure, and the trap behind each correction
 - `references/review.md` — the questionnaire: the derived questions, the pictures, the skip
+- `references/from-style.md` — the other entrance: from a Refero style to our DESIGN.md
 - `references/artifacts.md` — the guide, the slides, and why the video is deferred
 - `references/contracts.md` — the dev-flow contract (vendored, byte-identical)
 
@@ -364,5 +370,7 @@ schema. Key facts:
 - `scripts/images.py` — prompts, the three image modes, WebP
 - `scripts/run_log.py` — what was read, assumed, and could not be seen
 - `scripts/make_design_md.py` — the DESIGN.md and the divergence record
+- `scripts/adopt_style.py` — a Refero export → DESIGN.md, record and preview (`read`, `build`, `accept`)
+- `scripts/test_adopt_style.py` — the refusals of that entrance, on a made-up export
 - `scripts/test_analyze.py` — 54 tests against a page whose true values are written down
 - `scripts/test_render.py` — 30 tests on the guide and the gate
