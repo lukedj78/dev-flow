@@ -6,13 +6,15 @@
     pre-push          git hook: refuse a push to a long-lived branch
     hook              Claude Code PreToolUse hook: refuse the shortcuts before they run
     audit             what the gate cannot see: untagged releases, missing back-merges, stale branches
-    protect           print the GitHub rulesets; --apply creates or updates them (an agent adds --agent, and only
-                      where the project's config says the user gave it that step)
+    protect           print the GitHub rulesets; --apply sets the repository settings and creates or updates the
+                      rulesets, and can be run again (an agent adds --agent, and only where the project's config
+                      says the user gave it that step)
     enforceable       before the setup: can GitHub enforce rules on this repository at all? (works anywhere)
     ready             may this pull request be merged? The only stop left where GitHub cannot enforce the rules
-    verify            read the rulesets back from GitHub and say whether the flow is really enforced
+    verify            read the settings and the rulesets back from GitHub and say whether the flow is really enforced
 
-Exit codes: 0 allowed / clean, 1 refused / findings, 2 usage or could-not-check (also "block" for a hook).
+Exit codes: 0 allowed / clean, 1 refused / findings, 2 usage or could-not-check (also "block" for a hook),
+3 (protect, verify) the settings are in place and this plan has no rulesets: a private repository on the free plan.
 A check that could not run is never reported as a pass. Python 3.9+, standard library only.
 """
 from __future__ import annotations
@@ -40,7 +42,6 @@ DEFAULTS = {
     "approvals": 1,
     "stale_days": 30,
     "protections": "user",  # who turns the rulesets on: the user, or an agent the user gave this step to
-    "auto_delete": False,  # GitHub deletes a merged branch by itself; setup turns it on, an older config stays without
 }
 PROJECT_DIR = ".github/git-flow"
 SCRIPT = f"{PROJECT_DIR}/gitflow.py"
@@ -48,6 +49,10 @@ CONFIG = f"{PROJECT_DIR}/config.json"
 WORKFLOW = ".github/workflows/git-flow.yml"
 ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status posted by hand
 RULESET = "git-flow: "
+# On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
+# repository is created and this file is not in it yet.
+SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
+            "allow_rebase_merge": False}
 SEMVER = r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
 BEGIN, END = "<!-- BEGIN:git-flow -->", "<!-- END:git-flow -->"
 
@@ -500,17 +505,20 @@ def compare(want: list[dict], have: list[dict]) -> list[str]:
 
 
 def verify(repo: str, cfg: dict) -> list[str]:
+    """What is not as it must be. NotOnThisPlan only when everything the plan offers is in place."""
     info = gh(f"repos/{repo}")
-    have = [gh(f"repos/{repo}/rulesets/{r['id']}") for r in gh(f"repos/{repo}/rulesets?per_page=100")]
-    out = compare(rulesets(cfg), have)
+    out = [f"repository setting {k} is {info.get(k, 'not visible to this token')}, not {v}: `protect --apply` sets it"
+           for k, v in settings(repo, cfg).items()]
     if info.get("default_branch") != cfg["develop"]:
-        out.append(f"default branch is {info.get('default_branch')}, not {cfg['develop']}: new pull requests point "
-                   f"at the wrong base and 'Closes #n' does nothing on {cfg['develop']}")
-    if info.get("allow_merge_commit") is False:
-        out.append("merge commits are disabled in the repository settings: nothing could be merged")
-    if cfg.get("auto_delete") and info.get("delete_branch_on_merge") is False:
-        out.append("GitHub does not delete merged branches by itself: gh api -X PATCH "
-                   f"repos/{repo} -F delete_branch_on_merge=true")
+        out.append(f"with {info.get('default_branch')} as default branch, new pull requests point at the wrong base and "
+                   f"'Closes #n' does nothing on {cfg['develop']}")
+    try:
+        have = [gh(f"repos/{repo}/rulesets/{r['id']}") for r in gh(f"repos/{repo}/rulesets?per_page=100")]
+    except NotOnThisPlan:
+        if out:
+            return out
+        raise
+    out += compare(rulesets(cfg), have)
     state = gate_state(repo)
     if state != "ran":
         out.append("the gate has not run on a pull request yet: open the throwaway one, then verify again"
@@ -593,7 +601,8 @@ def agent_refusals(repo: str, cfg: dict) -> list[str]:
     """Why an agent may not turn the protections on. The user's yes covers the rules as merged, once and again after a
     reviewed change that tightens them; it does not cover loosening, or undoing what a person changed by hand."""
     if cfg.get("protections") != "agent":
-        return [f"{CONFIG} does not give this step to an agent: the user runs `protect --apply`."]
+        return [f"{CONFIG} does not give this step to an agent: the user runs this line, safe to run "
+                f"again:\n\n{handover(repo, cfg)}\n"]
     no, dev = [], cfg["develop"]
     info = gh(f"repos/{repo}")
     if info.get("default_branch") not in (cfg["main"], dev):
@@ -606,7 +615,11 @@ def agent_refusals(repo: str, cfg: dict) -> list[str]:
     if {**DEFAULTS, **json.loads(base64.b64decode(there["content"]))} != cfg:
         no.append(f"{CONFIG} here is not the one on {dev}: only merged rules are applied.")
     ours = {w["name"]: w for w in rulesets(cfg)}
-    for r in gh(f"repos/{repo}/rulesets?per_page=100"):
+    try:
+        there_now = gh(f"repos/{repo}/rulesets?per_page=100")
+    except NotOnThisPlan:
+        there_now = []  # only the repository settings are left to apply
+    for r in there_now:
         if r["name"] not in ours:
             continue
         live = gh(f"repos/{repo}/rulesets/{r['id']}")
@@ -645,29 +658,23 @@ def after_merge(repo: str, number: int, cfg: dict) -> str:
 
 
 def handover(repo: str, cfg: dict) -> str:
-    """The commands for the user, whole: they may have no clone of the project on their computer."""
-    name = repo.rsplit("/", 1)[-1]
-    auto = " -F delete_branch_on_merge=true" if cfg.get("auto_delete") else ""
-    return (f"gh api -X PATCH repos/{repo} -f default_branch={cfg['develop']}{auto}\n"
-            f"gh repo clone {repo} {name}-protect -- -b {cfg['develop']}\n"
-            f"cd {name}-protect\n"
-            f"python3 {SCRIPT} protect --repo {repo} --apply")
+    """One line for the user, whole: no clone needed beforehand, and safe to paste again."""
+    return (f'd=$(mktemp -d) && gh repo clone {repo} "$d" -- -q -b {cfg["develop"]} && '
+            f'python3 "$d/{SCRIPT}" protect --repo {repo} --apply')
 
 
-def settings(repo: str, cfg: dict) -> list[str]:
-    """The two repository settings the flow needs, written only when they differ."""
-    info, want = gh(f"repos/{repo}"), {"default_branch": cfg["develop"]}
-    if cfg.get("auto_delete"):
-        want["delete_branch_on_merge"] = True
-    want = {k: v for k, v in want.items() if info.get(k) != v}
-    if want:
-        gh(f"repos/{repo}", "PATCH", want)
-    return [f"{k}: {v}" for k, v in want.items()]
+def settings(repo: str, cfg: dict) -> dict:
+    """The repository settings that are not yet as the flow needs them: {name: wanted}."""
+    info = gh(f"repos/{repo}")
+    return {k: v for k, v in {"default_branch": cfg["develop"], **SETTINGS}.items() if info.get(k) != v}
 
 
 def protect(repo: str, cfg: dict) -> list[str]:
+    done, change = [], settings(repo, cfg)
+    if change:  # first: the settings work on every plan, the rulesets do not
+        gh(f"repos/{repo}", "PATCH", change)
+        print("\n".join(f"✓ {k}: {v}" for k, v in change.items()))
     live = {r["name"]: r["id"] for r in gh(f"repos/{repo}/rulesets?per_page=100")}
-    done = []
     for w in rulesets(cfg):
         if w["name"] in live:
             gh(f"repos/{repo}/rulesets/{live[w['name']]}", "PUT", w)
@@ -840,7 +847,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "setup":
             cfg = {**DEFAULTS, "main": a.main, "develop": a.develop, "approvals": a.approvals,
-                   "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check, "auto_delete": True, **chosen(a.root, a.user_said, a.protections)}
+                   "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check, **chosen(a.root, a.user_said, a.protections)}
             for n in setup(a.root, cfg, a.owners, Path(__file__).resolve().parent.parent / "assets"):
                 print(f"• {n}")
             return 0
@@ -880,7 +887,7 @@ def main(argv: list[str] | None = None) -> int:
             if no:
                 return report(no, "")
             try:
-                for name in [*(settings(a.repo, cfg) if a.agent else []), *protect(a.repo, cfg)]:
+                for name in protect(a.repo, cfg):
                     print(f"✓ {name}")
             except CannotCheck as e:
                 if not a.agent or isinstance(e, NotOnThisPlan):
@@ -889,6 +896,9 @@ def main(argv: list[str] | None = None) -> int:
                       f"give the user these commands, then run `verify`:\n\n{handover(a.repo, cfg)}", file=sys.stderr)
                 return 2
         return report(verify(a.repo, cfg), "enforced by GitHub, with no bypass")
+    except NotOnThisPlan as e:
+        print(f"settings in place, rules not available: {e}", file=sys.stderr)
+        return 3  # not a failure: everything this plan offers is on
     except (CannotCheck, ValueError, KeyError) as e:
         print(f"NOT CHECKED: {e}", file=sys.stderr)
         return 2

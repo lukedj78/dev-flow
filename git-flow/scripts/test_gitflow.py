@@ -345,20 +345,23 @@ class Server(unittest.TestCase):
                 self.assertTrue(gf.compare(gf.rulesets(CFG), live))
 
     def agent(self, cfg: dict, merged: dict | None = None, default: str = "main", change=None,
-              private: bool = True, ran: str | None = "failure") -> tuple[int, list]:
+              private: bool = True, ran: str | None = "failure", ready: bool = False, plan: bool = True) -> tuple[int, list]:
         """`protect --apply --agent` against an in-memory GitHub: the exit code and the writes."""
         live = {} if change is None else {i: r for i, r in enumerate(copy.deepcopy(gf.rulesets(cfg)))}
         if change:
             change(live)
-        repo, writes = {"default_branch": default, "private": private}, []
+        repo, writes = {"default_branch": default, "private": private, **(gf.SETTINGS if ready else {})}, []
         flow = (Path(gf.__file__).resolve().parent.parent / "assets" / "git-flow.yml").read_text()
 
         def gh(path: str, method: str = "GET", body: dict | None = None):
             tail = path[len("repos/o/r"):]
+            if not plan and tail.startswith("/rulesets"):
+                raise gf.NotOnThisPlan("CONVENTION")
             if method != "GET":
                 writes.append((method, tail))
                 if method == "PATCH":
                     repo.update(body)
+                    self.repo = repo
                 else:
                     live[int(tail.rsplit("/", 1)[1]) if method == "PUT" else len(live) + 100] = body
                 return None
@@ -385,10 +388,15 @@ class Server(unittest.TestCase):
         code, writes = self.agent(cfg, cfg)
         self.assertEqual(code, 0)
         self.assertEqual([m for m, _ in writes], ["PATCH"] + ["POST"] * 5)
-        auto = {**cfg, "auto_delete": True}
-        self.assertEqual(self.agent(auto, auto, default="develop")[1][0], ("PATCH", ""))  # merged branches go by themselves
-        code, writes = self.agent(cfg, cfg, default="develop", change=lambda live: live.pop(1))
+        code, writes = self.agent(cfg, cfg, default="develop", change=lambda live: live.pop(1), ready=True)
         self.assertEqual((code, [m for m, _ in writes].count("POST"), ("PATCH", "") in writes), (0, 1, False))
+
+    def test_a_free_plan_still_gets_the_settings(self) -> None:
+        cfg = {**CFG, "protections": "agent"}
+        self.assertEqual(self.agent(cfg, cfg, plan=False), (3, [("PATCH", "")]))
+        self.assertEqual((self.repo["default_branch"], self.repo["delete_branch_on_merge"], self.repo["allow_squash_merge"]),
+                         ("develop", True, False))
+        self.assertEqual(self.agent(cfg, cfg, plan=False, default="develop", ready=True), (3, []))
 
     def test_a_check_that_cannot_start_is_never_required(self) -> None:
         cfg = {**CFG, "protections": "agent"}
@@ -407,7 +415,7 @@ class Server(unittest.TestCase):
                 mock.patch.object(gf, "unpassable", lambda *_: []), \
                 contextlib.redirect_stderr(err):
             self.assertEqual(gf.main(["protect", "--repo", "o/shop", "--apply", "--agent"]), 2)
-        for part in ("default_branch=develop", "gh repo clone o/shop", "protect --repo o/shop --apply"):
+        for part in ("mktemp -d", "gh repo clone o/shop", "protect --repo o/shop --apply"):
             self.assertIn(part, err.getvalue())
 
     def test_a_private_repository_on_a_free_plan_is_named_as_a_convention(self) -> None:
@@ -418,7 +426,7 @@ class Server(unittest.TestCase):
                 mock.patch.object(gf, "unpassable", lambda *_: []), \
                 mock.patch.object(gf.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, body, "403")), \
                 contextlib.redirect_stderr(err):
-            self.assertEqual(gf.main(["protect", "--repo", "o/r", "--apply", "--agent"]), 2)
+            self.assertEqual(gf.main(["protect", "--repo", "o/r", "--apply", "--agent"]), 3)
         self.assertIn("CONVENTION", err.getvalue())
         self.assertNotIn("gh repo clone", err.getvalue())  # the user's commands would fail the same way
 
