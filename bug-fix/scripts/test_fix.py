@@ -109,10 +109,11 @@ class Proof(unittest.TestCase):
                     "test_calc.py": "from calc import add\nassert add(1, 2, 0) == 3, 'wrong sum'\n"})
         with self.assertRaisesRegex(tr.Refused, "a line of the test"):
             self.prove()
-        said = ("  4|   expect(add(1, 2)).toBe(3)", "> 5 | test('adds two numbers'", "____ test_adds ____", "FAILED t.py::test_adds")
-        self.write({"test_calc.py": "from calc import add\ntry:\n    add(1, 2, 0)\nexcept TypeError:\n"
+        said = ("  4|   expect(add(1, 2)).toBe(3)", "> 5 | test('adds two numbers'", "____ test_adds ____", "FAILED t.py::test_adds",
+                "    calc.test.mjs:3:1 › adds two numbers ────", "Adds it all")
+        self.write({"test_calc.py": "'''Adds it all'''\nfrom calc import add\ntry:\n    add(1, 2, 0)\nexcept TypeError:\n"
                     f"    raise SystemExit('\\n'.join({said!r}))\n"})
-        for x in ("toBe(3)", "adds two numbers", "test_adds"):
+        for x in ("toBe(3)", "adds two numbers", "test_adds", "Adds it all"):
             with self.assertRaisesRegex(tr.Refused, "a line of the test"):
                 self.prove(x)
 
@@ -134,6 +135,13 @@ class Proof(unittest.TestCase):
         fix.fresh_base("main", tip)
         with self.assertRaisesRegex(tr.Refused, "older"):
             fix.fresh_base(old, tip)
+        mine = fix.git("rev-parse", "HEAD").strip()
+        self.sh("git", "switch", "-q", "main")
+        self.write({"other.py": "y = 1\n"})
+        self.sh("git", "switch", "-q", "fix/3-mine")
+        self.sh("git", "merge", "-q", "--no-edit", "main")
+        with self.assertRaisesRegex(tr.Refused, "older"):   # one of our own commits, from before main came in
+            fix.fresh_base(mine, fix.git("rev-parse", "main").strip())
         fix.fresh_base("main", old)   # GitHub may know an older one than ours, after a merge into the branch
         with self.assertRaisesRegex(tr.Refused, "fetch"):
             fix.fresh_base("main", "a" * 40)
@@ -346,7 +354,8 @@ class Gate(unittest.TestCase):
     def test_what_has_no_lines_is_still_a_change(self):
         self.hub.comments[9] = [c for c in self.hub.comments[9] if "proof" not in c["body"]]
         moved = {**self.hub.f("app/api/old/route.ts", 0, 0, "renamed"), "previous_filename": "app/api/pay/route.ts"}
-        for x in (moved, self.hub.f("lib/engine.wasm", 0, 0), self.hub.f("requirements.txt", 1, 1)):
+        for x in (moved, self.hub.f("lib/engine.wasm", 0, 0), self.hub.f("requirements.txt", 1, 1),
+                  self.hub.f("requirements/base.txt", 1, 1)):
             self.hub.files = [x]
             self.expect("fix", "no proof")
         self.hub.files = [self.hub.f("public/robots.txt", 1, 1), self.hub.f("public/a.woff2", 0, 0)]
