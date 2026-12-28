@@ -1,6 +1,6 @@
 # write-tests → component (Vitest + React Testing Library)
 
-Components live at `components/<group>/<name>.tsx` (e.g., `components/site/site-top-nav.tsx`). Their tests use Vitest + RTL with `userEvent` for interactions. Tests run in `jsdom`, not a real browser — anything that depends on real DOM measurement (canvas, intersection observer, ResizeObserver) needs explicit mocks.
+Shared components live at `components/shared/<domain>/<name>.tsx` (e.g., `components/shared/site/site-top-nav.tsx`). Their tests use Vitest + RTL with `userEvent` for interactions. Tests run in `jsdom`, not a real browser — anything that depends on real DOM measurement (canvas, intersection observer, ResizeObserver) needs explicit mocks.
 
 > **One consequence of jsdom worth knowing before anyone reads the Vitest 5 changelog and panics.** The
 > DOM matchers here come from `@testing-library/jest-dom/vitest`, which `vitest.setup.ts` registers
@@ -142,7 +142,7 @@ expect(await screen.findByText("Foo")).toBeInTheDocument();
 ### Component that uses a Context provider
 
 ```typescript
-import { ThemeProvider } from "@/components/site/theme-provider";
+import { ThemeProvider } from "@/components/theme/theme-provider";
 
 function renderWithTheme(ui: React.ReactElement) {
   return render(

@@ -9,8 +9,9 @@ The Next.js App Router 2026 convention this skill enforces:
 | Path | What lives here |
 |---|---|
 | `components/ui/` | shadcn primitives. **Untouched** after `add --all` except for `cva` variant customization per DESIGN.md `components` block. |
-| `components/<group>/` | **Cross-route shared** components. Layout shells (`app-shell`, `site-top-nav`, `wordmark-footer`), brand components, business components reused on 2+ routes. Group by domain: `components/site/`, `components/marketing/`, `components/forms/`. |
-| `app/<route>/_components/` | **Page-scoped**. Sections unique to ONE route, NOT reused. The `_` prefix is a Next.js privacy marker. |
+| `components/shared/<domain>/` | **Cross-route shared** components. The site shell (`components/shared/site/`: `site-top-nav`, `wordmark-footer`) and business components used on 3+ pages in different route groups, one folder per business domain (`post/`, `user/`, `billing/`). |
+| `components/theme/` | `ThemeProvider` and `ModeToggle`. |
+| `app/<route>/_components/` | **Page-scoped**. Sections of ONE route. `app/(<group>)/_components/` holds what 3+ pages of one route group share. The `_` prefix is a Next.js privacy marker. |
 | `lib/server/<domain>.ts` | **Server actions** for a domain (`practices.ts`, `clients.ts`, `transfers.ts`). Always start with `"use server";`. |
 | `lib/queries/<domain>.ts` | **Server-side reads** (separate from actions for clarity). Async functions called from RSC. |
 | `lib/db/` | Drizzle (or equivalent) schema + connection — owned by `module-add db`. |
@@ -20,14 +21,14 @@ The Next.js App Router 2026 convention this skill enforces:
 
 ### Key rules
 
-- **Cross-route shared components do NOT go in `app/_components/`.** The `_` is a routing concern, not a "shared" marker. If a component is used on 2+ routes, it goes in `components/<group>/`.
+- **Cross-route shared components do NOT go in `app/_components/`.** The `_` is a routing concern, not a "shared" marker. A component used on 3+ pages of one route group goes in that group's `_components/`; across groups, in `components/shared/<domain>/`.
 - **Server actions do NOT go in `app/`.** They belong in `lib/server/<domain>.ts` so they can be imported from any route or component without circular imports.
 - **One file per business domain in `lib/server/`** — `practices.ts`, not `practice-actions.ts`. The folder is the namespace; don't repeat it in the filename.
-- **Group components by domain**, not by visual type. `components/site/` for layout shells, `components/forms/` for form pieces, `components/marketing/` for landing-only blocks. Never have a flat 30+ files in `components/`.
+- **Group shared components by business domain**, not by visual type: `components/shared/billing/`, not `components/cards/`. Never have a flat 30+ files in `components/`.
 
 ### Promotion rule
 
-When `screenshot-to-page` builds a new route and notices it's reusing a component from another route, it **promotes** it: move from `app/<route>/_components/` to `components/<group>/`, update imports.
+**Rule of Three.** A component stays in `app/<route>/_components/` until its third use. When `screenshot-to-page` notices a pattern another route already has, it proposes `promote-component`, which counts the uses, moves the file and updates the imports.
 
 ## Server actions
 
@@ -102,7 +103,7 @@ pnpm add next-themes
 ```
 
 ```tsx
-// components/site/theme-provider.tsx
+// components/theme/theme-provider.tsx
 "use client";
 import { ThemeProvider as NextThemesProvider } from "next-themes";
 export function ThemeProvider(props: React.ComponentProps<typeof NextThemesProvider>) {
@@ -124,7 +125,7 @@ export function ThemeProvider(props: React.ComponentProps<typeof NextThemesProvi
 ### Toggle component
 
 ```tsx
-// components/site/mode-toggle.tsx
+// components/theme/mode-toggle.tsx
 "use client";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -249,7 +250,7 @@ When generating a new project's showcase, extract candidates from `PRD.md` (user
 
 ## Site-shell components
 
-`design-md-to-app` produces 5 site-shell components in `components/<group>/` (typically `components/site/`):
+`design-md-to-app` produces 5 site-shell components in `components/shared/site/`:
 
 | Component | Purpose |
 |---|---|

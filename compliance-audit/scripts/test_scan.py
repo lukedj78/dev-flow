@@ -3,6 +3,7 @@
 evaluate() is pure (dict in, list out) so we test the risk logic without a
 filesystem. scan() is the I/O layer and is exercised by the smoke test.
 """
+import re
 import unittest
 
 from scan import evaluate, scan
@@ -174,6 +175,23 @@ class TestScanSmoke(unittest.TestCase):
             nm.mkdir(parents=True)
             (nm / "index.ts").write_text('betterAuth()')
             self.assertFalse(scan(root)["has_auth"])
+
+
+class RegisterIsOne(unittest.TestCase):
+    """The table, the checklist and every "R1–Rn" say the same risks. The SKILL.md called its twelve
+    risks "11-point" until 2026-12-28: R12 was added and the number was not."""
+
+    def test_table_checklist_and_ranges_agree(self):
+        skill = Path(__file__).resolve().parents[1]
+        text = (skill / "SKILL.md").read_text(encoding="utf-8")
+        checklist = (skill / "references" / "gdpr-ai-act-checklist.md").read_text(encoding="utf-8")
+        table = re.findall(r"^\| \*\*R(\d+)\*\* \|", text, re.M)
+        self.assertEqual(table, [str(n) for n in range(1, len(table) + 1)])
+        self.assertEqual(table, re.findall(r"^## R(\d+)\b", checklist, re.M))
+        scan_py = (skill / "scripts" / "scan.py").read_text(encoding="utf-8")
+        ranges = re.findall(r"R1[–-]R(\d+)", text + checklist + scan_py)
+        self.assertTrue(ranges)
+        self.assertEqual(set(ranges), {table[-1]})
 
 
 if __name__ == "__main__":
