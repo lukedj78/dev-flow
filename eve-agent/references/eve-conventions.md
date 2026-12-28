@@ -221,19 +221,41 @@ export name. Don't re-implement what the harness gives you.
 ## Sandbox backend — don't spin up a VM you don't use
 
 The sandbox only matters for tools that run **shell / file / code** work. An agent that answers
-purely from its own `defineTool` `execute` (app-runtime data, API calls) never touches the sandbox
-— so a real provider (`VercelSandbox` / `DockerSandbox`) is pure startup cost and
-infra for nothing. In that case pin `JustBashSandbox`, which satisfies the interface without a VM or
-Docker:
+purely from its own `defineTool` `execute` (app-runtime data, API calls) never touches it.
+**`defaultTools: false` does not switch it off**: with no `agent/sandbox.ts`, `eve build` still prepares the
+default one, and on a machine with Docker (every GitHub `ubuntu` runner) that means pulling
+`ghcr.io/vercel/eve:<tag>` at every build. When the registry refuses, the build fails, in CI and in any
+deploy that builds beside a Docker daemon (measured on eve 1.29.0, 2026-12-28: `error from registry: denied`).
+
+So an agent with no shell, no file tools, no skills and no attachments declares that it has none:
 
 ```ts
 // agent/sandbox.ts
 import { defineSandbox } from "eve/sandbox";
-import { defineSandbox } from "eve/sandbox";
-import { JustBashSandbox } from "eve/sandbox/just-bash";
-export const environment = JustBashSandbox.environment();          // 0.64 form: export the environment…
-export default defineSandbox(() => environment.open());            // …and open it in the selector. No VM.
+import { defineSandboxProvider } from "eve/sandbox/provider";
+
+// No tool here needs a shell or files, so nothing is prepared or downloaded at build time.
+const refuse = async (): Promise<never> => {
+  throw new Error("This agent has no sandbox. A tool that needs one has to choose a real provider in agent/sandbox.ts.");
+};
+
+const NoSandbox = defineSandboxProvider({
+  name: "none",
+  environment: () => ({ prepare: async () => ({}), start: refuse, resume: refuse, onSessionEnd: async () => {} }),
+});
+
+export const environment = NoSandbox.environment();
+export default defineSandbox(() => environment.open());
 ```
+
+It adds no package and fails closed: a tool that later calls `ctx.getSandbox()` gets that error instead of a
+shell nobody chose. **A message with an attached file opens the sandbox too**, so that turn fails: an agent that
+accepts files needs a provider. When files are needed but native commands are not, use `JustBashSandbox`
+(`eve/sandbox/just-bash`), with no container or VM; `eve build` needs `just-bash` installed in the app.
+
+Do not get there with `eve build --skip-sandbox-prewarm` (eve marks that output as not deployable) or by
+building the agent only when its files change: CI then stops proving that the agent builds, or the download
+comes back on exactly the pull requests that change it.
 
 **A child can share the parent's live sandbox** (0.39.0): return `parent.sandbox` from the child's
 `defineSandbox` callback and both see the same files, processes, workspace and home across sessions — the
