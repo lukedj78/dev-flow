@@ -24,7 +24,7 @@ prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
    git fetch origin && git tag -a v1.2.0 -m "v1.2.0" origin/main && git push origin v1.2.0
    ```
    `-s` instead of `-a` if the project signs tags. A pushed release tag is never moved: a wrong one costs a version.
-8. [Back-merge](#back-merge). Then delete `release/1.2.0`.
+8. [Back-merge](#back-merge). Then delete `release/1.2.0`, if GitHub has not done it at the merge.
 
 Issues: GitHub honours `Closes #n` [only on the default branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue).
 With `develop` as default, an issue closes when the work is integrated, not when it ships.
@@ -35,7 +35,7 @@ With `develop` as default, an issue closes when the work is integrated, not when
 2. If the fix is already on `develop`, take it with [cherry-pick](#cherry-pick). Otherwise write it here, with the
    test that fails without it. Only the fix: no clean-up, no dependency bump.
 3. Bump the patch version. PR → `main`, then tag `v1.2.1` as in Release step 7.
-4. [Back-merge](#back-merge): into the open release if there is one, else into `develop`. Then delete `hotfix/1.2.1`.
+4. [Back-merge](#back-merge): into the open release if there is one, else into `develop`. Then delete `hotfix/1.2.1`, if it is still there.
 
 Two hotfixes at once: whichever merges second must first bring `main` in (`git merge origin/main` on its own branch)
 and take the next number. A hotfix with a database migration: the old code must still run on the new schema, and the

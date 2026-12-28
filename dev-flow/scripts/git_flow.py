@@ -5,7 +5,9 @@
                        [--protections agent|user]                # required with git-flow
     git_flow.py decide <root> --model free --assumed "<why>"     # autonomous run: nobody to ask, listed as an assumption
     git_flow.py protections <root> --by agent|user --user-said "<their words>"   # a project that chose before this was asked
-    git_flow.py verified <root> --repo <owner/name>              # records it only when GitHub really enforces the flow
+    git_flow.py repo   <root> --repo <owner/name> [--apply]      # the GitHub repository as the choice needs it: at its
+                                                                 # creation, on an existing one, again at any time
+    git_flow.py verified <root> --repo <owner/name>              # the same as `repo` without --apply
     git_flow.py unavailable <root> --why "<private repository on a free plan>"   # GitHub cannot enforce it: a convention
     git_flow.py check  <root>                                    # exit 1 when the gate would refuse
 
@@ -16,11 +18,16 @@ first phase with code without it.
 
 `--protections` is who turns GitHub's rules on once the setup is merged: `agent` (nobody is asked again) or `user`
 (the agent hands over the command). It is part of the same question, and `show_state.py` shows it until `verified`.
+
+`repo` is the one step for GitHub's settings: the default branch, merge commits only, merged branches deleted by GitHub,
+and the rulesets once git-flow's gate is in the repository. It changes only what differs, reads it back, records it.
+Exit 0: as it must be. 1: something is missing (named). 2: no access, and it prints the line for the user.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -31,6 +38,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import git_flow_gate  # noqa: E402
 import meta_io  # noqa: E402
 
+# with git-flow, as in git-flow/scripts/gitflow.py (SETTINGS): a test keeps the two equal
+SETTINGS = {"git-flow": {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
+                         "allow_rebase_merge": False},
+            "free": {"delete_branch_on_merge": True}}
 BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 
 
@@ -76,8 +87,8 @@ def cmd_decide(a: argparse.Namespace) -> int:
     return 0
 
 
-def _update(root: Path, change) -> int:
-    """`change(protections, now)` on a project that chose git-flow."""
+def _record(root: Path, note) -> int:
+    """`note(record, now)` changes the recorded choice in place."""
     path = root / ".workflow" / "meta.json"
     if not path.is_file():
         print(f"No .workflow/meta.json at {root}", file=sys.stderr)
@@ -85,14 +96,19 @@ def _update(root: Path, change) -> int:
     now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     with meta_io.locked(path.parent):
         meta = meta_io.load_or_exit(path)
-        d = git_flow_gate.decision(meta)
-        if d.get("model") != "git-flow":
-            print("this project did not choose git-flow", file=sys.stderr)
-            return 1
-        d["protections"] = change(d.get("protections") or {}, now)
+        note(git_flow_gate.decision(meta), now)
         meta["updated_at"] = now
         meta_io.write_json(path, meta)
     return 0
+
+
+def _update(root: Path, change) -> int:
+    """`change(protections, now)` on a project that chose git-flow."""
+    path = root / ".workflow" / "meta.json"
+    if path.is_file() and git_flow_gate.decision(meta_io.load_or_exit(path)).get("model") != "git-flow":
+        print("this project did not choose git-flow", file=sys.stderr)
+        return 1
+    return _record(root, lambda d, now: d.update(protections=change(d.get("protections") or {}, now)))
 
 
 def cmd_protections(a: argparse.Namespace) -> int:
@@ -107,16 +123,92 @@ def cmd_protections(a: argparse.Namespace) -> int:
     return code
 
 
-def cmd_verified(a: argparse.Namespace) -> int:
-    script = a.root / git_flow_gate.INSTALLED[0]
-    if not script.is_file():
-        print("git-flow is not installed in this project", file=sys.stderr)
-        return 1
-    r = subprocess.run([sys.executable, "-I", str(script.resolve()), "verify", "--repo", a.repo], cwd=a.root)
+def _gh(path: str, method: str = "GET", body: dict | None = None) -> tuple[dict, str]:
+    """(answer, error). One of the two is empty."""
+    try:
+        r = subprocess.run(["gh", "api", "-X", method, path] + (["--input", "-"] if body is not None else []),
+                           input=json.dumps(body) if body is not None else None, capture_output=True, text=True)
+    except FileNotFoundError:
+        return {}, "the gh CLI is not installed"
     if r.returncode:
-        return r.returncode
-    return _update(a.root, lambda p, now: {
-        **{k: v for k, v in p.items() if k != "unavailable"}, "verified_at": now})
+        return {}, (r.stderr or r.stdout).strip()[:300] or "gh failed"
+    return (json.loads(r.stdout) if r.stdout.strip() else {}), ""
+
+
+def paste(repo: str, want: dict) -> str:
+    return f"gh api -X PATCH repos/{repo} " + " ".join(
+        f"-F {k}={str(v).lower()}" if isinstance(v, bool) else f"-f {k}={v}" for k, v in want.items()) + " --silent"
+
+
+def _settings(a: argparse.Namespace, d: dict) -> int:
+    """The settings that need nothing in the repository but its branches."""
+    want = dict(SETTINGS[d["model"]])
+    if d["model"] == "git-flow":
+        want["default_branch"] = dev = d.get("develop") or "develop"
+        _, err = _gh(f"repos/{a.repo}/branches/{dev}")
+        if err:
+            print(f"{dev} is not readable on {a.repo} ({err}). Push the first commit, then "
+                  f"git push origin origin/{d.get('main') or 'main'}:refs/heads/{dev}, and run this again", file=sys.stderr)
+            return 2
+    info, err = _gh(f"repos/{a.repo}")
+    if err:
+        print(f"NOT CHECKED: {err}", file=sys.stderr)
+        return 2
+    change = {k: v for k, v in want.items() if info.get(k) != v}
+    if change and a.apply:
+        if d["model"] == "git-flow" and (d.get("protections") or {}).get("by") != "agent":
+            print(f"the user kept this step. Their line, safe to run again:\n\n{paste(a.repo, want)}", file=sys.stderr)
+            return 2
+        _, err = _gh(f"repos/{a.repo}", "PATCH", change)
+        if err:
+            print(f"NOT APPLIED: {err}\nIf this environment may not change the repository's settings, give the user this "
+                  f"line, safe to run again, then run this without --apply:\n\n{paste(a.repo, want)}", file=sys.stderr)
+            return 2
+        info, err = _gh(f"repos/{a.repo}")  # what GitHub has now, not what was sent
+        change = {k: v for k, v in want.items() if err or info.get(k) != v}
+    for k, v in want.items():
+        print(f"✗ {k} is {info.get(k, 'not visible to this token')}, not {v}" if k in change else f"✓ {k}: {v}")
+    return 1 if change else 0
+
+
+def cmd_repo(a: argparse.Namespace) -> int:
+    path = a.root / ".workflow" / "meta.json"
+    if not path.is_file():
+        print(f"No .workflow/meta.json at {a.root}", file=sys.stderr)
+        return 2
+    d = git_flow_gate.decision(meta_io.load_or_exit(path))
+    if d.get("model") not in git_flow_gate.MODELS:
+        print("git-flow or free was not chosen yet: the settings depend on it "
+              "(references/stack-decisions.md §How the project uses Git)", file=sys.stderr)
+        return 1
+    script, seen = a.root / git_flow_gate.INSTALLED[0], {}
+    if d["model"] == "git-flow" and script.is_file():
+        run = [sys.executable, "-I", str(script.resolve())]
+        if a.apply:
+            code = subprocess.run([*run, "protect", "--repo", a.repo, "--apply", "--agent"], cwd=a.root).returncode
+            if code not in (0, 3):
+                return code
+        code = subprocess.run([*run, "verify", "--repo", a.repo], cwd=a.root).returncode
+        if code not in (0, 3):
+            return code
+        seen = {"verified_at": None} if code == 0 else {"unavailable": {"why": "private repository, free plan"}}
+    else:
+        code = _settings(a, d)
+        if code:
+            return code
+        if d["model"] == "git-flow":
+            print("settings in place. The rules come with the gate: git-flow's setup, then this command again")
+
+    def note(d: dict, now: str) -> None:
+        d["repository"] = {"name": a.repo, "checked_at": now}
+        if seen:
+            p = {k: v for k, v in (d.get("protections") or {}).items() if k not in ("verified_at", "unavailable")}
+            if "unavailable" in seen:
+                p["unavailable"] = {**seen["unavailable"], "at": now}
+            else:
+                p["verified_at"] = now
+            d["protections"] = p
+    return _record(a.root, note)
 
 
 def cmd_unavailable(a: argparse.Namespace) -> int:
@@ -160,10 +252,13 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("root", type=Path)
     u.add_argument("--why", required=True, help="why GitHub cannot enforce the rules here")
     u.set_defaults(func=cmd_unavailable)
-    v = sub.add_parser("verified")
-    v.add_argument("root", type=Path)
-    v.add_argument("--repo", required=True, help="owner/name")
-    v.set_defaults(func=cmd_verified)
+    for name in ("repo", "verified"):
+        v = sub.add_parser(name)
+        v.add_argument("root", type=Path)
+        v.add_argument("--repo", required=True, help="owner/name")
+        if name == "repo":
+            v.add_argument("--apply", action="store_true", help="change what differs; without it, only read")
+        v.set_defaults(func=cmd_repo, apply=False)
     c = sub.add_parser("check")
     c.add_argument("root", type=Path)
     c.set_defaults(func=cmd_check)
