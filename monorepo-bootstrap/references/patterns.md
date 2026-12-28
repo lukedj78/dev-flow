@@ -59,7 +59,7 @@ pnpm turbo build --filter=@<slug>/mobile
 | Root package name | `@<slug>/root` | `@daysnap/root` |
 | App packages | `@<slug>/web`, `@<slug>/mobile` | `@daysnap/web` |
 | Shared packages | `@<slug>/<noun>` | `@daysnap/shared`, `@daysnap/design`, `@daysnap/api` |
-| Path aliases | match package names | `@daysnap/shared/*` → `packages/shared/src/*` |
+| Imports from a package | its name + an `exports` entry | `@daysnap/shared/types/database` → `packages/shared/src/types/database.ts` |
 
 The slug comes from `meta.json#project_slug`. The skill enforces this — don't override.
 
@@ -110,60 +110,57 @@ Then in both apps, the same Tailwind class names work: `bg-primary`, `text-foreg
 
 ## Metro config for the mobile side
 
-Expo's Metro must explicitly know about the workspace root:
+`expo/metro-config` finds the workspace root by itself (SDK 52 and later):
 
 ```js
 // apps/mobile/metro.config.js
 const { getDefaultConfig } = require('expo/metro-config');
 const { withNativeWind } = require('nativewind/metro');
-const path = require('path');
 
-const projectRoot = __dirname;
-const workspaceRoot = path.resolve(projectRoot, '../..');
-
-const config = getDefaultConfig(projectRoot);
-config.watchFolders = [workspaceRoot];
-config.resolver.nodeModulesPaths = [
-  path.resolve(projectRoot, 'node_modules'),
-  path.resolve(workspaceRoot, 'node_modules'),
-];
-config.resolver.disableHierarchicalLookup = true;
+const config = getDefaultConfig(__dirname);
 
 module.exports = withNativeWind(config, { input: './global.css' });
 ```
 
-**Without `disableHierarchicalLookup: true`**, Metro will find React both in `apps/mobile/node_modules` and in the root `node_modules`, leading to "Invalid hook call" crashes. This is the #1 monorepo + Expo bug.
+**Never add `watchFolders`, `resolver.nodeModulesPaths`, `resolver.extraNodeModules` or
+`resolver.disableHierarchicalLookup`.** Expo asks to remove them (<https://docs.expo.dev/guides/monorepos/>), and with
+pnpm's isolated `node_modules` the last one stops the bundle: *"Unable to resolve module invariant"*. Two copies of
+React are fixed in the dependencies (one version in every `package.json`, or a root `pnpm.overrides`), not in Metro.
 
-## TypeScript path aliases
+## How an import finds its package
 
-**Not a root `tsconfig.base.json`** — `packages/typescript-config/base.json` has the aliases
-(Turborepo's own pattern: a workspace package, consumed by name, not a relative-path root file —
-see `references/structure.md` for the full rationale):
+**No `paths` and no `baseUrl` in `packages/typescript-config/base.json`.** Apps reach a package through its `exports`. A `paths` entry in that
+file cannot do it: `create-next-app` and `rn-bootstrap` give the app its own `paths` (`@/*`), and an app's
+`paths` replace the inherited ones entirely. `baseUrl` is an error in TypeScript 6 and gone in 7.
+
+Each package says what can be imported from it, in its own `package.json`:
 
 ```json
 {
-  "compilerOptions": {
-    "baseUrl": ".",
-    "paths": {
-      "@<slug>/shared/*": ["packages/shared/src/*"],
-      "@<slug>/design/*": ["packages/design/src/*"],
-      "@<slug>/api/*": ["packages/api/src/*"]
-    }
+  "name": "@<slug>/shared",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types/index.ts",
+    "./validators": "./src/validators/index.ts",
+    "./utils": "./src/utils/index.ts",
+    "./*": "./src/*.ts"
   }
 }
 ```
 
-Each `apps/*/tsconfig.json` extends `@<slug>/typescript-config/<nextjs|react-native>.json` (which
-itself extends `./base.json`); `packages/*/tsconfig.json` extends `base.json` directly. **DO NOT
-duplicate the paths in each tsconfig** — extends is enough. The consuming app also needs
-`@<slug>/typescript-config` as a `devDependency` (`workspace:*`) — without it in `package.json`,
-pnpm never symlinks the preset in and the `extends` can't resolve.
+`@<slug>/shared/types/database` resolves to `packages/shared/src/types/database.ts`. The `./*` target needs the
+`.ts`, because `exports` does not guess extensions. A folder needs its own entry pointing at its `index.ts`, and a
+`.tsx`, `.css` or `.json` file needs an explicit entry too.
+
+Each `apps/*/tsconfig.json` extends `@<slug>/typescript-config/<nextjs|react-native>.json`; `packages/*/tsconfig.json`
+extends `base.json` directly. All of them need `@<slug>/typescript-config` as a `devDependency` (`workspace:*`), or
+pnpm never links the preset and the `extends` cannot resolve.
 
 ## Common pitfalls
 
-- ❌ Two copies of React → "Invalid hook call". Fix: `disableHierarchicalLookup: true` in Metro config.
-- ❌ Two copies of Reanimated → opaque crash on launch. Fix: same — Metro config.
-- ❌ Importing from `../../packages/shared/src/types` instead of `@<slug>/shared/types` → works in TS but breaks at runtime for the mobile app. Fix: always use the path alias.
+- ❌ Two copies of React → "Invalid hook call". Fix: one version of `react` in every `package.json`; `pnpm why react` shows who brings the second.
+- ❌ Two copies of Reanimated → opaque crash on launch. Fix: same — one version.
+- ❌ Importing from `../../packages/shared/src/types` instead of `@<slug>/shared/types` → skips the package boundary. Fix: import by package name.
 - ❌ Adding a workspace dependency without updating `pnpm-workspace.yaml` — pnpm won't see it.
 - ❌ `pnpm install` from inside `apps/mobile/` instead of root — installs at app level only, breaks hoisting. Always install from root.
 - ❌ Forgetting to add `@<slug>/design` to BOTH `apps/web/package.json` AND `apps/mobile/package.json` — preset import breaks.
@@ -173,7 +170,7 @@ pnpm never symlinks the preset in and the `extends` can't resolve.
 - ✅ Run `pnpm install --recursive` from root after any package change.
 - ✅ Use `pnpm turbo dev` to run web + mobile in parallel (they don't conflict — different ports).
 - ✅ Use `pnpm --filter @<slug>/<pkg> <command>` for single-workspace operations.
-- ✅ Keep `packages/typescript-config/base.json` as the single source of paths.
+- ✅ Keep each package's `exports` as the single list of what can be imported from it.
 - ✅ When adding a new shared package, immediately add it to BOTH apps' package.json with `workspace:*`.
 
 ## DON'T

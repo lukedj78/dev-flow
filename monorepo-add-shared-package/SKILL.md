@@ -1,6 +1,6 @@
 ---
 name: monorepo-add-shared-package
-description: 'Extract logic from apps/web/ or apps/mobile/ into a new or existing shared package under packages/ in a turborepo monorepo, OR create a fresh empty shared package skeleton. Reads .workflow/meta.json with stack.framework="monorepo". Adds the package to pnpm-workspace.yaml (already covered by the wildcard), updates packages/typescript-config/base.json path aliases, registers as workspace:* in both apps. Use to "estrai questa logica in shared", "spostala in packages/shared", "create a shared @<slug>/foo package", "factor X out of the apps". Not for: scaffolding the whole monorepo (use monorepo-bootstrap), backend modules (use module-add or rn-module-add — they install into packages/api/ automatically), generating types from a backend schema (use monorepo-sync-types).'
+description: 'Extract logic from apps/web/ or apps/mobile/ into a new or existing shared package under packages/ in a turborepo monorepo, OR create a fresh empty shared package skeleton. Reads .workflow/meta.json with stack.framework="monorepo". Adds the package to pnpm-workspace.yaml (already covered by the wildcard), gives it the exports its imports need, registers it as workspace:* in the apps that use it. Use to "estrai questa logica in shared", "spostala in packages/shared", "create a shared @<slug>/foo package", "factor X out of the apps". Not for: scaffolding the whole monorepo (use monorepo-bootstrap), backend modules (use module-add or rn-module-add — they install into packages/api/ automatically), generating types from a backend schema (use monorepo-sync-types).'
 ---
 
 # monorepo-add-shared-package — factor shared logic into packages/
@@ -11,10 +11,9 @@ See `references/contracts.md` (vendored from `dev-flow`). Key facts:
 - Reads `<project-root>/.workflow/meta.json#stack.framework` — must be `"monorepo"`.
 - Requires `meta.json#phase ≥ "scaffolded"`.
 - Adds entries to:
-  - `packages/typescript-config/base.json#paths` (new alias `@<slug>/<pkg-name>/*`) — **not** a root
-    `tsconfig.base.json`, which `monorepo-bootstrap` never creates (Turborepo's official pattern
-    is a workspace package extended by name; see `monorepo-bootstrap/references/structure.md`)
-  - `apps/web/package.json#dependencies` AND `apps/mobile/package.json#dependencies` (as `workspace:*`)
+  - `packages/<name>/package.json#exports` — what can be imported from the package. **Not** `paths` in
+    `packages/typescript-config/base.json`: an app's own `paths` replace the inherited ones, so they never reach it
+  - `dependencies` of each app that imports the package (`apps/web`, and `apps/mobile` when it exists), as `workspace:*`
   - `meta.json#stack_config.shared_packages` array
 - Does NOT modify `phase`.
 
@@ -38,6 +37,10 @@ Read `.workflow/meta.json`. Abort with clear message if:
 
 Read `meta.json#project_slug` for the namespace.
 
+**Topology `"web-agent-inapp"`** (`stack.monorepo.topology`): do not follow Steps 3 and 4. Declare the package in
+`boundaries.json` first, then run `monorepo-bootstrap/scripts/scaffold_packages.py <project-root>`, which creates it
+(`monorepo-bootstrap/references/boundaries.md`). It has no `packages/typescript-config`.
+
 ### Step 2 — Determine the package name
 
 Ask the user (one round-trip):
@@ -57,25 +60,26 @@ Two flows:
 
 **(a) Create-empty mode** — user wants a fresh skeleton.
 - Create `packages/<name>/src/index.ts` (empty barrel export).
-- Create `packages/<name>/package.json` with name `@<slug>/<name>`, main `./src/index.ts`.
-- Create `packages/<name>/tsconfig.json` extending `@<slug>/typescript-config/base.json`.
+- Create `packages/<name>/package.json` and `packages/<name>/tsconfig.json` in the shapes of `references/patterns.md`: `exports` with `"."` and `"./*": "./src/*.ts"`, `@<slug>/typescript-config` as a `devDependency`.
 
 **(b) Extract-from-app mode** — user wants to move existing files out of an app.
 - Ask user: "Which file(s) or folder(s) to extract? E.g. `apps/web/lib/format.ts` or `apps/mobile/types/Post.ts`."
 - Create the package skeleton (same as mode A).
 - `mv` the listed files into `packages/<name>/src/`.
+- Give every moved file that is not a plain `.ts` (a `.tsx`, a `.css`, a folder with an `index.ts`) its own `exports` entry.
+- Add to the package the dependencies the moved files import (`zod`, `date-fns`, another `@<slug>/*` package).
 - Run a codebase-wide find-replace:
-  - `from "@<slug>/web/lib/format"` → `from "@<slug>/<name>/format"`
+  - `from "@/lib/format"` and `from "../lib/format"` → `from "@<slug>/<name>/format"`
   - Same for any import that referenced the moved files.
-- Update both `apps/web/tsconfig.json` and `apps/mobile/tsconfig.json` so the find-replace patterns are picked up.
 
-### Step 4 — Update root configs
+### Step 4 — Register the package in the apps
 
-Patch `packages/typescript-config/base.json`:
-- Add path alias `@<slug>/<name>/*: ["packages/<name>/src/*"]`.
+In the `package.json` of each app that imports it (`apps/web`, and `apps/mobile` when it exists), and of each package
+that does, add `"@<slug>/<name>": "workspace:*"` to `dependencies`.
 
-Patch both `apps/web/package.json` and `apps/mobile/package.json`:
-- Add `"@<slug>/<name>": "workspace:*"` to dependencies.
+Leave `packages/typescript-config/base.json` alone. On a project scaffolded before the `exports` rule, it still has
+`baseUrl` and `paths`: remove both, and give the existing packages the `exports` of
+`monorepo-bootstrap/references/structure.md`.
 
 ### Step 5 — Run `pnpm install`
 
@@ -87,9 +91,10 @@ This wires the workspace properly. Without it, imports from the new package fail
 
 ### Step 6 — Verify
 
-Run `npx tsc --noEmit` from both `apps/web/` and `apps/mobile/`. Must pass.
+Run `pnpm exec tsc --noEmit` from each app. Must pass. With `apps/mobile`, also run
+`pnpm exec expo export --platform ios --output-dir <tmp>` there: `tsc` does not see what Metro cannot resolve.
 
-If extract mode was used, also verify the moved files compile inside their new home: `cd packages/<name> && npx tsc --noEmit`.
+If extract mode was used, also verify the moved files compile inside their new home: `cd packages/<name> && pnpm exec tsc --noEmit`.
 
 ### Step 7 — Update meta.json + commit
 
@@ -109,8 +114,8 @@ If git repo: commit with `feat(packages/<name>): create shared package` or `refa
 
 ## Common anti-patterns (NEVER do)
 
-- ❌ Create a package without adding it to BOTH apps' package.json as `workspace:*` — imports will silently fail at runtime.
-- ❌ Skip the `packages/typescript-config/base.json#paths` update — TS won't resolve the alias.
+- ❌ Import a package from an app that does not list it as `workspace:*` — pnpm does not link it, and the import does not resolve.
+- ❌ Write `"./*": "./src/*"` without `.ts`, or add `paths` to `packages/typescript-config/base.json` — TypeScript does not find the import in either case.
 - ❌ Move files without grep-ing the entire codebase for imports — broken references everywhere.
 - ❌ Use the package name `web`, `mobile`, or `root` — collision with app/root names.
 - ❌ Create circular dependencies (`packages/foo` importing from `packages/bar` while `bar` imports from `foo`) — turborepo will complain but it's avoidable upfront.

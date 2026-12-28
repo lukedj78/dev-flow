@@ -47,6 +47,14 @@ What a bump means here:
 - **More than one agent triages when more than one report waits**: two up to eight reports, three from nine, never more. Measured on 38 invented issues.
 
 ### Fixed
+- **A new monorepo could not find its own shared packages.** Tried on a real Next.js 16 and Expo 58 app: `tsc`, `next build` and `expo export` now pass, on TypeScript 5, 6 and 7.
+  - `packages/typescript-config/base.json` pointed `paths` at the wrong folder, and an app's own `@/*` dropped them anyway. Packages now resolve through the `exports` of their `package.json`; `paths` and `baseUrl` (refused by TypeScript 7) are gone.
+  - `init-monorepo.sh` writes `packages/shared`, `packages/api` and, with mobile, `packages/design`, instead of leaving them to the text.
+  - `scaffold-web.sh --patch` stopped at "already scaffolded" and never connected the packages.
+  - `scaffold-mobile.sh` wrote a Metro setting that stopped the mobile bundle under pnpm. Expo handles the workspace itself since SDK 52.
+  - `monorepo-add-shared-package` repeated the wrong links; `monorepo-sync-types` relied on them, and a failed Supabase run emptied the existing types.
+  - The agent-inside-the-web-app topology could not be reached, because the rule before it always matched. `verify.ts` failed on every project without a mobile app.
+  - **Projects made before:** remove `baseUrl` and `paths` from `base.json` and give the packages the `exports` in `monorepo-bootstrap/references/structure.md`.
 - **What the second round of invented issues showed**, on 38 of them.
   - A P0 or a P1 that nobody had taken stopped every fix going on. Now a P1 stops nobody while there is a free place, and otherwise only the least urgent fix makes room, and a request to pause ends when its reason does.
   - Two reports with the same key, opened in the same second, became two issues: GitHub's list shows a new one some seconds late. `file` now reads the numbers just before its own.
