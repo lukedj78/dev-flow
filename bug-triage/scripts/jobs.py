@@ -358,9 +358,10 @@ def agent(install: str, run: str, secret: str, packet: str, answer: str) -> list
             f"          {secret}: ${{{{ secrets.{secret} }}}}"]
 
 
-def no_key(secret: str, more: str = "", when: str = "") -> list:
+def no_key(secret: str, more: str = "", when: str = "", where: str = "dev-flow") -> list:
     """After the agent and before its answer becomes a file that others can download."""
-    return [f'      - run: {SCRIPT.format("bug-triage/scripts/guard.py", "hush")} --key {secret}{more}', *([f"        if: {when}"] if when else []),
+    hush = SCRIPT.format("bug-triage/scripts/guard.py", "hush").replace("/dev-flow/", f"/{where}/", 1)
+    return [f'      - run: {hush} --key {secret}{more}', *([f"        if: {when}"] if when else []),
             "        env:", f"          {secret}: ${{{{ secrets.{secret} }}}}"]
 
 
@@ -420,8 +421,8 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
                  "      - if: always()", "        run: |", f'          rm -rf "{box}" && mkdir -p "{box}"', f'          if [ -f .fix.json ]; then mv .fix.json "{box}/fix.json"; fi',
                  f'          git add -A && git diff --cached --binary --no-renames --no-ext-diff > "{box}/fix.patch"',
                  # the agent had a shell here: what checks its answer is fetched again after it
-                 '      - if: always()', f'        run: rm -rf "$RUNNER_TEMP/dev-flow" && git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow"',
-                 *no_key(secret, " --secrets-only", "always()"),
+                 '      - if: always()', f'        run: git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow-after"',
+                 *no_key(secret, " --secrets-only", "always()", "dev-flow-after"),
                  *put("fix-${{ matrix.bug.n }}", "${{ runner.temp }}/out/${{ matrix.bug.n }}/", "success()")],
                  ["take"], ran, "needs.take.outputs.bugs", minutes=90),
         *section("propose", ["contents: write", "issues: write", "pull-requests: write"], [*checkout(token, "${{ matrix.bug.base }}"), DEV_FLOW, *take("packets"),
