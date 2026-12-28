@@ -329,13 +329,14 @@
       "references": [
         "enforcement.md",
         "model.md",
+        "release-readiness.md",
         "runbooks.md"
       ],
       "scripts": [
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 162,
+      "skill_md_lines": 165,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -473,7 +474,7 @@
         "test_jira_estimate.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 115,
+      "skill_md_lines": 116,
       "bundle": "dist/scrum.skill"
     },
     {

@@ -494,6 +494,7 @@ class Setup(Repo):
         self.assertIn("claude/", json.loads((self.r / gf.CONFIG).read_text())["topic_prefixes"])
         self.assertEqual(len(json.loads((self.r / ".claude/settings.json").read_text())["hooks"]["PreToolUse"]), 2)
         self.assertTrue((self.r / "AGENTS.md").read_text().startswith("# Mine\n"))
+        self.assertIn("release-readiness.md", (self.r / "AGENTS.md").read_text())  # the agent proposes the release
         push = (self.r / ".husky/pre-push").read_text()
         self.assertLess(push.index("gitflow.py"), push.index("pnpm test"))
         self.assertEqual(meta.read_text(), recorded)  # only dev-flow's own scripts write it

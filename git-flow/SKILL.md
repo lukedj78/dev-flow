@@ -126,6 +126,9 @@ becomes the default branch, because the gate runs from there. Then:
 - Before every merge: `gitflow.py ready --repo <owner/name> --pr <n>`, and merge with the command it prints.
 - A task: `git fetch origin && git switch -c feature/x --no-track origin/develop`, small commits, pull request with
   `--base develop`, merged with a merge commit, branch deleted.
+- **The agent says when a version is ready, the user does not have to work it out**: when the last planned issue lands on
+  `develop`, or the user asks, go through `references/release-readiness.md`, propose the release in a few lines, wait
+  for the yes.
 - Release, hotfix, back-merge, cherry-pick, support lines, reverts: follow the matching section of
   `references/runbooks.md` to its end. A hotfix is finished when it is tagged **and** back-merged.
 - The model rule by rule, with what we changed from the original: `references/model.md`.

@@ -7,7 +7,8 @@ Start each one with `git fetch origin --tags --prune` and a clean tree. **PR** m
 ## Release
 
 1. `python3 .github/git-flow/gitflow.py audit`: a missing back-merge or tag is fixed before starting.
-2. Everything meant for this release is on `develop`; everything else stays out. A feature already merged that must
+2. Go through [the list](release-readiness.md), propose the release and wait for the user's yes. Everything meant for it
+   is on `develop`; everything else stays out. A feature already merged that must
    not ship: turn its flag off, or see [Take a feature out](#take-a-feature-out-of-a-release).
 3. Decide the version now. `git push origin origin/develop:refs/heads/release/1.2.0`. Push it as it is: the first
    push creates the branch, later changes need a PR.
@@ -15,7 +16,7 @@ Start each one with `git fetch origin --tags --prune` and a clean tree. **PR** m
    `release/1.2.0`.
 5. Test the release's preview. Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
    moving meanwhile.
-6. With the user's go-ahead, PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
+6. With the user's go-ahead (the yes to the proposal, if nothing they approved changed since), PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
    is the deploy: follow `vercel-deploy` for staging it.
 7. Tag the merge commit, not your local branch:
    ```bash
