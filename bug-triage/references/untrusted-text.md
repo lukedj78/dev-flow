@@ -66,7 +66,8 @@ A bug triaged before this reading existed is in the list too: after a clear read
 it, who is asked.
 
 Exit 4: some answers were not valid, and those issues stay in the queue. The session never opens an issue, a comment or a packet. Agent types not
-there: stop and say so, do not use a general agent, which has every tool.
+there: a repository attached in the middle of a session may show them only from the next turn, so try once more then. Still not there: stop and say
+so, do not use a general agent, which has every tool.
 
 **What this does not hold.** The session has the token and receives the sub-agents' last messages, so a fooled reader can still put words in front of it. The
 real wall is separate machines: GitHub Actions. **The fix has no version with sub-agents**, because whoever fixes needs a shell. That
