@@ -1,15 +1,17 @@
 # Written by dev-flow's git-flow skill. The gate every pull request into a long-lived branch must pass.
 #
-# pull_request_target, not pull_request: GitHub then takes this file and gitflow.py from the DEFAULT branch, so a
-# pull request cannot rewrite the check that judges it. The pull request's commits are fetched as data and never
-# checked out or executed — keep it that way: this event must not run code from the branch under review.
+# pull_request, not pull_request_target: GitHub blocks the latter by default on public repositories since 2026-12-02.
+# The rules (gitflow.py, config.json) still come from the DEFAULT branch, so a pull request cannot loosen them for
+# itself. This file does come from the pull request: one that edits it could pass without being judged. `gitflow.py
+# ready` refuses such a pull request, and CODEOWNERS asks for a review where GitHub enforces it.
+# The pull request's commits are fetched as data and never checked out or executed: keep it that way.
 #
 # The job's name carries the base branch, and each ruleset requires its own name. A green result earned against
 # `develop` therefore says nothing about `main`, even for the same commit or after the pull request is retargeted.
 name: git-flow
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited, ready_for_review]
   schedule:
     - cron: "17 5 * * *"
@@ -19,7 +21,7 @@ permissions:
 
 jobs:
   gate:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     name: git-flow (${{ startsWith(github.base_ref, 'release/') && 'release' || startsWith(github.base_ref, 'support/') && 'support' || github.base_ref }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -38,6 +40,10 @@ jobs:
           HEAD: ${{ github.head_ref }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
+          if [ ! -f .github/git-flow/gitflow.py ]; then
+            echo "::notice::git-flow is not on the default branch yet: this is its setup, nothing is judged"
+            exit 0
+          fi
           python3 -I .github/git-flow/gitflow.py gate --base "$BASE" --head "$HEAD" \
             --head-ref refs/remotes/pr/head --same-repo "$SAME_REPO"
 
