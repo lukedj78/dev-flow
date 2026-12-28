@@ -57,7 +57,9 @@ More than ten: propose the ten oldest.
 
 - **Two that look alike**: read both. The same thing: propose which one stays, with the other question.
 - **No estimate**: estimate the ones the sprint would take (`scrum-model.md` §Estimates).
-- **Not ready**: no acceptance criterion, or an open question that changes the work. It is not planned; say what is missing.
+- **Not ready**: no acceptance criterion that can be checked (`flow.md` §Ready, and done), or an open question that changes
+  the work. Write the criteria from its story when the PRD has them; otherwise it is not planned, and the report says
+  what is missing.
 
 Then plan (`scrum-model.md` §Sprint planning), and report in three lines: what moved and why, what was split, what
 waits for the user.

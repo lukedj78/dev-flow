@@ -19,7 +19,8 @@ It **changes the tracker, never the repository**: no commit, no branch, no `meta
    record, so tomorrow it is not said twice. Linear and Jira: `changed.py <root> check`, and before commenting look
    for a comment that already ends with that revision, `tasks.md · <rev>`; end yours with it.
 4. **A sprint past its last day**: the report first, then on GitHub `close-sprint --to` the next one **if it already
-   exists**. On Jira it is only named: closing cannot be undone. Linear closes its own.
+   exists**. On Jira it is only named: closing cannot be undone. Linear closes its own. The
+   sprint's test book is not run here: the report says when it still has to be.
 5. The report.
 
 ## What it leaves for a Sync with the user

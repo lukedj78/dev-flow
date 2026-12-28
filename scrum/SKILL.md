@@ -113,7 +113,8 @@ setting would change for other people too (a Linear team with more members).
   as waiting for the user. Bugs with no severity yet: run `bug-triage` first.
 - **Put the backlog in order before planning**, once per sprint: priorities, issues too big for a sprint, the old ones.
   Taking something out is always the user's answer (`references/backlog.md`).
-- **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`).
+- **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
+  and write its test book from them (`release-testing`, if installed). New work pushed into a running sprint extends the book.
 - **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. No report file.
   With git-flow, when the last issue planned for a version is done: `git-flow/references/release-readiness.md`.
 - An issue created mid-sprint that matches no PRD story is a **scope change**: it passes

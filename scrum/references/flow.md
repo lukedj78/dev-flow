@@ -11,6 +11,7 @@ tracker; each adapter (`linear.md`, `jira.md`, `github.md`) has its own way to m
 | Before the first change | In Progress | assign it. Already in progress by someone else: take another |
 | Pull request opened | In Review | the pull request names the issue (below). It stays here while it waits for the user |
 | Changes asked, work resumes | In Review | the pull request is still open; its own checks say the rest |
+| A criterion fails on the running app, before the merge | In Progress | the pull request goes back to draft; a comment says which criterion and what happens instead. No bug is opened (§Ready, and done) |
 | Merged into the branch the work goes to (`develop` with git-flow, else the default) | Done | every tracker, bug or task. What has shipped is told by the release, not by the board |
 | Merged, but it was a part (`Refs`) | stays In Progress | |
 | Pull request closed unmerged, or work dropped | Todo | a comment: what was tried, what is left |
@@ -29,6 +30,17 @@ A part of the work: `Refs #12`, `Part of LUC-12`. `Closes` works by itself only 
 default branch, so after a merge look, and close it if it is still open.
 
 Bugs: `bug-fix` makes these moves for the bug it holds.
+
+### Ready, and done
+
+The rule is the user's (2026-12-28): **an issue is ready when it has acceptance criteria**, so that whoever does it tests
+it as part of the work.
+
+- **Ready**: at least one criterion that can be checked on the running app, or by a command for work with no screen.
+  Without one, planning does not take it: write the criteria from the story first, and ask when the PRD does not say.
+- **Done**: before the merge each criterion is tried on the running app, and the pull request says how each one went.
+- **One that fails is still this issue's work**: back to In Progress with the comment, fixed, tried again. It opens no bug.
+- **A problem found after Done is a bug**: `bug-triage`.
 
 ## The net under it — `flow.py check`
 
@@ -99,7 +111,9 @@ today's text and says how many.
 **Close**, at the first Sync after its last day, without asking (the date was the agreement). Before that day, only if
 the user asks, even when everything is done.
 
-1. `flow.py check`, so that what is merged counts as done.
+1. `flow.py check`, so that what is merged counts as done. Then the sprint's test book, when there is one
+   (`docs/test-book/sprint-<n>.md`): run it with `release-testing` §Run. What fails is a bug. It informs the report and
+   never holds the closing back; if it was not run, the report says so.
 2. The velocity report (`scrum-model.md`), taken **before** anything moves: committed, done, carried over.
 3. What is still open goes to the next sprint, in the same state. Create that sprint first if it is missing. The same
    issue carried over for the second time is named to the user: too big, blocked, or no longer wanted.
