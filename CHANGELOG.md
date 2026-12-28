@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — a security check for agent skills
+
+- **Before a third-party skill is installed, and at every update** (`registry-intake/scripts/skill_scan.py`): a copy at one
+  commit, our K rules, Nvidia's SkillSpector (pinned, local, no model) and one reader with no tools. `skill-approve` now
+  refuses a skill nobody checked and files that are not the ones checked. Skills already approved keep their approval.
+- **On our own skills** (`scripts/check_skills.py`, workflow `skill-security`): pull requests fail on a new serious finding;
+  every Monday all skills are checked again with the newest scanner.
+- `evals/skill-security`: 18 invented attacks and 8 honest skills to try on the check. A clean result does not prove a
+  skill is safe.
+
 ### Fixed
 - **The light security review blocked every merge from a cloud session.** Its outcome was a commit status, which an agent's token often may not write. It is now one comment on the pull request, rewritten each time, believed only from who can write to the repository. git-flow's gate is version 2: installed projects need `setup` again.
 - **The light review was not started on delicate changes in unsuspected files.** Sixteen invented holes out of sixteen went unnoticed: a cookie made readable, orders given to outside agents, a lower total. It now reads what the changed lines do. On Mini Shop's 53 merged pull requests it starts on 39 instead of 36. It still misses some, so the author answers one question too.

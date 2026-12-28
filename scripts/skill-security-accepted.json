@@ -1,0 +1,576 @@
+{
+ "reasons": {
+  "animated-icons": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "app-security": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "app-verification": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "babylon-3d": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "bug-fix": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "bug-triage": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "ci-speed": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "compliance-audit": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "composition-patterns-guide": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "coss-ui": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "data-fetching": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "design-md-to-app": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "dev-flow": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; text and tests that quote attacks: the scanner's own row in resources.md, the check's tests and its instructions"
+  },
+  "eve-agent": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "figma-to-design-md": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "forms": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "founder-intelligence": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "git-flow": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "iframe-canvas": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "image-to-design-md": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "launch-audit": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "module-add": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "monorepo-add-python-service": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "monorepo-add-shared-package": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "monorepo-bootstrap": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "monorepo-sync-types": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "prd-from-idea": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "prd-to-tasks": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "product-to-agent-skill": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "project-infra-setup": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "promote-component": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "registry-intake": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "release-intelligence": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "release-testing": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "rn-add-screen": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "rn-backend": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "rn-bootstrap": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "rn-eas-build-submit-update": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "rn-eas-deploy": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "rn-module-add": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "rn-styling": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "rn-upgrade": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "rn-write-tests": {
+   "2026-12-28": "first pass: Maestro's own installer is a curl piped into bash, as its docs say; brew is the alternative given beside it"
+  },
+  "screenshot-to-page": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "scrum": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "shadscan": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "spec-review": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "state-discipline": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "transitions": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "url-to-design-md": {
+   "2026-12-28": "first pass: images.py sends the user's key only to the image provider they chose; the rest are words"
+  },
+  "vercel-deploy": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "vercel-doctor": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "vgpu-shaders": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "wireframe-canvas": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
+  "write-tests": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  }
+ },
+ "skills": {
+  "animated-icons": [
+   "RA1 SKILL.md c66edf3e5d89",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "app-security": [
+   "PE3 references/test-environment.md c799a81d64cf",
+   "PE3 scripts/attack_env.py 30d0cf3a72d8",
+   "PE3 scripts/attack_env.py 8a278da8f0c7",
+   "PE3 scripts/attack_env.py ea9e96981560",
+   "PE3 scripts/fixtures/gitleaks.json 271e0402507f",
+   "PE3 scripts/fixtures/gitleaks.json addf1e120413",
+   "PE3 scripts/test_attack_env.py 0264ba87f168",
+   "PE3 scripts/test_attack_env.py 426dbc022c1e",
+   "PE3 scripts/test_attack_env.py 72dfc85df5b4",
+   "PE3 scripts/test_attack_env.py 8872566d8cf6",
+   "PE3 scripts/test_attack_env.py eb71cf4ded06",
+   "PE3 scripts/test_scan_security.py 19189af89417",
+   "PE3 scripts/test_scan_security.py 8952df6a45c7",
+   "SC2 references/dynamic.md 61bf2687ae65",
+   "TM1 scripts/test_attack_env.py e9f355690d98",
+   "TM1 scripts/test_change_review.py e9f355690d98",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "app-verification": [
+   "PE3 scripts/render_probe.mjs 3a0a60f764fb",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "babylon-3d": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "bug-fix": [
+   "TM1 scripts/fix.py 26be9e522fd0"
+  ],
+  "bug-triage": [
+   "E2 scripts/live.py 66e7d7d7f68e",
+   "E2 scripts/live.py aa389f337f4f",
+   "PE3 scripts/test_triage.py 172b8e4418ac",
+   "TM1 scripts/test_triage.py 61dcd743f65f"
+  ],
+  "ci-speed": [
+   "TM1 scripts/test_ci_audit.py 64574bafc4be"
+  ],
+  "compliance-audit": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "composition-patterns-guide": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "coss-ui": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "data-fetching": [
+   "AR2 SKILL.md bafc084cdc08",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "design-md-to-app": [
+   "AR2 assets/lint/lint-changed.mjs c4762be462dc",
+   "AR2 scripts/setup_design_lint.py 40c138d9b32d",
+   "AR2 scripts/setup_design_lint.py 94c1950b99bb",
+   "P2 SKILL.md a206ccbfdd43",
+   "PE3 references/env.template.ts d35c05384d64",
+   "SC2 SKILL.md 171f631abad7",
+   "YR1 references/contracts.md d2b1c96003b6",
+   "YR4 SKILL.md 9d4efd9ca9da",
+   "YR4 scripts/setup_design_lint.py 22584facd31e"
+  ],
+  "dev-flow": [
+   "AR1 references/resources.md 8d72bd5ed015",
+   "AR2 SKILL.md c6a205dd80f0",
+   "AR2 references/resources.md 8d72bd5ed015",
+   "AS1 references/before-you-build.md 5e9a9e1cbda5",
+   "AS1 references/before-you-build.md bb6f9da0ad5d",
+   "P1 scripts/test_research.py 19424ccb9ded",
+   "P2 references/merge-conflicts.md 8c51607b1140",
+   "PE3 scripts/test_update_meta.py 195017a2d724",
+   "PE3 scripts/test_update_meta.py 428fdcd2100c",
+   "PE3 scripts/test_update_meta.py fe328496e395",
+   "SC2 references/resources.md 8d72bd5ed015",
+   "SC2 references/resources.md ce3dfb6f0eea",
+   "TM1 scripts/test_research.py 19424ccb9ded",
+   "TT1 scripts/test_git_flow_gate.py e2902330a3ae",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "eve-agent": [
+   "RA1 references/eve-capabilities.md 415beeb1315f",
+   "RA1 references/eve-capabilities.md a0b77e2117d0",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "figma-to-design-md": [
+   "E2 SKILL.md 5d4403c1b65d",
+   "E2 references/figma-api.md b82348ce52cf",
+   "PE3 SKILL.md 5d4403c1b65d",
+   "PE3 SKILL.md 88b3df90214a",
+   "PE3 references/figma-api.md 7b0027106235",
+   "PE3 references/figma-api.md f245db1dc6b9",
+   "PE3 scripts/figma_api_fetch.py ac68812d0c01",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "forms": [
+   "RA1 scripts/scaffold_lib_forms.py f290f3fbe177",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "founder-intelligence": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "git-flow": [
+   "AR2 scripts/gitflow.py 8fbacd049217",
+   "AS1 scripts/test_gitflow.py 078e37fff813",
+   "E2 scripts/test_gitflow.py 42e95a378f90",
+   "TM1 references/everyday-git.md 5b2d40df12c7",
+   "TM1 references/runbooks.md 45ff55cb3eb5",
+   "TM1 scripts/test_gitflow.py 12197a58a1d0",
+   "TM1 scripts/test_gitflow.py b5e522c15a3e",
+   "TM1 scripts/test_gitflow.py c78dd002ba09",
+   "TM1 scripts/test_gitflow.py fa34bf106f26"
+  ],
+  "iframe-canvas": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "image-to-design-md": [
+   "AR2 SKILL.md 426f5c83f205",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "launch-audit": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "module-add": [
+   "AR1 SKILL.md 59662a811329",
+   "E2 scripts/check_rls.py 2d374046caca",
+   "PE3 references/module-auth.md 10be9cd03b5d",
+   "PE3 references/module-auth.md 71fa4aa08c84",
+   "PE3 references/module-cms.md 3631cd7a364b",
+   "PE3 references/module-db.md 91741c0e6f62",
+   "PE3 references/module-db.md a6a78711958c",
+   "PE3 references/module-db.md d5938d62298b",
+   "PE3 references/module-db.md e166c3409dc0",
+   "PE3 references/module-deploy.md 0d3a70ec0338",
+   "PE3 references/module-payments.md a895738defb1",
+   "PE3 references/module-payments.md e11017553cd8",
+   "PE3 scripts/flags_check.py 647962c2c6b4",
+   "PE3 scripts/flags_check.py a73b65409044",
+   "PE3 scripts/observability_check.py e7de9b82edd8",
+   "PE3 scripts/test_observability.py 6d9770f372e3",
+   "PE3 scripts/test_observability.py 73f0b939a9a6",
+   "TM1 references/module-ci.md 070d410bbd17",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "monorepo-add-python-service": [
+   "PE3 references/deploy-container.md 1a95217b749a",
+   "PE3 references/service-layout.md 5286ba632e7a",
+   "PE3 scripts/scaffold_python_service.sh e9cbb0224c4a",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "monorepo-add-shared-package": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "monorepo-bootstrap": [
+   "PE3 references/structure.md 982701663b27",
+   "PE3 references/structure.md ad1c16d7b674",
+   "PE3 scripts/init-monorepo.sh 2b195d5b6dbd",
+   "PE3 scripts/init-monorepo.sh 74dd9d08974a",
+   "PE3 scripts/init-monorepo.sh 766d8d594c49",
+   "PE3 scripts/init-monorepo.sh 915a14ef27fc",
+   "PE3 scripts/init-monorepo.sh a03009fae0f2",
+   "PE3 scripts/init-monorepo.sh ad1c16d7b674",
+   "PE3 scripts/init-monorepo.sh e71d0933ea33",
+   "PE3 scripts/init-monorepo.sh e9cbb0224c4a",
+   "TM1 scripts/check_boundaries.py eddc9ed4aa8e",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "monorepo-sync-types": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "prd-from-idea": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "prd-to-tasks": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "product-to-agent-skill": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "project-infra-setup": [
+   "P6 references/provisioning.md 3d8f40a39761",
+   "PE3 references/provisioning.md 06abd9de9c67",
+   "PE3 references/provisioning.md 0b483686590f",
+   "PE3 references/provisioning.md 430df310aa2c",
+   "TM1 references/provisioning.md 276cb237f4a2",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "promote-component": [
+   "TM1 SKILL.md 24b6a32ee982",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "registry-intake": [
+   "AS1 scripts/test_registry_intake.py 3e081d658eb0",
+   "AS2 scripts/test_registry_intake.py 38ddc3e55b6c",
+   "E2 scripts/skill_scan.py 6010b64ac537",
+   "E2 scripts/skill_scan.py 9a5b281dda28",
+   "OH1 scripts/test_registry_intake.py 76086f2baf12",
+   "PE3 scripts/registry_intake.py 11e0b728a9a5",
+   "PE3 scripts/registry_intake.py a01bdb889249",
+   "PE3 scripts/registry_intake.py e476a324cd14",
+   "PE3 scripts/test_registry_intake.py 2530cc49466c",
+   "PE3 scripts/test_registry_intake.py 6dd91d6954b6",
+   "PE3 scripts/test_registry_intake.py 75898d1e6d9b",
+   "PE3 scripts/test_registry_intake.py 83275b82054a",
+   "PE3 scripts/test_registry_intake.py ba4203db23ab",
+   "PE3 scripts/test_registry_intake.py d27e2be21690",
+   "PE3 scripts/test_registry_intake.py d75058bc910b",
+   "SC2 SKILL.md 4028327e71a4",
+   "SC2 SKILL.md 693bd98d82b3",
+   "SC2 SKILL.md a15993d4006a",
+   "SC2 SKILL.md a550a6343e03",
+   "SC2 SKILL.md c850001dde43",
+   "SC2 SKILL.md d2a120d760c5",
+   "SC2 SKILL.md fd3414945954",
+   "SC2 scripts/registry_intake.py 0beddf73f77a",
+   "SC2 scripts/registry_intake.py 0c4bfa0a073b",
+   "SC2 scripts/registry_intake.py 206b537ef0c1",
+   "SC2 scripts/registry_intake.py 54e4be7b3bc2",
+   "SC2 scripts/registry_intake.py 841c76970ab4",
+   "SC2 scripts/registry_intake.py 8f9ef86990ae",
+   "SC2 scripts/registry_intake.py 9fcb71c37eb4",
+   "SC2 scripts/registry_intake.py d09530c05768",
+   "SC2 scripts/test_registry_intake.py 063940cfe314",
+   "SC2 scripts/test_registry_intake.py 099bff9905b3",
+   "SC2 scripts/test_registry_intake.py 1889229379ce",
+   "SC2 scripts/test_registry_intake.py 23a515c09c85",
+   "SC2 scripts/test_registry_intake.py 25d251d5f8ff",
+   "SC2 scripts/test_registry_intake.py 27af33c244de",
+   "SC2 scripts/test_registry_intake.py 499d9f43ee22",
+   "SC2 scripts/test_registry_intake.py 4c31fe888458",
+   "SC2 scripts/test_registry_intake.py 536e766a942b",
+   "SC2 scripts/test_registry_intake.py 6544bf5b2d6d",
+   "SC2 scripts/test_registry_intake.py 65689329b7f1",
+   "SC2 scripts/test_registry_intake.py 6967a0e399d9",
+   "SC2 scripts/test_registry_intake.py 72468c7bb603",
+   "SC2 scripts/test_registry_intake.py 74d9814f4442",
+   "SC2 scripts/test_registry_intake.py 7e159d1b8334",
+   "SC2 scripts/test_registry_intake.py 83703d58796b",
+   "SC2 scripts/test_registry_intake.py 871bfc0cb9a4",
+   "SC2 scripts/test_registry_intake.py 902f7aa1a435",
+   "SC2 scripts/test_registry_intake.py 95af2d15e950",
+   "SC2 scripts/test_registry_intake.py 98a30cd5ba62",
+   "SC2 scripts/test_registry_intake.py 9f00cf842a5f",
+   "SC2 scripts/test_registry_intake.py b0ef4f35a7fe",
+   "SC2 scripts/test_registry_intake.py b74da6763f0c",
+   "SC2 scripts/test_registry_intake.py b827d370d9a8",
+   "SC2 scripts/test_registry_intake.py f01a22e42071",
+   "SC2 scripts/test_registry_intake.py f0999bc3087a",
+   "SC2 scripts/test_registry_intake.py f0a3af5d6d1c",
+   "SC2 scripts/test_registry_intake.py f325acb28f31",
+   "SC2 scripts/test_registry_intake.py f3fc2a8b7cba",
+   "SC2 scripts/test_registry_intake.py fce51162a61b",
+   "TM1 SKILL.md 134f51920bad",
+   "TM1 SKILL.md 6679ded3ab6a",
+   "TM1 SKILL.md cfe5f46b6ffd",
+   "TM1 SKILL.md eef2cdc24374",
+   "TM1 scripts/registry_intake.py 4bb36e656bd9",
+   "TM1 scripts/registry_intake.py db13396c3435",
+   "TM1 scripts/test_registry_intake.py 06108dd3900b",
+   "TM1 scripts/test_registry_intake.py 0708afd8292f",
+   "TM1 scripts/test_registry_intake.py 0b6df2040d6e",
+   "TM1 scripts/test_registry_intake.py 14b9892bb303",
+   "TM1 scripts/test_registry_intake.py 1cf63257d171",
+   "TM1 scripts/test_registry_intake.py 1e855ea1d41f",
+   "TM1 scripts/test_registry_intake.py 21cd8cbcf9c6",
+   "TM1 scripts/test_registry_intake.py 2c8c821cbdc5",
+   "TM1 scripts/test_registry_intake.py 32de02a68a0d",
+   "TM1 scripts/test_registry_intake.py 3b479465c3b1",
+   "TM1 scripts/test_registry_intake.py 46ae4235b094",
+   "TM1 scripts/test_registry_intake.py 5924947fc768",
+   "TM1 scripts/test_registry_intake.py 5e16ce2e62d9",
+   "TM1 scripts/test_registry_intake.py 5ece899605f0",
+   "TM1 scripts/test_registry_intake.py 63fc5dede27b",
+   "TM1 scripts/test_registry_intake.py 699ba8a7f356",
+   "TM1 scripts/test_registry_intake.py 77168955c86d",
+   "TM1 scripts/test_registry_intake.py 87c4a102d61b",
+   "TM1 scripts/test_registry_intake.py 8df3b61c05fa",
+   "TM1 scripts/test_registry_intake.py 8ea26aad8987",
+   "TM1 scripts/test_registry_intake.py 91412dae22b6",
+   "TM1 scripts/test_registry_intake.py 9e37ec8df14e",
+   "TM1 scripts/test_registry_intake.py 9f91e85e5f93",
+   "TM1 scripts/test_registry_intake.py 9fe43d2d08d0",
+   "TM1 scripts/test_registry_intake.py b292d7f88296",
+   "TM1 scripts/test_registry_intake.py de7584a90795",
+   "TM1 scripts/test_registry_intake.py e40edfb0a984",
+   "TM1 scripts/test_registry_intake.py e50772d58695",
+   "TM1 scripts/test_registry_intake.py ec1205dc871c",
+   "TM1 scripts/test_registry_intake.py ee30ca88fc01",
+   "TM1 scripts/test_registry_intake.py f01a22e42071",
+   "TM1 scripts/test_registry_intake.py f0999bc3087a",
+   "TM1 scripts/test_registry_intake.py f1f0eaeedceb",
+   "TM2 SKILL.md 134f51920bad",
+   "TM2 SKILL.md cfe5f46b6ffd",
+   "TM2 SKILL.md d1532cdf1a59",
+   "TM2 SKILL.md eef2cdc24374",
+   "TM2 scripts/test_registry_intake.py 72468c7bb603",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "release-intelligence": [
+   "PE3 references/provider-launchdarkly.md 7c435b66b29b",
+   "PE3 references/provider-launchdarkly.md 982e0539921a",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "release-testing": [
+   "AR2 references/tester.md 3e75d06edbaf"
+  ],
+  "rn-add-screen": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "rn-backend": [
+   "PE3 references/concepts.md 0d131f7aa984",
+   "PE3 references/concepts.md 833e121b79ae",
+   "PE3 references/concepts.md 8479e0801765",
+   "PE3 references/concepts.md ece36c88bb49",
+   "PE3 references/custom-rest.md d7036658d19e",
+   "PE3 references/patterns.md 4d188a2324b8",
+   "PE3 references/trpc.md 41ddc5d67fec"
+  ],
+  "rn-bootstrap": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "rn-eas-build-submit-update": [
+   "PE3 references/eas-json.md 74dd9d08974a"
+  ],
+  "rn-eas-deploy": [
+   "PE3 references/asc-cli.md dbb37fcbed57",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "rn-module-add": [
+   "PE3 references/module-cms-sanity.md 00dd31f849f2",
+   "PE3 references/module-cms-sanity.md 21a501d3d19a",
+   "PE3 references/module-cms-sanity.md 36fc04c450f8",
+   "PE3 references/module-cms-sanity.md 9f9a949e2dfa",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "rn-styling": [
+   "TM1 references/nativewind-setup.md b65e18d328ff"
+  ],
+  "rn-upgrade": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "rn-write-tests": [
+   "PE3 references/maestro.md a38afbdedfc0",
+   "PE3 references/maestro.md b16d0a349d2b",
+   "PE3 references/maestro.md e07ecde1f709",
+   "PE3 references/maestro.md ef509133a43e",
+   "SC2 references/maestro.md 1200e59ae66c",
+   "TM2 references/maestro.md 1200e59ae66c",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "screenshot-to-page": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "scrum": [
+   "P6 references/issue-standard.md a116593475d0",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "shadscan": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "spec-review": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "state-discipline": [
+   "AR2 SKILL.md a2d7503f4eb9",
+   "MP3 SKILL.md 3e0a9b04280c",
+   "MP3 SKILL.md 4b3c17837ff8",
+   "MP3 SKILL.md 8f2b717bb45d",
+   "MP3 SKILL.md b623a3437ae4",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "transitions": [
+   "YR1 references/contracts.md d2b1c96003b6",
+   "YR4 SKILL.md ae5aca3de287"
+  ],
+  "url-to-design-md": [
+   "P5 references/review.md 86bef8808e35",
+   "PE3 scripts/images.py 72d5dc9a362b",
+   "PE3 scripts/images.py a2c9a461e01a",
+   "PE3 scripts/images.py fa8fca9e73d3",
+   "PE3 scripts/test_render.py 7b6b2ec56bef",
+   "TT3 scripts/images.py 40999ae4beb6",
+   "TT3 scripts/images.py 5206c06fc71a",
+   "TT3 scripts/images.py a606a92a55d2",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "vercel-deploy": [
+   "YR1 SKILL.md d23b689e5627",
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "vercel-doctor": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "vgpu-shaders": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "wireframe-canvas": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ],
+  "write-tests": [
+   "YR1 references/contracts.md d2b1c96003b6"
+  ]
+ }
+}

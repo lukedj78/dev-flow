@@ -673,7 +673,15 @@ def skill_file(root: Path, dirname: str, text: str, where: str | None = None) ->
 
 class Skills(Base):
     """A third-party skill is instructions the agent obeys, so it gets a review a person signs and a
-    hash so the text cannot change afterwards in silence. The agent never installs one."""
+    hash so the text cannot change afterwards in silence. The agent never installs one.
+
+    The check made before the install (scanner, reader) has its own tests in test_skill_scan.py; here it is clear."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        real = ri.skill_scan_module
+        self.addCleanup(setattr, ri, "skill_scan_module", real)
+        ri.skill_scan_module = lambda: type("Clear", (), {"gate": staticmethod(lambda *_a: {}), "NOT_PROOF": ""})
 
     def review(self, dirname: str, text: str, source: str | None = None) -> ri.SkillReport:
         skill_file(self.root, dirname, text)

@@ -440,9 +440,11 @@
       "scripts": [
         "meta_io.py",
         "registry_intake.py",
-        "test_registry_intake.py"
+        "skill_scan.py",
+        "test_registry_intake.py",
+        "test_skill_scan.py"
       ],
-      "skill_md_lines": 880,
+      "skill_md_lines": 914,
       "bundle": "dist/registry-intake.skill"
     },
     {
