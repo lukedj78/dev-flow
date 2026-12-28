@@ -17,6 +17,10 @@ A security hole (`sec:12`) is fixed in private and shown to nobody before the us
     fix.py publish sec:12 --repo O/N --user-said "…"       the yes: now push, and open a pull request that does not say why
     fix.py gate|merge P --private sec:12                   the same gate, with the bug and its marks read in private
 
+With nobody there, the agent that fixes has no token, and a script publishes what it leaves (references/unattended.md):
+    fix.py next    --repo O/N --out DIR [--limit 3] [--urgent]   claims, and writes one packet for each bug: DIR/<n>.fix.md
+    fix.py propose --repo O/N --out DIR --bug N --base B --branch R --from FOLDER    FOLDER/fix.patch and fix.json: a pull request, or the user. Never a merge
+
     fix.py setup   --checks lint [--checks e2e …] --user-said "…" [--max-logic 120] [--delicate GLOB …] [--at-once 3]
 
 `setup` writes `.github/bug-fix.json`, the user's standing yes to merges without them. It is read from the base branch,
@@ -38,6 +42,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import triage as tr  # noqa: E402  (vendored from bug-triage, lint_skills.py keeps the two equal)
+import guard  # noqa: E402  (vendored from bug-triage too)
+import outcome  # noqa: E402
 import turns  # noqa: E402
 
 Refused = tr.Refused
@@ -94,6 +100,7 @@ def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("
     if row["kind"] == "security" and row["where"] != "unreleased" and not tr.is_private(n) and tr.code_is_public(t):
         raise Refused(f"{tr.ref(n)} is a hole users have, and the code is public now: its branch would show it. Tell the user, and "
                       "move it first (bug-triage/references/security.md)")
+    guard.fresh(t, n)   # the text the triage read, not one written later
     made = turns.room(row, boards or [t], root)
     turns.take(t, n, row.get("files") or [], by)
     t.add(n, [t.ensure(DOING, "1d76db")])
@@ -386,6 +393,7 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
             delicate.append(name)
         if not PLAIN.search(name):
             logic += f["additions"] + f["deletions"]
+    user += outcome.danger(changed)
     if weak:
         user.append(f"it removes, shortens or skips tests: {', '.join(weak)}")
     top = cfg.get("max_logic_lines", 120)
@@ -532,6 +540,18 @@ def main(argv=None) -> int:
     c["review"].add_argument("--verdict", required=True, choices=("ok", "rules", "no"))
     c["review"].add_argument("--sha", required=True, help="the commit you read: `git rev-parse HEAD` in your worktree")
     c["review"].add_argument("--text-file", required=True)
+    s = c["next"] = sub.add_parser("next")
+    s.add_argument("--limit", type=int, default=turns.AT_ONCE)
+    s.add_argument("--urgent", action="store_true", help="only P0 and P1")
+    s.add_argument("--by", type=tr.by, metavar="LEVEL:AGENT/MODEL/EFFORT", help="who will fix them: " + tr.BY_FORM)
+    s = c["propose"] = sub.add_parser("propose")
+    s.add_argument("--bug", required=True, help="the name `next` gave it")
+    s.add_argument("--base", required=True, help="what `next` printed, not what the packets say")
+    s.add_argument("--branch", required=True)
+    s.add_argument("--from", dest="folder", type=Path, required=True)
+    for s in (c["next"], c["propose"]):
+        s.add_argument("--repo", required=True)
+        s.add_argument("--out", type=Path, required=True, help="a folder outside the repository")
     s = sub.add_parser("prove")
     s.add_argument("--base", required=True)
     s.add_argument("--tests", nargs="+", required=True)
@@ -566,7 +586,27 @@ def main(argv=None) -> int:
         if secret and not t.repo:
             raise Refused("--private needs --repo")
         bugs = lambda: tr.holder(t.repo, meta, secret)  # noqa: E731  only the commands that read a bug need its credentials
-        if a.cmd == "claim":
+        if tr.unattended():
+            guard.safe_here(a.root)
+        if a.cmd == "next":
+            b = bugs()
+            guard.no_strangers(b)
+            print(json.dumps(outcome.next_ones(b, a.out, a.root, lambda n: claim(b, n, boards_of(b, meta), a.root, a.by), a.limit, a.urgent)))
+        elif a.cmd == "propose":
+            kept = json.loads((a.out / f"{guard.name(a.bug)}.fix.kept.json").read_text("utf-8"))
+            outcome.same(kept, a.bug, a.base, a.branch)
+            if not (a.folder / "fix.json").is_file():   # the agent died: the bug goes back, with its place
+                b = bugs()
+                again = AGAIN in tr.names_of(b.issue(kept["n"]))
+                print(drop(b, kept["n"], "✗ `.fix.json`", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
+                return 0
+            try:
+                print(outcome.propose(t, bugs(), kept, a.folder, a.root, lambda x: hit(x, GUARDS), meta))
+            except (Refused, RuntimeError, OSError, ValueError, KeyError) as e:   # the place is given back: otherwise three bad answers stop every other fix
+                b, note = bugs(), outcome.shown(str(e), t.code)
+                again = AGAIN in tr.names_of(b.issue(kept["n"]))
+                print(drop(b, kept["n"], f"✗ {note}", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
+        elif a.cmd == "claim":
             b = bugs()
             print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.by), ensure_ascii=False, indent=1))
         elif a.cmd == "turn":

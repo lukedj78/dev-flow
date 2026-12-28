@@ -77,6 +77,8 @@ cannot tell; never a guess. The tokens, when the agent that ran it reports them:
 
 - `triage.py apply` and `duplicate`: `--by` for the triage, `--second-by` for the second agent. `--first S3` when the second
   agent's severity was worse and stands: it is the only trace that the second reading was needed.
+- With nobody there the agents hold no token, so whoever starts them says it, never their answer: `guard.py write --by … --second-by …`,
+  `fix.py next --by …`; in a workflow, `jobs.py workflow --by … --second-by …` writes them in.
 - `fix.py claim` (who fixes) and `fix.py review` (who reads the fix).
 - `book.py result` and `explored`; `change_review.py finish`, kept on that machine.
 

@@ -145,13 +145,16 @@
       ],
       "scripts": [
         "fix.py",
+        "guard.py",
+        "outcome.py",
         "test_fix.py",
+        "test_outcome.py",
         "test_turns.py",
         "trackers.py",
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 167,
+      "skill_md_lines": 168,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -170,12 +173,15 @@
         "schedulers.md",
         "security.md",
         "two-versions.md",
-        "unattended.md"
+        "unattended.md",
+        "untrusted-text.md"
       ],
       "scripts": [
+        "guard.py",
         "jobs.py",
         "live.py",
         "own_tests.py",
+        "test_guard.py",
         "test_jobs.py",
         "test_live.py",
         "test_own_tests.py",
@@ -184,7 +190,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 213,
+      "skill_md_lines": 217,
       "bundle": "dist/bug-triage.skill"
     },
     {
