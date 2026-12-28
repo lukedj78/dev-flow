@@ -76,6 +76,9 @@ class Decide(Case):
         fai = ("--user-said", "fai tu", "--delegated", "one version live")
         self.assertNotEqual(self.decide("--model", "free", "--assumed", "x", "--delegated", "y"), 0)
         self.assertNotEqual(self.decide("--model", "git-flow", "--protections", "agent", *fai), 0)
+        self.assertEqual(self.decide("--model", "git-flow", "--protections", "user", *fai), 0)
+        self.assertNotEqual(self.run_it("protections", "--by", "agent", "--user-said", "fai tu"), 0)
+        self.assertEqual(self.run_it("protections", "--by", "agent", "--user-said", "accendile tu"), 0)
         self.assertEqual(self.decide("--model", "free", *fai), 0)
         got = self.meta()["stack_config"]["git_flow"]
         self.assertEqual((got["user_said"], got["delegated"]), ("fai tu", "one version live"))

@@ -2,9 +2,13 @@
 """github_sync.py — push tasks.md to GitHub Issues the scrum way: one issue per open task, recorded by task_key.
 
     github_sync.py <project-root> --repo OWNER/NAME [--milestone "Sprint 1 — <goal>"] [--footer TEXT] [--dry-run]
+    github_sync.py <project-root> --repo OWNER/NAME --rename-labels [--epic "Comprare=buying"]... [--dry-run]
 
 On GitHub a sprint is one milestone named by its goal, and every issue carries `priority: Pn` (the user's rule,
-2026-10-14), plus `estimate: N` (Fibonacci, from the task's `Estimated:` hint) and the `area:` / `tipo:` labels.
+2026-10-14), plus `estimate: N` (Fibonacci, from the task's `Estimated:` hint) and the `epic:` / `type:` labels.
+Label names are English in every project (`references/scrum-model.md`): an epic whose heading is in another language is
+named once with `--epic`, kept in meta.json#scrum.epic_labels. `area:` belongs to the bugs (the part of the app); this
+script used it for epics, and `--rename-labels` renames those labels in place, so every issue keeps its own.
 The repository's existing labels are reused, compared without case; only missing ones are created. Each issue is
 written into meta.json#tracker.issue_map (keyed by task_key) as soon as it exists, so a run that stops halfway resumes
 without duplicates. `--dry-run` only reads (the label and milestone lists). Bodies are the skeleton the agent then
@@ -17,6 +21,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import meta_io  # noqa: E402
@@ -25,8 +30,10 @@ from meta_tracker import legacy_shape, migrate, record_issues  # noqa: E402
 from task_key import task_key  # noqa: E402
 
 PALETTE = ["0b5d57", "1d76db", "4a3fc9", "9a5b00", "0e8a16", "5319e7", "b60205", "d93f0b", "fbca04", "c5def5", "bfd4f2", "6e7781", "000000"]
-TYPES = {"page": ("tipo: pagina", "0075ca"), "agent": ("tipo: agente", "4a3fc9"), "backend": ("tipo: backend", "1b6e43"),
-         "spike": ("tipo: spike", "fef2c0"), "setup": ("tipo: setup", "6e7781")}
+TYPES = {"page": ("type: page", "0075ca"), "agent": ("type: agent", "4a3fc9"), "backend": ("type: backend", "1b6e43"),
+         "spike": ("type: spike", "fef2c0"), "setup": ("type: setup", "6e7781")}
+OLD_TYPES = {"tipo: pagina": "page", "tipo: agente": "agent", "tipo: backend": "backend", "tipo: spike": "spike",
+             "tipo: setup": "setup"}
 SKIP = ("Non-goals", "Open questions")
 FIBONACCI = ((2, 1), (4, 2), (8, 3), (24, 5), (40, 8))
 HOURS = {"h": 1, "d": 8, "w": 40}
@@ -50,11 +57,54 @@ def parse(text):
     return [t for t in tasks if t["epic"] and not t["epic"].startswith(SKIP)]
 
 
-def area_label(epics_in_order, epic):
-    name = re.sub(r"^Epic:\s*", "", epic)
-    name = re.split(r" \(|·", name)[0].strip().lower()
+def epic_name(heading):
+    """`Epic: Auth (US-1) · S0` → `Auth`."""
+    return re.split(r" \(|·", re.sub(r"^Epic:\s*", "", heading))[0].strip()
+
+
+def epic_label(epics_in_order, epic, english=None):
+    """The epic's label and colour. `english`: the names given to headings in another language, by heading."""
+    name = (english or {}).get(epic_name(epic), epic_name(epic)).lower()
     name = name.replace(",", "")  # GitHub rejects commas in label names (HTTP 422)
-    return f"area: {name}"[:50], PALETTE[epics_in_order.index(epic) % len(PALETTE)]
+    return f"epic: {name}"[:50], PALETTE[epics_in_order.index(epic) % len(PALETTE)]
+
+
+def old_labels(existing, headings, english):
+    """The labels this script gave before, and what each is called now: `area: <epic>` and the Italian `tipo:`. A project
+    that has an `epic:` label was already moved over: there `area: auth` is the part of the app, though an epic is called Auth."""
+    out = {existing[old]: TYPES[new][0] for old, new in OLD_TYPES.items() if old in existing}
+    if not any(re.match(r"epic\b", x) for x in existing):
+        for h in headings:
+            old = f"area: {epic_name(h).lower().replace(',', '')}"[:50]
+            if old in existing:
+                out[existing[old]] = epic_label(headings, h, english)[0]
+    return out
+
+
+def unnamed(headings, existing, english):
+    """The epics about to get a new label whose name nobody said is English."""
+    return [n for h in headings for n in [epic_name(h)]
+            if n not in english and n.lower() != "setup" and epic_label(headings, h)[0] not in existing]
+
+
+def rename(repo, old, new, existing, mine, dry_run):
+    """One label renamed in place. False when GitHub refuses."""
+    if new.lower() in existing:
+        print(f"⚠ {old} → {new}: both exist. Put {new} on the issues that carry {old}, then delete {old}")
+        return False
+    try:
+        on = [f"#{x['number']}" for x in pages(f"repos/{repo}/issues?state=all&labels={quote(old, safe='')}") if not x.get("pull_request")]
+        if not dry_run:
+            api("PATCH", f"repos/{repo}/labels/{quote(old, safe='')}", {"new_name": new})
+    except Failed as e:
+        print(f"rename failed: {old} → {new}: {e}")
+        return False
+    print(f"{old} → {new} ({len(on)} issues keep it)")
+    others = [n for n in on if n not in mine]
+    if others and old.lower().startswith("area"):
+        print(f"  not from tasks.md, and they carry it too: {', '.join(others)}. A bug among them needs its area again "
+              "(bug-triage: `triage.py label N --area …`)")
+    return True
 
 
 def type_of(t):
@@ -72,7 +122,7 @@ def type_of(t):
 
 def body_of(t, tasks_path, extra_footer=""):
     out = [t["body"], ""] + [l[2:] for l in t["extra"]]
-    out += ["", "---", f"Area: **{t['epic']}**", f"Tracked in `{tasks_path}`." + (" " + extra_footer if extra_footer else "")]
+    out += ["", "---", f"Epic: **{re.sub(r'^Epic: *', '', t['epic'])}**", f"Tracked in `{tasks_path}`." + (" " + extra_footer if extra_footer else "")]
     return "\n".join(out)
 
 
@@ -125,6 +175,19 @@ def _record(meta_path: Path, mapping: dict, repo: str) -> None:
         meta_io.write_json(meta_path, meta)
 
 
+def named(pairs, headings, english):
+    """What was recorded and what `--epic "Heading=name"` adds. A name is ASCII, and its heading is in tasks.md."""
+    out, known = dict(english), {epic_name(h).lower(): epic_name(h) for h in headings}
+    for p in pairs:
+        heading, eq, name = (x.strip() for x in p.rpartition("="))
+        if not eq or not re.fullmatch(r"[a-z0-9][a-z0-9 -]*", name.lower()) or len(name) > 30:
+            raise ValueError(f'--epic {p!r}: write "Heading=name", the name one to three English words')
+        if epic_name(heading).lower() not in known:
+            raise ValueError(f"--epic {p!r}: no such epic in tasks.md. There are: {', '.join(known.values())}")
+        out[known[epic_name(heading).lower()]] = name.lower()
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("root", type=Path)
@@ -134,6 +197,10 @@ def main(argv=None):
     ap.add_argument("--pause", type=float, default=2.0, help="seconds between creations (GitHub content limits)")
     ap.add_argument("--new", action="append", default=[], metavar="TASK_KEY",
                     help="this task is new work, not an old one renamed: create it")
+    ap.add_argument("--epic", action="append", default=[], metavar="HEADING=NAME",
+                    help="the English name of an epic's label; recorded, so it is said once. Repeatable")
+    ap.add_argument("--rename-labels", action="store_true",
+                    help="only rename the labels older versions made (area: <epic>, tipo: …); no issue is created")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
 
@@ -162,9 +229,15 @@ def main(argv=None):
         print(f"refused: meta.json#tracker.project.repo is {repo}, not {a.repo}", file=sys.stderr)
         return 2
     issue_map = t.get("issue_map") or {}
-    tasks = [t for t in parse(tasks_path.read_text(encoding="utf-8")) if not t["done"]]
+    every = parse(tasks_path.read_text(encoding="utf-8"))
+    headings = list(dict.fromkeys(x["epic"] for x in every))
+    try:
+        english = named(a.epic, headings, (meta.get("scrum") or {}).get("epic_labels") or {})
+    except ValueError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+    tasks = [t for t in every if not t["done"]]
     todo = [t for t in tasks if task_key(t["line"]) not in issue_map]
-    epics = list(dict.fromkeys(t["epic"] for t in tasks))
     # an issue whose task line is gone and a new line that looks like it: one task renamed, not a second issue
     seen = tasks_file.changes(a.root, t)
     renamed = {x["to"]: x for x in seen["renamed"] + seen["maybe"] if x["to"] not in a.new}
@@ -181,6 +254,31 @@ def main(argv=None):
         print("could not list labels:", e)
         return 1
 
+    old = old_labels(existing, headings, english)
+    if old and not a.rename_labels:
+        print("⚠ " + ", ".join(old) + ": labels an older version of this script made. `area:` now means the part of the app a "
+              "bug is in. Run again with --rename-labels first: the issues keep them", file=sys.stderr)
+        if not a.dry_run:
+            return 2
+    labelled = {x["epic"] for x in todo}
+    if a.rename_labels:
+        labelled = {h for h in headings if epic_label(headings, h, english)[0] in old.values()}
+    ask = unnamed([h for h in headings if h in labelled], existing, english)
+    if ask:
+        print("⚠ label names are English in every project. Say the name of each of these epics, the same word when it is "
+              "English already: " + " ".join(f'--epic "{n}=…"' for n in ask), file=sys.stderr)
+        if not a.dry_run:
+            return 2
+    if a.epic and not a.dry_run:
+        with meta_io.locked(meta_path.parent):
+            meta = meta_io.read_meta(meta_path)
+            meta.setdefault("scrum", {})["epic_labels"] = english
+            meta_io.write_json(meta_path, meta)
+    if a.rename_labels:
+        done = [rename(a.repo, o, n, existing, set(issue_map.values()), a.dry_run) for o, n in old.items()]
+        print(f"{sum(done)} of {len(old)} label(s) " + ("to rename" if a.dry_run else "renamed"))
+        return 0 if all(done) else 1
+
     def label(name: str, color: str, wanted: dict) -> str:
         """The repo's own spelling when it has the label; otherwise the name, queued for creation."""
         if name.lower() in existing:
@@ -192,7 +290,7 @@ def main(argv=None):
     plans = []
     defaulted = []
     for t in todo:
-        names = [label(*area_label(epics, t["epic"]), wanted), label(*type_of(t), wanted)]
+        names = [label(*epic_label(headings, t["epic"], english), wanted), label(*type_of(t), wanted)]
         pts = points(_hint(t, "Estimated") or "")
         if pts:
             names.append(label(f"estimate: {pts}", "c5def5", wanted))
@@ -205,10 +303,14 @@ def main(argv=None):
     milestone = None
     if a.milestone:
         try:
-            milestone = next((x["number"] for x in pages(f"repos/{a.repo}/milestones?state=all") if x["title"] == a.milestone), None)
+            found = next((x for x in pages(f"repos/{a.repo}/milestones?state=all") if x["title"] == a.milestone), {})
         except Failed as e:
             print("could not list milestones:", e)
             return 1
+        milestone = found.get("number")
+        if found.get("state") == "closed":
+            print(f"refused: {a.milestone!r} is a closed sprint. Reopen it, or name the next one", file=sys.stderr)
+            return 2
     milestone_missing = bool(a.milestone) and milestone is None
 
     print(f"{len(tasks)} open tasks, {len(issue_map)} already on GitHub, {len(todo)} to create; "

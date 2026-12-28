@@ -14,7 +14,7 @@ from pathlib import Path
 
 SCRUM = Path(__file__).resolve().parents[2] / "scrum" / "scripts"
 sys.path.insert(0, str(SCRUM))
-from github_sync import area_label, body_of, main as sync_main, parse, type_of  # noqa: E402,F401
+from github_sync import body_of, epic_label, main as sync_main, parse, type_of  # noqa: E402,F401
 
 
 def main(argv=None):
@@ -25,10 +25,12 @@ def main(argv=None):
     ap.add_argument("--footer", default="")
     ap.add_argument("--pause", type=float, default=2.0)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--epic", action="append", default=[])
     a = ap.parse_args(argv)
     root = Path(a.tasks).resolve().parent.parent
     print(f"make_issues.py has moved: running {SCRUM / 'github_sync.py'} {root} --repo {a.repo}", file=sys.stderr)
     args = [str(root), "--repo", a.repo, "--pause", str(a.pause), "--footer", a.footer]
+    args += [x for e in a.epic for x in ("--epic", e)]
     return sync_main(args + (["--dry-run"] if a.dry_run else []))
 
 

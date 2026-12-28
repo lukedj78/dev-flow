@@ -30,7 +30,7 @@ app and its database when you run it.
 
    **A rule was decided on this issue?** It is wider than the bug: say it in one sentence, list where else the app does the same
    thing (the price shown, the price charged, the receipt, the cart that waits a month, the other language) and try each. One that does not
-   follow it is a `no` when the pull request says or writes the rule in full, otherwise a bug you met on the way.
+   follow it is a `no`, unless the pull request names it and its issue exists (point 4).
 
 ## When the change is of a special kind
 

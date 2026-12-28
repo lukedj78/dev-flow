@@ -11,7 +11,7 @@ This skill is the bridge between a styled-but-empty app and a functional product
 
 | Module | Default tech | Reference file | Status |
 |---|---|---|---|
-| `auth` | better-auth (email/password + magic link; `@better-auth/mcp` + `@better-auth/cimd` when the product **is** an MCP server) | `references/module-auth.md` | ✅ implemented |
+| `auth` | better-auth (what the PRD chose: password, code or link by email, passkey; `@better-auth/mcp` + `@better-auth/cimd` when the product **is** an MCP server) | `references/module-auth.md` | ✅ implemented |
 | `auth` (teams as workspaces) | better-auth `organization` + teams, our workspace roles, `authorize()` for the three controls, `toEveAuth()` for an eve agent | `references/module-auth-teams.md` | ✅ implemented, tests green |
 | `db` | Drizzle ORM + Neon Postgres | `references/module-db.md` | ✅ implemented |
 | `db` (`postgres-drizzle`) | Drizzle + standard `pg` driver, application role, row-level security per workspace | `references/module-db-postgres.md` | ✅ implemented, verified on Postgres 18 |

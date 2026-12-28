@@ -174,7 +174,8 @@ For mobile profiles (`framework: "expo-rn"`), see `references/stack-expo-rn.md` 
 assumption**: the user knows that you chose. Take the option you recommended, say in one line which and why, go on, and record both halves:
 
 - `ui_library.py decide` and `git_flow.py decide`: `--user-said "<their words>" --delegated "<why this one>"`. With git-flow, who turns the
-  protections on is still theirs to say: it gives access away. `--protections user` until they do.
+  protections on is still theirs to say: it gives access away. `--protections user` until they do. The words
+  quoted must answer *that* question, not the choice of git-flow.
 - In the PRD: `> Delegated: <choice> — because <why> (the user, <date>: "<their words>")`, where the choice is, not in a list at the end.
 - A later choice is asked again: one "fai tu" covers the question it answers, unless they say that it covers the rest.
 

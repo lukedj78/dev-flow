@@ -163,7 +163,8 @@ pull request first. Without dev-flow, `gitflow.py protect --apply` does it with 
 ### Who merges
 
 **The agent merges ordinary work into `develop`, or into an open release, as soon as `ready` exits 0.** It does not ask;
-it says so in one line. The user's yes to git-flow covers it. A yes is still needed, always in chat and never on a GitHub page, for:
+it says so in one line. The user's yes to git-flow covers it. A yes is still needed, always in chat and never on a GitHub page
+(only a change to the checks is merged there, by the user), for:
 
 | Subject | Who recognises it |
 |---|---|

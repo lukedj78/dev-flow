@@ -142,7 +142,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 159,
+      "skill_md_lines": 160,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -352,7 +352,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 249,
+      "skill_md_lines": 250,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -504,7 +504,7 @@
         "test_linear_setup.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 143,
+      "skill_md_lines": 146,
       "bundle": "dist/scrum.skill"
     },
     {

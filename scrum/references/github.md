@@ -22,7 +22,9 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 | Operation | How |
 |---|---|
 | The container | the repository (`project-infra-setup` creates it); `tracker.project = {"repo": "owner/name"}`, `url` its address |
-| Push issues | `github_sync.py <root> --repo O/N` (`--milestone` only to drop that run's new issues into the current sprint) — creates the open tasks missing from `issue_map`, with `area:`, `tipo:`, `estimate: N`, `priority: Pn`; reuses the repo's labels (case-insensitive); records each issue in `meta.json#tracker.issue_map` as soon as it exists. `--dry-run` reads only |
+| Push issues | `github_sync.py <root> --repo O/N` (`--milestone` only to drop that run's new issues into the current sprint) — creates the open tasks missing from `issue_map`, with `epic:`, `type:`, `estimate: N`, `priority: Pn`; reuses the repo's labels (case-insensitive); records each issue in `meta.json#tracker.issue_map` as soon as it exists. `--dry-run` reads only |
+| Name the epics | labels are English: an epic not named yet stops the sync, `--epic "Comprare=buying"` names it once (`scrum.epic_labels`) |
+| Labels from an older version | `area: <epic>` and `tipo: …` stop the sync too: `github_sync.py <root> --repo O/N --rename-labels` renames them and every issue keeps its own; it names the bugs that carried one, which need their area again |
 | Bodies | one file per task under `.workflow/issue-bodies/<slug>.md`, applied with `gh issue edit <n> --body-file <file>`, 1 s apart |
 | Move into a sprint | `gh issue edit <n> --milestone "<title>"`, sprint by sprint from `.workflow/sprints.md` |
 | States | open / closed, plus the labels `status: in progress`, `status: in review` and `blocked` (`scrum.states`) |
@@ -45,7 +47,9 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 
 **In a cloud session `gh issue`, `gh label` and `gh pr` are refused** (they speak GraphQL). The scripts here already use `gh api`; for the rows
 above: `gh api -X PATCH repos/O/N/issues/12 -F body=@<file>` (body), `-F milestone=<number>` (sprint), `-f state=closed`;
-`gh api repos/O/N/issues/12/comments -F body=@<file>` (comment).
+`gh api repos/O/N/issues/12/comments -F body=@<file>` (comment). A list:
+`gh api "repos/O/N/issues?milestone=<number>&state=closed&per_page=100&page=1"`, page by page; it also holds the pull requests, the ones with a
+`pull_request` field.
 
 GitHub closes an issue by itself only when the pull request targets the **default branch**; with git-flow and `main` as
 default nothing closes at the merge into `develop`, and `check --apply` does it.

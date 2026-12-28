@@ -90,7 +90,7 @@ def cmd_decide(a: argparse.Namespace) -> int:
         meta.setdefault("stack_config", {})["git_flow"] = record
         meta["updated_at"] = now
         meta_io.write_json(path, meta)
-    print(f"git: {a.model}" + (" — assumed: list it in PRD.md §Open questions" if assumed else ", chosen by the user"))
+    print(f"git: {a.model}" + (" — assumed: list it in PRD.md §Open questions" if assumed else ", left to you by the user" if a.delegated else ", chosen by the user"))
     if a.model == "git-flow":
         print("next: once the scaffold is committed, the git-flow skill's setup installs the gate")
     return 0
@@ -124,6 +124,12 @@ def cmd_protections(a: argparse.Namespace) -> int:
     said = a.user_said.strip()
     if not said:
         print("--user-said is empty: only the user's own words give this step away", file=sys.stderr)
+        return 1
+    path = a.root / ".workflow" / "meta.json"
+    made = git_flow_gate.decision(meta_io.load_or_exit(path)) if path.is_file() else {}
+    if a.by == "agent" and made.get("delegated") and made.get("user_said") == said:
+        print("those words left you the choice of git-flow. Who turns the protections on is another question: ask it, and quote that answer",
+              file=sys.stderr)
         return 1
     code = _update(a.root, lambda _, now: {"by": a.by, "user_said": said, "decided_at": now})
     if code == 0:

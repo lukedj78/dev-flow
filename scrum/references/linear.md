@@ -40,7 +40,7 @@ write.
 | Create issue | `save_issue` | Pass title, description, estimate, labels, project, milestone, `cycle`, `state`. `estimate` (numeric Fibonacci point) **works** when the team has an estimate scale enabled — confirmed live. |
 | List issues | `list_issues` | Status/velocity pull; duplicate check in DoD. |
 | Issue statuses | `list_issue_statuses` | Confirms the state names in `scrum-model.md`. |
-| Issue labels | `list_issue_labels` / `create_issue_label` | **Discover the workspace taxonomy and map onto it** (see `scrum-model.md`); don't assume `area:*`/`type:*`. Create a label only when nothing matches. `[VERIFY]` — **and this one is permanent**: a label taxonomy is a property of *someone's workspace*, not of Linear, so it cannot be verified once and stamped like a version number. Re-discover on every workspace, and expect it to drift inside one. Discovery is a read — use the read-only endpoint above. |
+| Issue labels | `list_issue_labels` / `create_issue_label` | **Discover the workspace taxonomy and map onto it** (see `scrum-model.md`); don't assume `epic:*`/`type:*`. Create a label only when nothing matches. `[VERIFY]` — **and this one is permanent**: a label taxonomy is a property of *someone's workspace*, not of Linear, so it cannot be verified once and stamped like a version number. Re-discover on every workspace, and expect it to drift inside one. Discovery is a read — use the read-only endpoint above. |
 | Cycles | `list_cycles` | **List only.** Nobody creates a cycle by hand: Linear generates them once the team has cycles on (§Starting a project). Then attach issues via `save_issue`'s `cycle` field. |
 | Comment | `save_comment` | Optional: post the sprint report as a project comment (still also to chat). |
 
@@ -100,7 +100,7 @@ Write and Admin without mapping them), and how soon the first cycle appears.
 Never create an issue whose `task_key` is already in `meta.json#tracker.issue_map`. Re-running Setup/Sync must be a no-op for already-pushed tasks. Verify by re-running and confirming `list_issues` count is unchanged.
 
 ## Headless loop handoff
-The autonomous server loop (Linear → Claude Code → PR) uses a **Linear API key**, not this MCP — see `docs/loop-engineering.md` §1. The states, atomic-issue rule, and `area:*` labels there are the same conventions this skill sets up, so a project bootstrapped here drops straight into that loop. The Linear meter is separate from both billing meters in that runbook (it's just the PM tool).
+The autonomous server loop (Linear → Claude Code → PR) uses a **Linear API key**, not this MCP — see `docs/loop-engineering.md` §1. The states, atomic-issue rule, and `type:*` labels there are the same conventions this skill sets up, so a project bootstrapped here drops straight into that loop. The Linear meter is separate from both billing meters in that runbook (it's just the PM tool).
 
 ## Priority and severity
 

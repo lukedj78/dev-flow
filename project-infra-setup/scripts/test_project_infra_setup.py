@@ -54,20 +54,20 @@ class Issues(unittest.TestCase):
 
     def test_type_rules(self):
         by = {t["title"]: mi.type_of(t)[0] for t in self.tasks}
-        self.assertEqual(by["Build the sign-in page"], "tipo: pagina")
-        self.assertEqual(by["Spike: how to link identities"], "tipo: spike")
-        self.assertEqual(by["Add the audit log"], "tipo: agente")
-        self.assertEqual(by["Set up the scaffold"], "tipo: setup")
+        self.assertEqual(by["Build the sign-in page"], "type: page")
+        self.assertEqual(by["Spike: how to link identities"], "type: spike")
+        self.assertEqual(by["Add the audit log"], "type: agent")
+        self.assertEqual(by["Set up the scaffold"], "type: setup")
 
-    def test_area_label_is_short_stable_and_coloured(self):
+    def test_epic_label_is_short_stable_and_coloured(self):
         epics = list(dict.fromkeys(t["epic"] for t in self.tasks))
-        a = mi.area_label(epics, "Epic: Auth (US-8) · S0")
-        self.assertEqual(a[0], "area: auth")
-        self.assertEqual(a, mi.area_label(epics, "Epic: Auth (US-8) · S0"))
+        a = mi.epic_label(epics, "Epic: Auth (US-8) · S0")
+        self.assertEqual(a[0], "epic: auth")
+        self.assertEqual(a, mi.epic_label(epics, "Epic: Auth (US-8) · S0"))
 
-    def test_area_label_drops_commas_github_rejects(self):
+    def test_epic_label_drops_commas_github_rejects(self):
         epic = "Epic: Search, filters (US-3)"
-        self.assertEqual(mi.area_label([epic], epic)[0], "area: search filters")
+        self.assertEqual(mi.epic_label([epic], epic)[0], "epic: search filters")
 
     def test_body_keeps_the_acceptance_and_names_the_source(self):
         t = next(t for t in self.tasks if t["title"] == "Build the sign-in page")
@@ -78,7 +78,7 @@ class Issues(unittest.TestCase):
 
     def test_every_task_gets_exactly_one_area_and_one_type(self):
         epics = list(dict.fromkeys(t["epic"] for t in self.tasks))
-        c = collections.Counter(mi.area_label(epics, t["epic"])[0] for t in self.tasks)
+        c = collections.Counter(mi.epic_label(epics, t["epic"])[0] for t in self.tasks)
         self.assertEqual(sum(c.values()), len(self.tasks))
 
 

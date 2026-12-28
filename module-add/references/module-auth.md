@@ -1,5 +1,8 @@
 # module-add → `auth` (better-auth)
 
+**First read in the PRD how people sign in** (`prd-from-idea`, question 8d) and wire only that: no password when nobody chose one, so
+`emailAndPassword` comes out of the block below. The defaults here are for a PRD that does not say, after asking.
+
 Wire **better-auth** as the auth layer of an existing scaffold. Defaults: email/password + a passwordless email sign-in — **email OTP** (`emailOTP` plugin) when the product is a PWA or will be installed to the home screen, magic-link otherwise (see *Magic link or email OTP* below). Database adapter: Drizzle (assumes `module-db` already ran).
 
 ## Idempotency check
@@ -105,16 +108,20 @@ version as `better-auth`.
 // lib/auth.ts
 import { passkey } from "@better-auth/passkey";
 // plugins: [
-passkey({ rpID: new URL(process.env.BETTER_AUTH_URL!).hostname, rpName: "<the product>" }),
+passkey({ rpName: "<the product>" }),   // rpID is the host of baseURL; set it only for a wider domain
 
 // lib/auth-client.ts
 import { passkeyClient } from "@better-auth/passkey/client";
 // plugins: [passkeyClient()]
 await authClient.passkey.addPasskey({ name });          // signed in: right after the first code, with a "Not now"
-await authClient.signIn.passkey({ autoFill: true });    // on the sign-in page, when it opens
+await authClient.signIn.passkey();                      // the button
+if (await window.PublicKeyCredential?.isConditionalMediationAvailable?.())
+  void authClient.signIn.passkey({ autoFill: true });   // on the sign-in page, when it opens: the browser offers it in the email field
 ```
 
 - It adds a `passkey` table: generate the schema and the migration as for every plugin.
+- **Adding one wants a recent sign-in** (`session.freshAge`, a day by default): later, from the account page, it answers
+  `SESSION_NOT_FRESH`. Ask for a new code first, then add it.
 - `rpID` is the domain. A passkey made on a preview address or on `localhost` does not work in production, and one made before a change
   of domain is lost: decide the domain first.
 - The email field takes `autoComplete="username webauthn"` (`webauthn` last), or the browser does not offer the passkey.
