@@ -47,20 +47,20 @@ MARK = re.compile(r"\A<!-- bug-fix (\{.*?\}) -->")
 TEST = re.compile(r"(^|/)(__tests__|tests?|e2e|spec|evals|\.maestro)/|[._-](test|spec|eval)\.\w+$|(^|/)test_[^/]+\.py$"
                   r"|(^|/)__snapshots__/|\.snap$", re.I)
 # not logic: a mistake here is seen, not computed
-PLAIN = re.compile(r"\.(css|scss|md|mdx|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$|(^|/)(?!requirements)[^/]*\.txt$|(^|/)(messages|locales|i18n)/.+\.json$", re.I)
+PLAIN = re.compile(r"\.(css|scss|md|mdx|svg|png|jpe?g|gif|webp|avif|ico|pdf|mp[34]|webm|woff2?|ttf|otf)$|^(?!.*(?:requirements|constraints)).*\.txt$|(^|/)(messages|locales|i18n)/.+\.json$", re.I)
 # the user reads these whatever the size: they change the rules that judge everyone
 GUARDS = (".github/*", ".claude/*", ".husky/*", ".githooks/*", "CODEOWNERS", "*/CODEOWNERS")
 # the second agent says whether the rules change (`rules`) or not (`ok`)
 DELICATE = ("*auth*", "*login*", "*signin*", "*sign-in*", "*session*", "*permission*", "*role*", "*middleware*",
             "*proxy.ts", "*payment*", "*checkout*", "*billing*", "*invoice*", "*stripe*", "*price*", "*pricing*",
-            "*migration*", "*schema*", "*drizzle/*", "*webhook*", "*package.json", "*requirements*.txt", "*lock*", "*.env*")
+            "*migration*", "*schema*", "*drizzle/*", "*webhook*", "*package.json", "*requirements*.txt", "*constraints*.txt", "*lock*", "*.env*")
 TELLS = re.compile(r"\bsec:\d+|security-reports|\bsecurity|\bsicurezza|vulnerab|exploit|\bCVE-|\bGHSA-|\bXSS\b|\bCSRF\b"
                    r"|injection|\bfalla\b|\bleak", re.I)
 # the test never ran: whatever it says, it is not the bug
 NEVER_RAN = re.compile(r"\berror TS\d+|Failed to compile|Cannot find (?:module|package)|Module not found|Failed to resolve import"
-                       r"|ModuleNotFoundError|ImportError|SyntaxError(?!.*JSON)|No test files? found|no tests ran", re.I)
+                       r"|ModuleNotFoundError|ImportError|SyntaxError(?!.*(?:JSON|regular expression|BigInt|selector))|No test files? found|no tests ran", re.I)
 # the line that names the test that failed: its title is there whatever went wrong
-TITLE = re.compile(r"\s*(?:FAIL(?:ED)?\b|[×✕✗✘●]|\d+\)|ERROR:|_{3,} .* _{3,})")
+TITLE = re.compile(r"\s*(?:FAIL(?:ED)?\b|[×✕✗✘●]|\d+\)|ERROR:|_{3,} .* _{3,}|(?:\[[^\]]+\] › )?\S+:\d+:\d+ › )")
 # a runner prints the lines of the test around the failure: `  4| expect(…)`, `> 12 | …`
 FRAME = re.compile(r"\s*[>❯]?\s*\d+\s*[|│]")
 COLOR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -148,7 +148,7 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
         raise Refused(f"not changed by this branch: {', '.join(missing)}. The proof is a test this fix adds or changes")
     source = [(s, p) for s, p in changed if p not in tests and not TEST.search(p)]
     logic = [p for _, p in source if not PLAIN.search(p)]
-    lines_of = {x.strip() for _, p in changed if TEST.search(p) or p in tests if Path(top, p).is_file()
+    lines_of = {x.strip().strip("\"'") for _, p in changed if TEST.search(p) or p in tests if Path(top, p).is_file()
                 for x in Path(top, p).read_text(encoding="utf-8", errors="replace").splitlines()}
     if breaks and logic:
         raise Refused(f"there is a fix to take out ({', '.join(logic)}): prove it without --break")
@@ -179,7 +179,7 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
                           ". If the branch has no code to take out, --break a.patch b.patch"))
         # what the runner copies from the test (its title, its source) is there whatever went wrong. A failed build prints it too
         lines = [x for x in out.splitlines() if not TITLE.match(x) and not FRAME.match(x)
-                 and re.sub(r"^\s*[>❯]?\s*", "", x).strip() not in lines_of]
+                 and re.sub(r"^\s*[>❯]?\s*", "", x).strip().strip("\"'") not in lines_of | {""}]
         said = None if re.search(r"error TS\d+|Failed to compile", out) else next((x for x in shows if x in "\n".join(lines)), None)
         if not said:
             why = ("it never got to the test. Leave types and build out of --run; if the fix changes a signature, run the test alone"
@@ -227,8 +227,8 @@ def fresh_base(base: str, theirs: str) -> None:
     if subprocess.run(["git", "cat-file", "-e", theirs + "^{commit}"], capture_output=True).returncode:
         raise Refused("the base of the pull request moved: `git fetch` first")
     mine, real = (git("merge-base", x, "HEAD").strip() for x in (base, theirs))
-    if mine != real and git("merge-base", mine, real).strip() == mine:
-        raise Refused(f"{base} is older than what this branch starts from: `git fetch`, and pass --base origin/<base>")
+    if git("merge-base", mine, real).strip() != real:
+        raise Refused(f"{base} is not where this branch starts from, or an older one: `git fetch`, and pass --base origin/<base>")
 
 
 def public(lines: list) -> str:
@@ -238,7 +238,7 @@ def public(lines: list) -> str:
 
 def changes(patch: str) -> str:
     """What a break does: the second agent judges it, so it has to see it."""
-    got = [x for x in patch.splitlines() if x.startswith(("+", "-")) and not x.startswith("--- ")]
+    got = [x for x in patch.splitlines() if x.startswith(("+", "-"))]
     return public(got[:40] + ([f"… {len(got) - 40} more"] if len(got) > 40 else []))
 
 
