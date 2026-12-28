@@ -90,7 +90,9 @@ Record it: `python3 dev-flow/scripts/git_flow.py decide <root> --model git-flow|
 what the answer lets an agent do, and what it does not, is in `git-flow/references/enforcement.md` §The user's yes.
 **Neither are the repository's settings**: the same yes covers them, and `git_flow.py repo <root> --repo <owner/name>
 --apply` sets them the moment the repository exists, whoever created it (`git-flow/SKILL.md` §The repository's settings).
-`show_state.py` names the step until that command has read them back. A project that chose git-flow
+`show_state.py` names the step until that command has read them back.
+**Nor who merges**: with git-flow the agent merges ordinary work into `develop` when it is green, and asks in chat for
+money, personal data, the database, product rules and releases (`git-flow/SKILL.md` §Who merges). Say it with the option. A project that chose git-flow
 earlier is asked once: `git_flow.py protections <root> --by agent|user --user-said "<their words>"`.
 It writes `stack_config.git_flow`. In an autonomous run take **free** with `--assumed "<why>"` and list it among the
 assumptions; git-flow is never assumed.

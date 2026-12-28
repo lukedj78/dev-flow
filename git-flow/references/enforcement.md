@@ -42,7 +42,7 @@ From [GitHub's documentation](https://docs.github.com/en/repositories/configurin
 | Still there | Holds against | Does not hold against |
 |---|---|---|
 | the gate and the project's CI, red or green on every pull request | not noticing | someone who merges anyway |
-| `gitflow.py ready`, which every agent runs before a merge | agents that follow `AGENTS.md` | an agent or a person that skips it |
+| `gitflow.py ready`, which every agent runs before a merge: any red or running check, and the merges that need the user's yes | agents that follow `AGENTS.md` | an agent or a person that skips it, or that writes a yes nobody gave. It knows files by name: a price rule in `utils.ts` passes |
 | the agent hook and `pre-push` | direct pushes from a clone that has them, merges without `ready` | another clone, the GitHub website |
 | the daily audit, red with a mail from GitHub | a direct push, a squash, a forgotten tag or back-merge staying hidden | the mistake itself: it speaks afterwards. A pull request merged while red is not in it |
 
@@ -91,7 +91,7 @@ another way. Where that matters, choose `user` and give the agents an identity w
 ## Fields worth knowing
 
 - `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,
-  `required_checks`, `stale_days`, `protections`, `publish`. The gate reads it from the default branch. A second `setup` keeps it as it is:
+  `required_checks`, `stale_days`, `protections`, `publish`, `merges`. The gate reads it from the default branch. A second `setup` keeps it as it is:
   change it in a pull request, then `protect --apply` runs again (by the user when it loosens something). Only `protections` follows the
   latest recorded answer.
 - `main`, `release/*` and `support/*` need the branch up to date with its base; `develop` does not, or every merge
