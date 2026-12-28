@@ -1350,7 +1350,7 @@
         "patterns.md"
       ],
       "scripts": [],
-      "skill_md_lines": 132,
+      "skill_md_lines": 137,
       "bundle": "dist/monorepo-add-shared-package.skill"
     },
     {
@@ -1392,7 +1392,7 @@
       "scripts": [
         "sync-supabase.sh"
       ],
-      "skill_md_lines": 187,
+      "skill_md_lines": 190,
       "bundle": "dist/monorepo-sync-types.skill"
     },
     {
