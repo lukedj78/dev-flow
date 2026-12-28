@@ -157,7 +157,7 @@
         "test_triage.py",
         "triage.py"
       ],
-      "skill_md_lines": 147,
+      "skill_md_lines": 148,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -335,7 +335,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 112,
+      "skill_md_lines": 162,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -352,7 +352,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 461,
+      "skill_md_lines": 462,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -457,6 +457,7 @@
       "references": [
         "contracts.md",
         "github.md",
+        "issue-format.md",
         "issue-standard.md",
         "jira.md",
         "linear.md",
@@ -472,7 +473,7 @@
         "test_jira_estimate.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 111,
+      "skill_md_lines": 115,
       "bundle": "dist/scrum.skill"
     },
     {

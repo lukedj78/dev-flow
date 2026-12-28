@@ -41,7 +41,8 @@ report, a short slug. A check that fails every night finds its open issue and ad
 
 The body, in the project's language: steps, expected, observed, evidence (log lines, a screenshot, the `request_id`),
 the version or commit, and where it was seen. **Never an end user's personal data**: an internal id, redacted logs, no
-screenshot with real data.
+screenshot with real data. When the project has `.workflow/issue-format.md`, its *Bug* section adds the fields that
+product needs; it never removes one of these.
 
 ## Triage — each bug in the queue
 

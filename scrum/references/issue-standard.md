@@ -3,6 +3,9 @@
 
 **The rule** (the user's, 2026-10-14): an issue is written with the precision of smart-travel's best ones (`lukedj78/smart-travel` #194, #210), never left as the one-line stub the push creates. A stub forces whoever picks the issue up to reopen the PRD, the research and the tasks to find out what was decided. A full body carries the decisions with it.
 
+**A project may have its own format**: `.workflow/issue-format.md` (how it is decided: `issue-format.md`). Its headings
+and level of detail win over the list below; how each heading is filled stays as written here.
+
 **The body, in the project's language, these headings in this order:**
 1. One intro line: sprint (milestone), priority, epic and user story, and why the task matters or what it blocks.
 2. `**Cosa fare:**` (*What to do*): one to three concrete sentences, then `Riferimento:` with the link to the task line in `tasks.md`.
@@ -14,7 +17,7 @@
 8. Last line: estimate and sources.
 
 **How:** create the issues first (Setup: `github_sync.py` on GitHub, the MCP on Linear and Jira), then write one body file per task under `.workflow/issue-bodies/<slug>.md` and apply each with the tracker's edit — `gh issue edit <n> --body-file <file>`, Linear `save_issue` description, Jira `editJiraIssue` description — about 1 s apart.
-- Write one sample first and get the user's yes on it.
+- Write one sample first and get the user's yes on it, unless `.workflow/issue-format.md` is already approved.
 - For more than about 20 issues, split the bodies across parallel sub-agents, each given the approved sample, the same sources and a disjoint range of an index (`_index.json`: title, slug, `tasks.md` line, sprint, priority, story and its PRD line).
 - Check the result before posting: every heading present, links pinned, line numbers real.
 

@@ -36,7 +36,8 @@ def verify(root: Path, meta: dict) -> tuple[bool, str]:
 def remedy(root: Path) -> str:
     script = Path(__file__).resolve().parent / "git_flow.py"
     return ("  Fix: ask the user (dev-flow/references/stack-decisions.md §How the project uses Git), then\n"
-            f"       python3 {script} decide {root} --model git-flow|free --user-said \"<their words>\"")
+            f"       python3 {script} decide {root} --model git-flow|free --user-said \"<their words>\"\n"
+            "       (with git-flow, also --protections agent|user: who turns GitHub's rules on)")
 
 
 def verify_installed(root: Path, meta: dict) -> tuple[bool, str]:

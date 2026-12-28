@@ -1,6 +1,6 @@
 ---
 name: scrum
-description: 'Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target, triaged bugs placed in it. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "setup scrum", "pianifica lo sprint", "report di velocity", "adotta questo progetto", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync. Not for: triaging a bug (`bug-triage`), writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill), the headless server loop (docs/loop-engineering.md).'
+description: 'Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target, triaged bugs placed in it. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "formato delle issue", "modello di issue", "setup scrum", "pianifica lo sprint", "report di velocity", "adotta questo progetto", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync. Not for: triaging a bug (`bug-triage`), writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill), the headless server loop (docs/loop-engineering.md).'
 ---
 
 # scrum — agile scrum on Linear, Jira or GitHub
@@ -17,7 +17,8 @@ The method is the same on every tracker (`references/scrum-model.md`); only the 
 | Jira | `references/jira.md` | the Atlassian Rovo MCP; story points with `scripts/jira_estimate.py` |
 | GitHub | `references/github.md` | `gh`; issues with `scripts/github_sync.py`; a sprint is a milestone |
 
-Issue bodies follow `references/issue-standard.md` on every tracker. Bugs are triaged by
+Issue bodies follow the project's own format, `.workflow/issue-format.md`, decided once with the questions and models in
+`references/issue-format.md`; the rules for filling it are `references/issue-standard.md`. Bugs are triaged by
 `bug-triage`, which owns severity, priority and duplicates; this skill only places them in a sprint.
 The `.workflow/` contract is `references/contracts.md`.
 
@@ -70,7 +71,9 @@ Record it: `meta_tracker.py <meta> choose --provider linear|jira|github`.
    and capacity, spare capacity kept at the end of a release) and assign each issue to its sprint — on GitHub
    `gh issue edit <n> --milestone "<Sprint N — goal>"`, with the plan in `.workflow/sprints.md`. Never every task into
    Sprint 1.
-5. Write the bodies to `references/issue-standard.md` — one sample first, approved by the user.
+5. **The issue format**: when `.workflow/issue-format.md` is missing, `references/issue-format.md` — read the signals,
+   ask what is left in one go, one yes on two samples, save the file. When it exists, ask nothing. Then write the bodies
+   to it, by the rules of `references/issue-standard.md`.
 6. Persist: `meta_tracker.py <meta> upsert --provider P --project '<json ids>' --url <url>` (it also ensures the
    `scrum` defaults), then a history entry through `dev-flow/scripts/update_meta.py append-history --skill scrum`
    (`action: setup`). No phase bump.
@@ -81,6 +84,7 @@ Record it: `meta_tracker.py <meta> choose --provider linear|jira|github`.
 2. Match issues to `tasks.md` by title → `task_key`, and **backfill** `issue_map` with `record-issues`; create
    nothing.
 3. `ensure-scrum`, then `upsert` with the discovered ids. History `action: adopt`.
+4. No `.workflow/issue-format.md`: derive it from the best issues already there (`references/issue-format.md`).
 
 ## Sync (ongoing)
 
