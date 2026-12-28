@@ -198,3 +198,14 @@ say you have left the curated set, so the next person knows the pick was not vet
 `pick-ui-library` (MIT), filtered against what we already decided. Our `cn` pick is **newer** than
 theirs, which still names `clsx` + `tailwind-merge` — a reminder that a curated list is a snapshot.
 `dev-flow/references/resources.md` has the row.*
+
+## The short heuristics (asked in Step 2 of `SKILL.md`)
+
+Otherwise ask the user once: **shadcn/ui, Base UI, MUI, or Coss/UI?** Offer a recommendation based on `references/library-choice.md`. Common heuristics:
+
+- Highly custom visual identity (glassmorphism, brutalist, editorial, distinctive shapes) + user wants to edit source → **shadcn**.
+- Same custom-Tailwind philosophy as shadcn but the user prefers a library they can `pnpm update` (no CLI / `components.json` overhead) → **Base UI**.
+- Material-leaning, dashboard, enterprise CRUD, lots of data tables / dialogs out of the box → **MUI**.
+- Tailwind already in use, or the user wants utility-first → **shadcn** or **Base UI** (toss-up; Base UI for less source-maintenance, shadcn for max control).
+- Heavy Material Icons / Material Design heritage → **MUI**.
+- Best accessibility track record without Material visuals → **Base UI** (same MUI team, headless).

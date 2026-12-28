@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — `design-md-to-app` is split: steps in the main file, one file per library
+
+- `SKILL.md` goes from 1,416 lines to about 490 and holds the steps. What a step needs is in a reference opened at that
+  step, and each component library (shadcn, Base UI, MUI, Coss) has its own file, opened only when it is the one chosen.
+  Moved, not rewritten: every line of the old file stands word for word in one of the new ones.
+- `scripts/test_skill_layout.py` fails when a reference is missing or no line sends a reader to it.
+
 ### Added — a security check for agent skills
 
 - **Before a third-party skill is installed, and at every update** (`registry-intake/scripts/skill_scan.py`): a copy at one

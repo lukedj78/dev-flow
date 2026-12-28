@@ -73,7 +73,7 @@ so nothing of ours can pass for something that was read.
 - **Contrast**: do not fix it by hand. `build` moves an ink's lightness until it reads at 4.5:1 on
   every ground it can land on, and writes down the change.
 - **Fonts**: one recommended and one alternative, both on Google Fonts, for each font you replace.
-  Prefer the pairs in `design-md-to-app/SKILL.md` §Font loading. The export's own suggestions are not
+  Prefer the pairs in `design-md-to-app/references/fonts.md`. The export's own suggestions are not
   safe: for Superlative they include Söhne and Helvetica Neue, which are commercial.
 - **Text larger than a heading**: a landing page does it and our scale cannot, because the next skill
   maps levels by size. `build` refuses it: drop one of the two and record the departure.

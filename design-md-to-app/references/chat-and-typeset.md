@@ -377,7 +377,7 @@ rather than read off the changelog:
 
 - ⚠️ **`shadcn add --all` does not install them.** The index `--all` works from lists 61
   `registry:ui` items and these are not among them, though `shadcn add trace` resolves fine. The
-  scaffold tops this up (`design-md-to-app/SKILL.md`); an **existing** project needs the line above
+  scaffold tops this up (`shadcn-mapping.md` §Scaffolding with shadcn); an **existing** project needs the line above
   run once.
 - ⚠️ **They do not exist on the legacy styles.** 200 under every `base-*`, `radix-*` and `aria-*`
   namespace; **404** under `new-york` and `new-york-v4`. A project on the old style cannot add them

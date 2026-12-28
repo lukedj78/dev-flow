@@ -555,3 +555,30 @@ blocking gate.
 
 `meta.json#stack.design_lint = "shadcn-lint"` once installed and registered. `null` means the project
 opted out, which is a decision to record, not an omission.
+
+## What `setup_design_lint.py` does, step by step (Step 4.10 of `SKILL.md`)
+
+It detects the topology (single app at the root; a web+mobile app in `apps/*`; the shadcn monorepo
+with `packages/eslint-config` + `packages/ui`), installs `@shadcn/lint` in the package that owns the
+lint config, writes the preset, spreads it into the existing config without replacing it, sets the
+lint cap, appends a block to `AGENTS.md`, and records `stack.design_lint = "shadcn-lint"`. Re-running
+changes nothing. **On Oxlint** (`.oxlintrc.json` + `oxlint` ≥ 1.80 at the root, no `eslint.config.*`) — the
+way for a project on TypeScript 7, which `@typescript-eslint/parser` cannot read — the same rules load as
+Oxlint JS plugins, `components.json` is optional and the cap goes on the `oxlint` command of a chained
+`lint` script (`references/design-system-lint.md` §Oxlint).
+
+**Golden rule 3 is in the preset and at write time.** The preset carries `design/no-handmade-ui` (always
+`error`: raw elements, hand-written roles, classes that redraw a card/badge/alert/separator, each message
+naming the primitive from the library's mapping) and `design/no-card-in-card` (on unless DESIGN.md lets
+cards nest). Then the script calls `scripts/setup_primitives_guard.py`, which installs the **write-time
+guard**: `scripts/guard/primitives-guard.mjs` + `eslint.guard.mjs` (copied from `assets/guard/`),
+`scripts/guard/guard.json`, five hooks merged into `.claude/settings.json` (PreToolUse on
+`Write|Edit|MultiEdit`; PreToolUse + PostToolUse on `Bash`, which check the files a shell command touched
+right after it; `Stop`, `SubagentStop`), the «UI: only the primitives» section in `AGENTS.md`, and
+`stack.primitives_guard = "installed"`. A write that adds hand-made UI is refused with the primitive to use;
+only added findings count, so converting a legacy file is never blocked. `--check` fails if the rule or the
+guard is missing. Details and evidence: `references/design-system-lint.md` §Hand-made UI. Every rule it encodes was hit on a real project first
+(`references/design-system-lint.md`): shadows allowed by exact name from `@theme` (never `shadow-*`),
+the vendored component directory exempt except for raw colours and inline styles, `chart.tsx` and the
+showcase specimen exempt, `carousel.tsx` / `hooks/use-mobile.ts` / `sidebar.tsx` overridden as shadcn
+delivers them, and `eslint-plugin-only-warn` answered with a `--max-warnings` cap.
