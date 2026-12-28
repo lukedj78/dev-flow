@@ -26,6 +26,7 @@ app and its database when you run it.
    | A line fixes the result, and the triage or the author chose how to get there (the PRD: a card that is accepted makes an order. The fix: once the four-digit numbers are all used, five digits) | `ok`, quoting the line |
    | No line fixes it, and people would notice the difference in what they pay, see, access, receive or keep | `rules` |
    | No line fixes it, and nobody outside could tell | `ok` |
+   | The user answered and left the details to the author (the user: "put a limit". The author: 30 minutes) | `ok`, if the detail is faithful to the answer and written where the product's rules are. The answer and what it left open must be on the issue or in the pull request, not only in what you were told: missing there, `no` |
 
 ## When the change is of a special kind
 
@@ -35,6 +36,7 @@ app and its database when you run it.
 | **only tests**, or a rule and its test (proof with `--break`) | does the test still see what it saw before? Break the behaviour yourself, in a way the author did not. A new wait in a test: does it hide a fault that a user would meet? |
 | **a test that failed now and then** | the old one must fail, and the new one pass, in the same conditions. On an idle machine both may pass: keep the processors busy while it repeats |
 | **dates and times** | with the clock the test gives and with the real one: a fixed date in the future is a test that changes its mind one day |
+| **what people pay**, or any value that the browser sends and the server believes | reach the same value from another state: a changed cart, a second tab, the page opened later. Two different situations with the same total must not be taken for each other |
 | **only words** | the same words elsewhere, in every language, and the tests that look for them |
 | **something seen on a page** | the running app, when there is a `verify-<app>` manual. The unit test does not see the page |
 
@@ -53,6 +55,8 @@ fix.py review P --repo O/N --sha <the commit you read> --verdict ok --text-file 
 It is a comment on the pull request, in the project's language, public where the code is. The verdict is written on top by the script: do
 not repeat it. If someone pushed while you were reading, it is refused: read what changed first. Checks still running are not a reason to
 wait or to refuse: the gate looks at them.
+
+When the fix is unsound and also changes a rule, the verdict is `no`: name the rule in the text, so that it is not found only later.
 
 A doubt you can settle by running something is not a verdict: run it. In a dev-flow project a diff over 60 lines of
 logic also gets `spec-review`'s Risk axis. Write what you checked, not that it looks good.
