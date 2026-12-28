@@ -61,12 +61,12 @@ Linear documents no MCP tool for team settings. In order:
 2. **The connected MCP lists a tool that edits team settings** → use it, with the script's rules below. Look at the
    tool list: Linear adds tools without a public list.
 3. **`LINEAR_API_KEY` is already in the environment** → `python3 scripts/linear_setup.py <root> --team <id>`
-   (`--dry-run` shows the change). It turns cycles on with the length in `scrum.cadence_weeks`, and the extended
-   Fibonacci scale (up to 13 and 21), **only where they are off**; what the team already uses stays and comes back in
+   (`--dry-run` shows the change). It turns cycles on with the length in `scrum.cadence_weeks`, the extended
+   Fibonacci scale (up to 13 and 21) and an *In Review* status, **only where they are missing**; what the team already uses stays and comes back in
    `notes`. It prints the cycles. Exit 3: the team has other members, whose settings would change too, so ask once and
    pass `--shared-ok`.
 4. **Otherwise one action for the user**, once per team: *Team settings → Workflows → Cycles → Enable cycles* (2 weeks),
-   and in the same settings *Estimates → Fibonacci, extended*. Why: it is a team setting and the MCP cannot reach it.
+   and in the same settings *Estimates → Fibonacci, extended* and an *In Review* status (*Issues → Statuses*). Why: it is a team setting and the MCP cannot reach it.
    Do not ask for an API key instead: it is longer and leaves a secret around.
 
 Meanwhile create the project and the issues; when cycles are on, `list_cycles` gives them and `save_issue` puts the
@@ -75,6 +75,26 @@ issues in. A sub-team takes its cycles from the parent team: turn them on there.
 **Tested**: the script's queries validate against Linear's published schema and its logic against a stand-in.
 **Not tested**: a run on a real workspace, which permission an API key needs for `teamUpdate` (Linear lists Read,
 Write and Admin without mapping them), and how soon the first cycle appears.
+
+## Moving and closing
+
+`flow.md` says when; here is how.
+
+- **Move**: `save_issue` with `state`, by the names in `scrum.states` (`list_issue_statuses`). A team with no *In Review*
+  status: `linear_setup.py` adds it (§Starting a project); until then the issue stays In Progress.
+- **A changed requirement**: `scripts/changed.py <root> check` lists it; `get_issue`, then `save_issue` with the
+  description and a comment, by `flow.md` §A requirement that changes; then `changed.py <root> told LUC-12`.
+- **Blocked**: `list_issues` with the `blocked` label, plus the *blocked by* relations of each issue.
+- **Backlog** (`backlog.md`): `list_issues` with no cycle, in the backlog and unstarted statuses, by priority. A part of
+  a split issue is a sub-issue: `save_issue` with the parent. The old ones are those not updated for 90 days.
+- **Cycles start and close by themselves**, and unfinished issues roll over to the next one. Take the report from
+  `list_cycles` and `list_issues`; there is nothing to close.
+- **The project**: `save_project` with a status of the completed category.
+- **The GitHub integration does part of this alone** once an admin has connected it (*Settings → Integrations → GitHub*):
+  by default a linked pull request moves the issue to In Progress when opened and to Done when merged, **into any
+  branch**. It is worth proposing once at Setup, because it also catches merges nobody told the agent about. In Review
+  needs a line in *Team settings → Issues → Rules → Pull request and commit automations*. Without it the agent makes
+  every move and `flow.py check` finds what was missed. (<https://linear.app/docs/github>, read 2026-12-28.)
 
 ## Idempotency
 Never create an issue whose `task_key` is already in `meta.json#tracker.issue_map`. Re-running Setup/Sync must be a no-op for already-pushed tasks. Verify by re-running and confirming `list_issues` count is unchanged.

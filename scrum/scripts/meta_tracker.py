@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tasks_file  # noqa: E402
 import meta_io  # noqa: E402 — vendored copy of dev-flow/scripts/meta_io.py; lint_skills.py keeps the copies identical
 from task_key import task_key  # noqa: E402
 
@@ -59,9 +60,13 @@ def upsert(meta: dict, provider: str, project: dict, url: str) -> dict:
     return meta
 
 
-def record_issues(meta: dict, mapping: dict) -> dict:
+def record_issues(meta: dict, mapping: dict, root: Path | None = None) -> dict:
     t = meta.setdefault("tracker", {})
-    t.setdefault("issue_map", {}).update(mapping)   # keyed by task_key → no duplicates
+    issue_map = t.setdefault("issue_map", {})
+    new = [k for k in mapping if k not in issue_map]
+    issue_map.update(mapping)   # keyed by task_key → no duplicates
+    if root is not None:
+        tasks_file.tell(t, root, new)   # what a new issue was told; changed.py sees what differs later
     t["last_synced_at"] = _now()
     return meta
 
@@ -218,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.op == "upsert":
             meta = ensure_scrum(upsert(meta, a.provider, json.loads(a.project), a.url))
         elif a.op == "record-issues":
-            meta = record_issues(meta, json.loads(a.mapping))
+            meta = record_issues(meta, json.loads(a.mapping), path.parent.parent)
         elif a.op == "ensure-scrum":
             meta = ensure_scrum(meta)
         else:
