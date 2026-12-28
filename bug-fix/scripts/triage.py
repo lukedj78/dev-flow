@@ -1064,9 +1064,10 @@ def came_back(t: Tracker, i: dict, now: datetime | None = None) -> str | None:
     return None
 
 
-def reopen(t: Tracker, n, text: str, now: datetime | None = None) -> str:
+def reopen(t: Tracker, n, text: str, now: datetime | None = None, **trace) -> str:
     """The fix is merged and the bug is still there. The first time it goes back to the agents that fix, with the severity it
-    had. The second time to the triage: two fixes that did not work mean that nobody has understood it."""
+    had. The second time to the triage: two fixes that did not work mean that nobody has understood it. `trace` is
+    what the tester measured (release-testing/scripts/rounds.py)."""
     i = t.any_issue(n)
     if i["state"] == "open":
         raise Refused(f"{ref(n)} is open already")
@@ -1077,7 +1078,7 @@ def reopen(t: Tracker, n, text: str, now: datetime | None = None) -> str:
     # what said that develop has the fix is no longer true, and would keep the bug out of the lane and of `blockers`
     kept = {k: v for k, v in state.items() if k not in ("develop", "fixed_in", "fixed_by", "release", "tell")}
     t.say(n, kept, c["body"].split("\n", 1)[1])
-    t.say(n, {"kind": "reopened"}, text)
+    t.say(n, {**trace, "kind": "reopened"}, text)
     judged = [t.severity_label(s) for s in PRIORITY] + [t.priority_label(p) for p in PRIORITY.values()]
     t.drop(n, i, [DOING, PAUSED, PUBLISH, CONFIRM] + (judged if again else []))
     t.reopen(n)
