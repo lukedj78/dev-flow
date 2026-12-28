@@ -10,7 +10,7 @@ Usage:
 Sections:
     meta        File metadata (name, lastModified, version)
     styles      Color/text/effect/grid styles (metadata only)
-    variables   Local variables and modes — most useful for tokens
+    variables   Local variables and modes (Enterprise plans only; 403 elsewhere)
     components  Components in the file
     componentsets  Component sets (variant groups)
     file        Whole document tree (large; prefer node-id)
@@ -131,7 +131,7 @@ def main() -> None:
     if not token:
         sys.stderr.write(
             "FIGMA_ACCESS_TOKEN not set. Generate one at "
-            "https://www.figma.com/developers/api#access-tokens\n"
+            "https://developers.figma.com/docs/rest-api/authentication\n"
         )
         sys.exit(1)
 

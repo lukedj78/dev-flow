@@ -36,20 +36,22 @@ Every shared package follows this minimal shape:
   "name": "@<slug>/<name>",
   "version": "0.1.0",
   "private": true,
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./*": "./src/*"
+    "./*": "./src/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@<slug>/typescript-config": "workspace:*",
     "typescript": "^5.4.0"
   }
 }
 ```
+
+`"./*"` needs the `.ts`: `exports` does not guess extensions. A folder with an `index.ts`, a `.tsx` and a `.css` each
+need their own entry.
 
 For packages with sub-paths (e.g. `@<slug>/design/tailwind`, `@<slug>/design/nativewind`):
 
@@ -72,39 +74,24 @@ For packages with sub-paths (e.g. `@<slug>/design/tailwind`, `@<slug>/design/nat
 {
   "extends": "@<slug>/typescript-config/base.json",
   "compilerOptions": {
-    "outDir": "./dist",
-    "rootDir": "./src"
+    "noEmit": true
   },
-  "include": ["src/**/*"],
-  "exclude": ["dist", "node_modules"]
+  "include": ["src"]
 }
 ```
 
 Same in all packages — extended **by package name**, not a relative path to a root
 `tsconfig.base.json` (`monorepo-bootstrap` never creates one; Turborepo's own pattern is a
 `packages/typescript-config` workspace package — see `monorepo-bootstrap/references/structure.md`).
-The base does the heavy lifting (paths, strict, target); the new package also needs
+The base does the heavy lifting (strict, target, module resolution). Do not add `rootDir`: a package that
+imports another one reads its source, and `rootDir` turns that into error TS6059. The new package also needs
 `@<slug>/typescript-config` as a `devDependency` (`workspace:*`) or the `extends` can't resolve.
 
-## Path alias convention
+## How the import finds the package
 
-In `packages/typescript-config/base.json`:
-
-```json
-{
-  "compilerOptions": {
-    "baseUrl": ".",
-    "paths": {
-      "@<slug>/shared/*": ["packages/shared/src/*"],
-      "@<slug>/design/*": ["packages/design/src/*"],
-      "@<slug>/api/*": ["packages/api/src/*"],
-      "@<slug>/<your-new-pkg>/*": ["packages/<your-new-pkg>/src/*"]
-    }
-  }
-}
-```
-
-The alias name MUST match the package's `name` field. Apps' tsconfigs extend the base — no duplication of paths.
+Through `exports`, and the `workspace:*` entry that makes pnpm link it. Never through `paths` in
+`packages/typescript-config/base.json`: `create-next-app` and `rn-bootstrap` give the app its own `paths` (`@/*`), and
+an app's `paths` replace the inherited ones entirely.
 
 ## How extract-from-app works
 

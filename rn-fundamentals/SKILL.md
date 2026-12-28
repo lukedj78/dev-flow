@@ -5,9 +5,9 @@ description: 'Use at the start of any React Native or Expo task to lock in found
 
 # rn-fundamentals — foundational rules for React Native + Expo
 
-This skill is the prerequisite read for any RN/Expo work. It sets the four non-negotiables and points you to deeper concept material when needed.
+This skill is the prerequisite read for any RN/Expo work. It sets the non-negotiables and points you to deeper concept material when needed.
 
-## The 4 non-negotiables
+## The non-negotiables
 
 1. **Expo managed workflow** is the default. Bare workflow / `react-native init` only if there is a documented native dependency Expo cannot wrap.
 2. **Latest stable Expo SDK** — `58.1.4` on 2026-12-18 (`npm view expo dist-tags`; SDK 58 stable since 2026-10-15; **SDK 59 is in beta** on `expo@next`, stable planned for early January 2027 — see `rn-upgrade/references/beta-preview.md`); `[VERIFY]` at bootstrap time, quarterly cadence. **New Architecture is on and not optional** from SDK 55 onward — do *not* set `newArchEnabled`: it is ignored, and **confirmed absent from `@expo/config-types@58.0.3`'s `ExpoConfig` schema** (2026-10-17) (zero occurrences), so it is not merely discouraged — there is no key to set. Hermes is the engine.

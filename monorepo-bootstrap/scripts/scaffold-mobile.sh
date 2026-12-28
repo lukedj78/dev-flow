@@ -3,8 +3,8 @@
 #
 # Wrapper around rn-bootstrap workflow: prepares the apps/mobile/ subdir,
 # invokes rn-bootstrap, then patches the generated tailwind.config.js to import
-# @<slug>/design's nativewind preset, and rewrites metro.config.js to handle
-# the monorepo workspace correctly.
+# @<slug>/design's nativewind preset, and removes from metro.config.js the manual
+# workspace settings that Expo now handles itself.
 #
 # Usage: scaffold-mobile.sh <project-root> <project-slug> [--patch]
 
@@ -79,39 +79,23 @@ fi
 echo "[scaffold-mobile --patch] Patching apps/mobile/metro.config.js for monorepo…"
 
 METRO_CFG="apps/mobile/metro.config.js"
+# expo/metro-config finds the workspace by itself (SDK 52+). The settings older guides added by hand must go:
+# with pnpm's isolated node_modules `disableHierarchicalLookup` hides every transitive dependency, and the
+# bundle fails with "Unable to resolve module invariant". https://docs.expo.dev/guides/monorepos/
 if [[ -f "$METRO_CFG" ]]; then
-  if grep -q "watchFolders" "$METRO_CFG" && grep -q "disableHierarchicalLookup" "$METRO_CFG"; then
-    echo "  ✓ metro.config.js already monorepo-aware"
+  if ! grep -qE "watchFolders|nodeModulesPaths|extraNodeModules|disableHierarchicalLookup" "$METRO_CFG"; then
+    echo "  ✓ metro.config.js leaves the workspace to Expo — nothing to change"
   else
-    # Backup the existing one
     cp "$METRO_CFG" "${METRO_CFG}.bak"
-    # Replace with the canonical monorepo-aware version
     cat > "$METRO_CFG" <<'EOF'
 const { getDefaultConfig } = require('expo/metro-config');
 const { withNativeWind } = require('nativewind/metro');
-const path = require('path');
 
-const projectRoot = __dirname;
-const workspaceRoot = path.resolve(projectRoot, '../..');
-
-const config = getDefaultConfig(projectRoot);
-
-// Watch all files within the monorepo
-config.watchFolders = [workspaceRoot];
-
-// Resolve modules from this app first, then from the workspace root
-config.resolver.nodeModulesPaths = [
-  path.resolve(projectRoot, 'node_modules'),
-  path.resolve(workspaceRoot, 'node_modules'),
-];
-
-// CRITICAL: prevent two copies of React (one in apps/mobile/node_modules,
-// one in the workspace root). Without this, hooks fail with "Invalid hook call."
-config.resolver.disableHierarchicalLookup = true;
+const config = getDefaultConfig(__dirname);
 
 module.exports = withNativeWind(config, { input: './global.css' });
 EOF
-    echo "  ✓ Rewrote $METRO_CFG (backup saved as ${METRO_CFG}.bak)"
+    echo "  ✓ Rewrote $METRO_CFG without the manual workspace settings (backup saved as ${METRO_CFG}.bak)"
   fi
 fi
 
@@ -146,4 +130,4 @@ if [[ -f "$TS_CFG" ]]; then
 fi
 
 echo ""
-echo "[scaffold-mobile --patch] Done. Now scaffold the packages/{design,shared,api}/ skeletons."
+echo "[scaffold-mobile --patch] Done. Next: pnpm install, then SKILL.md Step 8."

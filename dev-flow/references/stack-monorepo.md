@@ -47,7 +47,7 @@ When `stack.framework="monorepo"`, the full `stack` object looks like:
 
 ## New phase introduced
 
-**`monorepo_initialized`** — between `prd_drafted` and `scaffolded`. Means the turborepo skeleton exists (root `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `tsconfig.base.json`, empty `apps/` and `packages/`) but neither sub-app has been scaffolded yet. The bootstrap process then continues by running `design-md-to-app` and `rn-bootstrap` inside the sub-folders.
+**`monorepo_initialized`** — between `prd_drafted` and `scaffolded`. Means the turborepo skeleton exists (root `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `packages/typescript-config/`, empty `apps/`, the `packages/` skeletons) but neither sub-app has been scaffolded yet. The bootstrap process then continues by running `design-md-to-app` and `rn-bootstrap` inside the sub-folders.
 
 ## Routing rules across skills
 
@@ -108,7 +108,7 @@ After `monorepo-bootstrap`:
    → phase: prd_drafted → design_extracted
 
 3. dev-flow routes to monorepo-bootstrap
-   → scaffolds root: pnpm-workspace.yaml, turbo.json, tsconfig.base.json
+   → scaffolds root: pnpm-workspace.yaml, turbo.json, packages/typescript-config/
    → phase: design_extracted → monorepo_initialized
    → invokes design-md-to-app inside apps/web/
    → invokes rn-bootstrap inside apps/mobile/

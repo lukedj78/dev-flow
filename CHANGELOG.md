@@ -14,6 +14,16 @@ What a bump means here:
 - **A finished fix stops nobody** (`bug-fix/scripts/turns.py`): one that is proved and only waits for its review no longer pauses
   another that touches the same file. The other goes on, and brings the base in before it proves.
 - **A report with nothing wrong behind it is closed** (`triage.py other --label invalid`): it stayed open with a label, waiting for nobody.
+### Fixed — skills that contradicted themselves or each other
+
+- **`state-discipline`**: the ban on bare `useEffect` was a sentence no project enforced, and its own example broke it. The skill now brings the lint rule (`assets/eslint-no-bare-effect.mjs`), proposes it once per project, and names the one exception: a subscription that follows a changing value, with its reason on the line.
+- **Its audit could not find anything**: every search asked ripgrep for a `tsx` file type it does not have. Rewritten, and a test runs each search on the mistake it is for. The same wrong option is out of the `data-fetching` and `forms` audits, with two `rg -L` that meant "files without a match".
+- **`figma-to-design-md`**, unchanged since April: it now says when to use a sibling instead, writes where dev-flow mode says, and has Figma's limits of today (a View seat gets up to 20 file reads a month; variables over REST are Enterprise only). Read on Figma's documentation, not yet tried on a real file.
+- `figma-to-design-md` and `image-to-design-md` proposed `design-md-to-app` as the next step, which the contract refuses before the wireframes are approved: they propose `wireframe-canvas`.
+- **`screenshot-to-page`** gave paths for Vite and Astro as if they were tried. It says Next.js is the tried one, and what to do elsewhere.
+- **`compliance-audit`** called twelve risks "11-point". The number is gone, and a test keeps table, checklist and ranges equal.
+- `image-to-design-md` asked for Python 3.10; its scripts run on 3.9. `docs/conventions.md`, the README and `write-tests` still taught `components/site/` and promotion at the second use; the contract says `components/shared/<domain>/`, `components/theme/` and the third.
+- Counts that had gone old are removed from `product-to-agent-skill`, `rn-fundamentals`, `rn-upgrade`, `url-to-design-md` and the README.
 
 ### Added — a security check for agent skills
 
@@ -42,6 +52,14 @@ What a bump means here:
 - **More than one agent triages when more than one report waits**: two up to eight reports, three from nine, never more. Measured on 38 invented issues.
 
 ### Fixed
+- **A new monorepo could not find its own shared packages.** Tried on a real Next.js 16 and Expo 58 app: `tsc`, `next build` and `expo export` now pass, on TypeScript 5, 6 and 7.
+  - `packages/typescript-config/base.json` pointed `paths` at the wrong folder, and an app's own `@/*` dropped them anyway. Packages now resolve through the `exports` of their `package.json`; `paths` and `baseUrl` (refused by TypeScript 7) are gone.
+  - `init-monorepo.sh` writes `packages/shared`, `packages/api` and, with mobile, `packages/design`, instead of leaving them to the text.
+  - `scaffold-web.sh --patch` stopped at "already scaffolded" and never connected the packages.
+  - `scaffold-mobile.sh` wrote a Metro setting that stopped the mobile bundle under pnpm. Expo handles the workspace itself since SDK 52.
+  - `monorepo-add-shared-package` repeated the wrong links; `monorepo-sync-types` relied on them, and a failed Supabase run emptied the existing types.
+  - The agent-inside-the-web-app topology could not be reached, because the rule before it always matched. `verify.ts` failed on every project without a mobile app.
+  - **Projects made before:** remove `baseUrl` and `paths` from `base.json` and give the packages the `exports` in `monorepo-bootstrap/references/structure.md`.
 - **What the second round of invented issues showed**, on 38 of them.
   - A P0 or a P1 that nobody had taken stopped every fix going on. Now a P1 stops nobody while there is a free place, and otherwise only the least urgent fix makes room, and a request to pause ends when its reason does.
   - Two reports with the same key, opened in the same second, became two issues: GitHub's list shows a new one some seconds late. `file` now reads the numbers just before its own.
@@ -53,6 +71,7 @@ What a bump means here:
 - **An eve agent with no shell still downloaded a container image at every build.** `defaultTools: false` removes the tools, not the sandbox: `eve build` prepared the default one, and when `ghcr.io` answered "denied" the build failed. `eve-agent` now chooses the sandbox by what the agent does (none, files only, or a container), says how to move up later and how CI keeps the image, and `check_eve_state.py` warns when the file is missing. The old example, `JustBashSandbox`, had a line twice and did not say that `eve build` needs its package installed.
 - **What the first full round of the tester showed**, on 60 cases of a real shop.
   - An unstable test that failed twice in a row was listed as broken every time. `own_tests.py run` now tries up to five times within five minutes, and says so when it could only do two.
+  - The tester opened a second issue for what the project's own tests had just filed under another key: before filing it now reads the open bugs.
   - The brief asked for screenshots on the issue, and no script can attach one: the issue says in words what the picture shows. One problem that fails several cases is one issue, with the key of the first.
   - On public code a results file with a `private` failure pointed at the hole: it is committed only once the fix is published.
   - How to write a *Given* that can be prepared, and what a file that must not exist answers.
@@ -67,6 +86,7 @@ What a bump means here:
   - The outcome is no longer believed when `github-actions[bot]` writes it, because a workflow can repeat a stranger's text. The first real run of the quick read, on the update of Mini Shop's own gate, found it. git-flow's gate is version 3: installed projects need `setup` again.
 
 ### Changed
+- **The installers' test on macOS runs only when it can say something** (`install-macos.yml`, out of `lint-skills`): on pull requests that change the installers, their templates or the project setups they run, and once a day on `main`. It ran on every push, and GitHub's Macs are scarce: on 2026-12-28 the median wait was two hours and many runs never started. A newer push to a pull request cancels its older run. Linux still runs the same tests on every change.
 - **Every sprint ends with a review and a retrospective** (`scrum/references/sprint-end.md`), short, on any tracker. The user is shown what can be done now that could not before, and says if it is right: what is wrong becomes a bug, what should be different becomes new work. The agents look at what went back, stalled or was asked twice, and make three proposals at most, for the project or for dev-flow. Nothing changes without a yes, and a proposal for dev-flow leaves out everything about the project, because this repository is public. The next sprint has already started: no answer holds it back, and silence approves nothing. Kept in `.workflow/sprints.md`. **Not tried yet** at the end of a real sprint.
 - **What the first trial on a real project showed outside `bug-fix` and `bug-triage`.**
   - "Fai tu" has its own record (`--delegated`), apart from a choice and from an assumption, and gives no access away.
@@ -103,6 +123,11 @@ What a bump means here:
   - `bug-triage`: an S1 or S2 is not put later by one agent alone (`apply --second-priority`); severity for a wrong amount, for one broken feature and for what will certainly break later; the second agent is asked for a duplicate without being told which; what a duplicate adds reaches the original (`--adds-file`); a reporter who does not read the tracker is asked through the user (`info --outside`); addresses at `example.com` are allowed.
 
 ### Added
+- **`release-testing` works in layers, like an onion.** One big round per sprint and per release found everything late. Now the tester starts from the smallest layer that covers the change, and widens to the next one when something serious turns up.
+  - **Every finished task and every fixed bug** is tried again by the independent tester, on its acceptance criteria only, about ten minutes, while the work goes on. What fails **reopens that same issue** with what was seen, on GitHub, Jira and Linear; no second issue. Nothing waits for it, and `rounds.py times` says how long it takes, in the sprint's report.
+  - **One area or one feature, on request**: `book.py list product --area cart` or `--of US-4`, always with the critical paths that go through it. New optional line `Area:` on a case, with the project's own areas; the results already recorded stay valid.
+  - **The whole application every two weeks when no release came out**, on top of every release. A line of `product.md` changes the number or turns it off; the night run does it by itself where the user said yes to it.
+  - New `scripts/rounds.py`: what waits, what was seen, how long, when everything is due. The full runs are logged on one closed issue, because an agent's token often may not write anything else. **Not tried yet** on a real project, beyond reading Mini Shop's issues.
 - **One page to follow each project** (`scrum/scripts/project_page.py`, `scrum/references/project-page.md`): whether it is on time, with the numbers behind the answer; the roadmap by sprint, feature and issue, with the versions as marks; what is in progress, blocked or waiting for the user; open bugs and whether the next version is ready; burndown, velocity, reviews and retrospectives. Made again at every Sync from the tracker, its history and the project's documents, never edited by hand; what cannot be read is said, not guessed, and a security problem never shows its details. One HTML file: an agent that can publish updates the same private page each time, any other gives the file. New: the versions are written under `## Versions` in `.workflow/sprints.md`. **Tried** on a real GitHub project, not yet on Linear or Jira.
 - **A fix that does not work reopens its issue.** The issue closed with the merge, and a tester that saw the bug still there could only open a second one, which looked new. `triage.py reopen N`, or the same report with the same key, now brings it back to the agents that fix, on GitHub, Jira and Linear, and it stops the release again. The second time it goes back to the triage. After a release, or 30 days, it is a new issue that cites the old one; the check of the published version never reopens, because the fix may not be out yet.
 - **The project's own tests, red after a merge, reach the triage: one issue per cause, never one per test.** On a pull request a red unit or end-to-end test stops the merge; on `develop` nobody did anything about it. `bug-triage/scripts/own_tests.py run` tries the last commit of `develop`, tries again when something fails, and gathers what is red by error, *every time* or *now and then*; the agent finds the causes, and `file` opens one issue for each with all its tests, or adds them to the open one. A test an open issue names is never filed twice. An unstable test gets its own issue with a low priority. Red because of the last merge: fixed or reverted at once, with no issue. `references/own-tests.md`.

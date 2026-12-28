@@ -90,8 +90,8 @@ other question asked once (`bug-triage/references/unattended.md`).
 9. **After the merge**, delete the branch, unless another open pull request is based on it, and watch CI on the base branch.
    Red because of this: revert first, through a pull request, then look again. Red for another reason, or green at the second try:
    `bug-triage/references/own-tests.md`. Verify on the running app when the project has a `verify-<app>` manual.
-   A bug whose key starts with `test-book/`: the tester runs that case again (`release-testing`), and a failure
-   reopens the issue by itself; `live/`: run the check of
+   With `release-testing` installed the tester tries every fixed bug, by its steps (§One finished issue): a failure
+   reopens the issue by itself; a key that starts with `live/`: run the check of
    the published version again once the fix is out (`bug-triage/references/production-check.md`). `fix.py merge` has closed the
    issue already, on every tracker: do what it says is left, if anything. **A hotfix** is merged on the user's yes, not by
    `fix.py`, and GitHub does not close its issue: once it is published, `triage.py shipped N --commit <merge commit>`. Left open, it
