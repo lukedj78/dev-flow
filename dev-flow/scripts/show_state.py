@@ -38,7 +38,7 @@ PHASE_NEXT_BY_STACK = {
         "scaffolded":       "primitives guard check (setup_design_lint.py --check)  THEN  screenshot-to-page  OR  module-add (project-infra-setup first if the account does not exist)",
         "page_generated":   "spec-review on the diff (whenever work lands, whatever the phase)  THEN  module-add  OR  more screenshot-to-page  ·  app-verification create once (a manual to prove features on the real app)",
         "module_added":     "spec-review  OR  write-tests  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done",
-        "feature_complete": "app-verification maintain  THEN  gates: compliance-audit + vercel-doctor + shadscan + launch-audit + app-security  THEN  vercel-deploy",
+        "feature_complete": "app-verification maintain  THEN  release-testing (the test book, run by another agent)  THEN  gates: compliance-audit + vercel-doctor + shadscan + launch-audit + app-security  THEN  vercel-deploy",
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — re-run compliance-audit + vercel-doctor + shadscan + launch-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
     "expo-rn": {
@@ -48,7 +48,7 @@ PHASE_NEXT_BY_STACK = {
         "scaffolded":       "rn-add-screen (UI)  OR  rn-module-add (auth/db/storage/realtime/push/payments)",
         "page_generated":   "spec-review on the diff  THEN  rn-module-add  OR  more rn-add-screen  ·  app-verification create once",
         "module_added":     "spec-review  OR  rn-write-tests  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done",
-        "feature_complete": "app-verification maintain  THEN  gates: compliance-audit + app-security (dependencies, secrets, the mobile checklist)  THEN  rn-eas-deploy",
+        "feature_complete": "app-verification maintain  THEN  release-testing (the test book, run by another agent)  THEN  gates: compliance-audit + app-security (dependencies, secrets, the mobile checklist)  THEN  rn-eas-deploy",
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — rn-add-screen for features, rn-eas-build-submit-update for OTA hotfixes, compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
     "monorepo": {
@@ -59,14 +59,14 @@ PHASE_NEXT_BY_STACK = {
         "scaffolded":       "web: primitives guard check THEN screenshot-to-page / module-add · mobile: rn-add-screen / rn-module-add · agent: eve-agent · shared: monorepo-add-shared-package / monorepo-sync-types",
         "page_generated":   "spec-review  THEN  module-add / rn-module-add  OR  more screens  ·  app-verification create once per app",
         "module_added":     "spec-review  OR  monorepo-sync-types  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done",
-        "feature_complete": "app-verification maintain  THEN  gates: compliance-audit + app-security (+ vercel-doctor, shadscan, launch-audit for web)  THEN  vercel-deploy + rn-eas-deploy + eve deploy, as apply",
+        "feature_complete": "app-verification maintain  THEN  release-testing (the test book, run by another agent)  THEN  gates: compliance-audit + app-security (+ vercel-doctor, shadscan, launch-audit for web)  THEN  vercel-deploy + rn-eas-deploy + eve deploy, as apply",
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop on every side — the web gates, rn-eas-build-submit-update, compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
     "agent": {
         "prd_drafted":      "eve-agent (bootstrap — agent at the repo root, no web app; bumps phase to scaffolded)",
         "tasks_split":      "scrum (Setup)  THEN  eve-agent (bootstrap)",
         "scaffolded":       "eve-agent (capability mode)  OR  eve-registry-porting  ·  app-verification create once — set phase feature_complete when the build is done",
-        "feature_complete": "app-verification maintain  THEN  gates: compliance-audit + app-security  THEN  eve deploy",
+        "feature_complete": "app-verification maintain  THEN  release-testing (the test book, run by another agent)  THEN  gates: compliance-audit + app-security  THEN  eve deploy",
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — more capabilities (eve-agent), compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
 }
@@ -351,6 +351,17 @@ def ci_line(meta: dict, root: Path) -> str | None:
             "and brings it under 2 min at p50 without letting it lie: ci-speed/scripts/ci_audit.py <owner/repo>")
 
 
+def test_book_line(meta: dict, root: Path) -> str | None:
+    """From tasks_split, when the first sprint is planned, a project with no test book gets a note. Never a block."""
+    phase = routing_phase(meta.get("phase"))
+    if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("tasks_split"):
+        return None
+    if any((root / "docs" / "test-book").glob("*.md")):
+        return None
+    return ("Test book: none yet — release-testing: draft it with the sprint, from the acceptance criteria; another "
+            "agent runs it before the sprint closes and before every release")
+
+
 def bugs_line(meta: dict, root: Path) -> str | None:
     """From `module_added` on: how to see what waits for the user, and whether fixes may merge without them. Offline:
     the queue is on the tracker, so this names the command. Reads the checkout's `.github/bug-fix.json`; the gate
@@ -383,6 +394,7 @@ def security_line(meta: dict, root: Path) -> str | None:
 
 
 JOBS_SCRIPT = Path(__file__).resolve().parents[2] / "bug-triage" / "scripts" / "jobs.py"
+GITFLOW_SCRIPT = Path(__file__).resolve().parents[2] / "git-flow" / "scripts" / "gitflow.py"
 
 
 def jobs_line(meta: dict, root: Path) -> str | None:
@@ -430,6 +442,22 @@ def settings_line(chosen: dict, root: Path) -> str | None:
             "remember it — git_flow.py repo <root> --repo <owner/name> --apply")
 
 
+def gate_update(root: Path) -> str | None:
+    """The project's copy of git-flow is older than the installed skill. Silent when the skill is not there to compare."""
+    def number(path: Path) -> int | None:
+        try:
+            m = re.search(r"^VERSION = (\d+)", path.read_text(encoding="utf-8"), re.M)
+        except (OSError, ValueError):
+            return None
+        return int(m.group(1)) if m else 0
+
+    have, latest = number(root / ".github" / "git-flow" / "gitflow.py"), number(GITFLOW_SCRIPT)
+    if have is None or latest is None or have >= latest:
+        return None
+    return (f"This project's git-flow is an older copy ({have or 'no version'}, the skill has {latest}): propose the update to "
+            "the user in one line, git-flow §Updating a project")
+
+
 def git_line(meta: dict, root: Path) -> str | None:
     """Before the first code: that the choice is still open. After it: where work starts, if git-flow was chosen.
     For `free` only the repository's settings, while unconfirmed. Silent for a project scaffolded before the question existed."""
@@ -451,6 +479,7 @@ def git_line(meta: dict, root: Path) -> str | None:
     if missing:
         return (f"Git: git-flow was chosen but {', '.join(missing)} is missing — nothing checks a pull request. "
                 "Run git-flow's setup" + (f". {settings}" if settings else ""))
+    update = gate_update(root)
     p = chosen.get("protections") or {}
     if p.get("verified_at"):
         state = f"GitHub enforced it on {str(p['verified_at'])[:10]}; gitflow.py verify --repo <owner/name> says whether it still does"
@@ -466,7 +495,7 @@ def git_line(meta: dict, root: Path) -> str | None:
         state = ("who turns the protections on was never asked — ask once, then git_flow.py protections <root> "
                  "--by agent|user --user-said \"<their words>\"")
     return f"Git: git-flow — branch from {dev}, pull request to {dev}; {main} takes only release/ and hotfix/. {state}" + (
-        f". {settings}" if settings else "")
+        f". {settings}" if settings else "") + (f". {update}" if update else "")
 
 
 def release_line(meta: dict) -> str | None:
@@ -796,6 +825,9 @@ def main() -> int:
         print(note)
         print()
     if (note := git_line(meta, root)):
+        print(note)
+        print()
+    if (note := test_book_line(meta, root)):
         print(note)
         print()
     if (note := security_line(meta, root)):

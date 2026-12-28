@@ -310,6 +310,16 @@ class Flow:
             with self.assertRaisesRegex(tr.Refused, "is PUBLIC"):
                 tr.file(self.t, "x", "y", "k:2", security=True)
 
+    def test_a_fix_that_does_not_work_reopens_the_same_issue(self):
+        n = self.bug("test-book/pay")
+        self.apply(n)
+        self.t.move(n, "done")
+        now = tr.when(self.t.any_issue(n)["closed_at"])
+        with mock.patch.object(tr, "gh_api", side_effect=RuntimeError("HTTP 404")):   # no release yet
+            self.assertIn("reopened", tr.reopen(self.t, n, "still fails", now))
+        self.assertEqual((self.t.any_issue(n)["state"], self.hub.status_of(n)), ("open", self.todo))
+        self.assertEqual([r["number"] for r in tr.ready(self.t)], [n])
+
     def test_the_board_goes_forward_only(self):
         n = self.bug()
         for step, name in (("in_progress", "In Progress"), ("in_review", "In Review"), ("in_progress", "In Review"),

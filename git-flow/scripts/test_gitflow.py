@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import copy
+import hashlib
 import io
 import json
 import os
@@ -766,6 +767,34 @@ class Setup(Repo):
         (self.r / gf.REVIEW).write_text('{"review": "off"}')
         self.run_setup()
         self.assertIn("off", (self.r / gf.REVIEW).read_text())  # the project's choice stays
+
+    def test_an_update_keeps_the_choices_and_says_what_is_new(self) -> None:
+        def run(*a: str) -> subprocess.CompletedProcess:
+            return subprocess.run([sys.executable, gf.__file__, "setup", str(self.r), "--user-said", "sì", *a],
+                                  capture_output=True, text=True)
+        first = run("--check", "ci")
+        self.assertIn("nothing is enforced yet", first.stdout)
+        config, script = self.r / gf.CONFIG, self.r / gf.SCRIPT
+        old = json.loads(config.read_text())
+        del old["merges"], old["publish"]
+        config.write_text(json.dumps(old))
+        script.write_text("# a copy from before the numbers\n")
+        out = run("--check", "e2e").stdout
+        for words in (f"version 0 -> {gf.VERSION}", '"merges": "agent"', '"publish": true', "did nothing: e2e", "`verify`"):
+            self.assertIn(words, out)
+        self.assertNotIn("nothing is enforced yet", out)
+        self.assertEqual(json.loads(config.read_text())["required_checks"], ["ci"])
+        script.write_text(f"VERSION = {gf.VERSION + 1}\n")
+        r = run()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("update the skill first", r.stderr)
+        self.assertEqual(script.read_text(), f"VERSION = {gf.VERSION + 1}\n")
+
+    def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
+        here = Path(gf.__file__).resolve()
+        now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
+        self.assertEqual((gf.VERSION, now), (1, "a96474d050d5dabd"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+                         "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
         (self.r / ".workflow").mkdir()

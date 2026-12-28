@@ -117,7 +117,7 @@ needs the new check goes in a pull request after it.
 ## Fields worth knowing
 
 - `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,
-  `required_checks`, `stale_days`, `protections`, `publish`, `merges`. The gate reads it from the default branch. A second `setup` keeps it as it is:
+  `required_checks`, `stale_days`, `protections`, `publish`, `merges`. The gate reads it from the default branch. A second `setup` keeps it as it is and adds only the keys it lacks:
   change it in a pull request, then `protect --apply` runs again (by the user when it loosens something). Only `protections` follows the
   latest recorded answer.
 - `main`, `release/*` and `support/*` need the branch up to date with its base; `develop` does not, or every merge
