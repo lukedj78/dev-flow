@@ -145,6 +145,8 @@ pull request first. Without dev-flow, `gitflow.py protect --apply` does it with 
   for the yes.
 - Release, hotfix, back-merge, cherry-pick, support lines, reverts: follow the matching section of
   `references/runbooks.md` to its end. A hotfix is finished when it is tagged **and** back-merged.
+- Add, commit, amend, stash, force-push, and every way back from a mistake (reset, reflog, bisect):
+  `references/everyday-git.md`. Read it before rewriting or discarding anything.
 - The model rule by rule, with what we changed from the original: `references/model.md`.
 - Production is down: roll back first (`vercel-deploy`), then cut the hotfix. The hotfix is the fast path; there is
   no faster one.

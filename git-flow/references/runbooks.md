@@ -41,12 +41,12 @@ With `develop` as default, an issue closes when the work is integrated, not when
 
 ```bash
 git fetch origin
-git rebase origin/develop && git push --force-with-lease      # yours alone
-git merge origin/develop && git push                          # shared, or under review
+git rebase origin/develop && git push --force-with-lease --force-if-includes      # yours alone
+git merge origin/develop && git push                                              # shared, or under review
 ```
 
-- `--force-with-lease`, never `--force`: it refuses when someone pushed in the meantime. Refused means the branch is
-  shared: fetch, look, and merge instead.
+- Both options, never `--force`: together they refuse when someone else pushed in the meantime (`everyday-git.md`). Refused
+  means the branch is shared: look at their commits, and merge instead.
 - Test again afterwards: green before the update says nothing about the two together.
 - An environment that does not allow a force-push: merge.
 - **Only topic branches are rebased.** Never `main`, `develop`, `release/`, `support/` or `hotfix/`, and never a `backmerge/`:
