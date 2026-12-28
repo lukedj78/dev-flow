@@ -544,8 +544,28 @@ class Bugs(unittest.TestCase):
                 self.assertIn("waits for their merge", ss.bugs_line({"phase": "deployed"}, root), text)
             cfg.write_text('{"auto_merge": true}')
             self.assertIn("merge without them", ss.bugs_line({"phase": "deployed"}, root))
-            self.assertIn("never merges alone",
-                          ss.bugs_line({"phase": "deployed", "tracker": {"provider": "linear"}}, root))
+            linear = ss.bugs_line({"phase": "deployed", "tracker": {"provider": "linear"}}, root)
+            self.assertIn("merge without them", linear)
+            self.assertIn("LINEAR_API_KEY", linear)
+
+
+class BugJobs(unittest.TestCase):
+    """The automatic triage and fixes are asked by the orchestrator, not remembered by the user."""
+
+    def test_named_until_answered_and_done(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertIsNone(ss.jobs_line({"phase": "page_generated"}, root))
+            for tracker in ("github", "jira", "linear"):
+                self.assertIn("never asked", ss.jobs_line({"phase": "module_added", "tracker": {"provider": tracker}}, root))
+            (root / ".github").mkdir()
+            record = root / ".github" / "bug-jobs.json"
+            record.write_text('{"answer": "no"}')
+            self.assertIsNone(ss.jobs_line({"phase": "deployed"}, root))
+            record.write_text('{"answer": "triage", "where": "claude", "new_issues": false}')
+            self.assertIn("still to create on claude", ss.jobs_line({"phase": "deployed"}, root))
+            record.write_text("{")
+            self.assertIn("repair it", ss.jobs_line({"phase": "deployed"}, root))
 
 
 class CiSpeed(unittest.TestCase):

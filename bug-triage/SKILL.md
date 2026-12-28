@@ -1,7 +1,7 @@
 ---
 name: bug-triage
 description: >-
-  Take every bug found on a repository, by a person or by a test agent, from report to decision: one issue per bug, reproduced, severity S1–S4, priority, duplicates and missing information handled, then handed to the agents that fix, with nobody watching, night included. Doubts and serious bugs get a second agent's check; only what is truly delicate waits for the user, with the question to answer. Works on any GitHub repository, and on Linear or Jira in a dev-flow project. Triggers: "ho trovato un bug", "triage", "triage dei bug", "smista i bug", "classifica le issue", "coda dei bug", "quanto è grave", "a test failed, file it", "triage the bug queue", "nightly triage". Not for: fixing the bug (`bug-fix`), branches and hotfixes (`git-flow`), sprints and velocity (`scrum`), a production incident in progress (`release-intelligence`, `vercel-deploy` rollback), a new feature (`prd-from-idea` scope check), reviewing a diff (`spec-review`).
+  Take every bug found on a repository, by a person or by a test agent, from report to decision: one issue per bug, reproduced, severity S1–S4, priority, duplicates and missing information handled, then handed to the agents that fix, with nobody watching, night included. Doubts and serious bugs get a second agent's check; only what is truly delicate waits for the user, with the question to answer. Works on any GitHub repository, and on Linear or Jira in a dev-flow project. Triggers: "ho trovato un bug", "triage", "triage dei bug", "smista i bug", "classifica le issue", "coda dei bug", "quanto è grave", "a test failed, file it", "triage the bug queue", "nightly triage", "controlla la produzione", "is production broken". Not for: fixing the bug (`bug-fix`), branches and hotfixes (`git-flow`), sprints and velocity (`scrum`), a production incident in progress (`release-intelligence`, `vercel-deploy` rollback), a new feature (`prd-from-idea` scope check), reviewing a diff (`spec-review`).
 ---
 
 # bug-triage — from "it is broken" to a decision
@@ -19,15 +19,15 @@ people, test agents → one issue per bug → triage ── S1, S2, any doubt �
                                             └→ user's lane: only delicate bugs    ←────┘
 ```
 
-On GitHub every write goes through `scripts/triage.py`, which holds the rules below; commands in
-`references/github.md`. In a dev-flow project whose tracker is Linear or Jira (`meta.json#tracker.provider`):
-`references/other-trackers.md`, same rules. Outside dev-flow the tracker is GitHub, with the labels the repository
-already has.
+Every write goes through `scripts/triage.py`, which holds the rules below; commands in `references/github.md`. It works on
+GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the last two need:
+`references/other-trackers.md`. Outside dev-flow the tracker is GitHub, with the labels the repository already has.
 
 ## Pick the mode
 
 | Asked | Mode |
 |---|---|
+| "Is production all right?", or check the published version | `references/production-check.md` §On request |
 | A bug was just found, by a person or by an agent that was testing | **Report**, then **Triage** that one |
 | "Triage the queue", a schedule, a new-issue event | **Triage** the whole `queue` |
 | The user answers a bug that waits for them | **Confirm** |
@@ -111,13 +111,18 @@ before the answer.
 With the user there, put the waiting bugs to them one at a time, worst first: what breaks, for whom, the question, the
 recommendation. Record the answer with `confirm --user-said "<their words>"`; it is written on the
 issue, where the fix reads it, and the bug joins the agents' lane. The user can also just remove `triage: to confirm`
-on GitHub: the next run reads it as a yes to the recommendation, with the severity they left (`confirm --on-github`).
+on the tracker: the next run reads it as a yes to the recommendation, with the severity they left (`confirm --on-github`).
 
 ## Running with nobody there
 
 Set `BUG_TRIAGE_UNATTENDED=1`: the script then refuses `--user-said`. Never wait for an answer: a bug that needs one
 goes to the user's lane and the run goes on. End with `triage.py report`, whose first lines are what waits for the
-user. How to schedule it, and the least access it needs: `references/unattended.md`.
+user.
+
+**Setting it up is a step you guide, not something the user remembers.** At the end of any run with the user there,
+`scripts/jobs.py status`: if it was never asked, ask the one question of `references/unattended.md` (what runs, where, when,
+what it spends; the morning check of the board, the night test of the app and the check of the published version join it where they fit), record the answer, and on a yes create the jobs. Any code agent, any tracker; where each one can run:
+`references/schedulers.md`. No job without that yes.
 
 ## Handing over
 

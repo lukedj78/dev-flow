@@ -138,9 +138,10 @@
       "scripts": [
         "fix.py",
         "test_fix.py",
+        "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 95,
+      "skill_md_lines": 101,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -152,13 +153,21 @@
       "references": [
         "github.md",
         "other-trackers.md",
+        "production-check.md",
+        "schedulers.md",
         "unattended.md"
       ],
       "scripts": [
+        "jobs.py",
+        "live.py",
+        "test_jobs.py",
+        "test_live.py",
+        "test_trackers.py",
         "test_triage.py",
+        "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 148,
+      "skill_md_lines": 153,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -338,7 +347,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 216,
+      "skill_md_lines": 242,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -476,25 +485,39 @@
       "description": "Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milest...",
       "skill_file": "scrum/SKILL.md",
       "references": [
+        "backlog.md",
         "contracts.md",
+        "flow.md",
         "github.md",
         "issue-format.md",
         "issue-standard.md",
         "jira.md",
         "linear.md",
-        "scrum-model.md"
+        "scrum-model.md",
+        "unattended.md"
       ],
       "scripts": [
+        "backlog.py",
+        "changed.py",
+        "flow.py",
         "github_sync.py",
         "jira_estimate.py",
+        "jira_setup.py",
+        "linear_setup.py",
         "meta_io.py",
         "meta_tracker.py",
         "task_key.py",
+        "tasks_file.py",
+        "test_backlog.py",
+        "test_changed.py",
+        "test_flow.py",
         "test_github_sync.py",
         "test_jira_estimate.py",
+        "test_jira_setup.py",
+        "test_linear_setup.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 116,
+      "skill_md_lines": 143,
       "bundle": "dist/scrum.skill"
     },
     {

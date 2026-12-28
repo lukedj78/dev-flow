@@ -1,0 +1,66 @@
+# Where the jobs run
+
+Read from each vendor's documentation on 2026-12-28; none of these has been run by this skill yet. These products change:
+open the linked page before creating a job. **Pick the first row that is the tool the user already works in and that
+runs with their computer off.**
+
+| The agent | Its own scheduler | Fixed hour | New GitHub issue |
+|---|---|---|---|
+| Claude (Code, app) | [scheduled tasks](https://code.claude.com/docs/en/routines), in the cloud, research preview | yes | yes |
+| Cursor | [automations](https://cursor.com/docs/cloud-agent/automations), in the cloud | yes | only a label change or a comment; Linear, webhooks too |
+| Codex | [scheduled tasks](https://developers.openai.com/codex/app/automations): on a local project they need the computer on | yes | not listed: use GitHub Actions |
+| Copilot, Gemini, any agent with a command line | none needed: **GitHub Actions**, below | yes | yes |
+
+No row fits: any machine that is always on, with `cron` and the agent's command line. Record its name in `--where`.
+
+## Claude
+
+- From the terminal: `/schedule`, then ask it to add the GitHub trigger *issue opened* (Claude Code 2.1.225 or later). From a cloud
+  session `/schedule` is not there: use the session's own scheduling tool if it can bind the repository, otherwise give
+  the user [claude.ai/code/routines](https://claude.ai/code/routines) and the values `show` printed, ready to paste.
+- The Claude GitHub App must be on the repository, or no issue event arrives.
+- Every connector the user has is attached **by default**: remove them all. The keys `show` lists go in the cloud
+  environment, which must also allow the tracker's host.
+- It pushes only to `claude/…` unless the prompt names other branches; the prompt from `show` does.
+- It acts as the user on GitHub. Events over an hourly cap are dropped: keep the fixed hour even with the trigger.
+
+## GitHub Actions, for any agent
+
+`jobs.py workflow` writes the workflow. You give it the agent's install command, its non-interactive command, and the
+name of the secret that signs it in, all from the agent's documentation:
+
+```bash
+python3 <skills>/bug-triage/scripts/jobs.py workflow --job triage --install "npm install -g <cli>" \
+    --run '<cli> -p "$PROMPT" <flags>' --secret <NAME> > .github/workflows/bug-triage.yml
+```
+
+Documentation to read the flags from: [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/automate-with-actions),
+[Codex](https://developers.openai.com/codex/github-action), [Gemini CLI](https://github.com/google-github-actions/run-gemini-cli),
+[Claude Code](https://code.claude.com/docs/en/github-actions). The command must let the agent use the shell and the
+network (`gh api`), and never wait for a person.
+
+- **An empty queue starts no agent**: a script looks first, on any tracker. For the board (`--job board`, file
+  `board-check.yml`) the script makes the plain moves itself and calls the agent only for the rest; for the night test
+  (`night-test.yml`) it looks for commits of the last day. That workflow also needs the app's own test variables: add them. It costs a minute of Actions.
+- **The fix needs its own token**, the secret `BUG_FIX_TOKEN` (rights in `bug-fix/references/unattended.md`): pull requests opened with
+  GitHub's built-in token do not start CI, so the gate would wait for ever.
+- **The user pastes the secrets**, in the repository's *Settings → Secrets and variables → Actions*. Never in chat.
+- On a public repository anyone can open an issue, and so spend: set a cap on the key, or use the fixed hour alone.
+- The workflows start working once merged into the default branch.
+
+## At every new issue
+
+| Tracker | How |
+|---|---|
+| GitHub | the scheduler's own trigger, or `issues: opened` in the workflow, already written |
+| Jira | an Automation rule: *work item created*, type Bug → *Send web request*, `POST` to the job's address |
+| Linear | a scheduler that listens to Linear (Cursor does). Its webhooks sign the request but cannot carry another service's token, so elsewhere they need a small relay |
+
+The job's address, for Jira's rule: on Claude the task's **API trigger** (web page only: *Edit → Trigger → API*, which shows URL and
+token once); on GitHub Actions `POST /repos/O/N/actions/workflows/bug-triage.yml/dispatches` with body `{"ref": "<default branch>"}`
+and a token that has only Actions write there. The token goes in a header of the rule, marked hidden if Jira offers it `[VERIFY]`. An
+administrator of the Jira project makes the rule.
+
+Where a new issue cannot start it, say so **in the question**, propose the fixed hour, and record `--no-new-issues`.
+
+On Jira and Linear the job also needs the tracker's key: `references/other-trackers.md` §Once.

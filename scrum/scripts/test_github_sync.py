@@ -99,6 +99,18 @@ class Sync(unittest.TestCase):
     def issue_map(self) -> dict:
         return meta_io.read_meta(self.root / ".workflow/meta.json")["tracker"].get("issue_map", {})
 
+    def test_a_renamed_task_is_not_created_twice(self) -> None:
+        self.run_sync()
+        path = self.root / ".workflow/tasks.md"
+        path.write_text(TASKS.replace("**Login**", "**Sign in**"), encoding="utf-8")
+        before = len(self.writes())
+        self.assertEqual(self.run_sync(), 0)
+        self.assertEqual(len(self.writes()), before)
+        new = task_key("- [ ] **Sign in** — x")
+        self.assertNotIn(new, self.issue_map())
+        self.run_sync("--new", new)
+        self.assertIn(new, self.issue_map())
+
     def test_dry_run_calls_nothing_that_writes(self) -> None:
         self.assertEqual(self.run_sync("--dry-run"), 0)
         self.assertEqual(self.writes(), [])
