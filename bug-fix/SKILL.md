@@ -25,6 +25,9 @@ and open a pull request with `.github/bug-fix.json`, which **they** merge. Until
 does everything except the merge. If the project has no CI, or CI does not run the tests, that comes first
 (`module-add` ci). Fields and cases: `references/gate.md`.
 
+In the same sitting, `bug-triage/scripts/jobs.py status`: whether triage and fixes should also run by themselves is the
+other question asked once (`bug-triage/references/unattended.md`).
+
 ## The loop
 
 1. **Claim.** `bug-triage/scripts/triage.py ready --repo O/N`, take the first, `fix.py claim N`. Refused: someone has it,
