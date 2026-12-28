@@ -47,7 +47,9 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
 
 1. Ask who can approve a pull request. Agents that open pull requests as the user leave nobody else to approve
    them: recommend a separate identity for the agents, without admin rights. Only if the user declines, `--approvals 0`.
-2. Create the integration branch if it is missing: `git push origin origin/main:refs/heads/develop`.
+2. Create the integration branch if it is missing: `git push origin origin/main:refs/heads/develop`. On a dev-flow
+   project set the repository up now, new or not, before the gate exists (§The repository's settings):
+   `python3 <skills>/dev-flow/scripts/git_flow.py repo <root> --repo <owner/name> --apply`.
 3. On a `chore/git-flow` branch cut from `develop`:
    ```bash
    python3 <skills>/git-flow/scripts/gitflow.py setup <root> \
@@ -61,20 +63,17 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
    copied into `config.json`. Never ask it again. Missing on an older project: ask once and record it
    (`dev-flow/scripts/git_flow.py protections`), then run `setup` again and merge that pull request.
    First check that the host's production branch is set to `main` by name. Then:
-   - **`agent`**: run it yourself, without asking, and say it is done. It makes `develop` the default branch and applies
-     the rulesets as merged; it refuses to loosen them (`references/enforcement.md` §The user's yes).
+   - **`agent`**: run it yourself, without asking, and say it is done. It applies the repository's settings
+     and the rulesets as merged, and refuses to loosen them (`references/enforcement.md` §The user's yes).
      ```bash
      python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply --agent
      ```
      **The yes is not the access**: a cloud environment or a token without admin rights may be stopped even so. Do not
-     look for a way around it: hand over the commands below, already filled in, and say why.
-   - **`user`**: give them the commands in one message, once, filled in and ready to paste into a terminal where `gh` is
-     logged in as an admin. They need no clone of the project beforehand:
+     look for a way around it: hand over the line below, already filled in, and say why.
+   - **`user`**: give them one line, filled in, for a terminal where `gh` is logged in as an admin. It needs no clone, does
+     settings and rulesets together, and can be pasted again at any time:
      ```bash
-     gh api -X PATCH repos/<owner/name> -f default_branch=develop
-     gh repo clone <owner/name> <name>-protect -- -b develop
-     cd <name>-protect
-     python3 .github/git-flow/gitflow.py protect --repo <owner/name> --apply
+     d=$(mktemp -d) && gh repo clone <owner/name> "$d" -- -q -b develop && python3 "$d/.github/git-flow/gitflow.py" protect --repo <owner/name> --apply
      ```
    After a handover go on with other work. When the user says it is done, check it yourself with step 7; their pasted
    output is a good sign, not the proof. If `verify` cannot see the bypass list with your token, say that this one line
@@ -88,22 +87,22 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
    ```
    Open it with base `main` and a title that says it is a test meant to fail, see the refusal, close it, delete the
    branch. On a dev-flow project record it with
-   `dev-flow/scripts/git_flow.py verified <root> --repo <owner/name>`: until then `show_state.py` keeps naming the step.
+   `dev-flow/scripts/git_flow.py repo <root> --repo <owner/name>` (without `--apply` it only reads): until then `show_state.py` keeps naming the step.
 
 Done when `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**.
 
 ### The normal case: a private repository on the free plan
 
-`enforceable` exits 1: GitHub enforces nothing, and the free safeguards do the work. Do everything above except the rulesets: `develop` still
-becomes the default branch, because the gate runs from there. Then:
+`enforceable` exits 1: GitHub enforces nothing, and the free safeguards do the work. Do everything above, step 6 included: the same command
+applies the settings, which are free, and exits 3 because there are no rulesets to add. Then:
 
 1. Tell the user once, plainly, what still protects the branches and what does not: "I controlli partono su ogni pull
    request e diventano rossi, gli hook fermano i push diretti da questo computer e gli agenti non uniscono senza controlli
    verdi. Ma GitHub non blocca nulla: chi unisce a mano, o salta gli hook, passa; il
    controllo di ogni giorno lo segnala dopo." Do not propose a paid plan or a public repository; if the user asks how to
    have real blocks, `references/enforcement.md` §Which plan.
-2. Record it: `dev-flow/scripts/git_flow.py unavailable <root> --why "private repository, free plan"`. `show_state.py`
-   then repeats it, and nobody asks again.
+2. Record it: `dev-flow/scripts/git_flow.py repo <root> --repo <owner/name>` reads it back and writes it down.
+   `show_state.py` then repeats it, and nobody asks again.
 3. **No agent merges without `gitflow.py ready --repo <owner/name> --pr <n>` at exit 0.** It asks GitHub whether the gate
    and every required check are green on the last commit. Missing, running or skipped is a no, for the user's hurry too. The
    agent hook refuses a merge that does not carry the commit `ready` checked.
@@ -111,6 +110,21 @@ becomes the default branch, because the gate runs from there. Then:
    user's included: give them the line.
 5. Prove the gate runs: the throwaway pull request of step 7, on its own branch and commit, turns red. Close it.
 6. If the plan changes, run `enforceable` again and finish step 6.
+
+### The repository's settings
+
+A default on every repository that uses git-flow, on every plan, private and free included. They are part of the user's
+one yes to git-flow, never a question of their own:
+
+| Setting | Why |
+|---|---|
+| default branch `develop` | pull requests start with the right base, the gate runs from there, `Closes #n` works |
+| merge commits only: squash and rebase off | the back-merge relies on the ancestry. On the free plan this is the one rule GitHub really enforces |
+| merged branches deleted by GitHub | nobody has to remember it (§After the merge, the branch goes) |
+
+**New repository**: at creation, by `project-infra-setup` or right after the user made it by hand. **Existing one**: the same
+command; it changes only what differs. For a project whose git-flow is older than this, run `setup` again and merge that
+pull request first. Without dev-flow, `gitflow.py protect --apply` does it with the rulesets. `verify` reports a setting that changed.
 
 ## Work
 
@@ -144,15 +158,28 @@ branch, and GitHub can restore it from the pull request. `ready` prints the comm
 | Branch | Delete it |
 |---|---|
 | `feature/`, `fix/`, `chore/`… and `backmerge/` | right after its merge |
-| `release/X.Y.Z`, `hotfix/X.Y.Z` | after the merge into `main`, the tag **and** the back-merge |
+| `release/X.Y.Z`, `hotfix/X.Y.Z` | after the merge into `main`, the tag **and** the back-merge: until then the branch is the reminder |
 | one that another open pull request is based on | after moving that one: `gh api -X PATCH repos/<owner/name>/pulls/<m> -f base=<this one's base>` |
 | one with commits after the merge, or not merged | no: ask whoever works on it |
 | `main`, `develop`, `support/X.Y` | never (a support line: the user, at the end of support) |
 
 `git push origin --delete <branch>`, then remove its worktree and the local copy (`git branch -d`). The first time on an
 older project, delete what is already merged: the daily audit lists it. If this environment may not delete branches, give
-the user the one command with all the names. GitHub can also do it alone, with *Automatically delete head branches* in
-the repository's settings: the user's choice, because it is a setting, and good where people merge from the website.
+the user the one command with all the names.
+
+**GitHub does it alone** on every repository set up here, with *Automatically delete head branches* (`delete_branch_on_merge`,
+[docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-the-automatic-deletion-of-branches), read 2026-12-28), on every plan. It works
+whoever merges and from wherever, also where the agent's environment may not delete. What it does here:
+
+- `release/` and `hotfix/` go at the merge into `main`. Nothing is lost: the tag and the back-merge start from `main`,
+  and the audit still reports a missing one.
+- A pull request based on the deleted branch moves to the merged one's base. Right for stacked work; wrong for a fix
+  still open on a release, which would move to `main`: point it at `develop` first. `ready` names it.
+- A second open pull request **from** the same branch is closed: `ready` names it too.
+- `main`, `develop` and `support/` are safe where the rulesets hold. On a private repository on the free plan only the
+  default branch is: never merge a pull request opened from `main` or `support/` (the gate refuses both). If it
+  happened, restore the branch from that pull request.
+- It does not delete what was merged before, nor a fork's branches.
 
 ## Several people, several agents
 
