@@ -20,12 +20,12 @@ It **changes the tracker, never the repository**: no commit, no branch, no `meta
    for a comment that already ends with that revision, `tasks.md · <rev>`; end yours with it.
 4. **A sprint past its last day**: the report first, then on GitHub `close-sprint --to` the next one **if it already
    exists**. On Jira it is only named: closing cannot be undone. Linear closes its own. The
-   sprint's test book is not run here: the report says when it still has to be.
+   sprint's test book is not run here, nor its review and retrospective (`sprint-end.md`): the report says when they still have to be.
 5. The report.
 
 ## What it leaves for a Sync with the user
 
-New tasks to push, renamed tasks, a new sprint, the backlog, anything that asks: they need `meta.json` or an answer.
+New tasks to push, renamed tasks, a new sprint, the backlog, the sprint's review and retrospective, anything that asks: they need `meta.json` or an answer.
 The report names them.
 
 ## The report
