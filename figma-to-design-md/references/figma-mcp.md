@@ -1,20 +1,39 @@
-# Path A — Figma Dev Mode MCP
+# Path A — Figma MCP server
 
-Use this when an MCP server exposes Figma tools to the session. The most common ones come from the official **Figma Dev Mode MCP** (requires Figma Desktop running with Dev Mode active) or third-party servers like `figma-developer-mcp`.
+Use this when an MCP server exposes Figma tools to the session. Figma has two official servers: the **remote** one, which it recommends and which needs no desktop app, and the **desktop** one, which needs Figma Desktop open. There are also third-party servers like `figma-developer-mcp`.
+
+> Checked 2026-12-28 on [Figma's tool list](https://developers.figma.com/docs/figma-mcp-server/tools-and-prompts) and [limits](https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/). Read on the documentation, not tried on a file.
 
 ## Detect
 
 Look for any tool whose name contains `figma`. Common shapes:
 
 - `mcp__figma__*` — generic Figma MCP servers
-- `mcp__figma_dev_mode__*` — Figma's official Dev Mode MCP
+- `mcp__figma_dev_mode__*` — Figma's desktop server
 - `mcp__figma_developer_mcp__*` — popular community server
 
-If you see one, use it. If multiple, prefer the official Dev Mode server.
+If you see one, use it. If multiple, prefer an official one.
 
 ## What you typically get
 
-Different servers expose different tools, but you'll usually find some subset of:
+On the official servers, remote and desktop alike:
+
+| Tool | Use it for |
+|---|---|
+| `get_metadata` | the outline of a node: start here, it is light |
+| `get_variable_defs` | the variables and styles a selection uses: the tokens |
+| `get_design_context` | one component or frame in detail |
+| `get_screenshot` | what a frame looks like |
+
+⚠️ `get_variable_defs` answers for **a selection, not the whole file**: ask it on the frames that show the
+system (type specimen, colours, components), and say in the DESIGN.md which frames were read.
+
+⚠️ **Calls are counted**: up to 20 a *month* on a View or Collab seat, 200 a day or more on a paid Dev or
+Full seat. Choose the nodes first.
+
+This skill only reads: never call a tool that writes to the user's file.
+
+Third-party servers usually have some subset of:
 
 - A tool that **fetches a node by URL or ID** and returns its tree (frames, components, styles applied).
 - A tool that **lists styles / variables** for a file.
@@ -50,4 +69,4 @@ Read the tool descriptions in your environment — don't assume names.
 
 ## If the MCP tool fails
 
-If a Figma MCP tool errors with "file not found" or "no permission", the user's Figma Desktop probably isn't running, or Dev Mode isn't enabled, or the file is in a workspace they don't have access to. Tell the user, then **fall back to Path B (REST API)** — see `figma-api.md`.
+If a Figma MCP tool errors with "file not found" or "no permission", the signed-in account probably can't see the file; on the desktop server, Figma Desktop may not be running or may have another file open. A limit error means the seat has no calls left. Tell the user, then **fall back to Path B (REST API)** — see `figma-api.md`.

@@ -31,10 +31,11 @@ This skill takes one screenshot and one route-name from the user, and produces a
 
 This skill follows the dev-flow contract — see `references/contracts.md`. Key facts:
 - Reads `<root>/.workflow/screenshots/<filename>`, `<root>/.workflow/DESIGN.md`, `<root>/.workflow/meta.json#stack`.
-- Writes the route into the codebase at the project root, at the canonical path for the framework:
-  - Next App Router: `<project-root>/app/<route>/page.tsx`
-  - Vite + React: registers a route in `<project-root>/src/router.tsx` (or whatever the scaffold uses) plus a component file `<project-root>/src/pages/<Route>.tsx`.
-  - Astro: `<project-root>/src/pages/<route>.astro`.
+- Writes the route at the Next.js App Router path, the only web framework `design-md-to-app` scaffolds:
+  `<project-root>/app/<route>/page.tsx`, or `apps/web/app/<route>/page.tsx` in a monorepo.
+- **Another web framework** (a project dev-flow did not scaffold): nothing below was tried there. Say so
+  before you start, put the page where that project already keeps its pages, and use its own link, image
+  and data conventions instead of the Next ones named here. A mobile screen is `rn-add-screen`'s.
 - Sets `phase = "page_generated"` (only if current phase is earlier in the enum).
 
 ## Workflow
@@ -136,7 +137,7 @@ For each color/spacing/radius decision, **reference the token by name**. Don't h
 
 ### Step 5 — Write the route + extracted components
 
-Generate the files at the canonical framework path (see Contract). Constraints:
+Generate the files at the path in the Contract. Constraints:
 
 - **TypeScript** for everything.
 - **Extracted components first**, then the page that imports them. This keeps `page.tsx` readable.
@@ -276,7 +277,7 @@ Update `.workflow/meta.json`:
     "skill": "screenshot-to-page",
     "ran_at": "<now>",
     "inputs": {"screenshot": "screenshots/<file>", "route": "<route>"},
-    "outputs": ["app/<framework-specific-path>"],
+    "outputs": ["app/<route>/page.tsx"],
     "phase_before": "<prev>",
     "phase_after": "page_generated"
   }
@@ -305,6 +306,6 @@ When generating a route + components, follow the canonical structure (spec: `doc
 
 - **Default for new components**: `app/<route>/_components/<Name>.tsx` (L0 page-private).
 - **Detect route group from path**: if the route is under `app/(app)/dashboard/`, components go in `app/(app)/dashboard/_components/`.
-- **Never `components/site/`**: that folder no longer exists. Cross-route shared components live in `components/shared/<dominio>/`.
+- **Never `components/site/`**: the scaffold no longer creates it. The site shell is in `components/shared/site/`, the theme in `components/theme/`, and other cross-route components in `components/shared/<dominio>/`.
 - **Promotion on detect**: when this skill notices a repeated pattern from another route, suggest calling `promote-component` to lift it to L1 (group `_components/`) or L2 (`components/shared/<dominio>/`).
 - **Co-location for compound components**: a compound (e.g. `<Card>` + `<Card.Header>`) lives in a single file until ~250 lines, then becomes a folder with `index.ts` barrel.

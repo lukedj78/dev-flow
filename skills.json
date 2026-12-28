@@ -213,7 +213,7 @@
       "name": "compliance-audit",
       "family": "core",
       "role": "operative",
-      "description": "Run a GDPR + EU AI Act compliance audit on an existing dev-flow project (web / mobile / eve agent) and remediate what it finds. Two modes: Audit (scan the codebase and `meta.json#stack` against a 11-point risk register — DSAR, consent/cookies, EU data residency, retention and PII-scrubbing, AI-trans...",
+      "description": "Run a GDPR + EU AI Act compliance audit on an existing dev-flow project (web / mobile / eve agent) and remediate what it finds. Two modes: Audit (scan the codebase and `meta.json#stack` against a fixed risk register — DSAR, consent/cookies, EU data residency, retention and PII-scrubbing, AI-transpar...",
       "skill_file": "compliance-audit/SKILL.md",
       "references": [
         "contracts.md",
@@ -724,7 +724,7 @@
         "figma_api_fetch.py",
         "quantize_palette.py"
       ],
-      "skill_md_lines": 199,
+      "skill_md_lines": 200,
       "bundle": "dist/figma-to-design-md.skill"
     },
     {
@@ -856,7 +856,7 @@
       "scripts": [
         "visual_diff.py"
       ],
-      "skill_md_lines": 310,
+      "skill_md_lines": 311,
       "bundle": "dist/screenshot-to-page.skill"
     },
     {
@@ -876,14 +876,17 @@
       "name": "state-discipline",
       "family": "web",
       "role": "knowledge",
-      "description": "Apply React 19 / Next.js 16 state discipline — `useState` is the last resort, not the default: derive from props/URL/data, `key` to reset, `useMountEffect` for one-time external sync, never bare `useEffect`. Use when the user pastes `useState + useEffect + fetch`, reaches for `useState` to mirror a ...",
+      "description": "Apply React 19 / Next.js 16 state discipline — `useState` is the last resort, not the default: derive from props/URL/data, `key` to reset, `useMountEffect` for one-time external sync, never bare `useEffect`, with an ESLint rule that enforces it. Use when the user pastes `useState + useEffect + fetch...",
       "skill_file": "state-discipline/SKILL.md",
       "references": [
         "audit-recipe.md",
         "contracts.md"
       ],
-      "scripts": [],
-      "skill_md_lines": 470,
+      "scripts": [
+        "test_audit_recipe.py",
+        "test_no_bare_effect.py"
+      ],
+      "skill_md_lines": 474,
       "bundle": "dist/state-discipline.skill"
     },
     {

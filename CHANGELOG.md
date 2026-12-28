@@ -9,6 +9,17 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — skills that contradicted themselves or each other
+
+- **`state-discipline`**: the ban on bare `useEffect` was a sentence no project enforced, and its own example broke it. The skill now brings the lint rule (`assets/eslint-no-bare-effect.mjs`), proposes it once per project, and names the one exception: a subscription that follows a changing value, with its reason on the line.
+- **Its audit could not find anything**: every search asked ripgrep for a `tsx` file type it does not have. Rewritten, and a test runs each search on the mistake it is for. The same wrong option is out of the `data-fetching` and `forms` audits, with two `rg -L` that meant "files without a match".
+- **`figma-to-design-md`**, unchanged since April: it now says when to use a sibling instead, writes where dev-flow mode says, and has Figma's limits of today (a View seat gets up to 20 file reads a month; variables over REST are Enterprise only). Read on Figma's documentation, not yet tried on a real file.
+- `figma-to-design-md` and `image-to-design-md` proposed `design-md-to-app` as the next step, which the contract refuses before the wireframes are approved: they propose `wireframe-canvas`.
+- **`screenshot-to-page`** gave paths for Vite and Astro as if they were tried. It says Next.js is the tried one, and what to do elsewhere.
+- **`compliance-audit`** called twelve risks "11-point". The number is gone, and a test keeps table, checklist and ranges equal.
+- `image-to-design-md` asked for Python 3.10; its scripts run on 3.9. `docs/conventions.md`, the README and `write-tests` still taught `components/site/` and promotion at the second use; the contract says `components/shared/<domain>/`, `components/theme/` and the third.
+- Counts that had gone old are removed from `product-to-agent-skill`, `rn-fundamentals`, `rn-upgrade`, `url-to-design-md` and the README.
+
 ### Added — a security check for agent skills
 
 - **Before a third-party skill is installed, and at every update** (`registry-intake/scripts/skill_scan.py`): a copy at one

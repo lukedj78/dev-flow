@@ -15,7 +15,7 @@ This skill writes that file, in the product's repo, for the product's users.
 ⚠️ **The output belongs to the product, never to dev-flow.** It lands in
 `<product-repo>/skills/`, it ships and versions with that product, and its
 audience is whoever installs the product's own repo. It is not added to this
-repo's 45, not copied into `~/.claude/skills/`, and not listed in `install.sh`.
+repo's skills, not copied into `~/.claude/skills/`, and not listed in `install.sh`.
 dev-flow builds it and then has nothing more to do with it — the same way it
 builds an `app/` it does not own.
 

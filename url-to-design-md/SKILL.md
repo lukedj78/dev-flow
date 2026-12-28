@@ -372,5 +372,5 @@ schema. Key facts:
 - `scripts/make_design_md.py` — the DESIGN.md and the divergence record
 - `scripts/adopt_style.py` — a Refero export → DESIGN.md, record and preview (`read`, `build`, `accept`)
 - `scripts/test_adopt_style.py` — the refusals of that entrance, on a made-up export
-- `scripts/test_analyze.py` — 54 tests against a page whose true values are written down
-- `scripts/test_render.py` — 30 tests on the guide and the gate
+- `scripts/test_analyze.py` — the analysis, against a page whose true values are written down
+- `scripts/test_render.py` — the guide and the gate
