@@ -31,7 +31,7 @@ Judge the effect on the user, not where the wrong line is: a total wrong because
 
 **`security` starts the light review of `app-security`** on the files the hole goes through, once: the same mistake is often made
 twice. What it finds is filed with `file --security --key audit/<id>`, and an `audit/` bug starts no other review.
-**On public code the label would tell everyone**, so `apply` refuses it on a hole that users have: `references/security.md`.
+Only on public code, where the label would tell everyone, `apply` refuses it on a hole that users have: `references/security.md`.
 
 ## The area: at most one
 

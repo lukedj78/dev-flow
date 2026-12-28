@@ -126,6 +126,9 @@ one yes to git-flow, never a question of their own:
 command; it changes only what differs. For a project whose git-flow is older than this, run `setup` again and merge that
 pull request first. Without dev-flow, `gitflow.py protect --apply` does it with the rulesets. `verify` reports a setting that changed.
 
+**Making a private repository public** is never in the user's yes to git-flow. Before it, tell them what everyone would read:
+`references/enforcement.md` §Before a private repository becomes public.
+
 ## Work
 
 | Step | From | Into | Name |

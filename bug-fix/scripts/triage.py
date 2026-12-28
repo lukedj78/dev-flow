@@ -16,7 +16,8 @@
     triage.py duplicate N --of M --repo O/N --text-file F [--second-agrees]
     triage.py tidy    --repo O/N                         close what nobody answered in 20 days
     triage.py other   N --repo O/N --label enhancement   not a bug: an existing label takes it out of the queue
-    triage.py answer  N --repo O/N --text-file F --source docs/PRD.md:41 [--user-said "…"]
+    triage.py answer  N --repo O/N --text-file F --source .workflow/PRD.md:41 [--user-said "…"]
+                      or --source "#12" --quote "words of its acceptance criteria"
                                                          a question: answered with the line that says so, and closed
     triage.py answer  N --repo O/N --ask "the question, and what I would do"   nothing written says it: the user decides
     triage.py hold    N --repo O/N                       security: a person looks at it, nothing is said in public
@@ -26,6 +27,7 @@
     triage.py blockers --repo O/N                        what stops a release; exit 3 when there is something (reads only)
     triage.py shipped N --repo O/N --commit C            its fix is in the published version: close it
     triage.py move    N --repo O/N --to in_review         Jira and Linear: the issue's step on the board, forward only
+    triage.py visibility --repo O/N                      asked to GitHub now; exit 3 when the code is public, or nobody can tell
     triage.py report  --repo O/N [--hours 24]            the summary: to confirm first (reads only)
     triage.py reviewed --repo O/N --commit C --commits 5 --started "$(date +%s)"
                                                          the nightly security review ran up to C: the report says it
@@ -63,6 +65,7 @@ PUBLISH = "fix: ready to publish"  # a security fix that waits, private, for the
 # the first one that fits, in this order; what each means is in SKILL.md
 KINDS = ("security", "data", "performance", "interface", "function")
 TAG = re.compile(r"(kind|area)\s*(?:::?|/)\s*(.+)", re.I)
+TEST = re.compile(r"(^|/)(tests?|__tests__|e2e|spec)/|[._-](test|spec)\.|(^|/)test_", re.I)
 AREA = re.compile(r"[^\W_]+(?:-[^\W_]+)*")
 COLORS = {"S1": "b60205", "S2": "d93f0b", "S3": "fbca04", "S4": "c5def5"}
 EVIDENCE = ("reproduced", "logs", "code")
@@ -76,6 +79,10 @@ TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 
 class Refused(Exception):
     """A rule said no; the message carries the way through."""
+
+
+class NotAnIssue(Refused, argparse.ArgumentTypeError):
+    pass
 
 
 def gh_api(method: str, path: str, body: dict | None = None):
@@ -314,7 +321,26 @@ def is_private(n) -> bool:
 
 
 def code_is_public(t: Tracker) -> bool:
-    return not (t.api or gh_api)("GET", f"repos/{t.code}")["private"]
+    """Asked every time, right before something that must not be public is written: a private repository can be opened later.
+    No answer counts as public."""
+    try:
+        return (t.api or gh_api)("GET", f"repos/{t.code}")["private"] is not True
+    except (RuntimeError, KeyError, TypeError):
+        return True
+
+
+def exposed(t: Tracker) -> str:
+    """Holes filed as normal issues while the repository was private, and readable by everyone now."""
+    if type(t) is not Tracker or not code_is_public(t):
+        return ""
+    rows = []
+    for i in t.open_issues():
+        if tag_of(i, "kind") == "security":
+            mine = t.own_comment(i["number"], kind="severity")
+            if not mine or mine[1].get("where") != "unreleased":
+                rows.append(f"- {ref(i['number'])}")
+    return ("# The repository is PUBLIC and these security issues are open in it: tell the user now\n\n" + "\n".join(rows)
+            + "\n\nreferences/security.md, what to do when a repository was opened\n\n") if rows else ""
 
 
 def vault_of(t: Tracker) -> Vault | None:
@@ -338,6 +364,7 @@ def ref(n) -> str:
 
 
 def issue_id(text: str):
+    """argparse turns the refusal into its own message; elsewhere it is a rule like the others."""
     text = text.lstrip("#")
     if text.isdigit():
         return int(text)
@@ -345,7 +372,7 @@ def issue_id(text: str):
         return text
     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*-\d+", text):
         return text.upper()
-    raise argparse.ArgumentTypeError(f"{text!r} is not an issue: 12, ABC-12 or sec:12")
+    raise NotAnIssue(f"{text!r} is not an issue: 12, ABC-12 or sec:12")
 
 
 def age(n) -> int:
@@ -498,11 +525,34 @@ def is_question(t: Tracker, i: dict) -> bool:
     return t.question_label().lower() in have and t.bug_label().lower() not in have and not t.severity_of(i)
 
 
-def cited(source: str, root: Path) -> str:
-    """The line an answer rests on, read here and not retyped. Only from a file git already has: an issue may be public."""
+def cited(source: str, root: Path, t: Tracker | None = None, quote: str | None = None) -> str:
+    """The line an answer rests on, read here and not retyped: from a file git already has, or from another issue. On public
+    code a rule nobody outside may read is `private`: the answer says that it follows a rule, not which."""
+    if source == "private":
+        v = vault_of(t)
+        if not v:
+            raise Refused("the code is private, so nothing is hidden from who reads the issue: cite the PRD")
+        path = f"rules/{t.code.split('/')[1]}.md"
+        try:
+            v.api("GET", f"repos/{v.repo}/contents/{path}")
+        except RuntimeError as e:
+            raise Refused(f"no {path} in {v.repo}: the rule is not written there ({str(e)[-60:]})") from e
+        return ""
+    if quote is not None:
+        i = t.any_issue(issue_id(source))
+        if type(t) is Tracker and i.get("author_association") not in TRUSTED:
+            raise Refused(f"{source} was written by somebody outside the project: it decides nothing")
+        flat = lambda s: re.sub(r"\s+", " ", s).strip()  # noqa: E731
+        if len(flat(quote)) < 10 or flat(quote) not in flat(i.get("body") or ""):
+            raise Refused(f"{source} does not say that: --quote is a sentence of its description, word for word")
+        if EMAIL.search(quote):
+            raise Refused("--quote holds an email address")
+        return flat(quote)
     m = re.fullmatch(r"([^:]+):(\d+)", source)
     if not m:
-        raise Refused("--source is file:line, the line that answers")
+        raise Refused("--source is file:line, the line that answers, or an issue with --quote")
+    if TEST.search(m.group(1)):
+        raise Refused(f"{m.group(1)} is a test: it says what the app does today, not what it should. Nothing else says it: --ask")
     r = subprocess.run(["git", "-C", str(root), "ls-files", "--error-unmatch", "--", m.group(1)], capture_output=True)
     if r.returncode:
         raise Refused(f"{m.group(1)} is not a file of this repository: only what is written there can answer")
@@ -516,7 +566,7 @@ def cited(source: str, root: Path) -> str:
 
 
 def answer(t: Tracker, n, text: str | None, source: str | None, root: Path, ask: str | None = None,
-           words: str | None = None) -> str:
+           words: str | None = None, quote: str | None = None) -> str:
     i = t.issue(n)
     if t.severity_of(i):
         raise Refused(f"{ref(n)} is a triaged bug: its question is `confirm`")
@@ -537,8 +587,11 @@ def answer(t: Tracker, n, text: str | None, source: str | None, root: Path, ask:
         raise Refused(f"{ref(n)} waits for the user's answer")
     if words is None and not asked and i.get("state_reason") == "reopened":
         raise Refused(f"{ref(n)} was reopened: the last answer was not enough. --ask")
-    quote = cited(source, root)
-    t.say(n, {"kind": "answer", "source": source}, f"{text}\n\n> {quote}\n\n`{source}`")
+    if quote is not None and issue_id(source) == n:
+        raise Refused("a question does not answer itself")
+    line = cited(source, root, t, quote)
+    where = source if quote is not None else f"`{source}`"   # an issue stays a link
+    t.say(n, {"kind": "answer", "source": source}, f"{text}\n\n> {line}\n\n{where}" if line else text)
     t.add(n, [t.ensure(t.question_label(), "d876e3")])
     t.drop(n, i, [*off, CONFIRM])
     t.move(n, "done")
@@ -1082,7 +1135,9 @@ def main(argv=None) -> int:
     cmd("hold")
     c = cmd("answer")
     c.add_argument("--text-file")
-    c.add_argument("--source", metavar="FILE:LINE", help="the line of the repository that answers; it is quoted")
+    c.add_argument("--source", metavar="FILE:LINE", help="the line that answers, quoted; or an issue, with --quote; on public "
+                   "code `private`, a rule kept in the private repository")
+    c.add_argument("--quote", help="with an issue as --source: the sentence of its acceptance criteria, word for word")
     c.add_argument("--ask", metavar="QUESTION", help="nothing written answers it: the user does, once")
     c.add_argument("--user-said")
     c = cmd("confirm")
@@ -1093,6 +1148,7 @@ def main(argv=None) -> int:
     c.add_argument("--priority", choices=list(PRIORITY.values()))
     cmd("ready", False).add_argument("--json", action="store_true")
     cmd("doing", False)
+    cmd("visibility", False)
     cmd("blockers", False)
     c = cmd("reviewed", False)
     c.add_argument("--commit", required=True)
@@ -1128,7 +1184,11 @@ def main(argv=None) -> int:
                 left -= len(issues)
             print(f"{total} in the queue" + (f", {a.limit} shown" if total > a.limit else ""), file=sys.stderr)
         elif a.cmd == "report":
-            print(review_lines(t, a.root, a.hours) + private_report(t, a.hours) + report(t, a.hours))
+            print(exposed(t) + review_lines(t, a.root, a.hours) + private_report(t, a.hours) + report(t, a.hours))
+        elif a.cmd == "visibility":
+            open_ = code_is_public(t)
+            print("PUBLIC, or no answer from GitHub: nothing sensitive goes in it (references/security.md)" if open_ else "private")
+            return 3 if open_ else 0
         elif a.cmd == "doing":
             for x in both:
                 for i in doing(x):
@@ -1180,7 +1240,8 @@ def main(argv=None) -> int:
         elif a.cmd == "other":
             print(other(t, a.number, a.label))
         elif a.cmd == "answer":
-            print(answer(t, a.number, text_of(a.text_file) if a.text_file else None, a.source, a.root, a.ask, said(a.user_said)))
+            print(answer(t, a.number, text_of(a.text_file) if a.text_file else None, a.source, a.root, a.ask, said(a.user_said),
+                         a.quote))
         elif a.cmd == "hold":
             print(hold(t, a.number))
         else:

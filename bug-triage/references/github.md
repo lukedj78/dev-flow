@@ -16,11 +16,12 @@ files, written in the project's language; one that holds an email address is ref
 | Close what nobody answered, or what a release has now fixed | `tidy` |
 | What stops a release | `blockers`: exit 3 when there is something |
 | The hotfix is published | `shipped N --commit <its merge commit>` closes the issue |
-| A question | `answer N --text-file F --source docs/PRD.md:41 [--user-said "…"]`, or `answer N --ask "…"` |
+| A question | `answer N --text-file F --source .workflow/PRD.md:41 [--user-said "…"]` (or `--source "#12" --quote "…"`), or `answer N --ask "…"` |
 | A request | `other N --label enhancement`, a label the repository already has |
 | Security | `file --security …`, and `hold N` when it is already on a public issue: `references/security.md` |
 | The person's answer | `confirm N --user-said "…" [--severity S2] [--priority P1]`, or `confirm N --on-github` |
 | The agents' lane | `ready [--json]` |
+| Is the code public? | `visibility`, asked now: exit 3 is public or no answer |
 | Summary | `report --hours 24` |
 
 Exit 2 is a rule that refused, and it names the way through. Exit 1 is GitHub or the network: run it again, every
