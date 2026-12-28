@@ -63,8 +63,10 @@ Every project, any stack. `prd-from-idea` asks it next to the tracker; if it was
 with `AskUserQuestion`:
 
 > **Come lavoriamo su Git: Git flow o liberi?**
-> - **Git flow**: `main` è solo produzione, il lavoro si raccoglie su `develop` con le pull request, release e hotfix
->   hanno la loro strada. Controlli che non si aggirano.
+> - **Git flow, le protezioni le attivi tu**: `main` è solo produzione, il lavoro si raccoglie su `develop` con le pull
+>   request, release e hotfix hanno la loro strada. Appena il controllo è installato rendo `develop` il ramo predefinito
+>   e accendo su GitHub le regole che bloccano push diretti e merge senza controlli verdi, senza chiederti altro.
+> - **Git flow, le protezioni le attivo io**: lo stesso, ma l'ultimo passo resta a te: ti do il comando pronto.
 > - **Liberi**: nessuna regola imposta. Un branch per attività e pull request su `main`, come sempre.
 
 Put the recommended one first, with its reason in the description. **Git flow** when the brief shows versioned
@@ -72,7 +74,20 @@ releases, store releases, client acceptance before going live, more than one ver
 agents working at once. **Free** for a web app published at every merge, a prototype, a solo project: the author of
 git-flow gives the same advice (`git-flow/references/model.md`).
 
-Record it: `python3 dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`.
+**Assume the repository is private** unless the project says otherwise. There GitHub enforces the rules only on a paid
+plan (`git-flow/references/enforcement.md` §Which plan). When the repository exists, `gitflow.py enforceable` tells;
+otherwise assume the free plan. Then offer **one** Git flow option, with this in its description: "GitHub non blocca:
+restano i controlli, gli hook e gli agenti che non uniscono senza verde", and record `--protections agent`: what is left to
+turn on is free and the agent's. Never propose a paid plan. The two options above are for a repository GitHub can enforce.
+
+Between the two Git flow options, put the first ahead when the agents already work with the user's own GitHub account
+(they are admins anyway), the second when agents have an identity without admin rights, which is the safer setup.
+
+Record it: `python3 dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`, with
+`--protections agent|user` for git-flow, which is refused without it. **The protections are never a second question**:
+what the answer lets an agent do, and what it does not, is in `git-flow/references/enforcement.md` §The user's yes.
+`show_state.py` names the step until `git_flow.py verified` has seen it enforced. A project that chose git-flow
+earlier is asked once: `git_flow.py protections <root> --by agent|user --user-said "<their words>"`.
 It writes `stack_config.git_flow`. In an autonomous run take **free** with `--assumed "<why>"` and list it among the
 assumptions; git-flow is never assumed.
 
