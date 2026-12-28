@@ -4,7 +4,7 @@ A Sync only happens when somebody asks for one. This is the part of it that can 
 when the day starts.
 
 **No job without the user's yes in this project.** The yes is one of the answers to the single question on automatic
-jobs, which `bug-triage` owns (`bug-triage/references/unattended.md`, `scripts/jobs.py`): job `board`, after the night's
+jobs, which `bug-triage` owns (`bug-triage/references/unattended.md`): job `board`, after the night's
 triage and fixes. Do not ask a second question here. A yes to the bug jobs given before the board was in the question is
 not a yes to this.
 
