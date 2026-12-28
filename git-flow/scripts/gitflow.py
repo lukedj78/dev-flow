@@ -11,6 +11,7 @@
                       says the user gave it that step)
     enforceable       before the setup: can GitHub enforce rules on this repository at all? (works anywhere)
     publish           after a release or hotfix is merged: its tag and its GitHub release (run by the workflow, on GitHub)
+    release-page      the same by hand: one link with tag, title and description filled in, for a person to press Publish
     ready             may this pull request be merged, and by whom? The only stop left where GitHub cannot enforce the
                       rules. --yes "<the user's words>" when it needs them, --harmless "<why>" when only a name did
     verify            read the settings and the rulesets back from GitHub and say whether the flow is really enforced
@@ -31,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 DEFAULTS = {
@@ -621,6 +623,15 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
         state = "missing" if got is None else got.get("conclusion") or got.get("status")
         if state != "success":
             no.append(f"'{name}' is {state} on {sha[:7]}.")
+    v = version(pr["head"].get("ref", "").rpartition("/")[2]) if k in ("main", "support") else None
+    if v:
+        try:
+            text = base64.b64decode(gh(f"repos/{repo}/contents/{CHANGELOG}?ref={sha}")["content"]).decode()
+        except CannotCheck:
+            text = ""
+        if not described(text, v):
+            no.append(f"{CHANGELOG} says nothing about {dotted(v)}: write what the release brings, in plain words. It becomes "
+                      "the description on its GitHub page.")
     # Nobody looks after an agent's merge: a red or running check stops it even when it is not a required one.
     for (app, name), r in others.items():
         state = r.get("conclusion") or r.get("status")
@@ -721,6 +732,54 @@ def after_merge(repo: str, number: int, cfg: dict) -> str:
     return f"git push origin --delete {name}"
 
 
+CHANGELOG = "CHANGELOG.md"
+
+
+def described(text: str, v: tuple[int, ...]) -> str:
+    """What the changelog says about this version, or "" when it says nothing: a heading alone is nothing."""
+    lines, level, out = text.splitlines(), 0, []
+    for line in lines:
+        m = re.match(r"(#{1,6})\s+(.*)", line)
+        if level and m and len(m.group(1)) <= level:
+            break
+        if level:
+            out.append(line)
+        elif m and re.match(rf"\[?v?{re.escape(dotted(v))}(?![\w.-])", m.group(2)):
+            level = len(m.group(1))
+    out = [x for x in out if not re.match(r"\[[^\]]+\]:\s", x)]  # link definitions at the end of the file
+    return "\n".join(out).strip() if any(x.strip() and not x.startswith("#") for x in out) else ""
+
+
+def notes_at(sha: str, v: tuple[int, ...], cwd: Path | None = None) -> str:
+    try:
+        return described(git("show", f"{sha}:{CHANGELOG}", cwd=cwd), v)
+    except CannotCheck:
+        return ""  # no changelog
+
+
+def release_page(repo: str, v: tuple[int, ...], base: str, cfg: dict, cwd: Path | None = None) -> tuple[list[str], str]:
+    """The link a person opens to publish by hand. Never without a description."""
+    tag, tagged = f"{cfg['tag_prefix']}{dotted(v)}", False
+    git("fetch", "-q", "origin", "--tags", cwd=cwd)
+    if exists(f"refs/tags/{tag}", cwd):
+        sha, tagged = git("rev-parse", f"refs/tags/{tag}^{{commit}}", cwd=cwd), True
+    else:
+        sha = git("rev-parse", remote_ref(base, cwd), cwd=cwd)
+        head = released(repo, sha, base)
+        if head not in (f"release/{dotted(v)}", f"hotfix/{dotted(v)}"):
+            return [f"the last commit on {base} is not {dotted(v)}{f' but {head}' if head else ''}. The page can only tag the "
+                    f"last commit: use gh release create {tag} --repo {repo} --target <the merge commit of {dotted(v)}>."], ""
+    notes = notes_at(sha, v, cwd)
+    if not notes:
+        return [f"{CHANGELOG} says nothing about {dotted(v)}: write what it brings, in plain words, before giving the link."], ""
+    query = {"tag": tag, **({} if tagged else {"target": base}), "title": tag, "body": notes}
+    link = f"https://github.com/{repo}/releases/new?{urllib.parse.urlencode(query, quote_via=urllib.parse.quote)}"
+    if len(link) > 7000:  # servers commonly refuse an address beyond about 8,000 characters
+        query["body"] = notes[:1500].rsplit("\n", 1)[0] + f"\n\nhttps://github.com/{repo}/blob/{sha}/{CHANGELOG}"
+        link = f"https://github.com/{repo}/releases/new?{urllib.parse.urlencode(query, quote_via=urllib.parse.quote)}"
+    return [], link
+
+
 def released(repo: str, sha: str, base: str) -> str | None:
     """The branch whose merged pull request made this commit. GitHub may link the two a few seconds late."""
     for wait in (0, 5, 10, 20):
@@ -753,8 +812,10 @@ def publish(repo: str, sha: str, base: str, cfg: dict, cwd: Path | None = None) 
     above = [t for n, t in tags_on(sha, cfg, cwd).items() if n > v]
     if above:
         return [f"{tag} is not above {', '.join(above)}, already released here."], ""
+    notes = notes_at(sha, v, cwd)
     by_hand = (f"If GitHub refuses it to the workflow, one line from an account that can write: gh release create {tag} --repo "
-               f"{repo} --target {sha} --title {tag} --generate-notes")
+               f"{repo} --target {sha} --title {tag} --generate-notes"
+               + (f" --notes {shlex.quote(notes)}" if notes else ""))
     try:
         if not there:
             git("-c", "user.name=github-actions[bot]",
@@ -766,10 +827,12 @@ def publish(repo: str, sha: str, base: str, cfg: dict, cwd: Path | None = None) 
             # no target_commitish: the tag is there, and naming a commit whose workflows differ from the default branch's
             # is refused to GITHUB_TOKEN (docs.github.com/en/rest/releases/releases, read 2026-12-28)
             gh(f"repos/{repo}/releases", "POST", {"tag_name": tag, "name": tag, "generate_release_notes": True,
+                                                  **({"body": notes} if notes else {}),  # GitHub puts it above its own list
                                                   "make_latest": "true" if where == "main" else "false"})
     except CannotCheck as e:
         raise CannotCheck(f"{tag} not published, or only in part: {e}. {by_hand}") from None
-    return [], f"{tag} published on {sha[:9]}"
+    return [], f"{tag} published on {sha[:9]}" + ("" if notes else (
+        f"\n::warning::{CHANGELOG} says nothing about {dotted(v)}: the release only lists pull requests. Describe it."))
 
 
 def handover(repo: str, cfg: dict) -> str:
@@ -957,6 +1020,10 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("pre-push", "hook", "audit"):
         sub.add_parser(name).add_argument("rest", nargs="*")
     sub.add_parser("enforceable").add_argument("--repo", required=True, help="owner/name")
+    g = sub.add_parser("release-page")
+    g.add_argument("--repo", required=True, help="owner/name")
+    g.add_argument("--version", required=True, type=lambda t: version(t) or ap.error(f"{t} is not X.Y.Z"))
+    g.add_argument("--base", default="", help="the support line, when it is not the main branch")
     b = sub.add_parser("publish")
     b.add_argument("--repo", required=True, help="owner/name")
     b.add_argument("--sha", required=True, help="the merge commit on main or on a support line")
@@ -1004,6 +1071,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2 if no else 0
         if a.cmd == "audit":
             return report(audit(cfg), "releases tagged, back-merges done, no stale branch")
+        if a.cmd == "release-page":
+            return report(*release_page(a.repo, a.version, a.base or cfg["main"], cfg))
         if a.cmd == "publish":
             return report(*publish(a.repo, a.sha, a.base, cfg))
         if a.cmd == "ready":
