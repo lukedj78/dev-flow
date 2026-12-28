@@ -62,12 +62,15 @@ For a scheduler that starts one session, Claude's scheduled tasks for example. O
    `issue-analyst` on the same packet, into `<n>.second.json`; then `write --final`.
 5. `triage.py tidy`, `triage.py report`.
 
+A bug triaged before this reading existed is in the list too: after a clear reading its labels go and it is judged again, unless a person decided on
+it, who is asked.
+
 Exit 4: some answers were not valid, and those issues stay in the queue. The session never opens an issue, a comment or a packet. Agent types not
 there: stop and say so, do not use a general agent, which has every tool.
 
 **What this does not hold.** The session has the token and receives the sub-agents' last messages, so a fooled reader can still put words in front of it. The
-real wall is separate machines: GitHub Actions. **The fix has no version with sub-agents**, because whoever fixes needs a shell:
-`jobs.py` refuses to describe one.
+real wall is separate machines: GitHub Actions. **The fix has no version with sub-agents**, because whoever fixes needs a shell. That
+is true also when the user asked for the fixes and left: `jobs.py` refuses to describe such a job, and `fix.py` to start it.
 
 ## Agent by agent
 

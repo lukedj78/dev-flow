@@ -6,7 +6,7 @@ The third job of the chain in `bug-triage/references/unattended.md`: test agents
 and never the words. One that deletes, copies or sends data, runs commands, calls a new address, reads a secret, or touches dependencies, pipelines or
 agents' files, or adds a file that is not code, text or a test, is not even pushed: the bug goes to the user's lane with the reason. Why, and what this does not hold:
 `bug-triage/references/untrusted-text.md`. It exists on GitHub Actions only (`jobs.py workflow --job fix`). What follows about merges, pauses and reverts is for fixes
-that several agents do while the user is there.
+that several agents do while the user is there. A user who asked for them and left is not there.
 
 **It is asked and created together with the triage**, in the guided step of `bug-triage/references/unattended.md`: one
 question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py` holds the prompt and says what is missing.

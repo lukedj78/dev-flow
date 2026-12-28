@@ -585,6 +585,9 @@ def main(argv=None) -> int:
         bugs = lambda: tr.holder(t.repo, meta, secret)  # noqa: E731  only the commands that read a bug need its credentials
         if tr.unattended():
             guard.safe_here(a.root)
+            if a.cmd in ("claim", "next") and os.environ.get("GITHUB_ACTIONS") != "true":
+                raise Refused("with nobody there a fix starts only on GitHub Actions, where the agent holds no token. A user who asked and left is "
+                              "not there: wait for them (bug-triage/references/untrusted-text.md, \"With sub-agents\")")
         if a.cmd == "next":
             b = bugs()
             guard.no_strangers(b)

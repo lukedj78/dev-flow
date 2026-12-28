@@ -1,6 +1,7 @@
 """Tests for outcome.py: what becomes of a fix written by an agent that a hostile issue has convinced."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -86,6 +87,14 @@ class Publication(unittest.TestCase):
 
     def sh(self, where, *a):
         return subprocess.run(["git", "-C", str(where), *a], check=True, capture_output=True, text=True).stdout
+
+    def test_with_nobody_there_a_fix_starts_only_where_the_agent_has_no_token(self):
+        for go in (["claim", "1"], ["next", "--out", str(self.out)]):
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), mock.patch.object(guard, "safe_here"), \
+                    mock.patch("sys.stderr", new_callable=io.StringIO) as said:
+                self.assertEqual(fix.main([*go, "--repo", "o/r"]), 2)
+            self.assertIn("only on GitHub Actions", said.getvalue())
+        self.assertNotIn(tr.DOING, [x["name"] for x in self.hub.issue["labels"]])
 
     def taken(self):
         got = outcome.next_ones(self.t, self.out, self.root, lambda n: fix.claim(self.t, n, root=self.root))

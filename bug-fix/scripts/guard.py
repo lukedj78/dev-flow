@@ -560,15 +560,18 @@ def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path(".
         raise
 
 
+STEPS = "bug-triage/references/untrusted-text.md, \"With sub-agents\""
+
+
 def fresh(t: tr.Tracker, n) -> None:
     """Before a fix starts: is the text the one that was read? Editing an issue after it was accepted is an old trick."""
     state, now = judged(t, n) or {}, digest(written(t, n))
     if state.get("digest") == now or approved(t, n, now):
         return
     if state.get("digest"):
-        raise Refused(f"{tr.ref(n)} was changed after the triage read it: it goes through the reading again (`guard.py pending`)")
+        raise Refused(f"{tr.ref(n)} was changed after the triage read it: it goes through the reading again ({STEPS})")
     if os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
-        raise Refused(f"{tr.ref(n)} was triaged without the separate reading: no unattended fix starts on it (`guard.py pending`)")
+        raise Refused(f"{tr.ref(n)} was triaged without the separate reading: no unattended fix starts on it. {STEPS}, from `guard.py pending`: a clear reading has it judged again")
 
 
 # --- what the machine can reach ---------------------------------------------------------------------------------

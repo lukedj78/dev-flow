@@ -147,6 +147,16 @@ class Reading(Base):
         self.assertIn("set aside", guard.tried(self.t, kept, {}))
         self.assertEqual(guard.pending(self.t)[0], [])
 
+    def test_a_bug_triaged_before_the_reading_existed_is_read_and_judged_again(self):
+        n = self.hub.add()
+        tr.apply(self.t, n, "S3", "code", "unreleased", "why")
+        with self.assertRaisesRegex(tr.Refused, "With sub-agents"):
+            guard.fresh(self.t, n)
+        self.assertEqual(guard.pending(self.t)[0], [n])
+        self.decide(n, APPLY)
+        guard.fresh(self.t, n)
+        self.assertEqual(guard.pending(self.t)[0], [])
+
     def test_labels_a_person_put_by_hand_are_not_undone_by_a_comment(self):
         n = self.hub.add()
         self.t.add(n, [self.t.ensure(self.t.severity_label("S1"), "b60205"), self.t.ensure(self.t.priority_label("P0"), "d93f0b")])
