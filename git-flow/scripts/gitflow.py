@@ -60,7 +60,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 2
+VERSION = 3
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -660,7 +660,7 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
 
 def security_said(repo: str, number: int, sha: str) -> str | None:
     """The review's outcome on this commit, from the comment it leaves. Anyone can comment on a public pull request: only who
-    can write to the repository is believed, and not a bot that repeats other people's text."""
+    can write to the repository is believed, and no bot, `github-actions` included: a workflow can repeat other people's text."""
     out, page, may = None, 1, {}
     while True:
         got = gh(f"repos/{repo}/issues/{number}/comments?per_page=100&page={page}")
@@ -670,7 +670,7 @@ def security_said(repo: str, number: int, sha: str) -> str | None:
                 continue
             who, role = c["user"]["login"], c.get("author_association")
             if who not in may:
-                may[who] = who == "github-actions[bot]" or role == "OWNER" or (role in ("MEMBER", "COLLABORATOR") and gh(
+                may[who] = role == "OWNER" or (role in ("MEMBER", "COLLABORATOR") and gh(
                     f"repos/{repo}/collaborators/{who}/permission")["permission"] in ("admin", "write"))
             try:
                 said = json.loads(m.group(1))

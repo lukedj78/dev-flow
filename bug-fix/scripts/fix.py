@@ -448,7 +448,7 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
 
 def security_said(t: tr.Tracker, n: int, sha: str) -> str | None:
     """The light review's outcome on this commit, from the comment it leaves on the pull request. Anyone can comment on a
-    public one: only who can write to the repository is believed, and not a bot that repeats other people's text."""
+    public one: only who can write to the repository is believed, and no bot: a workflow can repeat other people's text."""
     out, may = None, {}
     for c in t.comments(n):
         m = re.match(r"<!-- " + SECURITY + r" (\{.*?\}) -->", c.get("body") or "")
@@ -456,7 +456,7 @@ def security_said(t: tr.Tracker, n: int, sha: str) -> str | None:
             continue
         who, role = c["user"].get("login"), c.get("author_association")
         if who not in may:
-            may[who] = who == "github-actions[bot]" or role == "OWNER" or (role in ("MEMBER", "COLLABORATOR") and t.api(
+            may[who] = role == "OWNER" or (role in ("MEMBER", "COLLABORATOR") and t.api(
                 "GET", f"repos/{t.repo}/collaborators/{who}/permission")["permission"] in ("admin", "write"))
         try:
             said = json.loads(m.group(1))

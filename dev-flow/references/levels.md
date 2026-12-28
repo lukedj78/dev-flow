@@ -5,7 +5,7 @@ each level, for every coding agent it uses. Change agent, and the rules stay the
 
 | Level | For | Where |
 |---|---|---|
-| **light** | mechanical work, with a script or a second agent behind it | searching for possible duplicates, kind and area labels, the morning check of the board, moving issues |
+| **light** | mechanical work, with a script or a second agent behind it | searching for possible duplicates, kind and area labels, the morning check of the board, moving issues, the quick security read of a pull request (two readers; a doubt goes to a deep one) |
 | **standard** | the normal work | triage, fixes of S3 and S4, answers to questions, running the test book |
 | **deep** | where a mistake costs most, or nobody checks after | S1 and S2 fixes, delicate fixes, security holes and security reviews, **every second opinion**: on a severity, a duplicate, a fix |
 
@@ -80,7 +80,7 @@ cannot tell; never a guess. The tokens, when the agent that ran it reports them:
 - With nobody there the agents hold no token, so whoever starts them says it, never their answer: `guard.py write --by … --second-by …`,
   `fix.py next --by …`; in a workflow, `jobs.py workflow --by … --second-by …` writes them in.
 - `fix.py claim` (who fixes) and `fix.py review` (who reads the fix).
-- `book.py result` and `explored`; `change_review.py finish`, kept on that machine.
+- `book.py result` and `explored`; `change_review.py finish`, kept on that machine: once for the quick read, once for the review.
 
 `triage.py compare --repo O/N [--days 30]` puts the bugs and the fixes side by side: for each level, agent and model how many it
 did, how many a second agent corrected, how many fixes were sent back or reopened, and the tokens when they were said. The
