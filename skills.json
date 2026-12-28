@@ -86,19 +86,27 @@
       "name": "app-security",
       "family": "core",
       "role": "operative",
-      "description": "Check whether an app's own code can be attacked before it ships — vulnerable dependencies, secrets in the code and in git history, Next.js authorization gaps (Server Actions and route handlers without a session check, queries by id with no owner filter — IDOR), data over-exposure, secrets in public ...",
+      "description": "Check whether an app's own code can be attacked — vulnerable dependencies, secrets in code and git history, Next.js authorization gaps (Server Actions and routes with no session check, queries by id with no owner filter — IDOR), data over-exposure. Four levels: scan and review before shipping; a lig...",
       "skill_file": "app-security/SKILL.md",
       "references": [
+        "change-review.md",
         "contracts.md",
         "dynamic.md",
-        "review.md"
+        "full-audit.md",
+        "review.md",
+        "test-environment.md",
+        "unattended.md"
       ],
       "scripts": [
+        "attack_env.py",
+        "change_review.py",
         "scan_security.py",
         "surfaces.py",
+        "test_attack_env.py",
+        "test_change_review.py",
         "test_scan_security.py"
       ],
-      "skill_md_lines": 141,
+      "skill_md_lines": 161,
       "bundle": "dist/app-security.skill"
     },
     {
@@ -143,7 +151,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 160,
+      "skill_md_lines": 164,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -156,6 +164,7 @@
         "github.md",
         "labels.md",
         "other-trackers.md",
+        "own-tests.md",
         "production-check.md",
         "rules.md",
         "schedulers.md",
@@ -166,14 +175,16 @@
       "scripts": [
         "jobs.py",
         "live.py",
+        "own_tests.py",
         "test_jobs.py",
         "test_live.py",
+        "test_own_tests.py",
         "test_trackers.py",
         "test_triage.py",
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 205,
+      "skill_md_lines": 210,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -353,7 +364,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 245,
+      "skill_md_lines": 273,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -481,7 +492,7 @@
         "book.py",
         "test_book.py"
       ],
-      "skill_md_lines": 142,
+      "skill_md_lines": 143,
       "bundle": "dist/release-testing.skill"
     },
     {
@@ -523,7 +534,7 @@
         "test_linear_setup.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 143,
+      "skill_md_lines": 146,
       "bundle": "dist/scrum.skill"
     },
     {

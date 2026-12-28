@@ -54,16 +54,17 @@ def results(path: Path) -> dict:
             continue
         bad = next((x for x in (c.find("failure"), c.find("error")) if x is not None), None)
         text = None if bad is None else (bad.get("message") or bad.text or "").strip() or "failed"
-        out[f"{c.get('classname') or ''}:{c.get('name') or ''}"] = text and text.splitlines()[0]
+        name = f"{c.get('classname') or ''}:{c.get('name') or ''}"
+        out[name] = out.get(name) or (text and text.splitlines()[0])   # the same test in two browsers: one red is red
     if not out:
         raise DidNotRun("no test ran")
     return out
 
 
-def run_once(command: str, url: str, junit: Path, root: Path) -> dict:
+def run_once(command: str, url: str | None, junit: Path, root: Path) -> dict:
     junit.unlink(missing_ok=True)
     env = {k: v for k, v in os.environ.items() if k not in OURS}
-    code = subprocess.run(shlex.split(command), cwd=root, env={**env, "LIVE_URL": url}, timeout=1800).returncode
+    code = subprocess.run(shlex.split(command), cwd=root, env={**env, **({"LIVE_URL": url} if url else {})}, timeout=1800).returncode
     got = results(junit)
     if code and not any(got.values()):
         raise DidNotRun(f"the command ended with {code} and no test failed")

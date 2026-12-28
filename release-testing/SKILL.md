@@ -19,7 +19,8 @@ to be verified, use the app to verify it, and report what is broken.
 | **Release** | the whole application: the version's cases, its sprints', every case of the product | before the version is proposed | a bug. A failed must-pass case, or an S1 or S2, stops the release |
 
 The first line belongs to whoever does the work (`dev-flow/references/finishing-a-feature.md` §1). The others are here.
-The automated tests still run on every pull request.
+The automated tests still run on every pull request, where a red one stops the merge, and at the start of each night run on
+`develop`, where each cause becomes one issue (`bug-triage/references/own-tests.md`).
 
 **The tester is one of the two doors into the triage**; people's reports are the other, and from there a bug is a bug:
 

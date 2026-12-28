@@ -28,7 +28,7 @@ GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the 
 | Asked | Mode |
 |---|---|
 | "Is production all right?", or check the published version | `references/production-check.md` §On request |
-| A bug was just found, by a person or by an agent that was testing | **Report**, then **Triage** that one |
+| A bug was just found, by a person, by an agent that was testing or by the project's own tests | **Report**, then **Triage** that one |
 | "Triage the queue", a schedule, a new-issue event | **Triage** the whole `queue` |
 | The user answers a bug that waits for them | **Confirm** |
 | "What is waiting?", the morning summary | `triage.py report`, relayed as it is |
@@ -36,7 +36,9 @@ GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the 
 ## Report — the same door for everyone
 
 `triage.py file --key <key>` opens the issue and leaves the severity to the triage: a tester that also judges its own
-finding is judged by nobody. The key is the failing check's stable name (`e2e/pay.spec.ts:card`); for a person's
+finding is judged by nobody. The project's own unit and end-to-end tests come in here too, when one is red on the branch everybody
+merges into: one issue per cause, never one per test (`scripts/own_tests.py`, `references/own-tests.md`). On a pull request a red
+test is fixed there, with no issue. The key is the failing check's stable name (`e2e/pay.spec.ts:card`); for a person's
 report, a short slug. A check that fails every night finds its open issue and adds nothing; when that issue was closed as a
 duplicate, it finds the original. When a fix closed it and no release came out since, the fix did not work: `file` reopens it.
 
@@ -73,7 +75,9 @@ bug in the queue, `stop N`.
    it happening) or `code` (the line that is wrong). With none of the three, a second agent tries from the issue alone;
    then `info`, asking the reporter one precise question; `--outside` when they do not read the tracker (a customer who wrote to
    the shop): the report asks the user to carry it, and it is not closed for silence. When the reporter is a test agent, run its check again first:
-   if it passes, `info` says so, and the check puts the bug back in the queue by itself when it fails again. A bug you
+   if it passes, `info` says so, and the check puts the bug back in the queue by itself when it fails again. **A key that begins with
+   `tests/`** never gets `info` because it passed once: first decide whether the app, the test or chance is wrong, by
+   `references/own-tests.md`. A bug you
    cannot reproduce is **not** a minor bug, it is an unknown one.
    **With git-flow, on two versions**: the published one (the last release tag) and `develop` today. How, and what each
    answer leads to: `references/two-versions.md`.
@@ -102,7 +106,8 @@ priority too (`--second-priority`): the more urgent of the two stands.
 - **One feature broken for everyone** is not S1: S2, or S3 when there is a way around it.
 - **A wrong amount** is S2 when the customer pays it, S3 when only a page shows it or it is off by a cent of rounding.
 - **Certain, but far** (it breaks at the 9,000th order): the severity it will have on that day; how far it is moves the priority.
-- **Only a test fails now and then**, and the app is right: S4. It stops everyone's merges, so P2.
+- **Only a test is wrong**, always or now and then, and the app is right: S4. P1 when it fails every time, because it stops
+  everyone's merges; P3 when it is unstable, P2 if it keeps stopping them.
 
 ## A question
 

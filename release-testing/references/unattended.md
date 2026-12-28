@@ -11,7 +11,10 @@ works before each sprint closes, before each release, and when asked.
 
 1. **Nothing landed on the integration branch in the last 24 hours**: say so and stop.
 2. Work on that branch's last commit, on a build started here. Never production, never a shared database.
-3. **What to run**: the critical paths of `product.md`, then the current sprint's cases whose issue is closed, then a short
+3. **The project's own tests first**, unit then end-to-end, by `bug-triage/references/own-tests.md`: `own_tests.py run`, then one
+   issue per cause, never one per test. They cost nothing next to an agent that uses the app, and what they already
+   found is not reported a second time. Red tests do not stop the night; an app that does not start does (rule 7).
+   **Then, on the app**: the critical paths of `product.md`, then the current sprint's cases whose issue is closed, then a short
    exploration (three areas) of what landed today. The whole application is for the release, not for every night.
 4. File through `bug-triage` §Report, by `tester.md`. Same keys as always: a failure that comes back every night finds its open
    issue and adds nothing.
@@ -21,7 +24,7 @@ works before each sprint closes, before each release, and when asked.
 7. The app does not start: check whether it is the environment. If the last commit broke it, that is the bug to file, with the
    key `test-book/app-does-not-start`. Otherwise say what is missing, and stop.
 
-**The report**: cases run, passed, failed with their issues, blocked with the reason, areas explored, questions.
+**The report**: the project's own tests, red or green; cases run, passed, failed with their issues, blocked with the reason, areas explored, questions.
 
 ## What the job needs
 

@@ -526,6 +526,35 @@ class GitFlow(unittest.TestCase):
             (root / ".github/git-flow/gitflow.py").write_text("x")  # installed before the settings existed
             self.assertIn("setup again", ss.git_line(self.CHOSEN, root))
 
+    def test_an_older_copy_of_the_gate_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "app"
+            for f in (".github/git-flow/gitflow.py", ".github/git-flow/config.json", ".github/workflows/git-flow.yml"):
+                (root / f).parent.mkdir(parents=True, exist_ok=True)
+                (root / f).write_text("x")
+            skill, copy = Path(d) / "gitflow.py", root / ".github/git-flow/gitflow.py"
+            before, ss.GITFLOW_SCRIPT = ss.GITFLOW_SCRIPT, skill
+            try:
+                self.assertNotIn("older copy", ss.git_line(self.CHOSEN, root))  # no skill to compare with
+                skill.write_text("VERSION = 2\n")
+                for text, older in (("x", True), ("VERSION = 1\n", True), ("VERSION = 2\n", False), ("VERSION = 3\n", False)):
+                    copy.write_text(text)
+                    self.assertEqual("older copy" in ss.git_line(self.CHOSEN, root), older, text)
+            finally:
+                ss.GITFLOW_SCRIPT = before
+            self.assertTrue(before.is_file())  # the real one is where show_state looks
+
+
+class Security(unittest.TestCase):
+    def test_the_missing_choice_is_named_once_there_is_code(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertIsNone(ss.security_line({"phase": "prd_drafted"}, root))
+            self.assertIn("change_review.py setup", ss.security_line({"phase": "deployed"}, root))
+            (root / ".github").mkdir()
+            (root / ".github" / "security-review.json").write_text('{"review": "off"}')
+            self.assertIsNone(ss.security_line({"phase": "deployed"}, root))
+
 
 class Bugs(unittest.TestCase):
     """The orchestrator names the bug queue, and says whether fixes merge without the user."""

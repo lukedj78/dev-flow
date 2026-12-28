@@ -28,7 +28,7 @@ Who moves an issue and when: `flow.md`.
 For the active/last cycle report: committed points, completed points, carry-over, blocked issues (by label), and the rolling velocity (last 3 cycles). No file is written.
 
 ## Labels — discover, don't assume
-Every workspace has its own label taxonomy. **Do not hardcode `area:web` / `type:scaffold`.** At Setup, call `list_issue_labels` and map three conceptual buckets onto whatever labels already exist, recording the result in `meta.json#scrum.labels`:
+Every workspace has its own label taxonomy. **Do not hardcode `type:web` / `type:scaffold`.** At Setup, call `list_issue_labels` and map three conceptual buckets onto whatever labels already exist, recording the result in `meta.json#scrum.labels`:
 
 | Bucket | Meaning | Example match in the current workspace |
 |---|---|---|
@@ -37,6 +37,27 @@ Every workspace has its own label taxonomy. **Do not hardcode `area:web` / `type
 | `scaffold` | setup/foundation owned by another skill | `setup` |
 
 Derive `web` vs `agent` from `meta.json#stack` and each task's `*(addressed by …)*` owner. Create a new label only when no reasonable existing one matches. The `blocked` label is the stand-in for the missing Blocked state (`meta.json#scrum.states.blocked_label`); create it if absent.
+
+**One prefix, one meaning, on every tracker.** Before creating a label, look at how the project uses its prefix; when it
+means something else there, rename the old labels (the issues keep them) instead of adding a second meaning.
+
+| Prefix | Only for | Written by |
+|---|---|---|
+| `epic:` | a group of work of `tasks.md`, where the tracker has no epics of its own (Jira and Linear do: use theirs) | `scrum` |
+| `type:` | the kind of planned work: page, agent, backend, spike, setup | `scrum` |
+| `estimate:` | Fibonacci points, on GitHub | `scrum` |
+| `status:` | where the work is, on GitHub | `scrum` |
+| `priority:` | how soon | `scrum`, `bug-triage` |
+| `severity:` | how broken a bug is | `bug-triage` |
+| `kind:` | what sort of bug | `bug-triage` |
+| `area:` | the part of the app a bug is in. Never a sprint, an epic or a team | `bug-triage` |
+| `triage:`, `fix:` | where a bug is on its way | `bug-triage`, `bug-fix` |
+
+The prefixes are dev-flow's and never change from a project to another. The values of `epic:` and `area:` are the project's, as
+fixed lists in `meta.json#scrum` (`epic_labels`, `areas`): agents pick from them and never invent a synonym.
+
+**Label names are in English**, whatever language the issues, the PRD and the user speak: `epic: buying` for an epic called
+*Comprare*. The issue's title and text stay in the project's language. A label a person made is left as it is.
 
 ## Priority and severity
 
