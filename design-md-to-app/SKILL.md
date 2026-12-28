@@ -250,8 +250,7 @@ library has no such pattern, or when it would be five lines either way.
 **Every item of the primary navigation must resolve to a real route**: mandatory in dev-flow mode when a navigation is
 detected (first screenshot, DESIGN.md components, PRD stories; unclear → ask once). One stub per item except the
 primary screen, all through one `<PlaceholderPage>`, inside the app's shell, with an empty state and no real data, forms
-or business logic.
-Then `pnpm run build`. Details: `references/placeholder-routes.md`.
+or business logic. Then `pnpm run build`. Details: `references/placeholder-routes.md`.
 
 **An icon missing from `stack.icon_library`** is taken as one source file, never as a second icon dependency, and
 **only after checking its set's licence**: `references/missing-icon.md`.
@@ -260,7 +259,6 @@ Then `pnpm run build`. Details: `references/placeholder-routes.md`.
 
 **Before the first layout, read `references/mobile-first.md`**; Step 4.9 is its verification. A public page's nav and
 footer: `references/showcase-page.md` §Site-shell.
-
 List the folder and `Read` the images. If one shows the product's canonical layout (dashboard, home, app), the home
 page **mirrors it**: same layout, density, metric names, chart types and navigation. Name the source image in the
 hand-off. Only marketing frames, an empty folder with no PROJECT.md
@@ -446,13 +444,11 @@ Do this **after** confirming the build succeeded — don't bump phase on a broke
 If the user is going to keep building, point them at the showcase as their living reference.
 
 ## Dark + light
-
 Generate **both** modes, **unless the DESIGN.md declares one** ("no dark mode", "light-mode only"…): then only that one,
 recorded with its quote under `modes_skipped`. When deriving the other mode, surfaces and text invert their lightness and
 **brand colours stay unchanged**. How: `references/dark-and-light.md`.
 
 ## Font loading
-
 - Google font → `next/font/google`. System stack → as it is. Load **only the weights the DESIGN.md declares**, and in every case declare a CSS fallback chain.
 - **Any other font: never substitute it silently.** Files in `public/fonts/<family>/` → `next/font/local`. No files →
   **stop and ask**, with exactly two alternatives and their differences. No answer → `system-ui`, a warning in
