@@ -11,7 +11,9 @@
                       says the user gave it that step)
     enforceable       before the setup: can GitHub enforce rules on this repository at all? (works anywhere)
     publish           after a release or hotfix is merged: its tag and its GitHub release (run by the workflow, on GitHub)
-    ready             may this pull request be merged? The only stop left where GitHub cannot enforce the rules
+    release-page      the same by hand: one link with tag, title and description filled in, for a person to press Publish
+    ready             may this pull request be merged, and by whom? The only stop left where GitHub cannot enforce the
+                      rules. --yes "<the user's words>" when it needs them, --harmless "<why>" when only a name did
     verify            read the settings and the rulesets back from GitHub and say whether the flow is really enforced
 
 Exit codes: 0 allowed / clean, 1 refused / findings, 2 usage or could-not-check (also "block" for a hook),
@@ -30,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 DEFAULTS = {
@@ -44,6 +47,7 @@ DEFAULTS = {
     "approvals": 1,
     "stale_days": 30,
     "protections": "user",  # who turns the rulesets on: the user, or an agent the user gave this step to
+    "merges": "agent",  # who merges ordinary work into develop once it is green; "user" keeps a yes for each one
     "publish": True,  # GitHub tags and publishes a merged release by itself; false when a person signs the tags
 }
 PROJECT_DIR = ".github/git-flow"
@@ -538,6 +542,58 @@ def enforceable(repo: str) -> str:
     return "private repository, and GitHub offers it rulesets: `verify` after `protect --apply` is the proof"
 
 
+# Names that suggest one of the subjects the user keeps. A name proves nothing, so whoever read the diff may answer
+# --harmless; a migration does change the database, so that one always waits for the user.
+MIGRATION = re.compile(r"(^|/)(migrations?|drizzle)/|\.sql$", re.I)
+SENSITIVE = {
+    "money": re.compile(r"payment|checkout|billing|invoice|stripe|pric(e|ing)|discount|coupon|refund|subscription", re.I),
+    "personal data or access": re.compile(r"auth(?!or)|login|sign-?(in|up)|session|permission|role|middleware|account|"
+                                          r"profile|customer|consent|privacy|gdpr", re.I),
+    "the database": re.compile(r"schema|migrat|webhook|(^|/)(db|database)/", re.I),
+}
+
+
+def changed(repo: str, pr: dict) -> list[dict]:
+    number, total = pr["number"], pr.get("changed_files", 0)
+    files, page = gh(f"repos/{repo}/pulls/{number}/files?per_page=100"), 2
+    while len(files) < total and page <= 30:
+        files, page = files + gh(f"repos/{repo}/pulls/{number}/files?per_page=100&page={page}"), page + 1
+    if total > len(files):
+        raise CannotCheck(f"#{number} changes more files than GitHub lists")
+    return files
+
+
+def users_call(repo: str, number: int, cfg: dict) -> tuple[list[str], list[str]]:
+    """(what only the user can say yes to, what an agent may settle by reading the diff). It sees names, not meaning:
+    a product rule changed in a plain file is for the agent to recognise."""
+    pr = {"number": number, **gh(f"repos/{repo}/pulls/{number}")}
+    base, head = pr["base"]["ref"], pr["head"]
+    k, must, look = kind(base, cfg), [], []
+    if k in ("main", "support"):
+        return [f"it goes into {base}: that is a release."], []
+    if k not in ("develop", "release"):
+        return [], []
+    if ((head.get("repo") or {}).get("full_name") or "").lower() != repo.lower():
+        must.append("it comes from a fork: somebody else's code.")
+    elif head["ref"].startswith("backmerge/"):
+        return [], []  # already approved with its release
+    if cfg.get("merges", "agent") != "agent":
+        must.append(f"{CONFIG} says that the user approves every merge.")
+    names = sorted({n for f in changed(repo, pr) for n in (f["filename"], f.get("previous_filename") or "") if n})
+    moved = [n for n in names if MIGRATION.search(n)]
+    if moved:
+        must.append(f"it changes the database ({', '.join(moved[:3])}).")
+    for what, pattern in SENSITIVE.items():
+        hit = [n for n in names if n not in moved and pattern.search(n)]
+        if hit:
+            look.append(f"it may touch {what} ({', '.join(hit[:3])}{'…' if len(hit) > 3 else ''}).")
+    runs = gh(f"repos/{repo}/commits/{head['sha']}/check-runs?per_page=100")["check_runs"]
+    if not any(r.get("conclusion") == "success" and (r.get("app") or {}).get("id") == ACTIONS_APP_ID
+               and not r["name"].startswith("git-flow") for r in runs):
+        must.append("no check has tested this code: the gate only reads branches.")
+    return must, look
+
+
 def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
     """(reasons not to merge, the commit they were checked on). A check that is missing or running is a reason."""
     pr = gh(f"repos/{repo}/pulls/{number}")
@@ -547,12 +603,7 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
     k = kind(base, cfg)
     if k not in ("main", "develop", "release", "support"):
         return no, sha  # a stacked pull request: it is judged when it reaches a long-lived branch
-    files = gh(f"repos/{repo}/pulls/{number}/files?per_page=100")
-    if pr.get("changed_files", 0) > len(files):
-        files += [f for p in range(2, 31) for f in (gh(f"repos/{repo}/pulls/{number}/files?per_page=100&page={p}")
-                                                    if (p - 1) * 100 < pr["changed_files"] else [])]
-    if pr.get("changed_files", 0) > len(files):
-        raise CannotCheck(f"#{number} changes more files than GitHub lists")
+    files = changed(repo, {"number": number, **pr})
     own = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if ENFORCEMENT.search(n)})
     if own:
         no.append(f"it changes the check that judges it ({', '.join(own[:3])}): the user reads it and merges it.")
@@ -560,14 +611,35 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
     if runs["total_count"] > len(runs["check_runs"]):
         raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")
     last: dict[str, dict] = {}
+    others: dict[tuple, dict] = {}
     for r in sorted(runs["check_runs"], key=lambda r: r["id"]):
         if (r.get("app") or {}).get("id") == ACTIONS_APP_ID:
             last[r["name"]] = r
-    for name in [f"git-flow ({base if k in ('main', 'develop') else k})", *cfg.get("required_checks", [])]:
+        if not r["name"].startswith("git-flow"):  # the audit and the publish job do not judge a pull request
+            others[(r.get("app") or {}).get("id"), r["name"]] = r
+    must = [f"git-flow ({base if k in ('main', 'develop') else k})", *cfg.get("required_checks", [])]
+    for name in must:
         got = last.get(name)
         state = "missing" if got is None else got.get("conclusion") or got.get("status")
         if state != "success":
             no.append(f"'{name}' is {state} on {sha[:7]}.")
+    v = version(pr["head"].get("ref", "").rpartition("/")[2]) if k in ("main", "support") else None
+    if v:
+        try:
+            text = base64.b64decode(gh(f"repos/{repo}/contents/{CHANGELOG}?ref={sha}")["content"]).decode()
+        except CannotCheck:
+            text = ""
+        if not described(text, v):
+            no.append(f"{CHANGELOG} says nothing about {dotted(v)}: write what the release brings, in plain words. It becomes "
+                      "the description on its GitHub page.")
+    # Nobody looks after an agent's merge: a red or running check stops it even when it is not a required one.
+    for (app, name), r in others.items():
+        state = r.get("conclusion") or r.get("status")
+        if state not in ("success", "neutral", "skipped") and not (app == ACTIONS_APP_ID and name in must):
+            no.append(f"'{name}' is {state} on {sha[:7]}.")
+    for s in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", []):
+        if s["state"] != "success":
+            no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}.")
     return no, sha
 
 
@@ -660,6 +732,54 @@ def after_merge(repo: str, number: int, cfg: dict) -> str:
     return f"git push origin --delete {name}"
 
 
+CHANGELOG = "CHANGELOG.md"
+
+
+def described(text: str, v: tuple[int, ...]) -> str:
+    """What the changelog says about this version, or "" when it says nothing: a heading alone is nothing."""
+    lines, level, out = text.splitlines(), 0, []
+    for line in lines:
+        m = re.match(r"(#{1,6})\s+(.*)", line)
+        if level and m and len(m.group(1)) <= level:
+            break
+        if level:
+            out.append(line)
+        elif m and re.match(rf"\[?v?{re.escape(dotted(v))}(?![\w.-])", m.group(2)):
+            level = len(m.group(1))
+    out = [x for x in out if not re.match(r"\[[^\]]+\]:\s", x)]  # link definitions at the end of the file
+    return "\n".join(out).strip() if any(x.strip() and not x.startswith("#") for x in out) else ""
+
+
+def notes_at(sha: str, v: tuple[int, ...], cwd: Path | None = None) -> str:
+    try:
+        return described(git("show", f"{sha}:{CHANGELOG}", cwd=cwd), v)
+    except CannotCheck:
+        return ""  # no changelog
+
+
+def release_page(repo: str, v: tuple[int, ...], base: str, cfg: dict, cwd: Path | None = None) -> tuple[list[str], str]:
+    """The link a person opens to publish by hand. Never without a description."""
+    tag, tagged = f"{cfg['tag_prefix']}{dotted(v)}", False
+    git("fetch", "-q", "origin", "--tags", cwd=cwd)
+    if exists(f"refs/tags/{tag}", cwd):
+        sha, tagged = git("rev-parse", f"refs/tags/{tag}^{{commit}}", cwd=cwd), True
+    else:
+        sha = git("rev-parse", remote_ref(base, cwd), cwd=cwd)
+        head = released(repo, sha, base)
+        if head not in (f"release/{dotted(v)}", f"hotfix/{dotted(v)}"):
+            return [f"the last commit on {base} is not {dotted(v)}{f' but {head}' if head else ''}. The page can only tag the "
+                    f"last commit: use gh release create {tag} --repo {repo} --target <the merge commit of {dotted(v)}>."], ""
+    notes = notes_at(sha, v, cwd)
+    if not notes:
+        return [f"{CHANGELOG} says nothing about {dotted(v)}: write what it brings, in plain words, before giving the link."], ""
+    query = {"tag": tag, **({} if tagged else {"target": base}), "title": tag, "body": notes}
+    link = f"https://github.com/{repo}/releases/new?{urllib.parse.urlencode(query, quote_via=urllib.parse.quote)}"
+    if len(link) > 7000:  # servers commonly refuse an address beyond about 8,000 characters
+        query["body"] = notes[:1500].rsplit("\n", 1)[0] + f"\n\nhttps://github.com/{repo}/blob/{sha}/{CHANGELOG}"
+        link = f"https://github.com/{repo}/releases/new?{urllib.parse.urlencode(query, quote_via=urllib.parse.quote)}"
+    return [], link
+
+
 def released(repo: str, sha: str, base: str) -> str | None:
     """The branch whose merged pull request made this commit. GitHub may link the two a few seconds late."""
     for wait in (0, 5, 10, 20):
@@ -692,8 +812,10 @@ def publish(repo: str, sha: str, base: str, cfg: dict, cwd: Path | None = None) 
     above = [t for n, t in tags_on(sha, cfg, cwd).items() if n > v]
     if above:
         return [f"{tag} is not above {', '.join(above)}, already released here."], ""
+    notes = notes_at(sha, v, cwd)
     by_hand = (f"If GitHub refuses it to the workflow, one line from an account that can write: gh release create {tag} --repo "
-               f"{repo} --target {sha} --title {tag} --generate-notes")
+               f"{repo} --target {sha} --title {tag} --generate-notes"
+               + (f" --notes {shlex.quote(notes)}" if notes else ""))
     try:
         if not there:
             git("-c", "user.name=github-actions[bot]",
@@ -705,10 +827,12 @@ def publish(repo: str, sha: str, base: str, cfg: dict, cwd: Path | None = None) 
             # no target_commitish: the tag is there, and naming a commit whose workflows differ from the default branch's
             # is refused to GITHUB_TOKEN (docs.github.com/en/rest/releases/releases, read 2026-12-28)
             gh(f"repos/{repo}/releases", "POST", {"tag_name": tag, "name": tag, "generate_release_notes": True,
+                                                  **({"body": notes} if notes else {}),  # GitHub puts it above its own list
                                                   "make_latest": "true" if where == "main" else "false"})
     except CannotCheck as e:
         raise CannotCheck(f"{tag} not published, or only in part: {e}. {by_hand}") from None
-    return [], f"{tag} published on {sha[:9]}"
+    return [], f"{tag} published on {sha[:9]}" + ("" if notes else (
+        f"\n::warning::{CHANGELOG} says nothing about {dotted(v)}: the release only lists pull requests. Describe it."))
 
 
 def handover(repo: str, cfg: dict) -> str:
@@ -761,6 +885,9 @@ def agents_block(cfg: dict) -> str:
   edit to `{PROJECT_DIR}/`, the workflow, the hooks or the rulesets: if a rule looks wrong, stop and ask the user.
 - Before merging any pull request: `python3 {SCRIPT} ready --repo <owner/name> --pr <n>`, and merge only when it
   exits 0, with the command it prints. Where GitHub enforces nothing, this is what stops a bad merge.
+- {"Merge ordinary work into `" + d + "` yourself once `ready` exits 0, without asking, and say so in one line." if cfg.get("merges", "agent") == "agent" else "Every merge needs the user's yes, in chat."}
+  Ask first, in chat, when it changes money, personal data or access, the database or a rule of the product, and for
+  every release. `ready` stops on what it recognises by name; a product rule only you can recognise. In doubt, ask.
 - Right after the merge, delete the branch: `ready` also prints that command, or why the branch stays. `{m}`, `{d}` and
   `support/*` are never deleted; `release/*` and `hotfix/*` only once tagged and back-merged; a branch another open
   pull request is based on only after that one points elsewhere.
@@ -893,6 +1020,10 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("pre-push", "hook", "audit"):
         sub.add_parser(name).add_argument("rest", nargs="*")
     sub.add_parser("enforceable").add_argument("--repo", required=True, help="owner/name")
+    g = sub.add_parser("release-page")
+    g.add_argument("--repo", required=True, help="owner/name")
+    g.add_argument("--version", required=True, type=lambda t: version(t) or ap.error(f"{t} is not X.Y.Z"))
+    g.add_argument("--base", default="", help="the support line, when it is not the main branch")
     b = sub.add_parser("publish")
     b.add_argument("--repo", required=True, help="owner/name")
     b.add_argument("--sha", required=True, help="the merge commit on main or on a support line")
@@ -900,6 +1031,8 @@ def main(argv: list[str] | None = None) -> int:
     m = sub.add_parser("ready")
     m.add_argument("--repo", required=True, help="owner/name")
     m.add_argument("--pr", required=True, type=int)
+    m.add_argument("--yes", default="", metavar="WORDS", help="the user's own words, for this pull request")
+    m.add_argument("--harmless", default="", metavar="WHY", help="the diff was read: only the name is sensitive, and why")
     for name in ("protect", "verify"):
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True, help="owner/name")
@@ -938,10 +1071,21 @@ def main(argv: list[str] | None = None) -> int:
             return 2 if no else 0
         if a.cmd == "audit":
             return report(audit(cfg), "releases tagged, back-merges done, no stale branch")
+        if a.cmd == "release-page":
+            return report(*release_page(a.repo, a.version, a.base or cfg["main"], cfg))
         if a.cmd == "publish":
             return report(*publish(a.repo, a.sha, a.base, cfg))
         if a.cmd == "ready":
             no, sha = ready(a.repo, a.pr, cfg)
+            must, look = users_call(a.repo, a.pr, cfg)
+            if not a.yes.strip():
+                no += [f"{m} Ask the user in chat, then add --yes \"<their words>\"." for m in must]
+                if not a.harmless.strip():
+                    no += [f"{m} Read the diff. If a rule, an amount or somebody's data changes, ask the user and add "
+                           "--yes \"<their words>\"; if not, add --harmless \"<why>\"." for m in look]
+            if not no and (must or look):
+                print("write in the pull request: " + (f"the user said \"{a.yes.strip()}\"" if a.yes.strip()
+                                                       else f"merged without asking, because {a.harmless.strip()}"))
             if not no:
                 print(f"after the merge: {after_merge(a.repo, a.pr, cfg)}")
             return report(no, f"gh pr merge {a.pr} --repo {a.repo} --merge --match-head-commit {sha}")
