@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import copy
+import io
 import json
 import os
 import subprocess
@@ -88,7 +89,7 @@ class Hub:
         self.say(9, 'bug-fix {"kind": "proof", "sha": "abc"}')
         self.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok"}')
         self.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "success"}]
-        self.writes = []
+        self.writes, self.commits = [], ["Check the owner"]
 
     @staticmethod
     def f(name, add, rem, status="modified", patch=""):
@@ -107,6 +108,8 @@ class Hub:
             if path[9:] not in self.contents:
                 raise RuntimeError("gh api: HTTP 404")
             return {"content": base64.b64encode(json.dumps(self.contents[path[9:]]).encode()).decode()}
+        if path == "pulls/9/commits":
+            return [{"commit": {"message": x}} for x in self.commits] if page1 else []
         if path == "pulls/9/files":
             return self.files if page1 else []
         if path == "pulls/9/merge":
@@ -244,7 +247,7 @@ class Elsewhere(tr.Tracker):
         return re.findall(r"(?i)closes (ABC-\d+)", body)
 
     def any_issue(self, n):
-        if n != "ABC-1":
+        if n != self.one["number"]:
             raise tr.Refused("no such issue")
         return self.one
 
@@ -286,6 +289,71 @@ class AnotherTracker(unittest.TestCase):
         said = fix.merge(self.t, 9, Elsewhere(broken=True))
         self.assertIn("merged into main", said)
         self.assertIn("ABC-1 has to be moved to done by hand: Jira answered 503", said)
+
+
+class Private(unittest.TestCase):
+    """A security fix: proved and read before anyone sees it, let out on the user's yes, silent about what it is."""
+
+    def setUp(self):
+        self.hub = Hub()
+        self.t = tr.Tracker("o/r", api=self.hub)
+        self.hub.contents = {".github/git-flow/config.json": {"main": "main"}, fix.CONFIG: dict(CFG)}
+        self.hub.pr.update(body="A receipt opens for whoever bought it", title="Check who opens a receipt")
+        self.hub.pr["head"]["ref"] = "hotfix/1.0.3"
+        self.hub.comments[9] = []   # nothing in public
+        self.b = Elsewhere(labels=("bug", "severity: S1", "priority: P0", fix.DOING, tr.PUBLISH))
+        self.b.one["number"] = "sec:1"
+        self.said = self.b.comments("sec:1")
+        self.b.comments = lambda n: self.said
+        self.b.comment = lambda n, body: self.said.append({"id": 9, "body": body, "author_association": "OWNER"})
+
+    def mark(self, **kw):
+        fix.note(self.b, "sec:1", kw, "x")
+
+    def gate(self):
+        return fix.gate(self.t, 9, self.b, "sec:1")
+
+    def ready(self):
+        self.mark(kind="proof", sha="abc")
+        self.mark(kind="review", sha="abc", verdict="ok")
+
+    def test_the_yes_comes_after_the_proof_and_the_second_agent(self):
+        with self.assertRaises(tr.Refused):
+            fix.publish(self.b, "sec:1", "sì")
+        self.ready()
+        self.assertEqual(self.gate()[0], "user")
+        self.assertIn("without saying", fix.publish(self.b, "sec:1", "sì"))
+        self.assertNotIn(tr.PUBLISH, tr.names_of(self.b.one))
+        self.assertEqual(self.gate()[0], "merge", self.gate())   # into main too: the yes was for this
+        fix.merge(self.t, 9, self.b, "sec:1")
+        self.assertEqual(self.b.moves, [("sec:1", "done")])
+        self.assertFalse([w for w in self.hub.writes if "comments" in w[1]])
+
+    def test_a_push_after_the_yes_needs_proof_and_review_again_not_a_new_yes(self):
+        self.ready()
+        fix.publish(self.b, "sec:1", "sì")
+        self.hub.pr["head"]["sha"] = "new"
+        self.assertEqual(self.gate()[0], "fix")
+        self.mark(kind="proof", sha="new")
+        self.mark(kind="review", sha="new", verdict="ok")
+        self.assertEqual(self.gate()[0], "merge")
+
+    def test_a_pull_request_that_tells_is_not_merged(self):
+        self.ready()
+        fix.publish(self.b, "sec:1", "sì")
+        for field, text in (("title", "Fix security hole in receipts"), ("body", "Closes sec:1"),
+                            ("body", "Chiude una falla"), ("title", "Fix XSS")):
+            before = self.hub.pr[field]
+            self.hub.pr[field] = text
+            self.assertIn("it tells", "\n".join(self.gate()[1]))
+            self.hub.pr[field] = before
+        self.hub.commits = ["fix vulnerability"]
+        self.assertIn("it tells", "\n".join(self.gate()[1]))
+
+    def test_the_command_line(self):
+        for bad in (["publish", "12", "--user-said", "ok"], ["gate", "9", "--private", "12"]):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(fix.main([*bad, "--repo", "o/r"]), 2)
 
 
 class TheBug(Gate):

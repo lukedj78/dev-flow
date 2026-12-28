@@ -20,7 +20,7 @@ class Hub:
     """The handful of GitHub endpoints triage.py uses."""
 
     def __init__(self, private=False, labels=("bug", "question")):
-        self.private, self.labels, self.issues, self.comments, self.writes = private, list(labels), {}, {}, []
+        self.private, self.labels, self.vault, self.issues, self.comments, self.writes = private, list(labels), None, {}, {}, []
         self.main: set | None = set()   # the commits the published branch has
 
     def add(self, title="t", labels=(), **kw):
@@ -41,6 +41,10 @@ class Hub:
         return {x["name"] for x in self.issues[n]["labels"]}
 
     def __call__(self, method, path, body=None):
+        if path.startswith("repos/o/security-reports"):
+            if self.vault is None:
+                raise RuntimeError("gh api: HTTP 404")
+            return self.vault(method, path.replace("repos/o/security-reports", "repos/o/r"), body)
         if method != "GET":
             self.writes.append((method, path, body))
         state = "closed" if "state=closed" in path else "open"
@@ -278,11 +282,9 @@ class File(Base):
         typed = self.hub.add(type={"name": "Bug"})
         self.assertIn("change it", tr.other(self.t, typed, "question"))
 
-    def test_security_never_becomes_a_public_issue(self):
-        with self.assertRaises(tr.Refused):
-            tr.file(self.t, "Hole", "b", "sec/x", security=True)
+    def test_a_hole_on_private_code_is_a_normal_issue(self):
         self.hub.private = True
-        self.assertIn("created", tr.file(self.t, "Hole", "b", "sec/x", security=True))
+        self.assertEqual(tr.file(self.t, "Hole", "b", "sec/x", security=True), "#1 created")
 
 
 class Out(Base):
@@ -324,6 +326,86 @@ class Out(Base):
             f.write_text("seen by mario.rossi@example.com")
             with self.assertRaises(tr.Refused):
                 tr.text_of(f)
+
+
+class Security(Base):
+    """Public code: the hole lives in the owner's private repository, and every command finds it there."""
+
+    def setUp(self):
+        super().setUp()
+        self.hub.vault = Hub(private=True)
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        for k in ("GITHUB_ACTIONS", "BUG_SECURITY_REPO"):
+            os.environ.pop(k, None)
+
+    def hole(self, key="e2e/receipt"):
+        return tr.file(self.t, "Anyone reads a receipt", "steps", key, security=True).split()[0]
+
+    def test_from_report_to_the_lane_with_nothing_in_public(self):
+        n = self.hole()
+        self.assertEqual((n, self.hub.issues), ("sec:1", {}))
+        self.assertIn("already open", tr.file(self.t, "again", "b", "e2e/receipt", security=True))
+        v = tr.vault_of(self.t)
+        self.assertEqual([i["number"] for i in tr.queue(v)["new"]], [n])
+        tr.apply(v, n, "S1", "reproduced", "production", "why", second="S1")
+        (row,) = tr.ready(v)
+        self.assertEqual((row["number"], row["private"], row["link"]),
+                         (n, True, "https://github.com/o/security-reports/issues/1"))
+        for said in (str(row), tr.private_report(self.t, now=tr.when(NOW)), "\n".join(tr.blockers(v))):
+            self.assertIn("sec:1", said)
+            self.assertNotIn("receipt", said)   # the lists may end up in public
+        self.assertEqual(self.hub.writes, [])
+
+    def test_one_project_does_not_see_anothers(self):
+        self.hole()
+        self.hub.vault.add("other project", ["bug"], body="<!-- bug-report o/r2|x -->\nb")
+        v = tr.vault_of(self.t)
+        self.assertEqual([i["number"] for i in v.open_issues()], ["sec:1"])
+        with self.assertRaises(tr.Refused):
+            v.any_issue("sec:2")
+
+    def test_a_vault_that_is_missing_or_public_is_said_and_never_written(self):
+        self.hub.vault.private = False
+        with self.assertRaisesRegex(tr.Refused, "is PUBLIC"):
+            self.hole()
+        self.hub.vault = None
+        with self.assertRaisesRegex(tr.Refused, "github.com/new"):
+            self.hole()
+        self.assertTrue(tr.private_report(self.t).startswith("# Security\n\nNOT CHECKED"))
+        self.assertEqual(self.hub.writes, [])
+
+    def test_not_from_a_public_log(self):
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaisesRegex(tr.Refused, "log"):
+            self.hole()
+
+    def test_a_hole_no_user_has_is_a_normal_issue(self):
+        self.assertEqual(tr.file(self.t, "Hole", "b", "sec/x", security=True, published="v1.0.0:works"), "#1 created")
+        self.assertEqual(tr.file(self.t, "Hole", "b", "sec/y", security=True, published="v1.0.0:broken"), "sec:1 created")
+        with self.assertRaises(tr.Refused):
+            tr.file(self.t, "Hole", "b", "sec/z", security=True, published="no")
+
+    def test_a_release_waits_for_it_and_the_command_lines_find_it(self):
+        import contextlib
+        import io
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(tr, "tracker", return_value=self.t), mock.patch.object(tr, "gh_api", self.hub), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            go = lambda *a: tr.main([*a, "--repo", "o/r"])  # noqa: E731
+            self.assertEqual(go("blockers"), 0)
+            self.hole()
+            self.assertEqual(go("blockers"), 3)
+            self.assertEqual(go("queue"), 0)
+            self.assertEqual(go("shipped", "sec:1", "--commit", "fee1dead"), 2)
+            self.hub.main = {"fee1dead"}
+            self.assertEqual(go("shipped", "sec:1", "--commit", "fee1dead"), 0)   # the commit is looked for in the code
+            self.assertEqual(go("duplicate", "1", "--of", "sec:1", "--text-file", "x"), 2)
+            self.hub.vault = None
+            self.assertEqual(go("blockers"), 3)   # not checked is not a yes
+            self.assertEqual(go("ready"), 0)
+        self.assertNotIn("receipt", out.getvalue() + err.getvalue())
+        self.assertIn("NOT CHECKED", err.getvalue())
 
 
 FLOW = {"main": "main", "develop": "develop"}
@@ -422,6 +504,7 @@ class TwoVersions(Base):
                 (root / ".github" / "git-flow" / "config.json").write_text(json.dumps({"main": "stable"}))
                 self.assertEqual(tr.flow_of(root), {"main": "stable", "develop": "develop"})
                 self.assertEqual(tr.main(call + ["--where", "production"]), 2)
+                self.hub.private = True   # private code: no other place to look at
                 self.assertEqual(tr.main(call + ["--published", "v1:works", "--develop", "abc1234:broken"]), 0)
                 self.assertEqual(tr.main(["blockers", "--repo", "o/r", "--root", d]), 0)
                 self.hub.add("new", ["bug"])

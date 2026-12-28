@@ -80,10 +80,6 @@ class Elsewhere(tr.Tracker):
         return [x.upper() for x in re.findall(
             r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+\[?([a-z][a-z0-9_]*-\d+)\b", body, re.I)]
 
-    def private(self) -> bool:
-        raise tr.Refused("everyone who can open this project would read it, and this script cannot tell who they are: "
-                         "tell the user, and open an issue only on their word")
-
     def priority_of(self, issue: dict) -> str | None:
         return (issue.get("native") or super().priority_of(issue)) if super().priority_of(issue) else None
 

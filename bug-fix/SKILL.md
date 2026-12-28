@@ -77,6 +77,25 @@ other question asked once (`bug-triage/references/unattended.md`).
 The pull request says, in the project's language: what users saw, the cause sentence, the fix, how it was proved,
 `Closes #N` (`Closes ABC-12` on Jira and Linear; put that key in the branch name and the title too).
 
+## A security fix
+
+`ready` lists it as `sec:12`, `private: true`. The bug is read at its `link`. **Nothing is pushed and nothing is said in public
+before the user's yes**, not a branch, not a draft:
+
+1. `claim sec:12`, then steps 2 to 5 on a branch that stays on this machine, named after the right behaviour (`hotfix/X.Y.Z` with
+   git-flow). The test describes what must happen, not how to get in.
+2. `prove --base … --tests … --run … --private sec:12 --repo O/N`. The second agent reads the local diff, then
+   `review sec:12 --verdict …`. Both are recorded on the private issue.
+3. **Ask the user, once**: "Publish the fix?", with who could do what, what changes, and the version. For what they must decide too (a
+   rule that changes, a lot of logic) ask in the same question. Then `publish sec:12 --user-said "<their words>"`. With nobody
+   there, it waits: `report` puts it first.
+4. Push, and open the pull request: title, text and commits say the right behaviour, no `Closes`, no `sec:12`, no word about security.
+   `gate P --private sec:12` checks that, and everything it always checks. When it says `merge`: `merge P --private sec:12`; that yes
+   covers a hotfix into `main` and its release too (`gitflow.py ready --yes "<their words>"`).
+5. **Stay on it until the new version is out**: from the push on, the change can be read. A red check is fixed now, not in the next run.
+
+A bug that turns out to be a hole while you fix it: stop before pushing, `bug-triage/references/security.md`.
+
 ## What goes to the user
 
 Only what the gate names: a **business rule** that changes (the second agent's `rules`), **more logic than the project

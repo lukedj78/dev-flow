@@ -11,6 +11,8 @@ question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py
   (to re-run a check that found no runner; with read alone, that stays the user's), on that repository.
   With bugs on Jira or Linear, that tracker's key too. No admin, no Workflows, no production credentials. Branch protection stays on: the gate is the skill's own rule,
   GitHub's is the one nobody walks around.
+- **Security fixes** (`sec:12`): prepared up to the user's yes and left on this machine's branch, so finish them in a session that lasts, or
+  write the patch on the private issue. On GitHub Actions of a public repository they are not touched: the log is public.
 - **Bounds**: a number of bugs per run, and a time limit per bug in the scheduler. After **two reverts in a run, stop
   merging**: finish as pull requests and say so. Something is wrong with the checks, not with the bugs.
 - **Several agents**: one worktree each. `claim` keeps them off the same bug, but it is a label, not a lock: two claims in

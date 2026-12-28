@@ -11,6 +11,7 @@ which refuses if someone pushed meanwhile.
 | Files that judge the pull request: `.github/`, `.claude/`, git hooks, `CODEOWNERS` | `user` |
 | No test file removed, shortened, skipped or marked `only` | `user` |
 | Lines of logic, added plus removed, within `max_logic_lines` | `user` |
+| With `--private sec:N`: the user said publish; the public text does not say that it is a security fix. Bug, proof and review are read on the private issue | `user`; `fix` |
 | Exactly one `Closes #N` (or `Closes ABC-12`), a triaged bug not waiting for the user, read on its own tracker | `fix` or `user` |
 | Proof on this commit, when there is logic | `fix` |
 | Second agent's verdict on this commit | `review`; `rules` → `user`; `no` → `fix` |

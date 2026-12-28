@@ -14,7 +14,7 @@ files, written in the project's language; one that holds an email address is ref
 | What stops a release | `blockers`: exit 3 when there is something |
 | The hotfix is published | `shipped N --commit <its merge commit>` closes the issue |
 | Not a bug | `other N --label question`, a label the repository already has |
-| Security | `hold N` (below) |
+| Security | `file --security …`, and `hold N` when it is already on a public issue: `references/security.md` |
 | The person's answer | `confirm N --user-said "…" [--severity S2] [--priority P1]`, or `confirm N --on-github` |
 | The agents' lane | `ready [--json]` |
 | Summary | `report --hours 24` |
@@ -48,21 +48,4 @@ reopens goes back to the queue and `tidy` leaves it alone.
 
 ## Security
 
-A public issue tells everyone before the fix exists. So:
-
-- **Not reported yet**: `file --security` refuses on a public repository. Open a draft advisory, which only the
-  repository's admins and security managers read:
-
-  ```bash
-  gh api -X POST repos/O/N/security-advisories --input advisory.json
-  # {"summary": "…", "description": "steps, impact, where", "severity": "high",
-  #  "vulnerabilities": [{"package": {"ecosystem": "other", "name": "O/N"}}]}
-  ```
-- **Already on a public issue**: `hold N`, which adds only `triage: to confirm`. No comment, no severity: either would
-  confirm it to a stranger. Details go in the draft advisory.
-- The token may not have that right (advisories need their own permission). Then the summary says that a security
-  report waits on issue N, with no details, and the user opens the advisory.
-- A secret in an issue or a log: say that it must be revoked, never copy it. Editing the issue does not hide it.
-
-Endpoint and required fields: [GitHub's REST reference](https://docs.github.com/en/rest/security-advisories/repository-advisories),
-read 2026-12-28. `"ecosystem": "other"` `[VERIFY]` on the first real advisory.
+`references/security.md`.
