@@ -54,13 +54,13 @@ PROJECT_DIR = ".github/git-flow"
 SCRIPT = f"{PROJECT_DIR}/gitflow.py"
 CONFIG = f"{PROJECT_DIR}/config.json"
 WORKFLOW = ".github/workflows/git-flow.yml"
-SECURITY = "security-review"  # the status `app-security` writes on the commit it reviewed, or judged not to need it
+SECURITY = "security-review"  # what `app-security` writes on the pull request, for the commit it reviewed or judged not to need it
 REVIEW = ".github/security-review.json"
 ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status posted by hand
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 1
+VERSION = 2
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -644,16 +644,43 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
         state = r.get("conclusion") or r.get("status")
         if state not in ("success", "neutral", "skipped") and not (app == ACTIONS_APP_ID and name in must):
             no.append(f"'{name}' is {state} on {sha[:7]}.")
-    reviewed = False
     for s in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", []):
-        reviewed = reviewed or s["context"] == SECURITY
         if s["state"] != "success":
             no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}.")
     # A back-merge carries what was already judged on its own pull request; a release is judged by its own checks.
-    if not reviewed and kind(pr["head"].get("ref", ""), cfg) in ("topic", "unknown", "hotfix") and wants_security(repo, base, files):
-        no.append(f"'{SECURITY}' is missing on {sha[:7]}: `app-security`'s light review was not started on the last commit. Run it: it "
-                  "says by itself when a change does not need it.")
+    if kind(pr["head"].get("ref", ""), cfg) in ("topic", "unknown", "hotfix"):
+        said = security_said(repo, number, sha)
+        if said is None and wants_security(repo, base, files):
+            no.append(f"'{SECURITY}' is missing on {sha[:7]}: `app-security`'s light review was not started on the last commit. Run it: "
+                      "it says by itself when a change does not need it.")
+        elif said not in (None, "success"):
+            no.append(f"'{SECURITY}' is {said} on {sha[:7]}: `app-security`, change-review.md.")
     return no, sha
+
+
+def security_said(repo: str, number: int, sha: str) -> str | None:
+    """The review's outcome on this commit, from the comment it leaves. Anyone can comment on a public pull request: only who
+    can write to the repository is believed, and not a bot that repeats other people's text."""
+    out, page, may = None, 1, {}
+    while True:
+        got = gh(f"repos/{repo}/issues/{number}/comments?per_page=100&page={page}")
+        for c in got:
+            m = re.match(r"<!-- " + SECURITY + r" (\{.*?\}) -->", c.get("body") or "")
+            if not m:
+                continue
+            who, role = c["user"]["login"], c.get("author_association")
+            if who not in may:
+                may[who] = who == "github-actions[bot]" or role == "OWNER" or (role in ("MEMBER", "COLLABORATOR") and gh(
+                    f"repos/{repo}/collaborators/{who}/permission")["permission"] in ("admin", "write"))
+            try:
+                said = json.loads(m.group(1))
+            except ValueError:
+                continue
+            if may[who] and said.get("sha") == sha:
+                out = str(said.get("state"))
+        if len(got) < 100:
+            return out
+        page += 1
 
 
 def wants_security(repo: str, base: str, files: list[dict]) -> bool:

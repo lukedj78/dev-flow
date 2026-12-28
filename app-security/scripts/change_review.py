@@ -45,24 +45,36 @@ STATUS = "security-review"
 # Read in the path. A name proves nothing; here a wrong guess costs one short review, so it leans towards yes.
 PATHS = {
     "sign-in and permissions": r"auth(?!or)|log-?in|log-?out|sign-?(in|up|out)|session|passkey|password|otp|token|permission|"
-                               r"polic(y|ies)|role|middleware|(^|/)proxy\.[jt]s|admin|cors|csrf",
+                               r"polic(y|ies)|role|middleware|(^|/)proxy\.[jt]s|admin|cors|csrf|(^|/)(mcp|identity)([/._-]|$)",
     "payments": r"payment|checkout|billing|invoice|stripe|refund|subscription|receipt|webhook",
     "personal data": r"account|profile|customer|(^|/)users?([/._-]|$)|orders?([/._-]|$)|address|consent|privacy|gdpr|export|upload",
     "secrets and pipelines": r"(^|/)\.env|(^|/)security-review\.json$|secret|credential|(^|/)\.github/workflows/",
 }
-# Read in the changed lines: who is asking, and whose data it is. A page named receipt/[id] is caught by neither its
-# folder nor its author, so the code has the last word.
+# Read in the changed lines, comments left out: a hole is often opened in a file whose name says nothing, such as a cookie
+# made readable or an amount worked out differently. Each pattern is one way that happens, not a word that sounds serious.
+MONEY = r"\w*(?:cents|price|percent|discount|amount|total)\w*"
 LINES = {
     "sign-in and permissions": r"get(Server)?Session|getCurrentUser|require(User|Auth|Admin|Member)|verifySession|\bauth\(|"
-                               r"\bcookies\(|\bjwt|is_?admin|\brole\b(?!=[\"'{])|authorization['\"]?\s*[:\]]",
-    "personal data": r"\b(user|owner|customer|account|tenant|org)_?id\b",
+                               r"\bcookies\(|\bjwt|is_?admin|\brole\b(?!=[\"'{])|authorization['\"]?\s*[:\]]|\bprincipal|"
+                               r"\bheaders\.get\(|\bauth:\s*none|\bexpire[sd]?(_?at)?\b",
+    "personal data": r"\b(user|owner|customer|account|tenant|org)_?id\b|\.(email|phone)\b|\b(email|phone|buyer)\??\s*:|"
+                     r"(query\.|from\(|update\(|insert\(|delete\(|join\()\s*(orders?|users?|accounts?|customers?|invoices?|payments?|sessions?)\b",
+    "payments": rf"{MONEY}\)?\s[-+*/]\s|\s[-+*/]\s\(?{MONEY}",
+    "what the browser is told to trust": r"X-Frame-Options|Content-Security-Policy|\b(default|script|style|img|connect|object|font|frame)-src\b|"
+                                         r"frame-ancestors|form-action|\bhttpOnly\b|\bsameSite\b|Access-Control-|Strict-Transport|nosniff|remotePatterns",
+    "what the server accepts": r"\bz\.(string|number|array|object|enum|coerce|email|url|any|unknown)\b|\.(safeParse|passthrough)\(",
+    "secrets and pipelines": r"process\.env\.(?!NODE_ENV\b)|import\.meta\.env\.(?!DEV\b|PROD\b|MODE\b)|\bapi_?key\b|private_?key|"
+                             r"\"(pre|post)?install\"\s*:|\"prepare\"\s*:",
+    "code or an address made from text": r"\beval\(|new Function\(|innerHTML|__html|\b(spawn|execSync|execFile)\(|\.(exec|query|raw|unsafe)\(\s*`|"
+                                         r"\bfetch\((?!\s*['\"`])|\bredirect\((?!\s*['\"`{)])",
 }
+COMMENT = re.compile(r"^\s*(//|/?\*)")
 # A door the browser can knock on is delicate whoever wrote it: nobody else checks who is asking.
 DOOR = re.compile(r"^\s*export\s+(?:async\s+function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b|dangerouslySetInnerHTML|\bsql\.raw\(|"
                   r"\$queryRawUnsafe|child_process", re.M)
 ACTION = re.compile(r"^\s*export\s+(?:async\s+function|const)\s+\w+", re.M)
 SKIP = re.compile(r"(^|/)(__tests__|tests?|e2e|fixtures|docs|node_modules|dist)/|\.(test|spec)\.[a-z]+$|\.(md|mdx|png|jpe?g|svg|webp|ico|"
-                  r"css|woff2?|snap)$|(^|/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?)$", re.I)
+                  r"css|woff2?|snap)$|^(\.claude|\.agents|scripts)/|^\.github/git-flow/|(^|/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?)$", re.I)
 
 
 class CannotRun(Exception):
@@ -111,7 +123,7 @@ def why(root: Path, base: str, head: str, cfg: dict) -> dict[str, list[str]]:
                 reasons.append("every change is reviewed here")
             reasons += [name for name, rx in PATHS.items() if re.search(rx, f, re.I)]
             changed = "\n".join(x[1:] for x in git(root, "diff", "--no-renames", "-U0", span, "--", f":(literal){f}").splitlines()
-                                if x[:1] in "+-" and x[:3] not in ("+++", "---"))
+                                if x[:1] in "+-" and x[:3] not in ("+++", "---") and not COMMENT.match(x[1:]))
             reasons += [name for name, rx in LINES.items() if name not in reasons and re.search(rx, changed, re.I)]
             if DOOR.search(changed) or (ACTION.search(changed) and "use server" in text_at(root, head, f)):
                 reasons.append("something new the browser can call")
@@ -136,10 +148,10 @@ def node(script: Path, *args: str) -> subprocess.CompletedProcess:
         raise CannotRun("Node 18 or later is missing") from e
 
 
-def gh(path: str, **fields: str):
-    args = [x for k, v in fields.items() for x in ("-f", f"{k}={v}")]
+def gh(path: str, method: str = "GET", body: str | None = None):
     try:
-        got = subprocess.run(["gh", "api", path, *(["-X", "POST", *args] if fields else [])], capture_output=True, text=True)
+        got = subprocess.run(["gh", "api", path, "-X", method, *(["-f", f"body={body}"] if body is not None else [])],
+                             capture_output=True, text=True)
     except FileNotFoundError as e:
         raise CannotRun("gh is missing") from e
     if got.returncode:
@@ -148,26 +160,63 @@ def gh(path: str, **fields: str):
 
 
 # The same words whether a hole was found or the review broke: on a public repository anyone reads them.
-SAID = {"pending": "Running, or waiting to run", "failure": "Not passed yet: who opened the pull request has the details"}
+SAID = {"pending": "running, or waiting to run", "failure": "not passed yet: who opened the pull request has the details"}
+MARK = re.compile(r"\A<!-- " + STATUS + r" (\{.*?\}) -->")
 
 
-def mark(repo: str | None, sha: str, state: str, text: str = "") -> None:
-    """The outcome on that commit. When it cannot be written it is said: silence would read as a review nobody ran."""
+def records(repo: str, pr: str) -> list[tuple[int, dict]]:
+    """(comment, what it says), oldest first. Anyone can comment on a public pull request: only who can write to the
+    repository is believed, and a bot that repeats other people's text is not one of them."""
+    out, page, may = [], 1, {}
+    while True:
+        got = gh(f"repos/{repo}/issues/{pr}/comments?per_page=100&page={page}")
+        for c in got:
+            m = MARK.match(c.get("body") or "")
+            if not m:
+                continue
+            who = c["user"]["login"]
+            if who not in may:
+                may[who] = who == "github-actions[bot]" or c.get("author_association") == "OWNER" or (
+                    c.get("author_association") in ("MEMBER", "COLLABORATOR")
+                    and gh(f"repos/{repo}/collaborators/{who}/permission")["permission"] in ("admin", "write"))
+            if may[who]:
+                try:
+                    out.append((c["id"], json.loads(m.group(1))))
+                except ValueError:
+                    pass
+        if len(got) < 100:
+            return out
+        page += 1
+
+
+def mark(repo: str | None, pr: str | None, sha: str, state: str, text: str = "") -> bool:
+    """The outcome of that commit, in one comment of the pull request that is rewritten each time. A commit status would be
+    the natural place, but an agent's token often may not write one. When it cannot be written it is said: silence would
+    read as a review nobody ran."""
     if not repo:
-        return
+        return True
+    data = json.dumps({"sha": sha, "state": state}, sort_keys=True)
+    sign = os.environ.get("COMMENT_FOOTER", "")   # some agents must sign what they post
+    body = f"<!-- {STATUS} {data} -->\nSecurity review of {sha[:8]}: {text or SAID[state]}." + (f"\n\n{sign}" if sign else "")
     try:
-        gh(f"repos/{repo}/statuses/{sha}", state=state, context=STATUS, description=text or SAID[state])
+        old = records(repo, pr)
+        if old:
+            gh(f"repos/{repo}/issues/comments/{old[-1][0]}", "PATCH", body)
+        else:
+            gh(f"repos/{repo}/issues/{pr}/comments", "POST", body)
         print(f"on GitHub: {STATUS} is {state} on {sha[:8]}")
+        return True
     except CannotRun as e:
-        print(f"NOT written on GitHub ({e}): the merge check will not see this review. The token needs Commit statuses, write", file=sys.stderr)
+        print(f"NOT written on GitHub ({e}): the merge check will not see this review. Tell the user", file=sys.stderr)
+        return False
 
 
 def covered(repo: str, pr: str) -> tuple[bool, str]:
     sha = gh(f"repos/{repo}/pulls/{pr}")["head"]["sha"]
-    last = next((s for s in gh(f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"] if s["context"] == STATUS), None)
+    last = next((r for _, r in reversed(records(repo, pr)) if r.get("sha") == sha), None)
     if last is None:
         return False, f"no security review on {sha[:8]}, the last commit: run `start` on it, also when an earlier commit had one"
-    return last["state"] == "success", f"{last['state']} on {sha[:8]}: {last['description']}"
+    return last["state"] == "success", f"{last['state']} on {sha[:8]}"
 
 
 def spoken(seconds: float) -> str:
@@ -231,9 +280,11 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     if because:
         reasons[because] = files or []
     repo = None if night or files else repo   # only a pull request has a merge to hold
+    if repo and not pr:
+        raise CannotRun("--repo needs --pr: the outcome is written on the pull request")
     sha = git(root, "rev-parse", head).strip()
     if cfg["review"] == "off" or not (night or files or reasons):
-        mark(repo, sha, "success", "Not needed for this change")
+        mark(repo, pr, sha, "success", "not needed for this change")
         print("switched off by the project" if cfg["review"] == "off" else "nothing delicate in this change")
         return NOTHING
     for d in ("packets", "replies"):
@@ -243,7 +294,7 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     got = node(skill() / "diff-review" / "build-packet.cjs", "--repo", str(root), "--base", base, "--head", head,
                "--out", str(out / "packets" / "change.md"), "--meta", str(out / "meta.json"), *(["--no-merge-base"] if files else []))
     if got.returncode == NOTHING:
-        mark(repo, sha, "success", "Not needed for this change")
+        mark(repo, pr, sha, "success", "not needed for this change")
         print("only documents, tests or generated files: nothing to review")
         return NOTHING
     if got.returncode:
@@ -260,7 +311,7 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     print(f"packet: {out / 'packets' / 'change.md'}")
     print(f"reply goes in: {out / 'replies' / 'change.txt'}")
     print(f"without sub-agents: {runner(root, out, '=== CHANGE DATA ===')}")
-    mark(repo, sha, "pending")
+    mark(repo, pr, sha, "pending")
     if repo and not on_base(root, chosen):
         print(f"{CONFIG} is not on {chosen}: until it is, git-flow's `ready` does not notice a review that nobody ran. Propose adding it.")
     return 0
@@ -296,6 +347,7 @@ def runner(root: Path, out: Path, marker: str) -> str:
 
 
 def finish(root: Path, out: Path, by: str | None = None) -> int:
+    out = out.resolve()
     if by and not BY.fullmatch(by):
         raise CannotRun(f"--by {by!r} is not level:agent/model/effort, e.g. deep:codex/<model>/medium, with `unknown` for what you "
                         "cannot tell (dev-flow/references/levels.md)")
@@ -338,7 +390,7 @@ def finish(root: Path, out: Path, by: str | None = None) -> int:
     if code == 1 and not verdict.is_file():
         print(f"a false alarm? Not for the author to say: a second agent answers {check}, its reply goes in {verdict}, then `finish` again\n"
               f"without sub-agents: {runner(root, out, '=== FINDINGS TO CHECK ===')}")
-    mark(state.get("repo"), state["head"], "success" if code == 0 else "failure", "Completed" if code == 0 else "")
+    mark(state.get("repo"), state.get("pr"), state["head"], "success" if code == 0 else "failure", "completed" if code == 0 else "")
     if code == 2:
         print((got.stderr or got.stdout).strip()[:500], file=sys.stderr)
     return code
@@ -367,7 +419,7 @@ def main(argv=None) -> int:
     s.add_argument("--files", nargs="+", help="read these whole, changed or not: paths from the repository's root")
     s.add_argument("--because", help="review it even if nothing in it looks delicate, and say this as the reason")
     s.add_argument("--pr", help="the pull request's number, for the announcement")
-    s.add_argument("--repo", help="owner/name: writes the outcome on the commit, where `ready` reads it")
+    s.add_argument("--repo", help="owner/name: with --pr, writes the outcome on the pull request, where `ready` reads it")
     f = sub.add_parser("finish")
     f.add_argument("--by", metavar="LEVEL:AGENT/MODEL/EFFORT", help="which level, agent, model and effort read it")
     y, c = sub.add_parser("accept"), sub.add_parser("check")
@@ -389,7 +441,8 @@ def main(argv=None) -> int:
             return start(a.root, a.base, a.head, a.out, a.night, a.pr, a.files, a.because, a.repo)
         if a.cmd == "accept":
             sha = gh(f"repos/{a.repo}/pulls/{a.pr}")["head"]["sha"]
-            gh(f"repos/{a.repo}/statuses/{sha}", state="success", context=STATUS, description="Accepted by the user")
+            if not mark(a.repo, a.pr, sha, "success", "accepted by the user"):
+                return 2
             print(f"accepted on {sha[:8]}, by the user: \"{a.user_said}\". A new commit needs a new review")
             return 0
         if a.cmd == "check":
