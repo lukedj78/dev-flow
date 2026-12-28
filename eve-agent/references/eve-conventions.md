@@ -227,7 +227,14 @@ default one, and on a machine with Docker (every GitHub `ubuntu` runner) that me
 `ghcr.io/vercel/eve:<tag>` at every build. When the registry refuses, the build fails, in CI and in any
 deploy that builds beside a Docker daemon (measured on eve 1.29.0, 2026-12-28: `error from registry: denied`).
 
-So an agent with no shell, no file tools, no skills and no attachments declares that it has none:
+**What the agent does decides, project by project.** "None" is the choice for an agent that needs neither files
+nor commands today, not a rule for every agent, and it is one file to change back:
+
+| The agent… | `agent/sandbox.ts` | At build time |
+|---|---|---|
+| only calls its own tools | `NoSandbox`, below | nothing to prepare |
+| reads attached files, has skills, or uses file tools without native programs | `JustBashSandbox` | no container and no download; `just-bash` installed in the app, at the version eve asks for |
+| runs native programs, or code nobody trusts | `DockerSandbox`, or `VercelSandbox` on Vercel | the image is downloaded, once if CI keeps it (below) |
 
 ```ts
 // agent/sandbox.ts
@@ -249,9 +256,28 @@ export default defineSandbox(() => environment.open());
 ```
 
 It adds no package and fails closed: a tool that later calls `ctx.getSandbox()` gets that error instead of a
-shell nobody chose. **A message with an attached file opens the sandbox too**, so that turn fails: an agent that
-accepts files needs a provider. When files are needed but native commands are not, use `JustBashSandbox`
-(`eve/sandbox/just-bash`), with no container or VM; `eve build` needs `just-bash` installed in the app.
+shell nobody chose. **An attached file needs a sandbox, not a container**: eve copies every attachment into it
+before the model sees the message, so with `NoSandbox` that turn fails and with `JustBashSandbox` it is answered
+(both tried on a production build, eve 1.29.0). Images and PDFs then reach a model that reads them natively.
+
+**Moving up** goes in the pull request of the feature that needs it, with a test that uses it:
+
+```ts
+// agent/sandbox.ts — files, no container
+import { defineSandbox } from "eve/sandbox";
+import { JustBashSandbox } from "eve/sandbox/just-bash";
+export const environment = JustBashSandbox.environment();
+export default defineSandbox(() => environment.open());
+```
+
+just-bash runs no native programs and isolates no network, so it is not the place for untrusted code. For that,
+`DockerSandbox.environment()` with `environment.open({ networkPolicy: "deny-all" })`.
+
+**With Docker, CI need not download at every run.** eve pulls only when the image is missing locally (default
+`pullPolicy`), so restore a `docker save` archive with `actions/cache` and `docker load` it before the build,
+keyed on the eve version. The first run and each eve version that pins a new image still download. eve retries a
+dropped connection by itself, but not `denied`. `[VERIFY]` the skipped pull is checked (eve 1.29.0, a stand-in
+`docker` that has the image); the cache steps in a real workflow are not. The image is 134 MB compressed.
 
 Do not get there with `eve build --skip-sandbox-prewarm` (eve marks that output as not deployable) or by
 building the agent only when its files change: CI then stops proving that the agent builds, or the download
