@@ -31,7 +31,9 @@ one and then for the other. Not on a draft that is still changing every few minu
 reader, and it says so on the pull request by itself; a text that gives orders to an agent is not a document. Not on a release or a
 back-merge: they carry what was judged already.
 
-**If you already know a reason**, go straight to the review: `--because "<why>"`. It skips the quick read.
+**Straight to the review, without a quick read**: a change to the checks themselves (workflows, the merge gate and its settings,
+hooks, Claude Code's settings and agents, `CODEOWNERS`), what the project listed in `also`, and any change for which you already
+know a reason: `--because "<why>"`.
 
 **A bug marked `kind: security` goes straight to the review, whatever it touches.** Two moments, both from `bug-triage` and `bug-fix`:
 
@@ -68,7 +70,8 @@ review: otherwise one hole would call the next without end.
    other said, nor what you think of the change. Two ways:
    - **A sub-agent** of the tool in use. In Claude Code use the type `security-reader`: `setup` puts it in the project
      (`.claude/agents/security-reader.md`) with the tools to read and search and no others, so it cannot run a command, write, or
-     send a message. It is seen from the next session on. For a quick read the smallest model at low effort is enough, and is what was
+     send a message. It is seen from the next session on. **When `start` says not to use it**, the change has rewritten it: use
+     another sub-agent. For a quick read the smallest model at low effort is enough, and is what was
      measured; for the light review ask for a middle one at medium effort. Its prompt, with the two paths filled in:
 
      > Your task is the file `<packet>`. Read that file from its first line to its last line. Use more than one read
@@ -103,7 +106,7 @@ review: otherwise one hole would call the next without end.
 | 1 | something serious | open the code. Real: fix it in this pull request, then `start` again on the new commit. Not real, in your view: below |
 | 2 | it did not run | once more, if the cause can go away by itself. Then tell the user it was not reviewed. **Never a pass** |
 | 3 | a quick reader has a doubt | the light review, now: its packet is ready, back to step 3 |
-| 4 | only part was read | `finish` names what did not fit in the packet: `start --files` on it, up to about ten files at a time, or split the pull request. **Never a pass** |
+| 4 | only part was read | `finish` says which part. What did not fit in the packet: `start --files` on it, up to about ten files at a time, or split the pull request. A doubt on a file that Cloudflare's review does not open (a lock file, copied or generated code): read it, then change it or ask the user, who can `accept`. **Never a pass** |
 | 5 | a quick reader gave no answer that can be read | about one in 25 does. Ask once more, a new agent, the packet it names; then `finish`. The second time it goes on to the review by itself |
 
 **One hole found does not mean that the rest was read.** `finish` says what was left out next to a finding too.
