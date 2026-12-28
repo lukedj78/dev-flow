@@ -10,6 +10,14 @@ What a bump means here:
 ## [Unreleased]
 
 ### Changed
+- **What the first trial on a real project showed outside `bug-fix` and `bug-triage`.**
+  - "Fai tu" has its own record (`--delegated`), apart from a choice and from an assumption, and gives no access away.
+  - How people sign in is asked before anything is drawn; `module-add auth` covers passkeys next to the code by email.
+  - One issue, one pull request; when several may go together, and that each needs its own `Closes`.
+  - A registry item behind an account is reported as such (U9), not as broken.
+  - `github_sync.py` uses the REST API only and `render_probe.mjs` starts as root: both work in a cloud session. `ready` prints that merge command too.
+  - A change to the checks is merged by the user, by hand: written where the question comes up.
+  - A rule decided on one issue is tried everywhere it applies, by the triage, the author and the second agent.
 - **A project with an older copy of `git-flow` is noticed, and the agent proposes the update.** Each project runs its own copy of the gate, and nothing compared it with the skill: the first real project had stayed without automatic releases. `gitflow.py` now carries a `VERSION`, `show_state.py` compares the two, and a test fails when the gate changes without a new number. A copy without a number counts as older, so every project installed before this is offered one update.
   - New section *Updating a project* in the skill: one command, what to tell the user, and from which release publishing starts.
   - On an update `setup` names the new keys in `config.json` and the options it ignored, no longer says that nothing is enforced, and refuses to replace a newer copy.

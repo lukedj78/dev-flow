@@ -84,6 +84,7 @@ function findBrowser() {
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
     "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
     "/snap/bin/chromium", "/usr/bin/microsoft-edge",
+    "/opt/pw-browsers/chromium",  // Claude's cloud sessions
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
@@ -98,7 +99,9 @@ function launch(browser) {
   const child = spawn(browser, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars",
-    "--mute-audio", "--disable-breakpad", "--disable-crash-reporter", "about:blank",
+    "--mute-audio", "--disable-breakpad", "--disable-crash-reporter",
+    // As root, in a container, Chrome does not start with its sandbox. Anywhere else it stays on.
+    ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "about:blank",
     // Its own process group: Chrome's helpers (zygote, GPU, crashpad) outlive the main process on Linux and keep
     // writing into the profile; the cleanup signals the whole group.
   ], { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });

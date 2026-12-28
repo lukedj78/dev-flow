@@ -48,6 +48,7 @@ It follows every `registryDependencies` and reports, per item:
 | U6 | stop | `registryDependencies` on `localhost`: the registry was built for a local origin | rebuild with the public origin |
 | U7 | warn | a `.tsx` with handlers or hooks and no `'use client'`: it breaks a server page's prerender | the registry |
 | U8 | stop | an item the index lists, or another item requires, answers 404. Measured 2026-12-02: 86 of 1160, `shop-01` and `agent-approval-01` among them | redeploy the registry, or pick another item |
+| U9 | warn | an item that answers 401, 402 or 403: it needs an account or a licence | use the project's key (`headers` in `components.json`), or pick a free item. Paying is the user's choice. A stop when not one item could be read: nothing was checked |
 
 **Done when** it exits 0, or every stop has been fixed in the registry or recorded by the user as an
 exception. The fixes on the registry's side are its owner's: name them, don't patch the copy you install.

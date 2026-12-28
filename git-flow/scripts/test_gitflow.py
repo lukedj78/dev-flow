@@ -655,6 +655,7 @@ class Server(unittest.TestCase):
         code, said = ask()
         self.assertEqual(code, 0)
         self.assertNotIn("write in the pull request", said)
+        self.assertIn("gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge -f sha=", said)
         self.assertEqual(ask(files=("src/authors.ts",))[0], 0)  # not `auth`
         self.assertEqual(ask(head="backmerge/1.2.0", files=("db/migrations/1.sql",))[0], 0)  # approved with the release
         for name, case in {"release": {"base": "main", "head": "release/1.2.0"}, "fork": {"fork": "x/r"},
@@ -792,7 +793,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (1, "a0ca3d027ef74b17"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (1, "a96474d050d5dabd"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

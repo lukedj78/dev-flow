@@ -72,6 +72,17 @@ class Decide(Case):
         return subprocess.run([sys.executable, str(HERE / "git_flow.py"), a[0], str(self.root), *a[1:]],
                               capture_output=True, text=True).returncode
 
+    def test_a_choice_left_to_the_agent_says_so_and_gives_no_access(self) -> None:
+        fai = ("--user-said", "fai tu", "--delegated", "one version live")
+        self.assertNotEqual(self.decide("--model", "free", "--assumed", "x", "--delegated", "y"), 0)
+        self.assertNotEqual(self.decide("--model", "git-flow", "--protections", "agent", *fai), 0)
+        self.assertEqual(self.decide("--model", "git-flow", "--protections", "user", *fai), 0)
+        self.assertNotEqual(self.run_it("protections", "--by", "agent", "--user-said", "fai tu"), 0)
+        self.assertEqual(self.run_it("protections", "--by", "agent", "--user-said", "accendile tu"), 0)
+        self.assertEqual(self.decide("--model", "free", *fai), 0)
+        got = self.meta()["stack_config"]["git_flow"]
+        self.assertEqual((got["user_said"], got["delegated"]), ("fai tu", "one version live"))
+
     def test_who_turns_the_protections_on_is_part_of_the_choice(self) -> None:
         self.assertNotEqual(self.decide("--model", "git-flow", "--user-said", "git flow"), 0)
         self.assertNotEqual(self.run_it("protections", "--by", "agent", "--user-said", "tu"), 0)  # git-flow not chosen

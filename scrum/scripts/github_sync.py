@@ -15,10 +15,10 @@ without duplicates. `--dry-run` only reads (the label and milestone lists). Bodi
 rewrites to `references/issue-standard.md`. Needs `gh` logged in. Stdlib only.
 """
 import argparse
+import json
 import re
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -92,17 +92,13 @@ def rename(repo, old, new, existing, mine, dry_run):
     if new.lower() in existing:
         print(f"⚠ {old} → {new}: both exist. Put {new} on the issues that carry {old}, then delete {old}")
         return False
-    r = gh("api", "--paginate", "--jq", ".[] | select(.pull_request | not) | .number",
-           f"repos/{repo}/issues?state=all&per_page=100&labels={quote(old, safe='')}")
-    if r.returncode:
-        print(f"could not list the issues with {old}: {r.stderr.strip()}")
+    try:
+        on = [f"#{x['number']}" for x in pages(f"repos/{repo}/issues?state=all&labels={quote(old, safe='')}") if not x.get("pull_request")]
+        if not dry_run:
+            api("PATCH", f"repos/{repo}/labels/{quote(old, safe='')}", {"new_name": new})
+    except Failed as e:
+        print(f"rename failed: {old} → {new}: {e}")
         return False
-    on = [f"#{n}" for n in r.stdout.split()]
-    if not dry_run:
-        r = gh("api", "-X", "PATCH", f"repos/{repo}/labels/{quote(old, safe='')}", "-f", f"new_name={new}")
-        if r.returncode:
-            print(f"rename failed: {old} → {new}: {r.stderr.strip()}")
-            return False
     print(f"{old} → {new} ({len(on)} issues keep it)")
     others = [n for n in on if n not in mine]
     if others and old.lower().startswith("area"):
@@ -145,8 +141,28 @@ def _hint(t, name):
     return m.group(1).strip() if m else None
 
 
-def gh(*args):
-    return subprocess.run(["gh", *args], capture_output=True, text=True)
+class Failed(Exception):
+    """GitHub said no: its own words."""
+
+
+def api(method, path, body=None):
+    """REST only: cloud sessions refuse `gh issue` and `gh label`, which speak GraphQL."""
+    cmd = ["gh", "api", "-X", method, path] + (["--input", "-"] if body is not None else [])
+    r = subprocess.run(cmd, input=json.dumps(body) if body is not None else None, capture_output=True, text=True)
+    if r.returncode:
+        raise Failed(r.stderr.strip() or r.stdout.strip())
+    return json.loads(r.stdout) if r.stdout.strip() else None
+
+
+def pages(path):
+    """Every page: `--paginate` can stop after the first one without saying it."""
+    out, page = [], 1
+    while True:
+        got = api("GET", f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}")
+        out += got
+        if len(got) < 100:
+            return out
+        page += 1
 
 
 def _record(meta_path: Path, mapping: dict, repo: str) -> None:
@@ -232,11 +248,11 @@ def main(argv=None):
         print(f"⚠ not created: {x['title']!r} looks like {r['issue']} renamed. The same task: changed.py <root> link "
               f"{r['issue'].lstrip('#')} {r['to']}. New work: run again with --new {r['to']}")
 
-    r = gh("api", "--paginate", "--jq", ".[].name", f"repos/{a.repo}/labels?per_page=100")
-    if r.returncode:
-        print("could not list labels:", r.stderr.strip())
+    try:
+        existing = {x["name"].lower(): x["name"] for x in pages(f"repos/{a.repo}/labels")}
+    except Failed as e:
+        print("could not list labels:", e)
         return 1
-    existing = {x.lower(): x for x in r.stdout.splitlines() if x}
 
     old = old_labels(existing, headings, english)
     if old and not a.rename_labels:
@@ -284,13 +300,18 @@ def main(argv=None):
         names.append(label(f"priority: {prio if re.fullmatch(r'P[0-3]', prio) else 'P2'}", "d93f0b", wanted))
         plans.append((t, names))
 
-    milestone_missing = False
+    milestone = None
     if a.milestone:
-        r = gh("api", "--paginate", "--jq", ".[].title", f"repos/{a.repo}/milestones?state=all&per_page=100")
-        if r.returncode:
-            print("could not list milestones:", r.stderr.strip())
+        try:
+            found = next((x for x in pages(f"repos/{a.repo}/milestones?state=all") if x["title"] == a.milestone), {})
+        except Failed as e:
+            print("could not list milestones:", e)
             return 1
-        milestone_missing = a.milestone not in {line.strip() for line in r.stdout.splitlines()}
+        milestone = found.get("number")
+        if found.get("state") == "closed":
+            print(f"refused: {a.milestone!r} is a closed sprint. Reopen it, or name the next one", file=sys.stderr)
+            return 2
+    milestone_missing = bool(a.milestone) and milestone is None
 
     print(f"{len(tasks)} open tasks, {len(issue_map)} already on GitHub, {len(todo)} to create; "
           f"{len(wanted)} label(s) to create" + (f"; milestone {a.milestone!r} to create" if milestone_missing else ""))
@@ -308,35 +329,32 @@ def main(argv=None):
         return 0
 
     for name, color in wanted.items():
-        r = gh("label", "create", name, "--repo", a.repo, "--color", color)
-        if r.returncode:
-            print("label failed:", name, r.stderr.strip())
+        try:
+            api("POST", f"repos/{a.repo}/labels", {"name": name, "color": color})
+        except Failed as e:
+            print("label failed:", name, e)
             return 1
     if milestone_missing:
-        r = gh("api", f"repos/{a.repo}/milestones", "-f", f"title={a.milestone}")
-        if r.returncode:
-            print("milestone failed:", a.milestone, r.stderr.strip())
+        try:
+            milestone = api("POST", f"repos/{a.repo}/milestones", {"title": a.milestone})["number"]
+        except Failed as e:
+            print("milestone failed:", a.milestone, e)
             return 1
 
-    with tempfile.TemporaryDirectory() as tmp:
-        body_file = Path(tmp) / "body.md"
-        for i, (t, names) in enumerate(plans, 1):
-            body_file.write_text(body_of(t, tasks_path.name, a.footer), encoding="utf-8")
-            args = ["issue", "create", "--repo", a.repo, "--title", t["title"], "--body-file", str(body_file)]
-            for n in names:
-                args += ["--label", n]
-            if a.milestone:
-                args += ["--milestone", a.milestone]
-            r = gh(*args)
-            if r.returncode:
-                print(f"FAILED at {i}/{len(plans)}: {t['title']}\n{r.stderr.strip()}\n"
-                      "Everything created so far is recorded: run again to resume.")
-                return 1
-            number = r.stdout.strip().rsplit("/", 1)[-1]
-            _record(meta_path, {task_key(t["line"]): f"#{number}"}, a.repo)
-            print(f"{i}/{len(plans)} #{number} {t['title']}", flush=True)
-            if a.pause:
-                time.sleep(a.pause)
+    for i, (t, names) in enumerate(plans, 1):
+        issue = {"title": t["title"], "body": body_of(t, tasks_path.name, a.footer), "labels": names}
+        if milestone is not None:
+            issue["milestone"] = milestone
+        try:
+            number = api("POST", f"repos/{a.repo}/issues", issue)["number"]
+        except Failed as e:
+            print(f"FAILED at {i}/{len(plans)}: {t['title']}\n{e}\n"
+                  "Everything created so far is recorded: run again to resume.")
+            return 1
+        _record(meta_path, {task_key(t["line"]): f"#{number}"}, a.repo)
+        print(f"{i}/{len(plans)} #{number} {t['title']}", flush=True)
+        if a.pause:
+            time.sleep(a.pause)
     print(f"done: {len(issue_map) + len(plans)} issues recorded in meta.json#tracker.issue_map")
     return 0
 

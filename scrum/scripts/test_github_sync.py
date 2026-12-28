@@ -38,26 +38,30 @@ TASKS = """# Tasks
 FAKE_GH = r'''#!/usr/bin/env python3
 import json, os, sys
 d = os.environ["FAKE_GH_DIR"]
-args = sys.argv[1:]
+_, _, method, path, *rest = sys.argv[1:]     # gh api -X METHOD path [--input -]
+body = json.load(sys.stdin) if rest else None
 with open(os.path.join(d, "calls.log"), "a") as f:
-    f.write(json.dumps(args) + "\n")
-if args[-1].endswith("/labels?per_page=100"):
-    print("\n".join(json.loads(os.environ.get("FAKE_GH_LABELS", "[]"))))
-elif args[:1] == ["api"] and "&labels=" in args[-1]:
-    print("7\n8")
-elif args[:1] == ["api"] and any("milestones" in x for x in args) and "-f" not in args:
-    if os.environ.get("FAKE_GH_MILESTONES_FAIL"):
+    f.write(json.dumps([method, path, body]) + "\n")
+name = path.partition("?")[0].rsplit("/", 1)[1]
+if method == "GET":
+    if name == "milestones" and os.environ.get("FAKE_GH_MILESTONES_FAIL"):
         sys.stderr.write("HTTP 500\n"); sys.exit(1)
-    for t in json.loads(os.environ.get("FAKE_GH_MILESTONES", "[]")):
-        print(t)
-elif args[:2] == ["issue", "create"]:
+    if "&labels=" in path:
+        print(json.dumps([{"number": 7}, {"number": 8}, {"number": 9, "pull_request": {}}])); sys.exit()
+    all_ = [{"name": n} for n in json.loads(os.environ.get("FAKE_GH_LABELS", "[]"))] if name == "labels" else \
+           [{"title": t, "number": i, "state": "closed" if t.startswith("Old") else "open"} for i, t in enumerate(json.loads(os.environ.get("FAKE_GH_MILESTONES", "[]")), 1)]
+    page = int(path.rsplit("page=", 1)[1])
+    print(json.dumps(all_[(page - 1) * 100:page * 100]))
+elif name == "issues":
     counter = os.path.join(d, "n")
     n = int(open(counter).read()) if os.path.exists(counter) else 100
     fail_on = int(os.environ.get("FAKE_GH_FAIL_ON", "0"))
     if fail_on and n - 99 == fail_on:
         sys.stderr.write("HTTP 502\n"); sys.exit(1)
     open(counter, "w").write(str(n + 1))
-    print(f"https://github.com/o/r/issues/{n}")
+    print(json.dumps({"number": n}))
+else:
+    print(json.dumps({"number": 7}))
 '''
 
 
@@ -95,8 +99,10 @@ class Sync(unittest.TestCase):
         return [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
 
     def writes(self) -> list[list[str]]:
-        return [c for c in self.calls() if c[:2] in (["label", "create"], ["issue", "create"])
-                or (c[:1] == ["api"] and "-f" in c)]
+        return [c for c in self.calls() if c[0] != "GET"]
+
+    def made(self, what: str) -> list[dict]:
+        return [body for method, path, body in self.calls() if (method, path) == ("POST", f"repos/o/r/{what}")]
 
     def issue_map(self) -> dict:
         return meta_io.read_meta(self.root / ".workflow/meta.json")["tracker"].get("issue_map", {})
@@ -120,24 +126,23 @@ class Sync(unittest.TestCase):
 
     def test_creates_missing_issues_and_records_them_by_task_key(self) -> None:
         self.assertEqual(self.run_sync(), 0)
-        created = [c for c in self.calls() if c[:2] == ["issue", "create"]]
-        self.assertEqual([c[c.index("--title") + 1] for c in created], ["Login", "Logout"])
+        self.assertEqual([c["title"] for c in self.made("issues")], ["Login", "Logout"])
         self.assertEqual(self.issue_map(), {task_key("- [ ] **Login** — x"): "#100", task_key("- [ ] **Logout** — x"): "#101"})
 
     def test_a_rerun_creates_nothing(self) -> None:
         self.run_sync()
-        before = len([c for c in self.calls() if c[:2] == ["issue", "create"]])
+        before = len(self.made("issues"))
         self.assertEqual(self.run_sync(), 0)
-        self.assertEqual(len([c for c in self.calls() if c[:2] == ["issue", "create"]]), before)
+        self.assertEqual(len(self.made("issues")), before)
 
     def test_existing_labels_are_reused(self) -> None:
         os.environ["FAKE_GH_LABELS"] = json.dumps(["priority: P1", "Epic: Auth"])
         self.run_sync()
-        made = [c[2] for c in self.calls() if c[:2] == ["label", "create"]]
+        made = [c["name"] for c in self.made("labels")]
         self.assertNotIn("priority: P1", made)
         self.assertFalse(any(m.lower() == "epic: auth" for m in made), made)
-        login = next(c for c in self.calls() if c[:2] == ["issue", "create"] and "Login" in c)
-        self.assertIn("Epic: Auth", login)   # the repo's own spelling
+        login = next(c for c in self.made("issues") if c["title"] == "Login")
+        self.assertIn("Epic: Auth", login["labels"])   # the repo's own spelling
 
     def bare(self, *args: str) -> tuple[int, str]:
         err = io.StringIO()
@@ -154,14 +159,14 @@ class Sync(unittest.TestCase):
         for bad in ("Comprare=", "Comprare=qualità", "Vendere=selling", "buying"):
             self.assertEqual(self.bare("--epic", bad)[0], 2, bad)
         self.assertEqual(self.bare("--epic", "Comprare=Buying")[0], 0)
-        self.assertIn("epic: buying", next(c for c in self.calls() if c[:2] == ["issue", "create"]))
+        self.assertIn("epic: buying", self.made("issues")[0]["labels"])
         path.write_text(path.read_text(encoding="utf-8").replace("## Non-goals", "- [ ] **Pay** — by card\n\n## Non-goals"),
                         encoding="utf-8")
         self.assertEqual(self.bare()[0], 0)   # said once
 
     def test_every_label_it_makes_is_english_and_none_is_an_area(self) -> None:
         self.run_sync()
-        made = [c[2] for c in self.calls() if c[:2] == ["label", "create"]]
+        made = [c["name"] for c in self.made("labels")]
         self.assertEqual({m.split(":")[0] for m in made}, {"epic", "type", "estimate", "priority"})
         self.assertFalse(any("area" in n or "tipo" in n for n, _ in gs.TYPES.values()))
 
@@ -174,9 +179,9 @@ class Sync(unittest.TestCase):
         self.assertEqual(self.bare("--rename-labels", "--epic", "Auth=sign in", "--dry-run")[0], 0)
         self.assertEqual(self.writes(), [])
         self.assertEqual(self.bare("--rename-labels", "--epic", "Auth=sign in")[0], 0)
-        self.assertEqual([(c[3], c[-1]) for c in self.writes()],
-                         [("repos/o/r/labels/tipo%3A%20pagina", "new_name=type: page"),
-                          ("repos/o/r/labels/area%3A%20auth", "new_name=epic: sign in")])   # checkout is the bugs'
+        self.assertEqual([(path, body["new_name"]) for _, path, body in self.writes()],
+                         [("repos/o/r/labels/tipo%3A%20pagina", "type: page"),
+                          ("repos/o/r/labels/area%3A%20auth", "epic: sign in")])   # checkout is the bugs'
         self.assertEqual(self.issue_map(), {})
 
     def test_an_area_may_share_the_name_of_an_epic(self) -> None:
@@ -185,7 +190,7 @@ class Sync(unittest.TestCase):
 
     def test_estimate_and_priority_labels(self) -> None:
         self.run_sync()
-        by_title = {c[c.index("--title") + 1]: c for c in self.calls() if c[:2] == ["issue", "create"]}
+        by_title = {c["title"]: c["labels"] for c in self.made("issues")}
         self.assertIn("estimate: 2", by_title["Login"])     # 4h → half a day → 2
         self.assertIn("priority: P1", by_title["Login"])
         self.assertIn("estimate: 5", by_title["Logout"])    # 2-3 days → 5
@@ -198,14 +203,19 @@ class Sync(unittest.TestCase):
 
     def test_milestone_is_passed_and_created_when_missing(self) -> None:
         self.run_sync("--milestone", "Sprint 1 — sign in")
-        created = [c for c in self.calls() if c[:2] == ["issue", "create"]]
-        self.assertTrue(all("Sprint 1 — sign in" in c for c in created))
-        self.assertTrue(any(c[:1] == ["api"] and "-f" in c and "title=Sprint 1 — sign in" in c for c in self.calls()))
+        self.assertEqual(self.made("milestones"), [{"title": "Sprint 1 — sign in"}])
+        self.assertEqual([c["milestone"] for c in self.made("issues")], [7, 7])
 
     def test_an_existing_milestone_is_not_recreated(self) -> None:
-        os.environ["FAKE_GH_MILESTONES"] = json.dumps(["Sprint 1 — sign in"])
+        os.environ["FAKE_GH_MILESTONES"] = json.dumps([f"Old {n}" for n in range(100)] + ["Sprint 1 — sign in"])
         self.run_sync("--milestone", "Sprint 1 — sign in")
-        self.assertFalse(any(c[:1] == ["api"] and "-f" in c for c in self.calls()))
+        self.assertEqual(self.made("milestones"), [])
+        self.assertEqual([c["milestone"] for c in self.made("issues")], [101, 101])   # it is on the second page
+
+    def test_a_closed_sprint_takes_no_new_issue(self) -> None:
+        os.environ["FAKE_GH_MILESTONES"] = json.dumps(["Old sprint"])
+        self.assertEqual(self.bare("--milestone", "Old sprint")[0], 2)
+        self.assertEqual(self.writes(), [])
 
     def test_a_failure_midway_keeps_what_was_created(self) -> None:
         os.environ["FAKE_GH_FAIL_ON"] = "2"
@@ -220,7 +230,7 @@ class Sync(unittest.TestCase):
         (self.root / ".workflow/github-issues.json").write_text(json.dumps({"Login": 7, "Logout": 8}))
         meta_io.write_json(self.root / ".workflow/meta.json", {"phase": "tasks_split"})
         self.assertEqual(self.run_sync(), 0)
-        self.assertEqual([c for c in self.calls() if c[:2] == ["issue", "create"]], [])
+        self.assertEqual(self.made("issues"), [])
         self.assertEqual(self.issue_map(), {task_key("- [ ] **Login** — x"): "#7", task_key("- [ ] **Logout** — x"): "#8"})
 
     def test_dry_run_on_an_unmigrated_map_writes_nothing(self) -> None:

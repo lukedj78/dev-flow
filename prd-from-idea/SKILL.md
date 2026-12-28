@@ -236,6 +236,12 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    plus `--protections agent|user`); the scaffold
    is refused without it. On an autonomous run: `--model free --assumed "<why>"`, listed as `Assumed:`.
 
+8d. **Come si entra: email e password, codice via email, passkey, o con Google/GitHub?** — only when a story needs an account. Ask it
+   with `AskUserQuestion`, here, before anything is drawn: each one is a different set of screens (a code has a second step and a "send it again", a passkey has the
+   device that does not support it, a password has the reset). Recommend the code by email, plus the passkey as a faster second way when
+   people come back often: no password to lose. Write the answer in the PRD, in the story that signs in, with what happens when it fails.
+   `module-add auth` wires it (`module-add/references/module-auth.md`). On an autonomous run: the code by email, as `Assumed:`.
+
 If the user pastes a long brief, parse it and ask only the unanswered questions. Don't make them re-state things they already wrote.
 
 #### Autonomous runs — nobody to interview
@@ -243,7 +249,7 @@ If the user pastes a long brief, parse it and ask only the unanswered questions.
 When no one can answer — a background or `claude -p` session, a batch rebuild from a brief, or the user said "don't ask, go end-to-end" (the detection rule is `dev-flow` §Autonomous runs: when in doubt, it is interactive) — do not stall on the interview and do not invent:
 
 1. Answer each question **from the brief**: the pasted idea, the converted document under `.workflow/_source/`, a transcript. Prefer the source's own words; cite the section, page or timestamp that decided it.
-2. Where the brief is silent, take the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → **no default**: write `needs a human: component library` (the gate refuses the wireframe approval and the scaffold without the user's choice); Q8 → `"tanstack-form"`; Q9 → `null`; 8c → `free`; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
+2. Where the brief is silent, take the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → **no default**: write `needs a human: component library` (the gate refuses the wireframe approval and the scaffold without the user's choice); Q8 → `"tanstack-form"`; Q9 → `null`; 8c → `free`; 8d → the code by email; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
 3. Record every derived or defaulted answer in **`PRD.md` §Open questions** as `Assumed: <answer> — because <source | contract default>`, and in the `history` entry as `inputs.assumptions`. That list *is* the interview, deferred: the user reviews it instead of answering live.
 4. **No measurement without an explicit request.** If the brief does not ask to measure usage, leave `## Measurement` out and `stack.analytics` unset; do not record it as an open question.
 5. **Never derive the topology shape** when Q9 is `eve` (single app / monorepo / agent-only): write `needs a human: shape`, draft everything in the PRD that does not depend on it, and hand off.
@@ -269,6 +275,8 @@ mode never reads that section, so the rule did not exist where it was needed. It
   `> Assumed: <what> — because <why>` immediately under the heading or the table it applies to. A
   reader reads the section; an appendix is read by nobody, and a month later an unmarked assumption is
   indistinguishable from a decision the team took.
+- **What the user left to you** ("fai tu") is neither: `> Delegated: <choice> — because <why> (the user, <date>: "<their words>")`,
+  with the rules of `dev-flow/references/stack-decisions.md` §When the user leaves the choice to you.
 - **§Open questions keeps its job** — what is *unknown* — and gains nothing here. "I don't know" and
   "I decided for you" are different failures and are recorded differently.
 - The `history` entry records both: `inputs.decisions` for what the user said, `inputs.assumptions`

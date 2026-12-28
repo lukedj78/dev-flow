@@ -28,6 +28,10 @@ app and its database when you run it.
    | No line fixes it, and nobody outside could tell | `ok` |
    | The user answered and left the details to the author (the user: "put a limit". The author: 30 minutes) | `ok`, if the detail is faithful to the answer and written where the product's rules are. The answer and what it left open must be on the issue or in the pull request, not only in what you were told: missing there, `no` |
 
+   **A rule was decided on this issue?** It is wider than the bug: say it in one sentence, list where else the app does the same
+   thing (the price shown, the price charged, the receipt, the cart that waits a month, the other language) and try each. One that does not
+   follow it is a `no`, unless the pull request names it and its issue exists (point 4).
+
 ## When the change is of a special kind
 
 | The change | Look also at |

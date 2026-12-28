@@ -1,5 +1,8 @@
 # module-add → `auth` (better-auth)
 
+**First read in the PRD how people sign in** (`prd-from-idea`, question 8d) and wire only that: no password when nobody chose one, so
+`emailAndPassword` comes out of the block below. The defaults here are for a PRD that does not say, after asking.
+
 Wire **better-auth** as the auth layer of an existing scaffold. Defaults: email/password + a passwordless email sign-in — **email OTP** (`emailOTP` plugin) when the product is a PWA or will be installed to the home screen, magic-link otherwise (see *Magic link or email OTP* below). Database adapter: Drizzle (assumes `module-db` already ran).
 
 ## Idempotency check
@@ -94,6 +97,38 @@ await authClient.signIn.emailOtp({ email, otp });
 Set `emailAndPassword: { enabled: false }` when OTP is the only method. The code input is the
 `InputOTP` primitive from `components/ui/` (golden rule 3), not six hand-rolled `<input>`s. Give
 it `autoComplete="one-time-code"` and `inputMode="numeric"` so iOS offers the code from Mail.
+
+### Passkey
+
+A second way in, next to the code by email: the code is how a person comes back when the device is lost, so never the passkey alone.
+Read from the [plugin's page](https://better-auth.com/docs/plugins/passkey) on 2026-12-28; the package is `@better-auth/passkey`, same
+version as `better-auth`.
+
+```typescript
+// lib/auth.ts
+import { passkey } from "@better-auth/passkey";
+// plugins: [
+passkey({ rpName: "<the product>" }),   // rpID is the host of baseURL; set it only for a wider domain
+
+// lib/auth-client.ts
+import { passkeyClient } from "@better-auth/passkey/client";
+// plugins: [passkeyClient()]
+await authClient.passkey.addPasskey({ name });          // signed in: right after the first code, with a "Not now"
+await authClient.signIn.passkey();                      // the button
+if (await window.PublicKeyCredential?.isConditionalMediationAvailable?.())
+  void authClient.signIn.passkey({ autoFill: true });   // on the sign-in page, when it opens: the browser offers it in the email field
+```
+
+- It adds a `passkey` table: generate the schema and the migration as for every plugin.
+- **Adding one wants a recent sign-in** (`session.freshAge`, a day by default): later, from the account page, it answers
+  `SESSION_NOT_FRESH`. Ask for a new code first, then add it.
+- `rpID` is the domain. A passkey made on a preview address or on `localhost` does not work in production, and one made before a change
+  of domain is lost: decide the domain first.
+- The email field takes `autoComplete="username webauthn"` (`webauthn` last), or the browser does not offer the passkey.
+- Both calls **return** the error, they do not throw. A person who closes the device's window has not failed: go back to the code, with no
+  red message.
+- Hide the button where `window.PublicKeyCredential` is missing. In the account page: list, rename, remove.
+- Test it in the browser with Chrome's virtual authenticator (`WebAuthn.enable`, `WebAuthn.addVirtualAuthenticator` over CDP): no device needed.
 
 ### `lib/auth-client.ts`
 

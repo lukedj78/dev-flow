@@ -56,6 +56,7 @@ def check_items(base: str, names: list[str], version: str, get=fetch, shape: str
     seen: set[str] = set()
     local_origins: dict[str, int] = {}
     queue = [item_url(base, n) for n in names]
+    read = 0
     while queue:
         url = queue.pop(0)
         if url in seen:
@@ -66,9 +67,15 @@ def check_items(base: str, names: list[str], version: str, get=fetch, shape: str
         except (urllib.error.URLError, OSError, ValueError) as e:
             if isinstance(e, urllib.error.HTTPError):
                 e.close()
+                if e.code in (401, 402, 403):
+                    out.append(finding("U9", "warn", url, f"needs an account or a licence{', or refuses this client' if e.code == 403 else ''} (HTTP {e.code}): nothing to rebuild. "
+                                       "Installed with a key when the project has one (`headers` in components.json); without, pick a free item. "
+                                       "Paying is the user's choice. Its contents were not checked"))
+                    continue
             # Measured 2026-12-02: 86 of the 1160 items ui-agent's registry.json lists answered 404 (shop-01 among them).
             out.append(finding("U8", "stop", url, f"not served ({e}): the registry lists or requires an item it does not publish — rebuild and redeploy it, or pick another item"))
             continue
+        read += 1
         name = item.get("name", url)
         for dep in item.get("registryDependencies", []):
             host = urlparse(dep).hostname if "://" in dep else None
@@ -96,6 +103,8 @@ def check_items(base: str, names: list[str], version: str, get=fetch, shape: str
                 out.append(finding("U5", "stop", name, f"{path} is registry:file, copied as is: its import {alias} is not rewritten and does not exist in a monorepo — type it registry:component"))
             if path.endswith(".tsx") and CLIENT_SIGNS.search(content) and not re.match(r"""\s*['"]use client['"]""", content):
                 out.append(finding("U7", "warn", name, f"{path} uses handlers or hooks without 'use client': it breaks a server page's prerender"))
+    if out and not read and any(f["code"] == "U9" for f in out):
+        out.append(finding("U9", "stop", base, "not one item could be read: nothing was checked. Use the project's key, or another registry"))
     for origin, n in local_origins.items():
         out.append(finding("U6", "stop", origin, f"{n} registryDependencies point at {origin}: the registry was built for a local origin — rebuild it with its public one"))
     return out

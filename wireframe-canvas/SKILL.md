@@ -79,6 +79,8 @@ Show it to the user with the inventory; the public area is drawn from it, sectio
 1. `Artifact action:"quickstart" intent:"design"` — it names the **Design** type and the design systems.
    Create the canvas from that type, titled `<Project> · wireframes`, and follow the instructions the
    create result returns for filling it. Do not guess the type's file format.
+   **Before the sign-in screens**: the PRD must say how people get in (password, code by email, passkey, Google…). It decides which
+   screens exist. When it does not say, ask that one question first (`prd-from-idea` question 8d) and write the answer there.
 2. **One canvas page per area** of the inventory (`A — Public site`, `B — Authentication`, …).
 3. **Two artboards per screen**: desktop **1440** wide and phone **390** wide, labelled
    `<ID> · <Screen> · desktop` / `· phone`. The States column is drawn as well — extra artboards beside the

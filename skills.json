@@ -151,7 +151,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 164,
+      "skill_md_lines": 166,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -184,7 +184,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 210,
+      "skill_md_lines": 212,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -364,7 +364,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 273,
+      "skill_md_lines": 278,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -381,7 +381,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 462,
+      "skill_md_lines": 470,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -573,7 +573,7 @@
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 169,
+      "skill_md_lines": 171,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {
