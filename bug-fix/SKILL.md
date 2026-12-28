@@ -30,7 +30,8 @@ other question asked once (`bug-triage/references/unattended.md`).
 
 ## The loop
 
-1. **Claim.** `bug-triage/scripts/triage.py ready --repo O/N`, take the first, `fix.py claim N`. Refused: someone has it,
+1. **Claim.** `bug-triage/scripts/triage.py ready --repo O/N`, take the first, `fix.py claim N --by <level>:<agent>/<model>/<effort>`. An S1 or S2, a security hole or a
+   delicate file is **deep** work: hand it to an agent at that level when you run lower (`dev-flow/references/levels.md`). Refused: someone has it,
    or there is no place for it now; take the next. `paused: true`: go on from its `branch` and from the notes on the issue. **From here
    on `fix.py turn N` between one step and the next** (§When a more urgent bug arrives). A bug that was **reopened** had a fix that does
    not work: read that pull request and the comment first, and say in step 4 why it was not enough. If it carries an `answer`, the user has already decided the behaviour: follow it to the letter.
@@ -70,7 +71,7 @@ other question asked once (`bug-triage/references/unattended.md`).
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
    `--break a.patch b.patch`, two changes at least (`git diff` of each) that break the behaviour in different ways. The test must see
    them all.
-7. **Second agent.** A fresh one, given the pull request, the issue and `references/review.md`, **not your
+7. **Second agent.** A fresh one, at the **deep** level (`dev-flow/references/levels.md`) and of another coding agent where the project says so, given the pull request, the issue and `references/review.md`, **not your
    explanation**. It writes `fix.py review P --sha <commit it read> --verdict ok|rules|no`. After a `no` and its fix, the same
    agent may read again: `review.md` §A second reading. When `ready` says `kind: security`, the diff also gets the light
    review of `app-security`. So does one with a delicate name, and every one where `.github/security-review.json` exists: its

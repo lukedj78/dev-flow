@@ -238,6 +238,12 @@ class Ready(Case):
         with self.assertRaisesRegex(b.Refused, "not a commit"):
             b.record(self.root, "sprint-7", "buy", "pass", "seen", commit="deadbeef")
 
+    def test_who_tested_it(self):
+        b.record(self.root, "sprint-7", "buy", "pass", "seen", by="standard:codex/model-b/medium")
+        self.assertEqual(b.results(self.root, "sprint-7")["cases"]["buy"]["by"], "standard:codex/model-b/medium")
+        with self.assertRaisesRegex(b.Refused, "--by"):
+            b.record(self.root, "sprint-7", "buy", "pass", "seen", by="codex")
+
     def test_exploration_is_done_or_explained(self):
         for c in ("buy", "declined", "long-name"):
             b.record(self.root, "sprint-7", c, "pass", "seen")

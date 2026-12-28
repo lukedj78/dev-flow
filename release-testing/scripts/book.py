@@ -33,6 +33,7 @@ from pathlib import Path
 
 DIR = "docs/test-book"
 NAME = re.compile(r"(?!product$)[A-Za-z0-9][\w.-]*")
+BY = re.compile(r"(light|standard|deep):[\w.-]+/[\w.:/@#+\[\]=-]+/[\w-]+(,tokens=\d+)?")   # as in bug-triage/scripts/triage.py
 CASE = re.compile(r"^### +(\S+) +(?:—|–|-) +(.+?)\s*$")
 FIELD = re.compile(r"^- \*\*(Must|From|Given|Steps|Expected):\*\*\s*(.*)$")
 ITEM = re.compile(r"^- +(.+?)(?: +(?:—|–) +(.*))?$")
@@ -259,12 +260,20 @@ def ref(issue: str | None) -> str | None:
     return f"#{issue}" if issue.isdigit() else issue or None
 
 
+def signed(by: str | None) -> str | None:
+    """Which level, agent, model and effort did the work, in the form `triage.py compare` uses too."""
+    if by and not BY.fullmatch(by):
+        raise Refused(f"--by {by!r} is not level:agent/model/effort, e.g. standard:codex/<model>/medium, with `unknown` for what "
+                      "you cannot tell (dev-flow/references/levels.md)")
+    return by
+
+
 def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def record(root: Path, name: str, case_id: str, outcome: str, observed: str, issue: str | None = None,
-           evidence: str | None = None, commit: str | None = None, not_app: str | None = None) -> str:
+           evidence: str | None = None, commit: str | None = None, not_app: str | None = None, by: str | None = None) -> str:
     case = next((c for c in final(root, name) if c["id"] == case_id), None)
     if not case:
         raise Refused(f"{name} runs no case {case_id}: `book.py list {name}`")
@@ -283,14 +292,14 @@ def record(root: Path, name: str, case_id: str, outcome: str, observed: str, iss
                       "intermittent bug, and stays failed. Only if the cause was the test environment: "
                       "--was-not-the-app \"<what it was>\"")
     new = {"outcome": outcome, "observed": observed.strip(), "issue": issue, "evidence": evidence, "commit": sha,
-           "hash": case["hash"], "at": now(), "was_not_the_app": not_app}
+           "hash": case["hash"], "at": now(), "was_not_the_app": not_app, "by": signed(by)}
     data["cases"][case_id] = {k: v for k, v in new.items() if v}
     save(root, name, data)
     return f"{case_id}: {outcome}" + (f" ({issue})" if issue else "")
 
 
 def explored(root: Path, name: str, areas: str | None, issues: list, not_done: str | None,
-             commit: str | None = None, private: int = 0) -> str:
+             commit: str | None = None, private: int = 0, by: str | None = None) -> str:
     final(root, name)
     if not (areas or not_done or "").strip():
         raise Refused("say which areas were explored, or why it was not done")
@@ -298,7 +307,7 @@ def explored(root: Path, name: str, areas: str | None, issues: list, not_done: s
         clean(root)
     data = results(root, name)
     new = {"areas": areas, "issues": [ref(x) for x in issues], "private": private, "not_done": not_done,
-           "commit": commit_of(root, commit), "at": now()}
+           "commit": commit_of(root, commit), "at": now(), "by": signed(by)}
     data["explored"].append({k: v for k, v in new.items() if v})
     save(root, name, data)
     return "exploration recorded"
@@ -390,6 +399,8 @@ def main(argv=None) -> int:
     c.add_argument("--private", type=int, default=0, metavar="N", help="security reports made in private")
     c.add_argument("--not-done", metavar="WHY")
     sub.choices["new"].add_argument("--scope", choices=SCOPES)
+    for cmd in ("result", "explored"):
+        sub.choices[cmd].add_argument("--by", metavar="LEVEL:AGENT/MODEL/EFFORT", help="which level, agent, model and effort tested it")
     for cmd in ("list", "ready"):
         sub.choices[cmd].add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
@@ -412,9 +423,9 @@ def main(argv=None) -> int:
             return 1 if left else 0
         elif a.cmd == "result":
             print(record(a.root, a.name, a.case, a.outcome, a.observed, a.issue, a.evidence, a.commit,
-                         a.was_not_the_app))
+                         a.was_not_the_app, a.by))
         elif a.cmd == "explored":
-            print(explored(a.root, a.name, a.areas, a.issue, a.not_done, a.commit, a.private))
+            print(explored(a.root, a.name, a.areas, a.issue, a.not_done, a.commit, a.private, a.by))
         else:
             r = ready(a.root, a.name, a.commit)
             print(json.dumps(r, ensure_ascii=False, indent=1) if a.json else show(r))

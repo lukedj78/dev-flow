@@ -31,6 +31,16 @@ class Jobs(unittest.TestCase):
         rules.start()
         self.addCleanup(rules.stop)
 
+    def test_the_level_of_a_job_and_the_model_the_project_chose(self):
+        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
+        self.assertEqual([(x["level"], x["model"], x["effort"]) for x in jobs.show(self.root, "o/r")], [("standard", "inherit", "default")] * 2)
+        (self.root / ".workflow").mkdir()
+        row = {"standard": {"model": "model-a", "effort": "medium"}}
+        for agents, model in (({"claude": row}, "model-a"), ({"codex": row}, "inherit")):
+            (self.root / ".workflow" / "meta.json").write_text(json.dumps({"stack_config": {"work_levels": {"agents": agents}}}))
+            self.assertEqual(jobs.show(self.root, "o/r")[0]["model"], model)
+        self.assertEqual(jobs.served(self.root, "fix", "github-actions")["model"], "model-a")
+
     def record(self):
         return json.loads((self.root / jobs.RECORD).read_text())
 

@@ -87,7 +87,7 @@ def moved(b: tr.Tracker, n, step: str) -> str:
 
 
 # --- the bug --------------------------------------------------------------------------------------------------
-def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path(".")) -> dict:
+def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), by: str | None = None) -> dict:
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
         raise Refused(f"{tr.ref(n)} is not in the agents' lane: not triaged, waiting for a person, or already taken")
@@ -95,7 +95,7 @@ def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("
         raise Refused(f"{tr.ref(n)} is a hole users have, and the code is public now: its branch would show it. Tell the user, and "
                       "move it first (bug-triage/references/security.md)")
     made = turns.room(row, boards or [t], root)
-    turns.take(t, n, row.get("files") or [])
+    turns.take(t, n, row.get("files") or [], by)
     t.add(n, [t.ensure(DOING, "1d76db")])
     t.drop(n, t.any_issue(n), [tr.PAUSED])
     note = "; ".join(x for x in (made, moved(t, n, "in_progress")[2:]) if x)
@@ -497,6 +497,8 @@ def main(argv=None) -> int:
         c[name].add_argument("--repo", required=True)
         if name in ("gate", "merge"):
             c[name].add_argument("--private", type=tr.issue_id, metavar="sec:N", help="the security bug it fixes")
+    for name, who in (("claim", "who fixes it"), ("review", "who read it")):
+        c[name].add_argument("--by", type=tr.by, metavar="LEVEL:AGENT/MODEL/EFFORT", help=f"{who}: {tr.BY_FORM}")
     c["publish"].add_argument("--user-said", required=True)
     c["turn"].add_argument("--files", nargs="+", default=[])
     c["pause"].add_argument("--branch", required=True)
@@ -542,7 +544,7 @@ def main(argv=None) -> int:
         bugs = lambda: tr.holder(t.repo, meta, secret)  # noqa: E731  only the commands that read a bug need its credentials
         if a.cmd == "claim":
             b = bugs()
-            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root), ensure_ascii=False, indent=1))
+            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.by), ensure_ascii=False, indent=1))
         elif a.cmd == "turn":
             b = bugs()
             go, why = turns.turn(b, a.number, boards_of(b, meta), a.root, a.files)
@@ -583,7 +585,8 @@ def main(argv=None) -> int:
         elif a.cmd == "review" and secret:
             b, sha = bugs(), git("-C", str(a.root), "rev-parse", "HEAD").strip()
             read_at(a.sha, sha)
-            note(b, secret, {"kind": "review", "sha": sha, "verdict": a.verdict}, f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
+            note(b, secret, *tr.signed({"kind": "review", "sha": sha, "verdict": a.verdict},
+                                       f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}", by=a.by))
             if a.verdict != "no":
                 b.add(secret, [b.ensure(tr.PUBLISH, "0e8a16")])
             print(f"recorded on {secret} for {sha[:9]}" + ("" if a.verdict == "no" else ": now the user, `fix.py publish`"))
@@ -592,8 +595,8 @@ def main(argv=None) -> int:
         elif a.cmd == "review":
             pull = Pull(t, a.number)
             read_at(a.sha, pull.sha)
-            pull.say({"kind": "review", "sha": pull.sha, "verdict": a.verdict},
-                     f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
+            pull.say(*tr.signed({"kind": "review", "sha": pull.sha, "verdict": a.verdict},
+                                f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}", by=a.by))
             print(f"recorded on {pull.sha[:9]}" + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
         elif a.cmd == "gate":
             verdict, why = gate(t, a.number, bugs(), secret)

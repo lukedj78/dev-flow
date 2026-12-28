@@ -95,10 +95,10 @@ def room(row: dict, boards: list, root: Path) -> str:
                      f"{tr.ref(row['number'])} starts when one ends")
 
 
-def take(t: tr.Tracker, n, files: list) -> None:
+def take(t: tr.Tracker, n, files: list, by: str | None = None) -> None:
     """The label alone is not a lock. Of two agents that claim together, the first comment wins; the other one is told."""
     token = uuid.uuid4().hex[:12]
-    t.comment(n, record({"kind": "claim", "token": token, "files": files}, f"`{tr.DOING}`"))
+    t.comment(n, record(*tr.signed({"kind": "claim", "token": token, "files": files}, f"`{tr.DOING}`", by=by)))
     ours, claims = t.own_comments(n), []
     for c, s in ours:
         if s.get("kind") in ("paused", "dropped", "reopened"):

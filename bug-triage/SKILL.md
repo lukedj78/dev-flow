@@ -87,7 +87,7 @@ bug in the queue, `stop N`.
 7. **Lane**: is it delicate (below)? Then `--needs-person "<the question>"`. If unsure, the second agent settles it.
 8. **Kind and area**: what sort of bug and which part of the app, from `references/labels.md`. `--kind security` also starts the
    light review of `app-security`.
-9. **`apply`**, with a text of a few lines: steps that reproduce it, why this severity, the suspected cause if you saw
+9. **`apply`**, with `--by` and `--second-by` (which level, agent, model and effort really did it: `dev-flow/references/levels.md`) and a text of a few lines: steps that reproduce it, why this severity, the suspected cause if you saw
    it. Then the next one. One failure never stops the queue: say it in the summary.
 10. At the end of the queue, `tidy` closes what nobody answered in 20 days, and what was only waiting for a release that
    is now out.
@@ -133,7 +133,8 @@ It never waits for somebody to notice it. `queue` lists it, after the bugs.
 
 For an S1 or S2, a doubt on severity or lane, a duplicate, a bug that does not reproduce. It is a check only if it is
 independent: a fresh subagent (or a new session) that gets the issue number, the repository and this skill, **not your
-answer or your reasons**. It returns severity, where, delicate or not, one line of why. It tries on its own copy of the app, with
+answer or your reasons**. It is **deep** work, whatever level the triage runs at, and another coding agent may give it (levels: `dev-flow/references/levels.md`).
+It returns severity, where, delicate or not, one line of why. It tries on its own copy of the app, with
 its own database: on yours it finds what you left there. A different bug it meets goes through `file`, as a new issue.
 
 - Severities differ: the worse stands. No third opinion.

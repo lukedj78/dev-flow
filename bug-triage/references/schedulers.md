@@ -18,6 +18,7 @@ No row fits: any machine that is always on, with `cron` and the agent's command 
 - From the terminal: `/schedule`, then ask it to add the GitHub trigger *issue opened* (Claude Code 2.1.225 or later). From a cloud
   session `/schedule` is not there: use the session's own scheduling tool if it can bind the repository, otherwise give
   the user [claude.ai/code/routines](https://claude.ai/code/routines) and the values `show` printed, ready to paste.
+- Model and effort are chosen together in the task's form, from the values `show` printed. Its *Default* model takes no effort.
 - The Claude GitHub App must be on the repository, or no issue event arrives.
 - Every connector the user has is attached **by default**: remove them all. The keys `show` lists go in the cloud
   environment, which must also allow the tracker's host.
@@ -27,7 +28,8 @@ No row fits: any machine that is always on, with `cron` and the agent's command 
 ## GitHub Actions, for any agent
 
 `jobs.py workflow` writes the workflow. You give it the agent's install command, its non-interactive command, and the
-name of the secret that signs it in, all from the agent's documentation:
+name of the secret that signs it in, all from the agent's documentation. The model and effort of the job's level go in
+`--run`: `dev-flow/scripts/levels.py show` prints the options.
 
 ```bash
 python3 <skills>/bug-triage/scripts/jobs.py workflow --job triage --install "npm install -g <cli>" \

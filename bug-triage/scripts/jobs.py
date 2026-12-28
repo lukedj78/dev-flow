@@ -42,6 +42,8 @@ ALWAYS = ("triage", "fix")
 AFTER = {"security": -3, "test": -2, "live": -1, "triage": 0, "fix": 1, "board": 5}
 WHAT = {"triage": "the automatic triage", "fix": "the automatic fixes", "board": "the morning check of the board",
         "test": "the night test of the app", "security": "the nightly security review", "live": "the check of the published version"}
+# what each run is, never which model: dev-flow/references/levels.md. A run starts a deeper agent for what needs one
+LEVEL = {"triage": "standard", "fix": "standard", "board": "light", "test": "standard", "security": "deep"}
 DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 SOURCE = "https://github.com/lukedj78/dev-flow"
 PROMPTS = {
@@ -133,6 +135,16 @@ def times(r: dict, job: str) -> str:
     if any(int(a) > int(b) for a, b in re.findall(r"(\d)-(\d)", numbers)):
         raise Refused(f"--when {job}={own!r}: the week starts on Sunday in cron, so write sat,sun rather than sat-sun")
     return f"{int(got.group(2))} {','.join(str(int(x[:2])) for x in hours.split(','))} * * {numbers}"
+
+
+def served(root: Path, job: str, where: str) -> dict:
+    """The level of the job, with the model and effort this project wants for it when it has chosen them."""
+    got = (meta(root).get("stack_config") or {}).get("work_levels") or {}
+    agents = got.get("agents") or {}
+    # on GitHub Actions the place does not say which agent runs: only when the project uses a single one
+    agent = where if where in agents else next(iter(agents)) if where == "github-actions" and len(agents) == 1 else None
+    row = (agents.get(agent) or {}).get(LEVEL[job]) or {}
+    return {"level": LEVEL[job], "model": row.get("model", "inherit"), "effort": row.get("effort", "default")}
 
 
 def provider(root: Path) -> str:
@@ -249,7 +261,7 @@ def show(root: Path, repo: str) -> list:
             "cron": f"CRON_TZ={r['tz']} {cron}",
             "also_on": EVENTS.get(tracker, "issue created") if "new-issue" in wanted(r, job) else
                        AFTER_TRIAGE if "urgent" in wanted(r, job) else None,
-            "connectors": [], "environment": SECRETS.get(tracker, []),
+            "connectors": [], "environment": SECRETS.get(tracker, []), **served(root, job, r["where"]),
             "prompt": PROMPTS[job].format(repo=repo) + FALLBACK.format(source=SOURCE, skill=skill),
             "created": (r.get("created") or {}).get(job)})
     return out

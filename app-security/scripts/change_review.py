@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import statistics
 import subprocess
 import sys
@@ -269,12 +270,35 @@ def on_base(root: Path, base: str) -> bool:
     return bool(text_at(root, base, CONFIG))
 
 
+HARNESSES = ("claude", "codex", "opencode")
+BY = re.compile(r"(light|standard|deep):[\w.-]+/[\w.:/@#+\[\]=-]+/[\w-]+(,tokens=\d+)?")   # as in bug-triage/scripts/triage.py
+
+
+def served(root: Path) -> tuple[str, str, str]:
+    """What this project uses for deep work (dev-flow/references/levels.md): its agent for second opinions, or the only one
+    it has. Otherwise the names stay to be filled in, at the effort the measured times are for."""
+    try:
+        meta = json.loads((root / ".workflow" / "meta.json").read_text(encoding="utf-8"))
+        got = meta["stack_config"]["work_levels"]
+        fit = [x for x in got["agents"] if x in HARNESSES]
+        agent = got.get("second_agent") if got.get("second_agent") in fit else fit[0] if len(fit) == 1 else None
+        row = got["agents"][agent]["deep"]
+        model, effort = str(row["model"]), str(row["effort"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return f"<{'|'.join(HARNESSES)}>", "<model>", "medium"
+    return agent, "<model>" if model == "inherit" else shlex.quote(model), "medium" if effort == "default" else shlex.quote(effort)
+
+
 def runner(root: Path, out: Path, marker: str) -> str:
-    return (f"node {skill() / 'delegate' / 'run-agents.cjs'} --harness <claude|codex|opencode> --model <model> --effort medium "
+    harness, model, effort = served(root)
+    return (f"node {skill() / 'delegate' / 'run-agents.cjs'} --harness {harness} --model {model} --effort {effort} "
             f"--packets {out / 'packets'} --replies {out / 'replies'} --repo {root.resolve()} --marker '{marker}' --yes")
 
 
-def finish(root: Path, out: Path) -> int:
+def finish(root: Path, out: Path, by: str | None = None) -> int:
+    if by and not BY.fullmatch(by):
+        raise CannotRun(f"--by {by!r} is not level:agent/model/effort, e.g. deep:codex/<model>/medium, with `unknown` for what you "
+                        "cannot tell (dev-flow/references/levels.md)")
     try:
         state = json.loads((out / "state.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -298,9 +322,10 @@ def finish(root: Path, out: Path) -> int:
         (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
         CACHE.mkdir(parents=True, exist_ok=True)
         with (CACHE / "security-reviews.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"kind": state["kind"], "seconds": round(seconds), "exit": code, "head": state["head"][:8]}) + "\n")
+            f.write(json.dumps({"kind": state["kind"], "seconds": round(seconds), "exit": code, "head": state["head"][:8],
+                                **({"by": by} if by else {})}) + "\n")
     print(f"result: {said}")
-    print(f"took: {spoken(seconds)} ({round(seconds)} s)")
+    print(f"took: {spoken(seconds)} ({round(seconds)} s)" + (f", by {by}" if by else ""))
     print(f"for a public pull request, only this: {line}" if code == 0 else
           "for a public pull request: nothing yet. Even \"it found something\" tells a stranger where to look")
     print(f"details, private: {out / 'report.md'}")
@@ -344,6 +369,7 @@ def main(argv=None) -> int:
     s.add_argument("--pr", help="the pull request's number, for the announcement")
     s.add_argument("--repo", help="owner/name: writes the outcome on the commit, where `ready` reads it")
     f = sub.add_parser("finish")
+    f.add_argument("--by", metavar="LEVEL:AGENT/MODEL/EFFORT", help="which level, agent, model and effort read it")
     y, c = sub.add_parser("accept"), sub.add_parser("check")
     for x in (y, c):
         x.add_argument("--repo", required=True)
@@ -358,7 +384,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "finish":
-            return finish(a.root, a.out)
+            return finish(a.root, a.out, a.by)
         if a.cmd == "start":
             return start(a.root, a.base, a.head, a.out, a.night, a.pr, a.files, a.because, a.repo)
         if a.cmd == "accept":
