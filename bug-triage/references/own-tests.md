@@ -27,8 +27,12 @@ $own run --repo O/N --suite e2e --root ../own-tests --out /tmp/red-e2e.json --ju
     --run "env PLAYWRIGHT_JUNIT_OUTPUT_FILE=/tmp/e2e.xml npx playwright test --retries=0 --reporter=junit"
 ```
 
-`run` opens nothing. When something fails it runs everything a second time, then lists what is red in groups: *every time* or *now and
+`run` opens nothing. When something fails it runs everything again, up to five times within five minutes and never less than twice (`--runs`,
+`--minutes`), then lists what is red in groups: *every time* or *now and
 then*, by error, with the open issue that already names a test. `--seen "<part of a name>"` adds one that CI saw failing and that passes here.
+
+**Two runs are few**: a test that fails half of the times fails both once in four, and is listed as *every time*. When that is all
+the time allowed, the script says so: run one test of each group alone, ten times, before filing.
 
 1. **Find the causes.** A group is only a first guess: `expected true, got false` in three files can be three bugs, and a server
    that does not answer gives ten different errors. On a real shop one wrong line in the total turned 15 tests red with ten errors.
