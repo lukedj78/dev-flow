@@ -103,6 +103,10 @@ Fed one of those, the parser used to exit `0` with empty tokens — which shape 
 and says so**. If a user hands you a URL or a file that turns out to be a skill, the answer is not
 to parse it: it carries no design system.
 
+**A Refero Styles export is not an input either.** It is somebody else's brand in prose and tables;
+the parser exits `2` on it. Adapt it with `url-to-design-md/references/from-style.md` — before the
+wireframes, since the boards are drawn in the DESIGN.md.
+
 **Two valid input shapes — handle both:**
 
 1. **Frontmatter + body** (the canonical Google design.md spec). The parser returns a populated `frontmatter` dict; `resolved_components` is non-empty. This is the easy path — token values are already structured for you.
