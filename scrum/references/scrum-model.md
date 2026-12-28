@@ -15,6 +15,8 @@ The conventions `scrum` applies on every tracker; each adapter (`linear.md`, `ji
 workflow states, Jira's transitions, GitHub's open/closed plus `status:` labels. Blocked is a **`blocked` label**
 everywhere (`scrum.states.blocked_label`), since not every tracker has the state.
 
+Who moves an issue and when: `flow.md`.
+
 ## Sprint planning
 1. Determine the velocity target: `meta.json#scrum.velocity_target` if set, else the average completed points of the last 2-3 cycles, else ask the user for the first cycle.
 2. Pull issues from `Todo`/`Backlog` in priority order until the sum of estimates reaches the target (don't exceed by more than the smallest remaining item).

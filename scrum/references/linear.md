@@ -76,6 +76,21 @@ issues in. A sub-team takes its cycles from the parent team: turn them on there.
 **Not tested**: a run on a real workspace, which permission an API key needs for `teamUpdate` (Linear lists Read,
 Write and Admin without mapping them), and how soon the first cycle appears.
 
+## Moving and closing
+
+`flow.md` says when; here is how.
+
+- **Move**: `save_issue` with `state`, by the names in `scrum.states` (`list_issue_statuses`). A team with no *In Review*
+  status: ask once to add it (*Team settings → Issues → Statuses*); until then the issue stays In Progress.
+- **Cycles start and close by themselves**, and unfinished issues roll over to the next one. Take the report from
+  `list_cycles` and `list_issues`; there is nothing to close.
+- **The project**: `save_project` with a status of the completed category.
+- **The GitHub integration does part of this alone** once an admin has connected it (*Settings → Integrations → GitHub*):
+  by default a linked pull request moves the issue to In Progress when opened and to Done when merged, **into any
+  branch**. It is worth proposing once at Setup, because it also catches merges nobody told the agent about. In Review
+  needs a line in *Team settings → Issues → Rules → Pull request and commit automations*. Without it the agent makes
+  every move and `flow.py check` finds what was missed. (<https://linear.app/docs/github>, read 2026-12-28.)
+
 ## Idempotency
 Never create an issue whose `task_key` is already in `meta.json#tracker.issue_map`. Re-running Setup/Sync must be a no-op for already-pushed tasks. Verify by re-running and confirming `list_issues` count is unchanged.
 

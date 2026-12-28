@@ -467,6 +467,7 @@
       "skill_file": "scrum/SKILL.md",
       "references": [
         "contracts.md",
+        "flow.md",
         "github.md",
         "issue-format.md",
         "issue-standard.md",
@@ -475,6 +476,7 @@
         "scrum-model.md"
       ],
       "scripts": [
+        "flow.py",
         "github_sync.py",
         "jira_estimate.py",
         "jira_setup.py",
@@ -482,13 +484,14 @@
         "meta_io.py",
         "meta_tracker.py",
         "task_key.py",
+        "test_flow.py",
         "test_github_sync.py",
         "test_jira_estimate.py",
         "test_jira_setup.py",
         "test_linear_setup.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 122,
+      "skill_md_lines": 132,
       "bundle": "dist/scrum.skill"
     },
     {
