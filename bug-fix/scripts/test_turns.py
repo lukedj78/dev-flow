@@ -114,6 +114,42 @@ class Turns:
         self.assertEqual(turns.room(row, [self.t], self.root), "")
         self.assertFalse(self.has(low, tr.PAUSED))
 
+    def test_a_p0_nobody_has_stops_one_fix_and_not_all(self):
+        self.slots(3)
+        a, b, c = self.bug("P1"), self.bug("P2"), self.bug("P3")
+        for n in (a, b, c):
+            self.claim(n)
+        top = self.bug("P0", "S1")
+        for n in (a, b):
+            go, why = self.turn(n)
+            self.assertTrue(go)
+            self.assertIn(f"{tr.ref(top)} (P0) waits and nobody has it: {tr.ref(c)} makes room", why)
+        go, why = self.turn(c)
+        self.assertFalse(go)
+        self.assertIn("hands out the work", why)
+        self.claim(top)
+        self.assertTrue(self.turn(c)[0])
+
+    def test_a_request_to_pause_ends_with_its_reason(self):
+        self.slots(1)
+        low, high = self.bug("P3"), self.bug("P1")
+        self.claim(low)
+        self.claim(high)
+        self.assertFalse(self.turn(low)[0])
+        self.t.move(high, "done") if type(self.t) is not tr.Tracker else self.t.close(high, "completed")
+        self.assertTrue(self.turn(low)[0])
+        self.assertFalse(self.has(low, tr.PAUSED))
+
+    def test_a_pause_with_nothing_written(self):
+        n = self.bug("P2")
+        self.claim(n)
+        turns.pause(self.t, n, "cause known, nothing written", "none")
+        self.assertIsNone(next(r for r in tr.ready(self.t) if r["number"] == n)["branch"])
+        self.claim(n)
+        self.turn(n, "lib/cart.ts")
+        with self.assertRaisesRegex(tr.Refused, "declared"):
+            turns.pause(self.t, n, "x", "none")
+
     def test_almost_done_is_finished(self):
         low, top = self.bug("P3"), self.bug("P1")
         self.claim(low)

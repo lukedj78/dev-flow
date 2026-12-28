@@ -32,6 +32,12 @@ class Issues(tr.Tracker):
     def ensure(self, name, *_):
         return name
 
+    def add(self, n, names):
+        pass
+
+    def any_issue(self, n):
+        raise RuntimeError("HTTP 404")
+
     def create(self, title, key, body, bug):
         self.made.append((title, key, body))
         return len(self.made)

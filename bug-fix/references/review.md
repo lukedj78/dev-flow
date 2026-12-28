@@ -7,7 +7,7 @@ Work in a worktree of your own at the pull request's commit (`git rev-parse HEAD
 app and its database when you run it.
 
 1. **The bug.** From the issue alone, what did users see, and what should they see? The triage's comment may name a cause: read it
-   after point 3, or you will only find that one.
+   after point 3, or you will only find that one. The user's answer (the line that starts with **→**) is a rule: read that one now.
 2. **The test.** Does it describe *that*, through the behaviour and not the implementation? Read the failure recorded
    with the proof: is it the bug, or an import, a missing file, a changed snapshot? In doubt, put the old code back
    (`git checkout <base> -- <file>`) and see it yourself.
@@ -18,7 +18,8 @@ app and its database when you run it.
 5. **The callers.** Who else uses what changed, and do they still get what they expect?
 6. **The rules.** Does anyone pay, see, access, receive or keep something different after this, beyond the bug itself?
    Bringing the code back to a written rule (a document of the project, the user's answer on the issue) is not a change of rule.
-   Choosing between two rules nobody wrote is. **A rule the triage chose is not a written one**, whatever its comment says. Ask
+   Choosing between two rules nobody wrote is. The expected results of the test book are written rules too. A line that is only in an open pull
+   request counts when the user's answer is on the issue; say that it must be merged first or together. **A rule the triage chose is not a written one**, whatever its comment says. Ask
    what a document already fixes:
 
    | | |

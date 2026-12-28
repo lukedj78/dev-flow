@@ -92,7 +92,9 @@ def room(row: dict, boards: list, root: Path) -> str:
             w.ask_to_pause()
             return f"{tr.ref(w.n)} ({w.priority}) was asked to pause and make room"
     raise tr.Refused(f"{len(busy)} fixes are going on and the project runs {limit} at once (`at_once` in {CONFIG}): "
-                     f"{tr.ref(row['number'])} starts when one ends")
+                     f"{tr.ref(row['number'])} starts when one ends, and so does every other P2 and P3. " + (
+                         f"{', '.join(tr.ref(w.n) for w in done)} only miss the review or the merge: finish those first"
+                         if (done := [w for w in busy if w.closing]) else "Wait, or help one that is going on"))
 
 
 def take(t: tr.Tracker, n, files: list) -> None:
@@ -127,8 +129,15 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
         if me.asked:
             t.drop(n, me.i, [tr.PAUSED])
         return True, "almost done: finish it"
+    waiting = [r for r in tr.in_order([r for b in boards for r in tr.ready(b)])
+               if r["priority"] < me.priority and (never_waits(r, git_flow) or r["priority"] == "P1")]
+    others = [w for w in working if w.n != n and not w.asked]
     if me.asked and not me.urgent:
-        return False, "a more urgent bug needs the place. Commit, push, then `pause`"
+        held = any(me.files & w.files and w.place() < me.place() for w in others)
+        if waiting or held or len(others) >= slots(root):
+            return False, "a more urgent bug needs the place. Commit, push, then `pause`"
+        t.drop(n, me.i, [tr.PAUSED])   # who asked is done already
+        me.asked = False
     note = ""
     for w in working:
         both = me.files & w.files if w.n != n else set()
@@ -142,11 +151,16 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
         elif not w.asked:
             w.ask_to_pause()
             note = f". {what}, and was asked to pause"
-    for row in tr.in_order([r for b in boards for r in tr.ready(b)]):
-        now = never_waits(row, git_flow)
-        if row["priority"] < me.priority and (now or row["priority"] == "P1" and not me.rested) and not me.urgent:
-            return False, (f"{tr.ref(row['number'])} ({row['priority']}) waits and nobody has it. If you can start another agent, "
-                           f"have it `claim {row['number']}` and go on; if you are alone, `pause` and take it yourself")
+    if waiting and not me.urgent:
+        row = waiting[0]
+        name = f"{tr.ref(row['number'])} ({row['priority']}) waits and nobody has it"
+        # one makes room, the least urgent: an urgent bug must not stop every other fix
+        free = [w for w in [me, *others] if w.priority > row["priority"] and not (w.urgent or w.closing or w.rested)]
+        last = max(free, key=lambda w: (w.priority, w.severity, tr.age(w.n)), default=None)
+        if last and last.n == n:
+            return False, (f"{name}. If you can start another agent, have it `claim {row['number']}` and go on. If somebody else "
+                           f"hands out the work, tell them and wait for the answer. If you are alone, `pause` and take it yourself")
+        note += f". {name}" + (f": {tr.ref(last.n)} makes room for it" if last else "")
     return True, "go on" + note
 
 
@@ -155,14 +169,17 @@ def pause(t: tr.Tracker, n, text: str, branch: str) -> None:
     i = t.issue(n)
     if tr.DOING not in tr.names_of(i):
         raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`")
-    if not tr.is_private(n):   # the branch of a security fix stays on this machine
+    if branch == "none":   # nothing was written yet: the notes are all there is
+        if Work(t, i).files:
+            raise tr.Refused("files were declared for this fix: name its branch, or the work is lost")
+    elif not tr.is_private(n):   # the branch of a security fix stays on this machine
         from urllib.parse import quote
         try:
             (t.api or tr.gh_api)("GET", f"repos/{t.code}/branches/{quote(branch, safe='')}")
         except RuntimeError as e:
             raise tr.Refused(f"the branch {branch} is not on GitHub: commit and push it first, or the work is lost") from e
     w = Work(t, i)
-    t.say(n, {"kind": "paused", "branch": branch, "files": sorted(w.files)}, f"`{tr.PAUSED}` · `{branch}`\n\n{text}")
+    t.say(n, {"kind": "paused", "branch": None if branch == "none" else branch, "files": sorted(w.files)}, f"`{tr.PAUSED}`" + ("" if branch == "none" else f" · `{branch}`") + f"\n\n{text}")
     t.add(n, [t.ensure(tr.PAUSED, "e4e669")])
     t.drop(n, i, [tr.DOING])
 
