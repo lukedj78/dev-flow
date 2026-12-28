@@ -32,6 +32,9 @@ class Turns:
         self.addCleanup(d.cleanup)
         self.root = Path(d.name)
         (self.root / ".github").mkdir()
+        still = mock.patch.object(turns, "quiet", return_value=False)   # the fakes' clock does not move
+        self.quiet = still.start()
+        self.addCleanup(still.stop)
         self.slots(1)
         self.make()
 
@@ -114,12 +117,100 @@ class Turns:
         self.assertEqual(turns.room(row, [self.t], self.root), "")
         self.assertFalse(self.has(low, tr.PAUSED))
 
+    def test_a_p0_nobody_has_stops_one_fix_and_not_all(self):
+        self.slots(3)
+        a, b, c = self.bug("P1"), self.bug("P2"), self.bug("P3")
+        for n in (a, b, c):
+            self.claim(n)
+        top = self.bug("P0", "S1")
+        for n in (a, b):
+            go, why = self.turn(n)
+            self.assertTrue(go)
+            self.assertIn(f"{tr.ref(top)} (P0) waits and nobody has it: {tr.ref(c)} makes room", why)
+        go, why = self.turn(c)
+        self.assertFalse(go)
+        self.assertIn("hands out the work", why)
+        self.claim(top)
+        self.assertTrue(self.turn(c)[0])
+
+    def test_a_p1_with_a_free_place_stops_nobody(self):
+        self.slots(2)
+        low = self.bug("P2")
+        self.claim(low)
+        high = self.bug("P1")
+        go, why = self.turn(low)
+        self.assertTrue(go)
+        self.assertIn(f"{tr.ref(high)} (P1) waits and nobody has it: there is a place", why)
+        self.claim(self.bug("P3"))
+        self.assertTrue(self.turn(low)[0])   # full now: the P3 is the one that stops
+
+    def test_a_finished_fix_leaves_its_place(self):
+        self.slots(1)
+        a, b, c = self.bug("P2"), self.bug("P2"), self.bug("P2")
+        self.claim(a)
+        turns.closing(self.t, a)
+        self.claim(b)
+        turns.closing(self.t, b)
+        with self.assertRaisesRegex(tr.Refused, "finish those first"):   # two that nobody reviews are enough
+            self.claim(c)
+
+    def test_a_claim_says_what_comes_first(self):
+        self.slots(3)
+        low, high = self.bug("P3"), self.bug("P1")
+        rows = {r["number"]: r for r in tr.ready(self.t)}
+        self.assertIn(f"{tr.ref(high)} (P1) comes first", turns.room(rows[low], [self.t], self.root))
+        self.assertEqual(turns.room(rows[high], [self.t], self.root), "")
+
+    def test_a_dead_fix_makes_no_room(self):
+        self.slots(3)
+        live, dead = self.bug("P2"), self.bug("P3")
+        self.claim(live)
+        self.claim(dead)
+        self.bug("P0", "S1")
+        self.quiet.side_effect = lambda i: i["number"] == dead
+        self.assertFalse(self.turn(live)[0])
+
+    def test_only_one_stops_and_a_p0_stops_who_was_paused_before(self):
+        self.slots(3)
+        low, mid = self.bug("P3"), self.bug("P2")
+        self.claim(low)
+        self.pause(low)
+        self.claim(low)
+        self.claim(mid)
+        self.bug("P0", "S1")
+        self.t.add(mid, [self.t.ensure(tr.PAUSED)])   # asked already, over a file
+        self.assertTrue(self.turn(low)[0])
+        self.assertFalse(self.turn(mid)[0])
+        self.t.drop(mid, self.t.issue(mid), [tr.PAUSED])
+        self.assertFalse(self.turn(low)[0])
+
+    def test_a_request_to_pause_ends_with_its_reason(self):
+        self.slots(1)
+        low, high = self.bug("P3"), self.bug("P1")
+        self.claim(low)
+        self.claim(high)
+        self.assertFalse(self.turn(low)[0])
+        self.t.move(high, "done") if type(self.t) is not tr.Tracker else self.t.close(high, "completed")
+        self.assertTrue(self.turn(low)[0])
+        self.assertFalse(self.has(low, tr.PAUSED))
+
+    def test_a_pause_with_nothing_written(self):
+        n = self.bug("P2")
+        self.claim(n)
+        turns.pause(self.t, n, "cause known, nothing written", "none")
+        self.assertIsNone(next(r for r in tr.ready(self.t) if r["number"] == n)["branch"])
+        self.claim(n)
+        self.turn(n, "lib/cart.ts")
+        with self.assertRaisesRegex(tr.Refused, "or a branch"):
+            turns.pause(self.t, n, "x", "none")
+        self.pause(n)
+
     def test_almost_done_is_finished(self):
         low, top = self.bug("P3"), self.bug("P1")
         self.claim(low)
         turns.closing(self.t, low)
-        with self.assertRaisesRegex(tr.Refused, "starts when one ends"):
-            self.claim(top)
+        self.claim(top)
+        self.assertFalse(self.has(low, tr.PAUSED))
         self.assertEqual(self.turn(low), (True, "almost done: finish it"))
 
     def test_two_fixes_on_the_same_file(self):

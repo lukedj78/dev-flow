@@ -7,7 +7,7 @@ files, written in the project's language; one that holds an email address is ref
 | Step | Command |
 |---|---|
 | Report | `file --title T --body-file B --key e2e/pay.spec.ts:card` |
-| What needs a decision | `queue --limit 20`: `confirmed` (a person removed the label), `answered` (the reporter replied), `new`, `question` |
+| What needs a decision | `queue --limit 20`: `confirmed` (a person removed the label), `answered` (the reporter replied), `new`, `question`. `--mark` also puts `triage: queued` on them |
 | Decide | `apply N --severity S3 --kind data [--area cart] --evidence reproduced --where production --text-file F [--priority P2] [--second S2 [--second-priority P2]] [--needs-person "…"]`; with git-flow, instead of `--where`: `--published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]` |
 | The first reading, and the unattended triage | `scripts/guard.py`: `references/untrusted-text.md` |
 | Set aside, and the user says it may be worked on | `guard.py approve N --user-said "…"` |
@@ -17,6 +17,7 @@ files, written in the project's language; one that holds an email address is ref
 | Ask the reporter | `info N --text-file F [--outside]` |
 | Duplicate | `duplicate N --of M --text-file F [--adds-file F] --second-agrees` closes it; without the flag it is only marked |
 | Close what nobody answered, or what a release has now fixed | `tidy` |
+| Has every open issue an outcome? | `check`, at the end of a triage: exit 3 lists the ones without, and what is missing |
 | What stops a release | `blockers`: exit 3 when there is something |
 | The hotfix is published | `shipped N --commit <its merge commit>` closes the issue |
 | A question | `answer N --text-file F --source .workflow/PRD.md:41 [--user-said "…"]` (or `--source "#12" --quote "…"`), or `answer N --ask "…"` |

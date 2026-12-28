@@ -60,7 +60,8 @@ it: the documents, not the code (`rules.md`).
 | Now and then, **because the app is** (two requests at once, a double click) | a bug, and a hard one to see | by what a user would see |
 | No document says which of the two is right | the user's | `--needs-person` |
 
-- `Red since` names a merge that is not released yet: P1 whatever the severity, so that it is corrected or reverted right after the triage.
+- `Red since` names a merge that is not released yet, and the test fails every time: P1 whatever the severity, so that it is corrected or
+  reverted right after the triage. A test that fails now and then keeps the priority of its row, whatever merge it came with.
 - With git-flow `apply` still wants the two versions. When only the test is wrong: `--published <tag>:works --develop <commit>:broken`,
   because what is broken is the test, on `develop`. No hotfix for that.
 - Two causes in one issue: keep the first, `file` the other with its own tests, and say it on both.
