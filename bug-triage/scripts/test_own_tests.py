@@ -52,6 +52,18 @@ class Look(unittest.TestCase):
                       {"a:sum": "5, not 4", "a:wait": None, "a:ok": None, "a:luck": "no"})
         self.assertEqual({x["name"]: x["always"] for x in red}, {"a:sum": True, "a:wait": False, "a:luck": False})
 
+    def test_one_that_fails_twice_in_a_row_is_still_found_unstable(self):
+        runs, now = iter([{"a:luck": "no"}, {"a:luck": "no"}, {"a:luck": None}] * 2), iter([0, 100, 100, 0, 200, 200])
+        (one,) = own.look("unit", lambda: next(runs), 3, clock=lambda: 0)
+        self.assertEqual((one["always"], one["how"]), (False, "2 of 3"))
+        (one,) = own.look("unit", lambda: next(runs), 3, minutes=4, clock=lambda: next(now))   # 100 seconds for two: time for a third
+        self.assertEqual(one["how"], "2 of 3")
+
+    def test_a_slow_suite_stops_at_two(self):
+        now = iter([0, 400])
+        (one,) = own.look("e2e", lambda: {"a:x": "no"}, 5, clock=lambda: next(now))
+        self.assertEqual(one["how"], "2 of 2")
+
     def test_what_ci_saw_is_listed_even_if_it_passes_here(self):
         (one,) = self.go(*[{"a:slow page": None, "a:x": None}] * 2, seen=["slow"])
         self.assertEqual((one["always"], one["how"]), (False, "0 of 2, and seen failing in CI"))
