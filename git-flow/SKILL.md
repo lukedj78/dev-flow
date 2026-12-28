@@ -145,6 +145,8 @@ pull request first. Without dev-flow, `gitflow.py protect --apply` does it with 
   for the yes.
 - Release, hotfix, back-merge, cherry-pick, support lines, reverts: follow the matching section of
   `references/runbooks.md` to its end. A hotfix is finished when it is tagged **and** back-merged.
+- Add, commit, amend, stash, force-push, and every way back from a mistake (reset, reflog, bisect):
+  `references/everyday-git.md`. Read it before rewriting or discarding anything.
 - The model rule by rule, with what we changed from the original: `references/model.md`.
 - Production is down: roll back first (`vercel-deploy`), then cut the hotfix. The hotfix is the fast path; there is
   no faster one.
@@ -188,7 +190,8 @@ whoever merges and from wherever, also where the agent's environment may not del
 - **Short branches.** Split work that will not merge within days; hide what is unfinished behind a flag
   (`release-intelligence`). Renames and moves land first, before the others branch.
 - **Bring `develop` in for a reason** (a conflict, an API you need), not daily: Git's own guide asks for
-  "well-defined points".
+  "well-defined points". **Rebase when the branch is only yours, merge when it is shared or under review**
+  (`references/runbooks.md` §Update a feature). Into `develop` it always enters with a merge commit.
 - **Conflicts go to whoever wrote the change** (`dev-flow/references/merge-conflicts.md`).
 - **One owner per release**: one person or agent cuts it, collects the fixes, tags and back-merges. One release
   open at a time.
