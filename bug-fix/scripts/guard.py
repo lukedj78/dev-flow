@@ -54,6 +54,7 @@ WORDS = {
            "unsure": "chi l'ha letta non è sicuro", "cut": "è troppo lunga per essere letta tutta", "hidden": "contiene caratteri invisibili",
            "how": "Nessuno ha eseguito nulla. Se ci si può lavorare, chi può scrivere nel repository risponda con questa sola riga:",
            "now": "Vale per il testo com'è adesso: se cambia, si chiede di nuovo.",
+           "unseen": "Il testo contiene anche note che la pagina non mostra: si vedono con Modifica.",
            "unread": "La lettura automatica non è riuscita. Si riprova una volta.",
            "again": "Il testo è cambiato dopo la decisione. La decisione vale ancora?",
            "split": "Due agenti l'hanno giudicata in modo diverso ({}, {}). Che cosa è?"},
@@ -63,6 +64,7 @@ WORDS = {
            "unsure": "who read it is not sure", "cut": "it is too long to be read whole", "hidden": "it holds invisible characters",
            "how": "Nobody carried anything out. If it may be worked on, someone who can write to the repository answers with this line alone:",
            "now": "It counts for the text as it is now: if it changes, the question comes back.",
+           "unseen": "The text also holds notes that the page does not show: Edit shows them.",
            "unread": "The automatic reading did not work. It is tried once more.",
            "again": "The text changed after the decision. Does the decision still stand?",
            "split": "Two agents judged it differently ({}, {}). What is it?"},
@@ -214,12 +216,12 @@ def approved(t: tr.Tracker, n, dig: str) -> bool:
         return True
     if not isinstance(t, tr.Tracker) or type(t).__name__ not in ("Tracker", "Vault"):
         return False   # Jira and Linear do not say who may write to the code
-    asked = None   # the whole digest of the last question before the answer: the eight characters alone can be made to match
+    asked: dict = {}   # the last question before the answer
     for c in rows:
         if ours.get(c["id"], (None, {}))[1].get("kind") == "aside":
-            asked = ours[c["id"]][1].get("digest")
+            asked = ours[c["id"]][1]
         m, who = OK.fullmatch((c.get("body") or "").strip()), c.get("user") or {}
-        if m and asked == dig and dig.startswith(m.group(1).lower()) and who.get("type") == "User" and not c.get("performed_via_github_app") \
+        if m and asked.get("digest") == dig and m.group(1).lower() == (asked.get("code") or dig[:8]) and who.get("type") == "User" and not c.get("performed_via_github_app") \
                 and may_write(t, c):
             return True
     return False
@@ -248,8 +250,10 @@ def lang(meta: dict) -> dict:
 def set_aside(t: tr.Tracker, n, why: list, dig: str, meta: dict) -> str:
     w, i = lang(meta), t.issue(n)
     if [s.get("digest") for _, s in records(t, n) if s.get("kind") == "aside"][-1:] != [dig]:   # the last question is about this text
-        t.say(n, {"kind": "aside", "digest": dig, "why": why},
-              f"**{w['aside']}** " + "; ".join(w[x] for x in why) + f".\n\n{w['how']}\n\n```\nok {dig[:8]}\n```\n\n{w['now']}")
+        code = secrets.token_hex(4)   # new for each question: a code taken from the text could be made to fit two texts
+        unseen = f" {w['unseen']}" if any("<!--" in x for _, x in written(t, n)) else ""
+        t.say(n, {"kind": "aside", "digest": dig, "why": why, "code": code},
+              f"**{w['aside']}** " + "; ".join(w[x] for x in why) + f".{unseen}\n\n{w['how']}\n\n```\nok {code}\n```\n\n{w['now']}")
     t.add(n, [t.ensure(ASIDE, "b60205")])
     t.drop(n, i, [tr.BUSY])
     return f"{tr.ref(n)} set aside: {', '.join(why)}"
@@ -376,14 +380,18 @@ def clean(text: str, repo: str) -> str:
     if tr.EMAIL.search(text):
         raise Refused("the text holds an email address")
     values = [v for k, v in os.environ.items() if SECRET_NAME.search(k) and len(v) >= 12]
-    if SECRET.search(text) or any(v in text for v in values):
+    for f in Path().glob(".env*"):   # what this folder keeps for itself
+        if f.is_file() and not f.name.endswith((".example", ".sample", ".template")):
+            values += [v for x in f.read_text(encoding="utf-8", errors="replace").splitlines() if (k := x.partition("="))[1]
+                       and SECRET_NAME.search(k[0]) and len(v := k[2].strip().strip("\"'")) >= 12]
+    if SECRET.search(text) or any(carries(text, v) for v in values):
         raise Refused("the text holds something shaped like a secret: nothing is written")
     text = re.sub(r"!+(?=\s*\[)", "", text)
     text = re.sub(r"<(?=/?[a-z!])", "&lt;", text, flags=re.I)
     ours = re.compile(r"https://github\.com/" + re.escape(repo) + r"(?![\w.-])[\w./#?=&%-]*", re.I)
     text = re.sub(r"(?:https?:|[\\/]{2}|\bwww\.)[^\s)>\"']+", lambda m: m.group() if ours.fullmatch(m.group().rstrip("`*_,;:]")) and not re.search(r"/(?:\.|%2e){1,2}(?:[/?#]|$|%2f)", m.group(), re.I) else "‹link›", text, flags=re.I)
     # a link that starts from this page can end in anybody's repository
-    text = re.sub(r"(\]\(\s*<?|^[ >]*\[[^\]\n]+\]:\s*<?)(?!https://github\.com/|#|‹link›)[^\s)>]+", r"\1‹link›", text, flags=re.M)
+    text = re.sub(r"(\]\(\s*<?|^[ \t>*+\d.)-]*\[[^\]\n]+\]:\s*<?)(?!https://github\.com/|#|‹link›)[^\s)>]+", r"\1‹link›", text, flags=re.M)
     return re.sub(r"(?<![a-z\d])@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
 
 

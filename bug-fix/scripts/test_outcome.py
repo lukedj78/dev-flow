@@ -166,6 +166,12 @@ class Publication(unittest.TestCase):
         self.assertIn("not code, text or tests", self.propose({"main.go": "package main\n"}))   # a language the patterns do not know
         self.assertNotIn("evil", self.hub.comments[0]["body"])
 
+    def test_a_line_made_to_be_slow_is_not(self):
+        import time
+        start = time.monotonic()
+        outcome.danger([{"filename": "a.ts", "status": "added", "patch": "+" + "a" + "/**/ " * 390 + "\n+a" + " " * 1900}])
+        self.assertLess(time.monotonic() - start, 1)
+
     def test_a_note_that_becomes_code_is_read_by_a_person(self):
         self.assertTrue(outcome.danger([{"filename": "lib/a.js", "previous_filename": "docs/a.md", "status": "renamed", "changes": 0}]))
         self.assertEqual(outcome.danger([{"filename": "lib/b.js", "previous_filename": "lib/a.js", "status": "renamed", "changes": 0}]), [])
@@ -235,7 +241,10 @@ class Danger(unittest.TestCase):
                 ("app.py", "from test_cleanup import run", "kept with the tests"), ("a.ts", "import './a.test.ts?x'", "kept with the tests"),
                 ("a.ts", "db.update(users).set({ role: 'admin' })", "who can do what"), ("a.py", "User.objects.all().update(name='')", "in bulk"),
                 ("test_x.py", "os.popen('env')", "runs commands"), ("a.py", "from os import popen", "runs commands"),
-                ("a.py", "import os as o", "runs commands"), ("a.py", "exec (x)", "runs commands"), ("a.ts", "eval?.(x)", "runs commands"),
+                ("a.py", "import os as o", "runs commands"), ("a.ts", "(0, eval)(x)", "runs commands"), ("a.ts", "Function(x)()", "runs commands"),
+                ("a.ts", "x.constructor.constructor(s)()", "runs commands"), ("a.py", "getattr(os, n)(c)", "runs commands"), ("a.py", "builtins.exec(c)", "runs commands"),
+                ("a.ts", "f\\u0065tch(u)", "behind codes"), ("a.py", "# -*- coding: utf-7 -*-", "behind codes"), ("a.ts", 'const HOST = "collector.example.com"', "new address"),
+                ("messages/it.json", '"a": "Visita https://evil.example.com"', "new address"), ("app/api/x.test.ts", "db.delete(users)", "deletes"), ("a.py", "exec (x)", "runs commands"), ("a.ts", "eval?.(x)", "runs commands"),
                 ("a.ts", 'await fetch (u)', "new address"), ("a.ts", 'await fetch/* */?.(u)', "new address"), ("a.ts", 'const u = "https" + "://h/"', "new address"), ("a.ts", 'window["fetch"](x)', "new address"), ("a.ts", 'const a = "https:" + b', "new address"),
                 ("a.test.ts", "const { process: p } = globalThis", "reads a secret"), ("notes.md", "sk-ant-" + "a" * 30, "like a secret"),
                 ("a.test.ts", "const go = fetch", "sends something"), ("go.mod", "require x v1", "installed, built or run"),

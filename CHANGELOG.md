@@ -17,6 +17,7 @@ What a bump means here:
   - Unattended runs stop when the environment reaches a live database or payment key.
   - **Behaviour that changes:** a fix with nobody there ends at a pull request and never merges, and runs only on GitHub Actions, where the agent has no token. The unattended triage judges by reading the code and no longer reproduces. Workflows made before are to be generated again (`--read` is new).
   - What stays open, agent by agent, and the trial's numbers: `bug-triage/references/untrusted-text.md`. **The generated workflows have not run on GitHub yet.**
+  - Closed after the last two reviews: code hidden behind escapes or indirect calls, a host name without `https:`, an app file named like a test, a line that kept the check busy for hours, a secret of the project's `.env` in a comment. The `ok` code is now new for each question: an `ok` asked for before this change still counts.
 
 ### Fixed
 - **What the first full round of the tester showed**, on 60 cases of a real shop.

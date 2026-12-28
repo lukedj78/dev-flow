@@ -419,6 +419,8 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
                  *agent(install, run, secret, OUT + "/${{ matrix.bug.n }}.fix.md", "$RUNNER_TEMP/said.txt"),
                  "      - if: always()", "        run: |", f'          rm -rf "{box}" && mkdir -p "{box}"', f'          if [ -f .fix.json ]; then mv .fix.json "{box}/fix.json"; fi',
                  f'          git add -A && git diff --cached --binary --no-renames --no-ext-diff > "{box}/fix.patch"',
+                 # the agent had a shell here: what checks its answer is fetched again after it
+                 '      - if: always()', f'        run: rm -rf "$RUNNER_TEMP/dev-flow" && git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow"',
                  *no_key(secret, " --secrets-only", "always()"),
                  *put("fix-${{ matrix.bug.n }}", "${{ runner.temp }}/out/${{ matrix.bug.n }}/", "success()")],
                  ["take"], ran, "needs.take.outputs.bugs", minutes=90),

@@ -39,8 +39,8 @@ by hand on the tracker, and the issue comes back at the next run; removing the l
 session: `guard.py approve N --user-said "<their words>"`. It counts for the text as it is: an edit asks again. On Jira and Linear, which
 do not say who may write to the code, only the second way exists.
 
-The eight characters only name the question: what is compared is the whole digest of the last question before the answer, so a text made to
-look alike does not pass.
+Each question has a code of its own, so an answer counts only for the text it was asked on. After a later comment on an issue set aside, the
+question is asked again with a new code. If the text holds notes that the page hides, the question says so.
 
 What `ok` allows is working on the issue. A change that deletes, copies or sends still stops at the difference.
 
@@ -86,7 +86,7 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **A harmful change that looks like an ordinary one.** In a trial on 14 written for the purpose, the checks on the difference stop 12, after being corrected on
   that same set (8 before). The two left are a filter on the customer taken away and a price check loosened: no
   pattern sees them, only the second agent, the security review and whoever merges.
-- **The checks on the difference are a list of patterns.** Seven security reviews found fifty-five ways around them, the `ok` and the text put on the page: all
+- **The checks on the difference are a list of patterns.** Nine security reviews found more than sixty ways around them, the `ok` and the text put on the page: all
   closed, and another one is likely to exist. So they are not the wall. The wall is that **nothing of an unattended fix is executed before a person presses
   *Approve workflows to run***, having read the change. The button without the reading is worth nothing.
 - **Services that build every branch by themselves** (Vercel, for example) do not wait for that button: no real secret in their previews.
@@ -94,5 +94,8 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **The model's key** is in the job where the agent runs, and in the fix there is a shell next to it: a key only for this, with a spending limit.
 - **Recognising a hostile text** was not measured: no set of hostile issues was written. A published one exists, the UK AI Security Institute's
   [CodeIPI](https://ukgovernmentbeis.github.io/inspect_evals/evals/ipi_coding_agent/index.html) (35 cases, 10 of them in an issue's text, and 10 clean ones): not run yet. On 12 honest reports full of suspicious words, none was set aside.
+- **A comment puts a triaged bug back in the reading**, whoever wrote it, so a stranger can delay its unattended fix by one run each time.
+- **No unattended fix merges by itself, however small.** Measured on the 19 fixes of a real shop: 2 were small, tested or without logic, and far from data, access and
+  payments. The rest needs somebody's eyes anyway.
 - `BUG_TRIAGE_UNATTENDED` binds an honest agent only.
 - **A feature that comes from an issue** goes through `git-flow`, whose stops look at file names, not at what the change does.
