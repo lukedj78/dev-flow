@@ -7,7 +7,7 @@
 <sub>The poster above is the interactive map (dark/light): [`docs/dev-flow-skill-map.html`](./docs/dev-flow-skill-map.html)</sub>
 
 > **A filesystem contract for agent-driven SDLC.**
-> One folder (`.workflow/`), one state file (`meta.json`), and **64 skills (20 core + 20 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
+> One folder (`.workflow/`), one state file (`meta.json`), and **65 skills (21 core + 20 web + 2 agent + 16 mobile + 4 monorepo + 2 refactor)** that read/write it. The contract is the product — the skills are durable, replaceable consumers.
 >
 > **v1.0.0** — install as a Claude Code plugin: `/plugin marketplace add lukedj78/dev-flow` then `/plugin install dev-flow@dev-flow`. Other runtimes (Codex · Copilot · Gemini · Cursor) use [`install.sh`](#1-install-the-skills). See the [CHANGELOG](./CHANGELOG.md).
 >
@@ -151,7 +151,7 @@ The `dist/` folder contains packaged `.skill` archives. Drag them into your Clau
 
 ```bash
 ls ~/.claude/skills/ | wc -l
-# Should print 64. Restart Claude Code if you don't see them in /skills.
+# Should print 65. Restart Claude Code if you don't see them in /skills.
 ```
 
 The **core happy-path** skills (the web flow most projects start with):
@@ -167,6 +167,7 @@ The **core happy-path** skills (the web flow most projects start with):
 | `scrum` | Run a project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub: sprints, estimates, planning, velocity; the tracker as source of truth |
 | `bug-triage` | Every bug found by a person or a test agent, from report to decision: one issue each, severity, priority, a second agent on doubts and serious bugs, the user only for the delicate ones |
 | `bug-fix` | The next triaged bug to a merged pull request without a person: red-green proof, a second agent, a gate in code; the user only for business rules, large logic and releases |
+| `release-testing` | The QA step: a written test book per sprint and per release, carried out by an agent that uses the app as a customer would and did not write the code; it then explores freely. What fails goes to `bug-triage`; a failed must-pass case keeps the version from being ready |
 | `compliance-audit` | GDPR + EU AI Act audit of an existing project (11-point risk register) + safe auto-remediation; flags legal decisions. Horizontal; proposed as a pre-deploy gate |
 | `app-security` | Can this code be attacked? Four levels: a scan and a review before shipping; a light review, by itself, on pull requests that touch sign-in, personal data or payments, and at night on what landed; a full audit by many agents, or Strix attacking a disposable copy, only on request and after a yes to the cost. Every one says when it starts, when it ends and how long it took. The fifth pre-deploy gate |
 | `app-verification` | A manual, written once into the project (`.claude/skills/verify-<app>/`), for proving features on the real app: launch until usable, a doctor check, the real selectors, what counts as proof, cleanup of only what the run started; one feature file per PRD story, seeded from the wireframe inventory. Proven live once; a maintain pass keeps it true |
@@ -972,6 +973,13 @@ The step between `design_extracted` and the scaffold, on every project with a UI
 **Output**: one pull request per bug, with the cause, a test recorded as failing without the fix and passing with it, and a second agent's verdict; merged when the gate allows, otherwise open with the reason.
 
 **How it works**: `scripts/fix.py prove` puts the old code back under the new test and wants it red, with the words that show the bug: a build that fails is not a proof. Where there is no code to take out, the app is broken on purpose and the test must notice. A second agent reads the diff without the author's explanation. `gate` then answers with who acts next: `merge`, `fix`, `review` or `user`. The user gets business rules, logic over the project's limit (120 lines by default), changes to the checks or the tests, and releases. Two agents that fail bring the user one question, not a workaround.
+
+### `release-testing` — the test book, and the agent that carries it out
+
+**Input**: the acceptance criteria of a sprint's issues, the PRD's stories, the bugs fixed since the last version, and an app that can be started (`app-verification`'s manual). With or without `.workflow/`; any tracker.
+**Output**: `docs/test-book/`: `product.md` (the whole application, critical paths marked), one book per sprint and per release, and the results, each tied to the commit it was seen on. Bugs filed through `bug-triage`, without a severity.
+
+**How it works**: three levels. An issue is closed when its criteria were checked; a sprint runs its own cases and the critical paths; a release runs everything again. The book is drafted before the code, from the requirements, and brought up to date before it is run by an agent that did not write the code. `scripts/book.py ready` answers for the version: not tested, tested on other code, blocked, and failed then passed with nothing changed are all a no. It does not replace automated tests: a case run every time is proposed to `write-tests`.
 
 ### `registry-intake` — third-party registry components: allowlisted, reviewed, pinned, enforced
 

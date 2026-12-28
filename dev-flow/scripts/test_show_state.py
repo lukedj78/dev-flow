@@ -630,6 +630,20 @@ class CiSpeed(unittest.TestCase):
             self.assertIn("ci-speed", rows["deployed"], topology)
 
 
+class TestBook(unittest.TestCase):
+    """From the first sprint a project with no test book gets a note, until there is one."""
+
+    def test_noted_from_tasks_split_until_a_book_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIsNone(ss.test_book_line({"phase": "prd_drafted"}, root))
+            for phase in ("tasks_split", "feature_complete", "deployed"):
+                self.assertIn("release-testing", ss.test_book_line({"phase": phase}, root))
+            (root / "docs" / "test-book").mkdir(parents=True)
+            (root / "docs" / "test-book" / "product.md").write_text("x")
+            self.assertIsNone(ss.test_book_line({"phase": "deployed"}, root))
+
+
 class Observability(unittest.TestCase):
     """Before the first production deploy a web app with no error tracking gets a note — never a block."""
 

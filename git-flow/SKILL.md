@@ -205,6 +205,13 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
 - `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate.
 - A project that wants a yes for each merge: `"merges": "user"` in `config.json`.
 
+### After the merge, look at `develop`
+
+The checks run again on `develop`, where two pull requests that were green apart can be red together. Whoever merged reads them. Red
+because of that merge: fix it or revert it at once, before anything else goes in, with no issue. A revert is an ordinary pull request
+(`git revert -m 1 <merge commit>`), with the same checks. Red for another reason, or green only at the second try: one issue per cause,
+never one per test, by `bug-triage/references/own-tests.md` where that skill is installed.
+
 ### After the merge, the branch goes
 
 Part of the merge, not a clean-up for later: whoever merges deletes the branch right away. Its commits are in the target

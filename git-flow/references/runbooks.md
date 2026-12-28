@@ -24,7 +24,8 @@ prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
    - Corretto: il totale non si aggiornava dopo aver tolto un articolo.
    - Problema noto: su schermi molto piccoli il filtro copre il titolo.
    ```
-5. Test the release's preview. Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
+5. Test the release's preview: `book.py ready 1.2.0` lists the must-pass cases to run again on this code
+   (`release-testing`). Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
    moving meanwhile.
 6. Ask again for serious bugs, because days may have passed: `bug-triage`'s `triage.py blockers --repo <owner/name>` at exit 0. One found
    only on `develop`, in work that is not in this release, is named to the user and does not hold it. With the user's go-ahead (the yes to the proposal, if nothing they approved changed since), PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
@@ -84,7 +85,10 @@ git merge origin/develop && git push                                            
 1. `git switch -c hotfix/1.2.1 --no-track origin/main`.
 2. If the fix is already on `develop` (the triage says so: `fixed_in_develop`), take it with [cherry-pick](#cherry-pick). Otherwise write it here, with the
    test that fails without it. Only the fix: no clean-up, no dependency bump.
-3. Bump the patch version and write its section in `CHANGELOG.md`. PR → `main`; GitHub publishes `v1.2.1` by itself, as in Release step 7.
+3. Bump the patch version and write its section in `CHANGELOG.md`. An agent that did not write the fix tries it on the running
+   app before it ships: the bug's case and the critical paths, not the whole book (`release-testing`, `book.py ready 1.2.1`
+   at exit 0). Production is down and the rollback did not help: only the user may skip it, and it is done right after.
+   PR → `main`; GitHub publishes `v1.2.1` by itself, as in Release step 7.
 4. [Back-merge](#back-merge): into the open release if there is one, else into `develop`. Then delete `hotfix/1.2.1`, if it is still there.
 
 Two hotfixes at once: whichever merges second must first bring `main` in (`git merge origin/main` on its own branch)

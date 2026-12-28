@@ -144,12 +144,15 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
     fork = git("merge-base", base, "HEAD").strip()
     top = git("rev-parse", "--show-toplevel").strip()
     changed = [line.split("\t") for line in git("diff", "--no-renames", "--name-status", fork, "HEAD").splitlines()]
-    missing = [x for x in tests if not any(p == x for _, p in changed)]
+    # a test that was already red before the fix proves it as it is: it still has to fail on the old code, below
+    was_there = [x for x in tests if TEST.search(x) and not breaks and Path(top, x).is_file()]
+    missing = [x for x in tests if x not in was_there and not any(p == x for _, p in changed)]
     if missing:
-        raise Refused(f"not changed by this branch: {', '.join(missing)}. The proof is a test this fix adds or changes")
+        raise Refused(f"not changed by this branch: {', '.join(missing)}. The proof is a test this fix adds or changes, or one "
+                      "that was already red")
     source = [(s, p) for s, p in changed if p not in tests and not TEST.search(p)]
     logic = [p for _, p in source if not PLAIN.search(p)]
-    lines_of = {x.strip().strip("\"'") for _, p in changed if TEST.search(p) or p in tests if Path(top, p).is_file()
+    lines_of = {x.strip().strip("\"'") for p in {*tests, *(p for _, p in changed if TEST.search(p))} if Path(top, p).is_file()
                 for x in Path(top, p).read_text(encoding="utf-8", errors="replace").splitlines()}
     if breaks and logic:
         raise Refused(f"there is a fix to take out ({', '.join(logic)}): prove it without --break")

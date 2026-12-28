@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "generated_by": "scripts/build_skills_registry.py",
-  "skill_count": 64,
+  "skill_count": 65,
   "families": {
     "core": [
       "app-security",
@@ -21,6 +21,7 @@
       "project-infra-setup",
       "registry-intake",
       "release-intelligence",
+      "release-testing",
       "scrum",
       "spec-review",
       "wireframe-canvas"
@@ -128,7 +129,7 @@
         "test_verify_map.py",
         "verify_map.py"
       ],
-      "skill_md_lines": 198,
+      "skill_md_lines": 200,
       "bundle": "dist/app-verification.skill"
     },
     {
@@ -150,7 +151,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 159,
+      "skill_md_lines": 162,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -163,6 +164,7 @@
         "github.md",
         "labels.md",
         "other-trackers.md",
+        "own-tests.md",
         "production-check.md",
         "rules.md",
         "schedulers.md",
@@ -173,14 +175,16 @@
       "scripts": [
         "jobs.py",
         "live.py",
+        "own_tests.py",
         "test_jobs.py",
         "test_live.py",
+        "test_own_tests.py",
         "test_trackers.py",
         "test_triage.py",
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 202,
+      "skill_md_lines": 207,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -302,7 +306,7 @@
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 344,
+      "skill_md_lines": 345,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -360,7 +364,7 @@
         "gitflow.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 266,
+      "skill_md_lines": 273,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -472,6 +476,24 @@
       ],
       "skill_md_lines": 217,
       "bundle": "dist/release-intelligence.skill"
+    },
+    {
+      "name": "release-testing",
+      "family": "core",
+      "role": "operative",
+      "description": "Give a project its QA: a written test book for every sprint and every release (cases with steps and expected result), carried out by a testing agent that uses the running app as a customer would and is not the one that wrote the code. The book starts with the sprint, from the acceptance criteria, gr...",
+      "skill_file": "release-testing/SKILL.md",
+      "references": [
+        "cases.md",
+        "tester.md",
+        "unattended.md"
+      ],
+      "scripts": [
+        "book.py",
+        "test_book.py"
+      ],
+      "skill_md_lines": 138,
+      "bundle": "dist/release-testing.skill"
     },
     {
       "name": "scrum",
