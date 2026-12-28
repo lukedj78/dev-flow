@@ -1,6 +1,7 @@
 # Everyday Git, and undoing without losing work
 
-The commands around the flow. Every recipe here was run on a scratch repository on 2026-12-28 (Git 2.43).
+The commands around the flow. The recipes that move, rewrite or recover commits were run on a scratch repository on
+2026-12-28 (Git 2.43).
 
 **What decides everything: who else has the commit.** On your own topic branch, before review, history is yours to tidy.
 Once a commit is on `main`, `develop`, `release/`, `support/` or `hotfix/`, or someone else has it, it is never rewritten:
