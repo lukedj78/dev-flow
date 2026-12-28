@@ -212,6 +212,22 @@ class Shortcuts(Repo):
             self.assertIn(word, text)
 
 
+    def test_audit_sees_a_direct_push_to_develop_after_the_setup(self) -> None:
+        self.branch("chore/git-flow", "develop")
+        (self.r / gf.CONFIG).parent.mkdir(parents=True)
+        self.commit(gf.CONFIG, "{}")
+        self.g("push", "-q", "origin", "chore/git-flow")
+        self.merge("chore/git-flow", "develop")
+        self.branch("feature/a", "develop", "a.txt")
+        self.merge("feature/a", "develop")
+        self.assertEqual(gf.audit(CFG, self.r), [])
+        self.g("switch", "-q", "--detach", "origin/develop")
+        self.commit("direct.txt", "x")
+        self.g("push", "-q", "origin", "HEAD:refs/heads/develop")
+        self.g("fetch", "-q")
+        self.assertIn("pushed directly", " ".join(gf.audit(CFG, self.r)))
+
+
 class Hooks(Repo):
     def why(self, command: str) -> list[str]:
         return gf.hook_reasons({"tool_name": "Bash", "cwd": str(self.r), "tool_input": {"command": command}}, CFG)
@@ -223,6 +239,8 @@ class Hooks(Repo):
                   "git push --all", "cd app && git push origin main", "git push --no-verify origin feature/x",
                   "git commit --no-verify -m x", "git commit -anm x", "git -c core.hooksPath=/dev/null push",
                   "git config core.hooksPath /tmp", "gh pr merge 3 --admin --merge", "gh pr merge 3 --squash",
+                  "gh pr merge 3 --merge", "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge",
+                  "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=squash -f sha=abc",
                   "gh api -X DELETE repos/o/r/rulesets/4", "gh api repos/o/r/git/refs -f ref=refs/heads/main",
                   "bash -c 'git push origin main'", "FOO=1 git push origin main", "echo $(git push origin main)",
                   "gh repo edit --default-branch main", "rm .github/workflows/git-flow.yml",
@@ -252,7 +270,8 @@ class Hooks(Repo):
         self.g("switch", "-q", "-c", "feature/x")
         for c in ("git push -u origin feature/x", "git push", "git push --force-with-lease origin feature/x",
                   "git commit -m 'never git push origin main; use a branch (always)'", "git commit --amend",
-                  "git fetch origin main", "git switch -c hotfix/1.1.1 origin/main", "gh pr merge 3 --merge",
+                  "git fetch origin main", "git switch -c hotfix/1.1.1 origin/main", "gh pr merge 3 --merge --match-head-commit abc",
+                  "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge -f sha=abc", "gh api repos/o/r/pulls/3/merge",
                   "gh pr create --base develop", "gh api repos/o/r/rulesets", "git push origin v1.2.0",
                   "git push origin release/1.2.0", "git push --delete origin release/1.2.0",
                   "git config core.hooksPath .githooks", "cat .github/workflows/git-flow.yml", "ls | grep main"):
@@ -304,12 +323,14 @@ class Server(unittest.TestCase):
                 change(live)
                 self.assertTrue(gf.compare(gf.rulesets(CFG), live))
 
-    def agent(self, cfg: dict, merged: dict | None = None, default: str = "main", change=None) -> tuple[int, list]:
+    def agent(self, cfg: dict, merged: dict | None = None, default: str = "main", change=None,
+              private: bool = True, ran: str | None = "failure") -> tuple[int, list]:
         """`protect --apply --agent` against an in-memory GitHub: the exit code and the writes."""
         live = {} if change is None else {i: r for i, r in enumerate(copy.deepcopy(gf.rulesets(cfg)))}
         if change:
             change(live)
-        repo, writes = {"default_branch": default}, []
+        repo, writes = {"default_branch": default, "private": private}, []
+        flow = (Path(gf.__file__).resolve().parent.parent / "assets" / "git-flow.yml").read_text()
 
         def gh(path: str, method: str = "GET", body: dict | None = None):
             tail = path[len("repos/o/r"):]
@@ -322,9 +343,13 @@ class Server(unittest.TestCase):
                 return None
             if tail == "":
                 return repo
+            if "/actions/workflows/" in tail:
+                return {"workflow_runs": [{"event": "pull_request", "conclusion": ran}] if ran else []}
             if tail.startswith("/contents/"):
                 if merged is None:
                     raise gf.CannotCheck("404")
+                if tail.startswith(f"/contents/{gf.WORKFLOW}"):
+                    return {"content": base64.b64encode(flow.encode()).decode()}
                 return {"content": base64.b64encode(json.dumps(merged).encode()).decode()}
             if tail.startswith("/rulesets?"):
                 return [{"name": r["name"], "id": i} for i, r in live.items()]
@@ -342,6 +367,12 @@ class Server(unittest.TestCase):
         code, writes = self.agent(cfg, cfg, default="develop", change=lambda live: live.pop(1))
         self.assertEqual((code, [m for m, _ in writes].count("POST"), ("PATCH", "") in writes), (0, 1, False))
 
+    def test_a_check_that_cannot_start_is_never_required(self) -> None:
+        cfg = {**CFG, "protections": "agent"}
+        self.assertEqual(self.agent(cfg, cfg, ran="startup_failure"), (1, []))
+        code, writes = self.agent(cfg, cfg, ran=None)  # private, not run yet: applied, and said to be unproven
+        self.assertEqual((code, len(writes)), (1, 6))
+
     def test_without_the_access_the_user_gets_whole_commands(self) -> None:
         cfg = {**CFG, "protections": "agent"}
 
@@ -350,6 +381,7 @@ class Server(unittest.TestCase):
         err = io.StringIO()
         with mock.patch.object(gf, "load_config", lambda _: cfg), mock.patch.object(gf, "git", lambda *a, **k: "."), \
                 mock.patch.object(gf, "agent_refusals", lambda *_: []), mock.patch.object(gf, "gh", denied), \
+                mock.patch.object(gf, "unpassable", lambda *_: []), \
                 contextlib.redirect_stderr(err):
             self.assertEqual(gf.main(["protect", "--repo", "o/shop", "--apply", "--agent"]), 2)
         for part in ("default_branch=develop", "gh repo clone o/shop", "protect --repo o/shop --apply"):
@@ -360,11 +392,46 @@ class Server(unittest.TestCase):
         body = '{"message": "Upgrade to GitHub Pro or make this repository public to enable this feature."}'
         with mock.patch.object(gf, "load_config", lambda _: cfg), mock.patch.object(gf, "git", lambda *a, **k: "."), \
                 mock.patch.object(gf, "agent_refusals", lambda *_: []), \
+                mock.patch.object(gf, "unpassable", lambda *_: []), \
                 mock.patch.object(gf.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, body, "403")), \
                 contextlib.redirect_stderr(err):
             self.assertEqual(gf.main(["protect", "--repo", "o/r", "--apply", "--agent"]), 2)
         self.assertIn("CONVENTION", err.getvalue())
         self.assertNotIn("gh repo clone", err.getvalue())  # the user's commands would fail the same way
+
+    def test_enforceable_tells_a_public_a_paid_and_a_free_private_repository_apart(self) -> None:
+        def ask(private: bool, plan: bool) -> int:
+            def gh(path: str, *_: object):
+                if "rulesets" in path and not plan:
+                    raise gf.NotOnThisPlan("CONVENTION")
+                return [] if "rulesets" in path else {"private": private}
+            with mock.patch.object(gf, "gh", gh), contextlib.redirect_stdout(io.StringIO()):
+                return gf.main(["enforceable", "--repo", "o/r"])
+        self.assertEqual((ask(False, False), ask(True, True), ask(True, False)), (0, 0, 1))
+
+    def test_ready_is_a_yes_only_with_every_required_check_green(self) -> None:
+        cfg = {**CFG, "required_checks": ["ci"]}
+
+        def run(i: int, name: str, conclusion: str | None = "success", app: int = gf.ACTIONS_APP_ID) -> dict:
+            return {"id": i, "name": name, "conclusion": conclusion, "status": "in_progress", "app": {"id": app}}
+
+        def ask(*runs: dict, base: str = "develop", **pr: object) -> list[str]:
+            def gh(path: str):
+                if "/pulls/" in path:
+                    return {"state": "open", "base": {"ref": base}, "head": {"sha": "a" * 40}, **pr}
+                return {"total_count": len(runs), "check_runs": list(runs)}
+            with mock.patch.object(gf, "gh", gh):
+                return gf.ready("o/r", 3, cfg)[0]
+        gate, ci = run(1, "git-flow (develop)"), run(2, "ci")
+        self.assertEqual(ask(gate, ci), [])
+        self.assertEqual(ask(gate, run(1, "ci", "failure"), run(5, "ci")), [])  # the latest run counts
+        self.assertEqual(ask(run(1, "git-flow (release)"), ci, base="release/1.2.0"), [])
+        for name, got in {"no gate": ask(ci), "red": ask(gate, run(2, "ci", "failure")), "running": ask(gate, run(2, "ci", None)),
+                          "red after green": ask(gate, ci, run(9, "ci", "failure")), "skipped": ask(gate, run(2, "ci", "skipped")),
+                          "posted by another app": ask(gate, run(2, "ci", app=7)), "draft": ask(gate, ci, draft=True),
+                          "green for develop, base main": ask(gate, ci, base="main")}.items():
+            with self.subTest(name):
+                self.assertTrue(got)
 
     def test_an_agent_never_loosens_or_goes_past_the_yes(self) -> None:
         cfg = {**CFG, "protections": "agent"}

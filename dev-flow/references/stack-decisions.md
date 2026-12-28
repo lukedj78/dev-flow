@@ -74,8 +74,11 @@ releases, store releases, client acceptance before going live, more than one ver
 agents working at once. **Free** for a web app published at every merge, a prototype, a solo project: the author of
 git-flow gives the same advice (`git-flow/references/model.md`).
 
-**Private repository on a free GitHub plan**: GitHub enforces nothing there (`git-flow/references/enforcement.md`
-§Which plan). Say it in the description of both Git flow options before the user chooses: the rules would be a convention.
+**Assume the repository is private** unless the project says otherwise. There GitHub enforces the rules only on a paid
+plan (`git-flow/references/enforcement.md` §Which plan). When the repository exists, `gitflow.py enforceable` tells;
+otherwise assume the free plan. Then offer **one** Git flow option, with this in its description: "GitHub non blocca:
+restano i controlli, gli hook e gli agenti che non uniscono senza verde", and record `--protections agent`: what is left to
+turn on is free and the agent's. Never propose a paid plan. The two options above are for a repository GitHub can enforce.
 
 Between the two Git flow options, put the first ahead when the agents already work with the user's own GitHub account
 (they are admins anyway), the second when agents have an identity without admin rights, which is the safer setup.

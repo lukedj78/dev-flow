@@ -38,7 +38,12 @@ install nothing; GitHub flow is the habit to suggest, with `main` protected (`do
 
 ## Step 2 — Set it up
 
-Read `references/enforcement.md` first: it says what each layer stops and what it cannot.
+Read `references/enforcement.md` first: it says what each layer stops and what it cannot. Then find out whether GitHub
+can enforce the rules here, and tell the user before any work. Expect the answer to be no: a private repository on the free plan is the normal case.
+
+```bash
+python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   # 0 yes, 1 no (a convention), 2 unknown
+```
 
 1. Ask who can approve a pull request. Agents that open pull requests as the user leave nobody else to approve
    them: recommend a separate identity for the agents, without admin rights. Only if the user declines, `--approvals 0`.
@@ -80,14 +85,25 @@ Read `references/enforcement.md` first: it says what each layer stops and what i
 
 Done when `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**.
 
-**Private repository on a free plan: GitHub cannot enforce any of this** (`references/enforcement.md` §Which plan).
-Check it at step 1, before the work: `gh api repos/<owner/name> --jq .private`, and the plan from the user if it is
-private. `protect` says it too. Then make `develop` the default branch all the same (the gate runs from there), skip the
-rulesets and tell the user once, in plain words: "le regole ci sono e i controlli diventano rossi, ma GitHub non blocca
-nulla: valgono solo se le rispettiamo". Name the two ways to have them enforced, a paid plan or a public repository, and
-leave the choice to them; never make a repository public for this. Record it with
-`dev-flow/scripts/git_flow.py unavailable <root> --why "private repository, free plan"`. From then on, look at the checks
-yourself before every merge, because nothing else will stop it.
+### The normal case: a private repository on the free plan
+
+`enforceable` exits 1: GitHub enforces nothing, and the free safeguards do the work. Do everything above except the rulesets: `develop` still
+becomes the default branch, because the gate runs from there. Then:
+
+1. Tell the user once, plainly, what still protects the branches and what does not: "I controlli partono su ogni pull
+   request e diventano rossi, gli hook fermano i push diretti da questo computer e gli agenti non uniscono senza controlli
+   verdi. Ma GitHub non blocca nulla: chi unisce a mano, o salta gli hook, passa; il
+   controllo di ogni giorno lo segnala dopo." Do not propose a paid plan or a public repository; if the user asks how to
+   have real blocks, `references/enforcement.md` §Which plan.
+2. Record it: `dev-flow/scripts/git_flow.py unavailable <root> --why "private repository, free plan"`. `show_state.py`
+   then repeats it, and nobody asks again.
+3. **No agent merges without `gitflow.py ready --repo <owner/name> --pr <n>` at exit 0.** It asks GitHub whether the gate
+   and every required check are green on the last commit. Missing, running or skipped is a no, for the user's hurry too. The
+   agent hook refuses a merge that does not carry the commit `ready` checked.
+4. Enable the `pre-push` hook in every clone (`git config core.hooksPath .githooks`; husky does it by itself), the
+   user's included: give them the line.
+5. Prove the gate runs: a throwaway pull request from a `feature/` branch to `main` turns red. Close it.
+6. If the plan changes, run `enforceable` again and finish step 6.
 
 ## Work
 
@@ -100,6 +116,7 @@ yourself before every merge, because nothing else will stop it.
 | After every merge into `main` | `develop`, or the open release | the same | `backmerge/X.Y.Z` |
 | Patch an old version | its tag | `support/X.Y` | `hotfix/X.Y.Z` |
 
+- Before every merge: `gitflow.py ready --repo <owner/name> --pr <n>`, and merge with the command it prints.
 - A task: `git fetch origin && git switch -c feature/x --no-track origin/develop`, small commits, pull request with
   `--base develop`, merged with a merge commit, branch deleted.
 - Release, hotfix, back-merge, cherry-pick, support lines, reverts: follow the matching section of

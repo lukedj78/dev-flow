@@ -8,6 +8,8 @@
     audit             what the gate cannot see: untagged releases, missing back-merges, stale branches
     protect           print the GitHub rulesets; --apply creates or updates them (an agent adds --agent, and only
                       where the project's config says the user gave it that step)
+    enforceable       before the setup: can GitHub enforce rules on this repository at all? (works anywhere)
+    ready             may this pull request be merged? The only stop left where GitHub cannot enforce the rules
     verify            read the rulesets back from GitHub and say whether the flow is really enforced
 
 Exit codes: 0 allowed / clean, 1 refused / findings, 2 usage or could-not-check (also "block" for a hook).
@@ -243,6 +245,12 @@ def audit(cfg: dict, cwd: Path | None = None, now: float | None = None) -> list[
     if lost:
         out.append(f"back-merge missing: {len(lost)} commit(s) on {cfg['main']} are in neither {cfg['develop']} nor "
                    f"an open release ({show(lost, cwd)})")
+    began = git("log", "--diff-filter=A", "--format=%H", dev, "--", CONFIG, cwd=cwd).split()
+    if began:  # only merge commits enter develop; where GitHub enforces nothing, this is how a direct push shows
+        direct = revs("--first-parent", "--no-merges", dev, f"^{began[-1]}", cwd=cwd)
+        if direct:
+            out.append(f"{cfg['develop']}: {len(direct)} commit(s) that no pull request merged as the flow asks: pushed "
+                       f"directly, squashed or rebased ({show(direct, cwd)})")
     if len(releases) > 1:
         out.append(f"{len(releases)} releases open at once ({', '.join(sorted(releases))}): finish one first")
     now = now or dt.datetime.now(dt.timezone.utc).timestamp()
@@ -359,11 +367,18 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
                     no.append("--admin merges past the rules. Wait for the checks and the review.")
                 if {"--squash", "-s", "--rebase", "-r"} & set(args):
                     no.append("merge with --merge: a squash or rebase breaks the ancestry the back-merge relies on.")
+                if "--disable-auto" not in args and not any(x.startswith("--match-head-commit") for x in args):
+                    no.append(f"ask first: python3 {SCRIPT} ready --repo <owner/name> --pr <n>. It checks that "
+                              "everything is green and prints the merge command to use.")
             write = any(re.fullmatch(r"(-X|--method)=?(POST|PUT|PATCH|DELETE)?", a, re.I) or
                         re.fullmatch(r"-X(POST|PUT|PATCH|DELETE)", a, re.I) or
                         a in ("-f", "-F", "--field", "--raw-field", "--input") for a in args)
             if args[:1] == ["api"] and write and re.search(r"/rulesets|/protection|/git/refs|/merges\b", text):
                 no.append("the rules and the refs are not changed through the API by an agent.")
+            if args[:1] == ["api"] and write and re.search(r"/pulls/[^/ ]+/merge\b", text) and not (
+                    re.search(r"\bsha=\w", text) and "merge_method=merge" in text):
+                no.append(f"ask first: python3 {SCRIPT} ready --repo <owner/name> --pr <n>, then merge with "
+                          "-f merge_method=merge -f sha=<the commit it checked>.")
             if args[:2] == ["repo", "edit"]:
                 no.append("repository settings are the user's to change.")
         elif w[0].endswith("gitflow.py") or any(a.endswith("gitflow.py") for a in args[:2]):
@@ -418,10 +433,9 @@ def gh(path: str, method: str = "GET", body: dict | None = None):
     except FileNotFoundError:
         raise CannotCheck("the gh CLI is not installed") from None
     if r.returncode and re.search(r"upgrade to github|make this repository public", r.stdout + r.stderr, re.I):
-        raise NotOnThisPlan("GitHub enforces rules on a private repository only with a paid plan (Pro, Team or "
-                            "Enterprise Cloud); on the free one, only on public repositories. Here git-flow is a "
-                            "CONVENTION: the checks still run and turn red, but GitHub blocks no push and no merge. "
-                            "Tell the user.")
+        raise NotOnThisPlan("private repository on the free plan: GitHub does not enforce rules here, so git-flow is a "
+                            "CONVENTION. The checks run and turn red, the hooks and `ready` stop the agents, the audit "
+                            "reports what slipped through; GitHub blocks no push and no merge. Tell the user.")
     if r.returncode:
         raise CannotCheck(f"gh api {method} {path}: {(r.stderr or r.stdout).strip()[:300]}")
     return json.loads(r.stdout) if r.stdout.strip() else None
@@ -479,7 +493,73 @@ def verify(repo: str, cfg: dict) -> list[str]:
                    f"at the wrong base and 'Closes #n' does nothing on {cfg['develop']}")
     if info.get("allow_merge_commit") is False:
         out.append("merge commits are disabled in the repository settings: nothing could be merged")
+    state = gate_state(repo)
+    if state != "ran":
+        out.append("the gate has not run on a pull request yet: open the throwaway one, then verify again"
+                   if state == "never" else "GitHub does not start the gate, so its required check never reports and "
+                   "every pull request is stuck: fix the workflow")
     return out
+
+
+def enforceable(repo: str) -> str:
+    """Raises NotOnThisPlan when GitHub has no rules for this repository."""
+    if not gh(f"repos/{repo}").get("private"):
+        return "public repository: GitHub enforces the rules on every plan"
+    gh(f"repos/{repo}/rulesets?per_page=1")
+    return "private repository, and GitHub offers it rulesets: `verify` after `protect --apply` is the proof"
+
+
+def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
+    """(reasons not to merge, the commit they were checked on). A check that is missing or running is a reason."""
+    pr = gh(f"repos/{repo}/pulls/{number}")
+    base, sha, no = pr["base"]["ref"], pr["head"]["sha"], []
+    if pr.get("state") != "open" or pr.get("draft"):
+        no.append(f"#{number} is not an open pull request ready for review.")
+    k = kind(base, cfg)
+    if k not in ("main", "develop", "release", "support"):
+        return no, sha  # a stacked pull request: it is judged when it reaches a long-lived branch
+    runs = gh(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
+    if runs["total_count"] > len(runs["check_runs"]):
+        raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")
+    last: dict[str, dict] = {}
+    for r in sorted(runs["check_runs"], key=lambda r: r["id"]):
+        if (r.get("app") or {}).get("id") == ACTIONS_APP_ID:
+            last[r["name"]] = r
+    for name in [f"git-flow ({base if k in ('main', 'develop') else k})", *cfg.get("required_checks", [])]:
+        got = last.get(name)
+        state = "missing" if got is None else got.get("conclusion") or got.get("status")
+        if state != "success":
+            no.append(f"'{name}' is {state} on {sha[:7]}.")
+    return no, sha
+
+
+def gate_state(repo: str) -> str:
+    """What the gate last did on a pull request: "ran", "never", or "blocked" (GitHub refused to start it)."""
+    try:
+        runs = gh(f"repos/{repo}/actions/workflows/{Path(WORKFLOW).name}/runs?per_page=50")["workflow_runs"]
+    except CannotCheck:
+        return "never"  # not on the default branch yet, or not visible: either way nobody saw it run
+    for r in runs:
+        if str(r.get("event", "")).startswith("pull_request") and r.get("conclusion"):
+            if r["conclusion"] == "startup_failure":
+                return "blocked"
+            if r["conclusion"] in ("success", "failure"):
+                return "ran"
+    return "never"
+
+
+def unpassable(repo: str, cfg: dict) -> list[str]:
+    """A required check that can never report blocks every pull request, right ones included."""
+    state = gate_state(repo)
+    why = ("GitHub does not start the gate on this repository (Actions → git-flow, and Settings → Actions → Policies → "
+           "Policy insights)")
+    if state == "never" and not gh(f"repos/{repo}").get("private"):
+        flow = gh(f"repos/{repo}/contents/{WORKFLOW}?ref={cfg['develop']}")
+        if re.search(r"^\s*pull_request_target:", base64.b64decode(flow["content"]).decode(), re.M):
+            state, why = "blocked", ("the gate uses pull_request_target, which GitHub blocks by default on public "
+                                     "repositories since 2026-12-02")
+    return [f"{why}: requiring it would block every pull request. Ask the user how to fix the workflow first."] \
+        if state == "blocked" else []
 
 
 def agent_refusals(repo: str, cfg: dict) -> list[str]:
@@ -555,6 +635,8 @@ def agents_block(cfg: dict) -> str:
 - A fix needed on another line is moved with `git cherry-pick -x`, never by merging `{d}` down.
 - A refusal from the gate, a hook or GitHub is answered by fixing the branch. No `--no-verify`, no `--admin`, no
   edit to `{PROJECT_DIR}/`, the workflow, the hooks or the rulesets: if a rule looks wrong, stop and ask the user.
+- Before merging any pull request: `python3 {SCRIPT} ready --repo <owner/name> --pr <n>`, and merge only when it
+  exits 0, with the command it prints. Where GitHub enforces nothing, this is what stops a bad merge.
 - Turning the rulesets on: {"an agent may, only with `" + SCRIPT + " protect --repo <owner/name> --apply --agent`" if cfg.get("protections") == "agent" else "the user does it"}.
 
 Procedures: the `git-flow` skill. The rules as code: `{SCRIPT}`.
@@ -682,6 +764,10 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--same-repo", choices=["true", "false"], default="true")
     for name in ("pre-push", "hook", "audit"):
         sub.add_parser(name).add_argument("rest", nargs="*")
+    sub.add_parser("enforceable").add_argument("--repo", required=True, help="owner/name")
+    m = sub.add_parser("ready")
+    m.add_argument("--repo", required=True, help="owner/name")
+    m.add_argument("--pr", required=True, type=int)
     for name in ("protect", "verify"):
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True, help="owner/name")
@@ -697,6 +783,13 @@ def main(argv: list[str] | None = None) -> int:
             for n in setup(a.root, cfg, a.owners, Path(__file__).resolve().parent.parent / "assets"):
                 print(f"• {n}")
             return 0
+        if a.cmd == "enforceable":
+            try:
+                print(f"✓ {enforceable(a.repo)}")
+                return 0
+            except NotOnThisPlan as e:
+                print(f"✗ {e}")
+                return 1
         root = Path(__file__).resolve().parents[2]
         if not (root / CONFIG).is_file():
             root = Path(git("rev-parse", "--show-toplevel"))
@@ -713,14 +806,16 @@ def main(argv: list[str] | None = None) -> int:
             return 2 if no else 0
         if a.cmd == "audit":
             return report(audit(cfg), "releases tagged, back-merges done, no stale branch")
+        if a.cmd == "ready":
+            no, sha = ready(a.repo, a.pr, cfg)
+            return report(no, f"gh pr merge {a.pr} --repo {a.repo} --merge --match-head-commit {sha}")
         if a.cmd == "protect":
             if not a.apply:
                 print(json.dumps(rulesets(cfg), indent=2))
                 return 0
-            if a.agent:
-                no = agent_refusals(a.repo, cfg)
-                if no:
-                    return report(no, "")
+            no = (agent_refusals(a.repo, cfg) if a.agent else []) or unpassable(a.repo, cfg)
+            if no:
+                return report(no, "")
             try:
                 moved = default_branch(a.repo, cfg) if a.agent else None
                 if moved:

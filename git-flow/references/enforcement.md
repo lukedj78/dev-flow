@@ -35,8 +35,16 @@ From [GitHub's documentation](https://docs.github.com/en/repositories/configurin
 | Free (personal account or organization) | enforced | **not available: a convention** |
 | Pro, Team, Enterprise Cloud | enforced | enforced |
 
-A convention means: the gate and the audit still run and turn red, the local hooks still refuse, `AGENTS.md` still says
-the rules; but a direct push, or a merge with a red check, goes through. A repository that becomes private on a free plan
+`gitflow.py enforceable` asks GitHub. When the answer is no, this is what is left:
+
+| Still there | Holds against | Does not hold against |
+|---|---|---|
+| the gate and the project's CI, red or green on every pull request | not noticing | someone who merges anyway |
+| `gitflow.py ready`, which every agent runs before a merge | agents that follow `AGENTS.md` | an agent or a person that skips it |
+| the agent hook and `pre-push` | direct pushes from a clone that has them, merges without `ready` | another clone, the GitHub website |
+| the daily audit, red with a mail from GitHub | a direct push, a squash, a forgotten tag or back-merge staying hidden | the mistake itself: it speaks afterwards. A pull request merged while red is not in it |
+
+A repository that becomes private on a free plan
 falls into this case: run `verify` after such a change.
 
 ## The user's yes: what an agent may then do
@@ -50,7 +58,8 @@ With `"protections": "agent"` the user has said yes once, for this repository. T
 | apply them again after a reviewed change that tightens them, or when one is missing | loosen a live rule, even if the merged file says so |
 | run `verify` and record it | delete a ruleset, add a bypass, or switch back on what a person switched off |
 
-`protect --apply --agent` checks all of this on GitHub before the first write. The agent hook lets only that form
+`protect --apply --agent` checks all of this on GitHub before the first write. With or without `--agent`, `protect` refuses
+to require a gate that GitHub does not start, because no pull request could then be merged. The agent hook lets only that form
 through; without the user's yes it refuses every `--apply`. The yes does not cover merges, releases or tags.
 
 It is a guard against mistakes, not a wall: an agent that can apply rulesets has admin rights, and could change them

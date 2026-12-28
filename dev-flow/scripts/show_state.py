@@ -373,8 +373,8 @@ def git_line(meta: dict, root: Path) -> str | None:
     if p.get("verified_at"):
         state = f"GitHub enforced it on {str(p['verified_at'])[:10]}; gitflow.py verify --repo <owner/name> says whether it still does"
     elif p.get("unavailable"):
-        state = (f"a CONVENTION, GitHub blocks nothing here ({(p['unavailable'] or {}).get('why')}): read the checks before "
-                 "every merge; when the plan or the visibility changes, git-flow §Step 2.6")
+        state = (f"a CONVENTION, GitHub blocks nothing here ({(p['unavailable'] or {}).get('why')}): merge only "
+                 "when gitflow.py ready --pr <n> exits 0; when the plan or the visibility changes, git-flow §Step 2.6")
     elif p.get("by") == "agent":
         state = ("protections NOT confirmed on GitHub: the user gave you this step, so do it without asking — git-flow "
                  "§Step 2.6")
