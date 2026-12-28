@@ -83,5 +83,5 @@ Answer: right, except the discount field → #44
 - The preview needs a login nobody has → test account in the setup. proposed
 ```
 
-It is the record of what was asked: a sprint with a *Review* is never asked about twice. The project's sprint page shows it
-(`sprint-page.md`): keep the two headings, *Review* and *Retrospective* or their Italian names.
+It is the record of what was asked: a sprint with a *Review* is never asked about twice. The project's page shows it
+(`project-page.md`): keep the two headings, *Review* and *Retrospective* or their Italian names, and never name an open security problem.

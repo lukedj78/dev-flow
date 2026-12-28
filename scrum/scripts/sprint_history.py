@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """sprint_history.py — how much work was left in each sprint, day by day, read from the tracker's own history. A library:
-sprint_page.py draws it.
+project_page.py draws it.
 
 Nothing here is estimated. GitHub (issue events) and Jira (the changelog) record every time an issue entered or left a
 sprint, was closed, reopened or re-estimated: the current state is read, then undone change by change back to each day.
 Linear keeps the daily totals of a cycle itself. Where a history is not there, the sprint has no `days` and `notes` says so.
 
 Each sprint: name, start, end, state (closed, active), committed (the work in it at the end of its first day), done,
-carried, unestimated, and days [{date, left, scope}], one for each day that has passed. Days are UTC. Reads only.
-Stdlib only.
+carried, unestimated, and days [{date, left, scope}], one for each day that has passed. Days are UTC.
+
+Beside them, what the same reading gives of today: `items`, every issue (key, title, url, state open, done or dropped, step,
+sprint, points, labels), and `calendar`, every sprint with its dates, the future ones too. Reads only. Stdlib only.
 """
 from __future__ import annotations
 
@@ -90,13 +92,23 @@ def measure(issues: list[dict], sprint: dict, now: datetime, by_points: bool) ->
             "unestimated": sum(1 for s in last.values() if s["points"] is None), "days": days}
 
 
+def place(name: str, start: date | None, end: date | None, closed: bool, now: datetime) -> dict:
+    state = "closed" if closed else "active" if start and start <= now.date() else "future"
+    return {"name": name, "start": start and start.isoformat(), "end": end and end.isoformat(), "state": state}
+
+
+def unit_of(held: list[dict]) -> str:
+    """Points when at least half of the issues have an estimate, else issues."""
+    return "points" if held and 2 * sum(i["points"] is not None for i in held) >= len(held) else "issues"
+
+
 def replay(issues: list[dict], sprints: list[dict], now: datetime) -> dict:
     """Every sprint already started, oldest first; points when most of their issues have an estimate, else issues."""
     sprints = sorted((s for s in sprints if s["start"] <= now.date()), key=lambda s: (s["start"], s["end"]))[-SHOWN:]
     ids = {s["id"] for s in sprints}
     held = [i for i in issues if i["sprint"] in ids]
-    by_points = bool(held) and 2 * sum(i["points"] is not None for i in held) >= len(held)
-    return {"unit": "points" if by_points else "issues", "sprints": [measure(issues, s, now, by_points) for s in sprints]}
+    unit = unit_of(held)
+    return {"unit": unit, "sprints": [measure(issues, s, now, unit == "points") for s in sprints]}
 
 
 # GitHub: a sprint is a milestone, an estimate is a label
@@ -113,18 +125,19 @@ def github(board, weeks: int, now: datetime) -> dict:
     notes = []
     sprints = []
     titles = {}
+    calendar = []
     for m in board.pages("/milestones?state=all"):
         titles[m["title"]] = m["number"]
+        due = date.fromisoformat(m["due_on"][:10]) if m.get("due_on") else None
+        calendar.append(place(m["title"], due and due - timedelta(days=7 * weeks - 1), due, m["state"] == "closed", now))
         if not m.get("due_on"):
             continue
         end = date.fromisoformat(m["due_on"][:10])
         sprints.append({"id": m["number"], "name": m["title"], "end": end, "start": end - timedelta(days=7 * weeks - 1),
                         "closed": moment(m["closed_at"]) if m["state"] == "closed" and m.get("closed_at") else None})
     started = sorted((s for s in sprints if s["start"] <= now.date()), key=lambda s: s["start"])[-SHOWN:]
-    if not started:
-        return {"unit": "points", "sprints": [], "notes": notes}
-    since = datetime.combine(started[0]["start"], datetime.min.time(), UTC)
-    issues = {}
+    since = datetime.combine(started[0]["start"], datetime.min.time(), UTC) if started else now
+    issues, items = {}, []
     for i in board.pages("/issues?state=all", EVENT_PAGES):
         if i.get("pull_request"):
             continue
@@ -133,6 +146,14 @@ def github(board, weeks: int, now: datetime) -> dict:
             "key": str(i["number"]), "created": moment(i["created_at"]), "sprint": (i.get("milestone") or {}).get("number"),
             "state": "open" if i["state"] == "open" else "dropped" if dropped else "done",
             "points": points_of([x["name"] for x in i["labels"]]), "changes": []}
+        names = [x["name"] for x in i["labels"]]
+        low = {x.lower() for x in names}
+        items.append({"key": f"#{i['number']}", "title": i.get("title", ""), "url": i.get("html_url", ""), "labels": names,
+                      "state": issues[i["number"]]["state"], "sprint": (i.get("milestone") or {}).get("title"),
+                      "points": issues[i["number"]]["points"], "step": "in_review" if "status: in review" in low else
+                      "in_progress" if low & {"status: in progress", "fix: in progress"} else "todo"})
+    if not started:
+        return {"unit": unit_of(items), "sprints": [], "notes": notes, "items": items, "calendar": calendar}
     whole = False
     unknown = set()
     for page in range(1, EVENT_PAGES + 1):
@@ -170,40 +191,58 @@ def github(board, weeks: int, now: datetime) -> dict:
         for s in out["sprints"]:
             if s["state"] == "closed":
                 s["days"] = []
-    return {**out, "notes": notes}
+    return {**out, "notes": notes, "items": items, "calendar": calendar}
 
 
 # Linear: the cycle has its own daily totals
 
 LINEAR = """query Sprints($id: String!) { team(id: $id) { issueEstimationType
   cycles(first: 50) { nodes { number name startsAt endsAt completedAt scopeHistory completedScopeHistory } } } }"""
+LINEAR_ISSUES = """query Issues($where: IssueFilter, $after: String) { issues(filter: $where, first: 100, after: $after) {
+  nodes { identifier title url estimate state { name type } cycle { number name } labels { nodes { name } } }
+  pageInfo { hasNextPage endCursor } } }"""
 
 
-def linear(call, team_id: str, now: datetime) -> dict:
+def linear(call, team_id: str, now: datetime, project_id: str | None = None, review: str = "In Review") -> dict:
     """`call(query, variables)` returns GraphQL's `data`. The totals are the whole team's, whatever the project."""
     team = call(LINEAR, {"id": team_id}).get("team")
     if not team:
         raise NoHistory("no such team on Linear, or the key cannot see it")
-    sprints = []
+    sprints, calendar, items = [], [], []
+    called = lambda c: c.get("name") or f"Cycle {c['number']:g}"  # noqa: E731
+    where, after = {"team": {"id": {"eq": team_id}}, **({"project": {"id": {"eq": project_id}}} if project_id else {})}, None
+    while True:
+        got = call(LINEAR_ISSUES, {"where": where, "after": after})["issues"]
+        for i in got["nodes"]:
+            kind = i["state"]["type"]
+            items.append({"key": i["identifier"], "title": i["title"], "url": i["url"], "points": i.get("estimate"),
+                          "labels": [x["name"] for x in i["labels"]["nodes"]], "sprint": called(i["cycle"]) if i.get("cycle") else None,
+                          "state": "done" if kind == "completed" else "dropped" if kind in ("canceled", "duplicate") else "open",
+                          "step": "in_review" if i["state"]["name"].lower() == review.lower() else
+                          "in_progress" if kind == "started" else "todo"})
+        after = got["pageInfo"]["endCursor"]
+        if not got["pageInfo"]["hasNextPage"]:
+            break
     for c in sorted(team["cycles"]["nodes"], key=lambda c: c["startsAt"]):
         start, end = moment(c["startsAt"]), moment(c["endsAt"])
+        calendar.append(place(called(c), start.date(), (end - timedelta(seconds=1)).date(), bool(c.get("completedAt")), now))
         if start > now:
             continue
         scope, done = c["scopeHistory"], c["completedScopeHistory"]
         days = [{"date": (start.date() + timedelta(days=n)).isoformat(), "scope": s, "left": s - d}
                 for n, (s, d) in enumerate(zip(scope, done))]
         over = bool(c.get("completedAt"))
-        sprints.append({"name": c.get("name") or f"Cycle {c['number']:g}", "start": start.date().isoformat(),
+        sprints.append({"name": called(c), "start": start.date().isoformat(),
                         "end": (end - timedelta(seconds=1)).date().isoformat(), "state": "closed" if over else "active",
                         "committed": scope[0] if scope else 0, "done": done[-1] if done else 0,
                         "carried": days[-1]["left"] if over and days else 0, "unestimated": 0, "days": days})
     return {"unit": "issues" if team["issueEstimationType"] == "notUsed" else "points", "sprints": sprints[-SHOWN:],
-            "notes": [{"code": "whole_team"}]}
+            "notes": [{"code": "whole_team"}], "items": items, "calendar": calendar}
 
 
 # Jira: every issue's changelog
 
-def jira(get, post, project_key: str, board_id: str, now: datetime) -> dict:
+def jira(get, post, project_key: str, board_id: str, now: datetime, base: str = "", review: str = "In Review") -> dict:
     """`get(path)` and `post(path, body)` return parsed JSON, or raise NoHistory."""
     def paged(path: str, limit: int = 100) -> list:
         out: list = []
@@ -215,15 +254,16 @@ def jira(get, post, project_key: str, board_id: str, now: datetime) -> dict:
                 break
         return out
 
-    sprints = []
-    for s in paged(f"/rest/agile/1.0/board/{board_id}/sprint?state=active,closed"):
-        if s.get("startDate") and s.get("endDate"):
+    sprints, calendar, items = [], [], []
+    for s in paged(f"/rest/agile/1.0/board/{board_id}/sprint?state=active,closed,future"):
+        dated = [moment(s[k]).date() if s.get(k) else None for k in ("startDate", "endDate")]
+        calendar.append({**place(s["name"], *dated, s["state"] == "closed", now), "state": s["state"]})
+        if s["state"] != "future" and s.get("startDate") and s.get("endDate"):
             done = moment(s["completeDate"]) if s["state"] == "closed" and s.get("completeDate") else None
             sprints.append({"id": str(s["id"]), "name": s["name"], "start": moment(s["startDate"]).date(),
                             "end": moment(s["endDate"]).date(), "closed": done})
     sprints = sorted(sprints, key=lambda s: s["start"])[-SHOWN:]
-    if not sprints:
-        return {"unit": "points", "sprints": [], "notes": []}
+    since = sprints[0]["start"] if sprints else now.date()
     field = ((get(f"/rest/agile/1.0/board/{board_id}/configuration").get("estimation") or {}).get("field") or {}).get("fieldId")
     sprint_field = next((f["id"] for f in get("/rest/api/3/field")
                          if (f.get("schema") or {}).get("custom") == "com.pyxis.greenhopper.jira:gh-sprint"), None)
@@ -239,8 +279,8 @@ def jira(get, post, project_key: str, board_id: str, now: datetime) -> dict:
     def number(value) -> float | None:
         return float(value) if value not in (None, "") else None
 
-    fields = ["created", "status", "issuetype", sprint_field] + ([field] if field else [])
-    body = {"jql": f'project = "{project_key}" AND updated >= "{sprints[0]["start"].isoformat()}"', "fields": fields,
+    fields = ["created", "status", "issuetype", "summary", "labels", sprint_field] + ([field] if field else [])
+    body = {"jql": f'project = "{project_key}" AND (statusCategory != Done OR updated >= "{since.isoformat()}")', "fields": fields,
             "maxResults": 100}
     issues = []
     while True:
@@ -250,6 +290,15 @@ def jira(get, post, project_key: str, board_id: str, now: datetime) -> dict:
             if (f.get("issuetype") or {}).get("subtask"):
                 continue   # it lives in its parent's sprint, and the parent carries the estimate
             changes = []
+            held = f.get(sprint_field) or []
+            state = "done" if str(f["status"]["id"]) in finished else "open"
+            points = number(f.get(field)) if field else None
+            bug = ["bug"] if ((f.get("issuetype") or {}).get("name") or "").lower() == "bug" else []
+            items.append({"key": i["key"], "title": f.get("summary") or "", "url": f"{base}/browse/{i['key']}", "points": points,
+                          "labels": (f.get("labels") or []) + bug, "state": state,
+                          "sprint": max(held, key=lambda s: s["id"]).get("name") if held else None,
+                          "step": "in_review" if (f["status"].get("name") or "").lower() == review.lower() else
+                          "in_progress" if (f["status"].get("statusCategory") or {}).get("key") == "indeterminate" else "todo"})
             for h in paged(f"/rest/api/3/issue/{i['key']}/changelog"):
                 for x in h["items"]:
                     row = {"at": moment(h["created"])}
@@ -260,12 +309,10 @@ def jira(get, post, project_key: str, board_id: str, now: datetime) -> dict:
                                         "to": "done" if x.get("to") in finished else "open"})
                     elif field and x.get("fieldId") == field:
                         changes.append({**row, "what": "points", "from": number(x.get("fromString")), "to": number(x.get("toString"))})
-            held = f.get(sprint_field) or []
             issues.append({"key": i["key"], "created": moment(f["created"]), "changes": sorted(changes, key=lambda c: c["at"], reverse=True),
                            "sprint": str(max(held, key=lambda s: s["id"])["id"]) if held else None,
-                           "state": "done" if str(f["status"]["id"]) in finished else "open",
-                           "points": number(f.get(field)) if field else None})
+                           "state": state, "points": points})
         if not got.get("nextPageToken"):
             break
         body["nextPageToken"] = got["nextPageToken"]
-    return {**replay(issues, sprints, now), "notes": []}
+    return {**replay(issues, sprints, now), "notes": [], "items": items, "calendar": calendar}

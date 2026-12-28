@@ -1,4 +1,4 @@
-"""Tests for sprint_history.py and sprint_page.py, against in-memory trackers."""
+"""Tests for sprint_history.py and project_page.py, against in-memory trackers."""
 
 from __future__ import annotations
 
@@ -14,8 +14,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import project_page as p  # noqa: E402
+import project_state as st  # noqa: E402
 import sprint_history as h  # noqa: E402
-import sprint_page as p  # noqa: E402
 
 
 def at(text):
@@ -115,8 +116,18 @@ class History(unittest.TestCase):
     def test_linear_uses_the_cycles_own_totals(self):
         cycle = {"number": 3, "name": None, "startsAt": "2026-06-15T00:00:00.000Z", "endsAt": "2026-06-29T00:00:00.000Z",
                  "completedAt": None, "scopeHistory": [10, 12], "completedScopeHistory": [0, 4]}
-        call = lambda q, v: {"team": {"issueEstimationType": "fibonacci", "cycles": {"nodes": [cycle]}}}  # noqa: E731
-        s = h.linear(call, "t", at("2026-06-16T12:00:00"))["sprints"][0]
+        issue = {"identifier": "LUC-1", "title": "T", "url": "https://linear.app/x", "estimate": 3, "labels": {"nodes": [{"name": "Bug"}]},
+                 "state": {"name": "In Review", "type": "started"}, "cycle": {"number": 3, "name": None}}
+
+        def call(query, v):
+            if "Issues" in query:
+                self.assertEqual(v["where"]["project"], {"id": {"eq": "p"}})
+                return {"issues": {"nodes": [issue], "pageInfo": {"hasNextPage": False, "endCursor": None}}}
+            return {"team": {"issueEstimationType": "fibonacci", "cycles": {"nodes": [cycle]}}}
+        out = h.linear(call, "t", at("2026-06-16T12:00:00"), "p")
+        s, i = out["sprints"][0], out["items"][0]
+        self.assertEqual((i["key"], i["step"], i["sprint"], i["state"]), ("LUC-1", "in_review", "Cycle 3", "open"))
+        self.assertEqual(out["calendar"][0]["state"], "active")
         self.assertEqual((s["name"], s["end"], s["committed"], s["done"]), ("Cycle 3", "2026-06-28", 10, 4))
         self.assertEqual([d["left"] for d in s["days"]], [10, 8])
 
@@ -141,9 +152,12 @@ class History(unittest.TestCase):
                 {"created": "2026-06-16T10:00:00.000Z", "items": [{"fieldId": "status", "from": "1", "to": "3"}]}]}
 
         def post(path, body):
-            return {"issues": [{"key": "SHOP-1", "fields": {"created": "2026-05-30T08:00:00.000Z", "status": {"id": "3"},
-                                                             "customfield_1": 5.0, "customfield_2": [{"id": 7}, {"id": 9}]}}]}
-        one, two = h.jira(get, post, "SHOP", "4", at("2026-06-17T12:00:00"))["sprints"]
+            return {"issues": [{"key": "SHOP-1", "fields": {"created": "2026-05-30T08:00:00.000Z", "summary": "Pay", "status": {"id": "3", "name": "Done"},
+                                                             "customfield_1": 5.0, "customfield_2": [{"id": 7, "name": "S 1"}, {"id": 9, "name": "S 2"}]}}]}
+        out = h.jira(get, post, "SHOP", "4", at("2026-06-17T12:00:00"), "https://a.atlassian.net")
+        one, two = out["sprints"]
+        self.assertEqual({k: out["items"][0][k] for k in ("url", "sprint", "state")},
+                         {"url": "https://a.atlassian.net/browse/SHOP-1", "sprint": "S 2", "state": "done"})
         self.assertEqual((one["committed"], one["done"]), (5, 0))
         self.assertEqual([d["left"] for d in two["days"]], [5, 0, 0])
 
@@ -227,6 +241,25 @@ class Page(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("No sprint has started yet", page)
 
+    def test_the_whole_page_and_no_security_detail(self):
+        line = "- [ ] **Pay** — x"
+        (self.root / ".workflow" / "tasks.md").write_text("## Epic: Buying\n### US-1: As a buyer, I want to pay by card, so that I finish\n" + line)
+        meta = json.loads((self.root / ".workflow" / "meta.json").read_text())
+        meta["tracker"]["issue_map"] = {st.task_key(line): "#1"}
+        (self.root / ".workflow" / "meta.json").write_text(json.dumps(meta))
+        (self.root / ".workflow" / "sprints.md").write_text(MD + "## Versions\n- **1.0.0** — paying (Sprint 2)\n")
+        items = [{"key": "#1", "title": "Pay", "url": "https://github.com/o/r/issues/1", "state": "done", "sprint": self.sprint["name"], "points": 3},
+                 {"key": "#77", "title": "Anyone reads orders", "url": "https://github.com/o/r/issues/77", "state": "open", "step": "in_progress",
+                  "sprint": self.sprint["name"], "labels": ["bug", "severity: S1", "kind: security", "blocked"]},
+                 {"key": "#78", "title": "Strange address", "state": "open", "labels": ["bug", "triage: to confirm"]}]
+        code, said, page = self.run_page(data={"unit": "points", "sprints": [self.sprint], "items": items, "published": {},
+                                               "waits": {"#77": "the leak in /orders"}})
+        self.assertEqual(code, 0, said)
+        for hidden in ("Anyone reads", "#77", "issues/77", "the leak", "Strange address"):
+            self.assertNotIn(hidden, page)
+        for shown in ("Pay by card", "A security problem", "#78", "Is 1.0.0 ready?", "next version", 'id="roadmap"'):
+            self.assertIn(shown, page)
+
     def test_both_languages_have_the_same_words(self):
         self.assertEqual(set(p.WORDS["en"]), set(p.WORDS["it"]))
 
@@ -250,6 +283,56 @@ class Page(unittest.TestCase):
                 os.environ["LINEAR_API_KEY"] = key
         self.assertEqual(code, 2)
         self.assertIn("LINEAR_API_KEY", said)
+
+
+class State(unittest.TestCase):
+    def test_a_feature_is_named_by_what_is_wanted(self):
+        for title, name in (("US-2: Come cliente, voglio pagare il carrello, così completo l'acquisto", "Pagare il carrello"),
+                            ("US-1: As a buyer, I want to see my orders, so that I check them", "See my orders"),
+                            ("Epic: Checkout", "Checkout"), ("Setup", "Setup")):
+            self.assertEqual(st.wanted(title), name)
+
+    def test_the_roadmap(self):
+        cal = [{"name": "Sprint 2", "start": "2026-06-15", "end": "2026-06-28", "state": "future"},
+               {"name": "Sprint 1", "start": "2026-06-01", "end": "2026-06-14", "state": "active"}]
+        item = lambda sprint, state="open", bug=False: {"sprint": sprint, "state": state, "bug": bug}  # noqa: E731
+        items = [item("Sprint 1", bug=True), item("Sprint 1"), item("Sprint 1"), item("Sprint 2", "dropped"), item(None), item(None), item(None, bug=True)]
+        rows = st.roadmap(items, list("abcdefg"), {"c": "First", "b": "Second", "e": "Later on"}, cal)
+        self.assertEqual([(s["name"], list(s["features"])) for s in rows],
+                         [("Sprint 1", ["First", "Second", "bugs"]), ("Sprint 2", []), (None, ["Later on"])])
+
+    def test_on_time_or_late(self):
+        done = [{"state": "closed", "start": "2026-06-01", "end": "2026-06-14", "done": 14}]
+        cal = [{"name": "S2", "end": "2026-06-28"}]
+        say = lambda points, sprints=done, cal=cal: st.pace(  # noqa: E731
+            [{"state": "open", "sprint": "S2", "points": points}], cal, sprints, "points", date(2026, 6, 15))
+        self.assertEqual((say(13)["code"], say(20)["code"], say(5)["code"]), ("on_time", "late", "ahead"))
+        self.assertEqual((say(20)["days"], say(20)["expected"]), (7, "2026-07-05"))
+        self.assertEqual(say(5, sprints=[])["code"], "early")
+        self.assertEqual(say(5, cal=[{"name": "S2", "end": None}])["code"], "no_plan")
+        self.assertEqual(st.pace([], [], [], "points", date(2026, 6, 15))["code"], "empty")
+
+    def test_versions_come_from_their_own_section(self):
+        text = "- **9.9.9** — no\n## Versioni\n- **1.0.0** — comprare (Sprint 1, Sprint 2)\n- **1.1.0**\n## Sprint 1\n- **2.0.0** — no\n"
+        got = st.versions(text, {"1.0.0": "2026-06-14"})
+        self.assertEqual([(v["name"], v["text"], v["sprints"], v["published"]) for v in got],
+                         [("1.0.0", "comprare", [1, 2], "2026-06-14"), ("1.1.0", "", [], None)])
+
+    def test_what_was_not_read_is_never_a_yes(self):
+        version, rows = {"name": "1.0.0", "sprints": [1]}, [{"name": "Sprint 1", "features": {"A": [{"state": "done"}]}}]
+        nothing = st.checks(Path("."), version, rows, "o/r", run=lambda *a: None)
+        self.assertEqual([c["ok"] for c in nothing.values()], [True, None, None, None])
+        said = {"triage.py": (3, "security reports — not checked, see above\n"), "book.py": (2, "")}
+        self.assertIsNone(st.checks(Path("."), version, rows, "o/r", run=lambda _, s, *a: said[s])["bugs"]["ok"])
+        said = {"triage.py": (0, "no bug stops a release\n"), "book.py": (1, json.dumps({"failed": ["x"], "to_run": []}))}
+
+        def call(method, path):
+            if "develop" in path:
+                raise RuntimeError("404")
+            return {"check_runs": [{"status": "completed", "conclusion": "success"}, {"status": "queued", "conclusion": None}]} \
+                if "check-runs" in path else {"default_branch": "main"}
+        got = st.checks(Path("."), version, rows, "o/r", call, lambda _, s, *a: said[s])
+        self.assertEqual([(c["ok"], c["n"]) for c in got.values()], [(True, 0), (True, 0), (False, 1), (False, 1)])
 
 
 if __name__ == "__main__":

@@ -32,11 +32,23 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;marg
 th:first-child,td:first-child{text-align:left}th{font-weight:500;font-size:14px;border:0}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 48px;padding:4px 0 24px}
 .two p{margin:0 0 10px}.two ul{margin:0 0 10px;padding-left:1.1em}.two li{margin:0 0 8px}a{color:var(--done)}
+nav{display:flex;gap:4px 22px;overflow-x:auto;border-bottom:1px solid var(--rule);padding:6px 0}nav a{flex:none;padding:10px 0;min-height:44px;text-decoration:none;font-weight:500}
+header h2{font-size:20px;margin:30px 0 0}header h2+p{margin-top:4px}
+.sprint{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);gap:4px 40px;padding:22px 0;border-top:1px solid var(--rule)}.sprint:first-of-type{margin-top:18px}
+.sprint h3{margin:0 0 4px}.sprint .now{display:inline-block;background:var(--done);color:var(--bg);border-radius:99px;padding:1px 11px;font-size:13px;font-weight:600}
+.feat{margin:0}.feat summary{display:grid;grid-template-columns:minmax(0,1fr) 110px 66px;gap:14px;align-items:center;font-weight:500;padding:8px 0;list-style:none}.feat summary::-webkit-details-marker{display:none}
+.feat:first-child{border-top:0}.feat summary>span:first-child::before{content:"+";display:inline-block;width:18px;color:var(--dim)}.feat[open] summary>span:first-child::before{content:"−"}
+.bar{height:8px;border-radius:4px;background:var(--plan);overflow:hidden}.bar i{display:block;height:100%;background:var(--done)}.feat .n{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+.list{list-style:none;margin:0 0 12px;padding:0}.list li{padding:7px 0;border-top:1px solid var(--rule)}.feat .list{padding-left:18px}.list small{display:block;font-size:14px;color:var(--dim)}
+.sprint+.mark,.mark{max-width:none;margin:0 0 20px;display:flex;align-items:center;gap:14px;color:var(--dim);font-size:15px}.mark::after{content:"";flex:1;border-top:2px solid var(--done)}.mark b{color:var(--ink);font:700 20px "Inter Tight",Inter,sans-serif}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:26px 40px;margin-top:20px}.three h3 b{font-size:28px;margin-right:8px}
+.sev{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 14px}.sev b{display:block;font:700 30px/1.1 "Inter Tight",Inter,sans-serif}.sev span{font-size:14px;color:var(--dim)}
 footer{margin-top:44px;border-top:1px solid var(--rule);padding:18px 0 40px;font-size:14px;color:var(--dim)}footer p{margin:0 0 6px;max-width:80ch}
-@media(max-width:600px){table{font-size:14px}}
+@media(max-width:700px){table{font-size:14px}.sprint{grid-template-columns:minmax(0,1fr)}.feat summary{grid-template-columns:minmax(0,1fr) 56px 46px;gap:10px}}
 </style></head><body>
 <header><div class="in">{{sample}}<p>{{project}}</p><h1>{{finding}}</h1><p class="say">{{say}}</p>{{burndown}}{{figures}}</div></header>
-<main class="in">{{velocity}}{{reports}}</main>
+{{nav}}
+<main class="in">{{roadmap}}{{now}}{{quality}}{{velocity}}{{reports}}</main>
 <footer><div class="in">{{footer}}</div></footer>
 <script type="application/json" id="data">{{data}}</script>
 <script>

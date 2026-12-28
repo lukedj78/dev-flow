@@ -80,7 +80,7 @@ setting would change for other people too (a Linear team with more members).
    names the tasks with no priority). Linear and Jira: the reference's tools, then `meta_tracker.py <meta>
    record-issues --mapping '{"<task_key>": "<KEY>"}'`. **Then pack the sprints** (`scrum-model.md`: by priority band
    and capacity, spare capacity kept at the end of a release) and assign each issue to its sprint — on GitHub
-   `gh issue edit <n> --milestone "<Sprint N — goal>"`, with the plan in `.workflow/sprints.md`. Never every task into
+   `gh issue edit <n> --milestone "<Sprint N — goal>"`, with the plan in `.workflow/sprints.md`, and there the versions too (`references/project-page.md`). Never every task into
    Sprint 1.
 5. **The issue format**: when `.workflow/issue-format.md` is missing, `references/issue-format.md` — read the signals,
    ask what is left in one go, one yes on two samples, save the file. When it exists, ask nothing. Then write the bodies
@@ -120,8 +120,8 @@ setting would change for other people too (a Linear team with more members).
   Taking something out is always the user's answer (`references/backlog.md`).
 - **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
   and write its test book from them (`release-testing`, if installed). New work pushed into a running sprint extends the book.
-- **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. Then make the project's sprint page again
-  (`scripts/sprint_page.py`, `references/sprint-page.md`): burndown, velocity, reviews and retrospectives. Its link goes in the report.
+- **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. Then make the project's page again
+  (`scripts/project_page.py`, `references/project-page.md`): on time or late, roadmap, what is going on, bugs, burndown, velocity. Its link goes in the report.
   With git-flow, when the last issue planned for a version is done: `git-flow/references/release-readiness.md`.
 - An issue created mid-sprint that matches no PRD story is a **scope change**: it passes
   `prd-from-idea/references/scope-check.md` before it enters the sprint. A descoped story's issues go back to the
