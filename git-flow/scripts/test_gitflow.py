@@ -415,8 +415,10 @@ class Server(unittest.TestCase):
         def run(i: int, name: str, conclusion: str | None = "success", app: int = gf.ACTIONS_APP_ID) -> dict:
             return {"id": i, "name": name, "conclusion": conclusion, "status": "in_progress", "app": {"id": app}}
 
-        def ask(*runs: dict, base: str = "develop", **pr: object) -> list[str]:
+        def ask(*runs: dict, base: str = "develop", files: tuple = ("a.ts",), **pr: object) -> list[str]:
             def gh(path: str):
+                if "/files?" in path:
+                    return [{"filename": f} for f in files]
                 if "/pulls/" in path:
                     return {"state": "open", "base": {"ref": base}, "head": {"sha": "a" * 40}, **pr}
                 return {"total_count": len(runs), "check_runs": list(runs)}
@@ -429,7 +431,9 @@ class Server(unittest.TestCase):
         for name, got in {"no gate": ask(ci), "red": ask(gate, run(2, "ci", "failure")), "running": ask(gate, run(2, "ci", None)),
                           "red after green": ask(gate, ci, run(9, "ci", "failure")), "skipped": ask(gate, run(2, "ci", "skipped")),
                           "posted by another app": ask(gate, run(2, "ci", app=7)), "draft": ask(gate, ci, draft=True),
-                          "green for develop, base main": ask(gate, ci, base="main")}.items():
+                          "green for develop, base main": ask(gate, ci, base="main"),
+                          "rewrites its judge": ask(gate, ci, files=("a.ts", gf.WORKFLOW)),
+                          "edits the rules": ask(gate, ci, files=(gf.CONFIG,))}.items():
             with self.subTest(name):
                 self.assertTrue(got)
 
@@ -457,8 +461,9 @@ class Server(unittest.TestCase):
     def test_the_check_names_match_the_workflow(self) -> None:
         flow = (Path(__file__).resolve().parent.parent / "assets" / "git-flow.yml").read_text()
         self.assertIn("name: git-flow (${{", flow)
-        self.assertIn("pull_request_target:", flow)
-        self.assertNotIn("\n  pull_request:", flow)
+        self.assertIn("\n  pull_request:", flow)
+        self.assertNotIn("\n  pull_request_target:", flow)  # GitHub blocks it by default on public repositories
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", flow)  # the rules are never the branch's own
         names = {c["context"] for r in gf.rulesets(CFG) for x in r["rules"] if x["type"] == "required_status_checks"
                  for c in x["parameters"]["required_status_checks"]}
         self.assertEqual(names, {f"git-flow ({b})" for b in ("main", "develop", "release", "support")})

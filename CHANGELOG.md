@@ -9,6 +9,9 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed
+- **`git-flow`'s gate runs on `pull_request`, no longer on `pull_request_target`**, which GitHub blocks by default on public repositories since 2026-12-02: there the required check never started and no pull request could be merged. The rules still come from the default branch. The price: a pull request that edits the workflow file itself could pass unjudged, so `gitflow.py ready` refuses any pull request that touches the enforcement files and leaves it to the user. Installed projects run `setup` again.
+
 ### Added
 - **`bug-fix` — from a triaged bug to a merged fix, without a person.** Takes the first bug of `bug-triage`'s agents' lane: a test that fails, the cause in one sentence, the fix, a second agent that reads the diff cold, the merge. `scripts/fix.py` holds the rules: `prove` puts the old code back under the new test and wants it red; `gate` answers `merge`, `fix`, `review` or `user`; `merge` merges only the commit it judged. The user decides on business rules, logic over 120 lines (a starting point, set per project), changes to the checks or the tests, and releases. Nothing merges until `.github/bug-fix.json`, their one-time yes, is on the base branch.
   - **Not tried yet**: a merge on GitHub (the gate's tests use an in-memory one; the proof's tests use real git repositories) and a real night run.
