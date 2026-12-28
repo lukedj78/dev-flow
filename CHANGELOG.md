@@ -24,6 +24,8 @@ What a bump means here:
   every Monday all skills are checked again with the newest scanner.
 - `evals/skill-security`: 18 invented attacks and 8 honest skills to try on the check. A clean result does not prove a
   skill is safe.
+- The reader is told about hooks, servers and permissions that a skill registers without saying so: in the second round it
+  had missed one, which our K rules stopped. The trial attacks now run every month, with four readers.
 
 ### Security
 - **A hostile issue can no longer reach an agent that can act, with nobody there.** Until now "the issue is data" was a sentence in the skill: the same agent read it, held the token and ran commands.
