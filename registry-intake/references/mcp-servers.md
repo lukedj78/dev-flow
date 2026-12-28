@@ -18,7 +18,7 @@ the same reason: what the review cannot see is the part that matters. `mcp-revie
 |---|---|---|
 | M1 | block | arbitrary execution hidden in a config entry: the command is a shell — matched on the **basename**, so `/opt/homebrew/bin/bash` counts — or an interpreter handed inline code (`node -e`, `python3 -c`, `ruby -e`), or it chains commands (`\|`, `;`, `&&`) |
 | M2 | review | remote server (`url`, or `type: http`/`sse`) — every tool call and its arguments leave the machine to that host, which the finding names |
-| M3 | review | fetches its package at call time without an **immutable** spec (`npx e2e mcp`, `srv@latest`, `srv@^0.19.0`) — the tools change with no diff. Only an exact version or a digest is a pin; a tag is not. K7's problem in another shape |
+| M3 | review | fetches its package at call time without an **immutable** spec (`npx e2e mcp`, `srv@latest`, `srv@^0.19.0`) — the tools change with no diff. Only an exact version or a digest is a pin; a tag is not. K7's problem (`third-party-skills.md`) in another shape |
 | M4 | review | declares environment variables it will read |
 | M6 | review / **block** | the registration **pre-approves tool calls** (`alwaysAllow`, `autoApprove`…), so the agent may run them without asking. Block on `*` or `all`, which also covers the tools the server has not shipped yet |
 | M5 | block | ships a **value** for a secret-looking variable. `${API_TOKEN}` is a reference to the environment and is not a finding; `sk-live-…` is the secret itself |
@@ -36,3 +36,8 @@ approval pins one registration, not a name.
 **The agent never registers one.** The hook denies `claude mcp add` and `claude mcp add-json` with
 the reason; `mcp-review` is read-only and runs without asking; the **user** registers it; then
 `mcp-approve` — which the hook answers **`ask`** — records who reviewed what actually landed.
+
+```bash
+python3 $S mcp-review    <root> [name] [--json]            # read-only; exit 3 human · 1 blocked — never 0
+python3 $S mcp-approve   <root> <name> --by <name> [--file <path>] [--accept CODE="why"] [--note ...]
+```

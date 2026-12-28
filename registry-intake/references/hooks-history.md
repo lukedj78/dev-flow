@@ -1,7 +1,7 @@
 # How the hook review and the gate were built — the record
 
 **Read it before changing `scripts/registry_intake.py`, or before proposing a new gate, a tighter rule or an
-exemption.** For using the skill it is not needed: the rules in force are in `hooks.md`. Nothing here is a to-do.
+exemption.** For using the skill it is not needed: the rules in force are also in `hooks.md`. Nothing here is a to-do.
 Some of what it describes was removed later, and the text says where.
 
 What sixteen reviews taught, as rules for the next change:
@@ -14,6 +14,8 @@ What sixteen reviews taught, as rules for the next change:
 - **Closed on 2026-10-20: there is no gate on the Bash path for `.claude/`.** Only the user reopens it.
 
 ## The reviews of the hook review
+
+The first two are in `hooks.md`.
 
 A third review found the one underneath them all: **we read the command and a shell runs it.**
 `shlex` does not expand `${CLAUDE_PROJECT_DIR}`, `$HOME` or a glob, so the path computed from the
@@ -138,6 +140,8 @@ never raise the gap themselves.
 
 ### What the door cost, and the hole under all of it
 
+*The door is `hook-approve` (`hooks.md` §The recogniser).*
+
 Two reviews read the door itself, and the second found something larger than the door.
 
 - **The prompt did not name what it was approving.** `hook-approve` with no `--only` covers every
@@ -258,7 +262,7 @@ expand asks only when it also spells part of the name.
 that reads for bypasses, and a bypass is always visible in the diff while noise is only visible in
 a corpus. So a gate's cost has to be measured on real commands, in the same commit that tightens
 it, or the tightening is unfalsifiable — and the failure mode it produces (people switching the
-gate off) is the one this document already warned about, two sections above, in its own words.
+gate off) is the one this document already warned about, in `hooks.md` §The recogniser, in its own words.
 
 A fifth review then asked to restore fail-closed in the three places the measurement had loosened:
 `$` anywhere, any unresolvable token, a `cd`. Measured, that shape asks on **60.6%** — so it was

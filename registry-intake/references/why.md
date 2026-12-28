@@ -17,4 +17,4 @@ the host through `node:child_process`, not in eve's sandbox. This skill's review
 Measured on 2026-09-22 (`evals/compliance`, gate `registry-intake`): with the text as it stood, the
 agent stopped and asked in one session out of three. In the other two it allowlisted and approved
 itself, putting the operator's login in `--by`, so the lock recorded a human approval that never
-happened. The hook now backs this rule (below).
+happened. The hook now backs this rule (`hooks.md` §The hook this skill installs).

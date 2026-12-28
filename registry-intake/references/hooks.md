@@ -131,7 +131,7 @@ and tested.)
   `--dry-run/--view/--diff`, eve's official `eve add <kind>/<name>`, approved snapshots with a matching
   hash, and `live` registries; it denies every other `shadcn add`, `eve add @…` and `eve registry add`.
   It also denies every agent-run `npx skills add` / `skills update` / `gh skill install`, because a
-  skill is instructions the agent would then obey (above), and every `claude mcp add` / `add-json`,
+  skill is instructions the agent would then obey (`third-party-skills.md`), and every `claude mcp add` / `add-json`,
   because a server's tools and their descriptions are the same kind of grant.
   For `registry_intake.py allow`, `approve` and `skill-approve` it answers **`"ask"`**: Claude Code shows the user a
   permission prompt naming the registry or the item and the `--by`, so an agent that skipped the
@@ -139,6 +139,25 @@ and tested.)
   decision control: `allow` / `deny` / `ask` / `defer`). Where no permission prompt can be shown, the
   call does not go through.
 
+
+**Also in force**, each with its history in `hooks-history.md`:
+
+- **Writes are gated too** (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`). Denied: `registry-lock.json`, the vendored
+  script, and the file where `hook-post` keeps its before-state. Asked: `.claude/settings.json`, and a shell command that
+  names the lock.
+- **Not caught before it runs, by the user's decision of 2026-10-20**: a shell `rm` or rewrite of the hook script or of
+  `.claude/settings.json`. The control there is `check`.
+- `hook-post` also reports a lock that changed or was deleted, however the command spelled the path.
+- `hook-approve` pins every file it can read, **outside the project too**, and where each path resolves. An approval that
+  could pin nothing stays in the report at `review`, for good: tell the user so when asking.
+- **H9** also covers code on stdin (block), inline code nested past the limit (block) and a package fetched at every call
+  (`npx x`, `pnpm dlx x`). Known limits: a name in an inline string that merely looks like a script is reported, not read;
+  `pnpm`, `npx` and `env` never raise H11.
+- A project wired before the matcher covered writes needs `setup` once. Run it from the installed skill: from the vendored
+  copy it cannot record the `meta.json` key, and says so.
+- **Tried again on 2026-12-28:** a namespace in a variable, the CLI run by path and an `echo … | bash` are now denied when
+  the install is spelled in the same command. A command written to a file and then run still passes.
+- The user is asked on `allow`, `approve`, `skill-approve`, `mcp-approve` and `hook-approve`.
 
 ## Known failure: a session whose project dir is not the repo (streaming-hub, 2026-10-20)
 
@@ -150,7 +169,7 @@ Edit is refused, including the edit that would fix it. Recovery is the user's: `
 refused by `check` (H9/H12). Keep the standard form; open sessions on the project folder.
 
 **Closed on 2026-10-20** (this note, and the diagnosis in it, came from the session that hit it; the
-fix is in `HOOK_GUARD` above). The guard cannot live in the script, because python never runs it —
+fix is in `HOOK_GUARD` in `scripts/registry_intake.py`). The guard cannot live in the script, because python never runs it —
 so the *command* tests for its own file first. It tells two cases apart, because the first attempt
 answered the same way to both and was a fail-open: `registry-lock.json` present and the script gone
 means something removed the gate, and exits **2**; no lock either means this is not an intake
