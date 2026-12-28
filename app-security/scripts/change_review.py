@@ -333,6 +333,7 @@ def keyed(findings: list) -> list[tuple[str, dict]]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
+    u = sub.add_parser("setup", help="write the project's choice, when there is none")
     p = sub.add_parser("pick")
     p.add_argument("--base", required=True)
     s = sub.add_parser("start")
@@ -352,7 +353,7 @@ def main(argv=None) -> int:
         x.add_argument("--head", default="HEAD")
     for x in (s, f):
         x.add_argument("--out", type=Path, required=True, help="a folder outside the repository")
-    for x in (p, s, f):
+    for x in (u, p, s, f):
         x.add_argument("--root", type=Path, default=Path("."))
     a = ap.parse_args(argv)
     try:
@@ -369,6 +370,15 @@ def main(argv=None) -> int:
             fine, text = covered(a.repo, a.pr)
             print(text)
             return 0 if fine else 1
+        if a.cmd == "setup":
+            path = a.root / CONFIG
+            if path.exists():
+                print(f"{CONFIG} is there already: left as it is")
+                return 0
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"review": "delicate"}, indent=2) + "\n", encoding="utf-8")
+            print(f"{CONFIG} written. It counts once it is merged into the branch that pull requests go to")
+            return 0
         cfg = config(a.root, a.base)
         reasons = {} if cfg["review"] == "off" else why(a.root, a.base, a.head, cfg)
         for r, files in reasons.items():

@@ -761,6 +761,10 @@ class Setup(Repo):
         self.assertLess(push.index("gitflow.py"), push.index("pnpm test"))
         self.assertEqual(meta.read_text(), recorded)  # only dev-flow's own scripts write it
         self.assertEqual(json.loads((self.r / gf.CONFIG).read_text())["develop"], "dev")
+        self.assertEqual(json.loads((self.r / gf.REVIEW).read_text())["review"], "delicate")
+        (self.r / gf.REVIEW).write_text('{"review": "off"}')
+        self.run_setup()
+        self.assertIn("off", (self.r / gf.REVIEW).read_text())  # the project's choice stays
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
         (self.r / ".workflow").mkdir()
