@@ -471,15 +471,21 @@
       "description": "Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milest...",
       "skill_file": "scrum/SKILL.md",
       "references": [
+        "backlog.md",
         "contracts.md",
+        "flow.md",
         "github.md",
         "issue-format.md",
         "issue-standard.md",
         "jira.md",
         "linear.md",
-        "scrum-model.md"
+        "scrum-model.md",
+        "unattended.md"
       ],
       "scripts": [
+        "backlog.py",
+        "changed.py",
+        "flow.py",
         "github_sync.py",
         "jira_estimate.py",
         "jira_setup.py",
@@ -487,13 +493,17 @@
         "meta_io.py",
         "meta_tracker.py",
         "task_key.py",
+        "tasks_file.py",
+        "test_backlog.py",
+        "test_changed.py",
+        "test_flow.py",
         "test_github_sync.py",
         "test_jira_estimate.py",
         "test_jira_setup.py",
         "test_linear_setup.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 122,
+      "skill_md_lines": 143,
       "bundle": "dist/scrum.skill"
     },
     {

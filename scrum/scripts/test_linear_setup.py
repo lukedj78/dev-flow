@@ -25,7 +25,11 @@ class FakeLinear(unittest.TestCase):
         self.team = {"id": "T1", "key": "LUC", "name": "Shop", "cyclesEnabled": False, "cycleDuration": 2,
                      "issueEstimationType": "notUsed", "issueEstimationExtended": False,
                      "inheritIssueEstimation": False, "parent": None, "members": {"nodes": [{"id": "u1"}]},
-                     "cycles": {"nodes": []}}
+                     "cycles": {"nodes": []}, "states": {"nodes": [
+                         {"name": "Todo", "type": "unstarted", "color": "#111"},
+                         {"name": "In Progress", "type": "started", "color": "#222"},
+                         {"name": "Done", "type": "completed", "color": "#333"}]}}
+        self.states: list[dict] = []
         self.updates: list[dict] = []
         self.seen: list = []
         self.error: str | None = None
@@ -46,7 +50,11 @@ class FakeLinear(unittest.TestCase):
         body = json.loads(req.data)
         if self.error:
             return io.BytesIO(json.dumps({"errors": [{"message": self.error}]}).encode())
-        if body["query"].startswith("mutation"):
+        if "workflowStateCreate" in body["query"]:
+            self.states.append(body["variables"]["input"])
+            self.team["states"]["nodes"].append(self.states[-1])
+            data = {"workflowStateCreate": {"success": True}}
+        elif body["query"].startswith("mutation"):
             change = body["variables"]["input"]
             self.updates.append(change)
             self.team.update(change)
@@ -81,6 +89,13 @@ class FakeLinear(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["change"], {})
         self.assertEqual(len(self.updates), 1)
+        self.assertEqual([(s["name"], s["type"]) for s in self.states], [("In Review", "started")])
+
+    def test_a_review_status_under_the_projects_own_name_is_enough(self) -> None:
+        self.write_meta({"tracker": {"project": {"team_id": "T1"}}, "scrum": {"states": {"in_review": "Revisione"}}})
+        self.team["states"]["nodes"].append({"name": "revisione", "type": "started", "color": "#4"})
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertEqual(self.states, [])
 
     def test_settings_already_chosen_stay(self) -> None:
         self.team.update(cyclesEnabled=True, cycleDuration=1, issueEstimationType="tShirt")
@@ -112,6 +127,7 @@ class FakeLinear(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.updates, [])
         self.assertIn("Product", json.loads(out)["notes"][0])
+        self.assertEqual(self.states, [])
 
     def test_a_refusal_is_reported(self) -> None:
         self.error = "You don't have permission"

@@ -186,7 +186,7 @@ The `artifacts` field is the foundation for resumability and drift detection: re
 ### `tracker` and `scrum` fields (optional, owned by `scrum`)
 
 The project's tracker — chosen at design time by `prd-from-idea` (`provider` alone), filled by the `scrum` skill at
-Setup. Written only by `scrum/scripts/meta_tracker.py` (through `meta_io`'s lock) and `scrum/scripts/github_sync.py`;
+Setup. Written only by `scrum/scripts/meta_tracker.py` (through `meta_io`'s lock) and `github_sync.py` and `changed.py` beside it;
 other skills read it and must not write it.
 
 ```json
@@ -195,6 +195,7 @@ other skills read it and must not write it.
   "project": { "team_id": "…", "team_name": "…", "project_id": "…" },
   "url": "…",
   "issue_map": { "<task_key>": "LUC-123 | ABC-123 | #123" },
+  "task_revs": { "<task_key>": "<12 hex, or cut>" },
   "unmatched": { "<old title>": "#45" },
   "last_synced_at": "<ISO-8601 UTC>"
 },
@@ -210,7 +211,8 @@ other skills read it and must not write it.
 
 `project` holds the tracker's own ids: `team_id` / `team_name` / `project_id` (Linear), `site` / `project_key` /
 `board_id` (Jira), `repo` (GitHub). `issue_map` keys are `task_key()` digests of `tasks.md` lines (see
-`scrum/scripts/task_key.py`) so re-syncing never duplicates issues; `unmatched` keeps old title-keyed entries whose
+`scrum/scripts/task_key.py`) so re-syncing never duplicates issues; `task_revs` is the digest of the
+task's text its issue was last told, so a changed requirement is noticed (`scrum/scripts/changed.py`); `unmatched` keeps old title-keyed entries whose
 title is no longer in `tasks.md`. The tracker is the source of truth for status/ordering/estimates after Setup;
 `tasks.md` stays the append-only intake for new work; bugs go straight to the tracker (`bug-triage`, severity
 S1–S4). On GitHub a sprint is a milestone named by its goal and every issue carries `priority: Pn`.
