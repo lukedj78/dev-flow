@@ -19,6 +19,8 @@
     triage.py shipped N --repo O/N --commit C            its fix is in the published version: close it
     triage.py move    N --repo O/N --to in_review         Jira and Linear: the issue's step on the board, forward only
     triage.py report  --repo O/N [--hours 24]            the summary: to confirm first (reads only)
+    triage.py reviewed --repo O/N --commit C --commits 5 --started "$(date +%s)"
+                                                         the nightly security review ran up to C: the report says it
 
 Two lanes. The agents' lane is the rule, whatever the severity; S1 and S2 enter it only with the severity a second agent
 gave on its own (`--second`), and the worse of the two stands. Only what a person must decide (`--needs-person`) waits:
@@ -737,6 +739,50 @@ def private_report(t: Tracker, hours: int = 24, now: datetime | None = None) -> 
     return f"# Security, private\n\n{got}\n\n# Bugs\n\n" if got not in ("", "Nothing to triage.") else ""
 
 
+REVIEW = "night-security"
+
+
+def reviewed(t: Tracker, commit: str, commits: int, started: int, now: datetime | None = None) -> str:
+    """A trace that the review ran and how long it took, as a status on the last commit it read. Never what it found: on public
+    code everyone sees it, and the findings are issues already."""
+    now = now or datetime.now(timezone.utc)
+    seconds = int(now.timestamp()) - started
+    if not 0 <= seconds < 86400:
+        raise Refused("--started is the second the review began, from `date +%s` run then")
+    api = t.api or gh_api
+    sha = api("GET", f"repos/{t.code}/commits/{commit}")["sha"]
+    said = f"{commits} commits read in {max(1, round(seconds / 60))} min"
+    api("POST", f"repos/{t.code}/statuses/{sha}", {"state": "success", "context": REVIEW, "description": said})
+    return f"recorded on {sha[:9]}: {said}"
+
+
+def review_lines(t: Tracker, root: Path, hours: int = 24, now: datetime | None = None) -> str:
+    """The first lines of the report when the project has that job: when it last ran and how long it took, or that it left
+    no trace, which nobody would notice otherwise."""
+    path = root / ".github" / "bug-jobs.json"
+    try:
+        if "security" not in json.loads(path.read_text(encoding="utf-8")).get("jobs", []):
+            return ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+    now, seen = now or datetime.now(timezone.utc), []
+    api = t.api or gh_api
+    try:
+        for c in api("GET", f"repos/{t.code}/commits?per_page=50"):
+            seen += [(s["created_at"], c["sha"][:9], s["description"]) for s in
+                     api("GET", f"repos/{t.code}/commits/{c['sha']}/statuses?per_page=100") if s["context"] == REVIEW]
+            if len(seen) > 1:
+                break
+    except RuntimeError as e:
+        return f"Security review: NOT CHECKED, {e}\n\n"
+    seen.sort(reverse=True)
+    if not seen or now - when(seen[0][0]) > timedelta(hours=hours):
+        last = f" The last one: {seen[0][0]}, {seen[0][2]}." if seen else ""
+        return f"Security review: no trace of one in the last {hours} hours. Nothing landed, or it did not run.{last}\n\n"
+    before = f" (the time before: {seen[1][2]})" if len(seen) > 1 else ""
+    return f"Security review: {seen[0][2]}, up to {seen[0][1]}{before}. What it found is among the issues.\n\n"
+
+
 def meta_of(root: Path) -> dict:
     path = root / ".workflow" / "meta.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -790,6 +836,10 @@ def main(argv=None) -> int:
     cmd("ready", False).add_argument("--json", action="store_true")
     cmd("doing", False)
     cmd("blockers", False)
+    c = cmd("reviewed", False)
+    c.add_argument("--commit", required=True)
+    c.add_argument("--commits", type=int, required=True, help="how many it read")
+    c.add_argument("--started", type=int, required=True, metavar="SECONDS", help="`date +%%s`, run when the review began")
     cmd("shipped").add_argument("--commit", required=True)
     cmd("move").add_argument("--to", required=True, choices=("todo", "in_progress", "in_review", "done"))
     cmd("report", False).add_argument("--hours", type=int, default=24)
@@ -820,7 +870,7 @@ def main(argv=None) -> int:
                 left -= len(issues)
             print(f"{total} in the queue" + (f", {a.limit} shown" if total > a.limit else ""), file=sys.stderr)
         elif a.cmd == "report":
-            print(private_report(t, a.hours) + report(t, a.hours))
+            print(review_lines(t, a.root, a.hours) + private_report(t, a.hours) + report(t, a.hours))
         elif a.cmd == "doing":
             for x in both:
                 for i in doing(x):
@@ -829,6 +879,8 @@ def main(argv=None) -> int:
             rows = [r for x in both for r in blockers(x)] + ["security reports — not checked, see above"] * unread
             print("\n".join(rows) or "no bug stops a release")
             return 3 if rows else 0
+        elif a.cmd == "reviewed":
+            print(reviewed(t, a.commit, a.commits, a.started))
         elif a.cmd == "shipped":
             print(shipped(t, a.number, a.commit, (flow_of(a.root) or {"main": "main"})["main"]))
         elif a.cmd == "move":
