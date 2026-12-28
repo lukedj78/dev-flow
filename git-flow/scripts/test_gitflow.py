@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -376,6 +377,36 @@ class Publish(Repo):
         self.assertEqual(self.made, {})
         self.assertNotIn("1.2.0", self.g("ls-remote", "--tags", "origin"))
 
+    def test_the_release_says_what_it_brings(self) -> None:
+        self.branch("release/1.2.0", "develop", "CHANGELOG.md")
+        self.g("switch", "-q", "release/1.2.0")
+        self.commit("CHANGELOG.md", "# Changes\n\n## [1.2.0] - 2026-12-28\n\n### Nuovo\n- Ricerca nel catalogo & filtri.\n\n"
+                                    "## [1.1.0]\n- Vecchio.\n")
+        self.g("push", "-q", "origin", "release/1.2.0")
+        self.merge("release/1.2.0", "main")
+        sha = self.g("rev-parse", "origin/main")
+
+        def page(v: tuple, head: str = "release/1.2.0") -> tuple[list[str], str]:
+            pulls = [{"merged_at": "x", "merge_commit_sha": sha, "base": {"ref": "main"}, "head": {"ref": head}}]
+            with mock.patch.object(gf, "gh", lambda _: pulls), mock.patch.dict(os.environ, ENV):
+                return gf.release_page("o/r", v, "main", CFG, self.r)
+        no, link = page((1, 2, 0))
+        self.assertEqual(no, [])
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)
+        self.assertEqual((q["tag"], q["target"], q["title"]), (["v1.2.0"], ["main"], ["v1.2.0"]))
+        self.assertEqual(q["body"], ["### Nuovo\n- Ricerca nel catalogo & filtri."])
+        self.assertTrue(page((1, 2, 0), "hotfix/1.2.1")[0])  # main has moved on: the page would tag the wrong commit
+        self.assertTrue(page((1, 1, 0))[0])  # tagged, but its commit has no changelog: no empty page
+        self.assertEqual(self.publish("release/1.2.0")[0], 0)
+        self.assertEqual(self.made["v1.2.0"]["body"], "### Nuovo\n- Ricerca nel catalogo & filtri.")
+
+    def test_a_version_is_found_in_the_usual_changelogs(self) -> None:
+        for text, want in {"## 1.2.0\n\ntesto": "testo", "# v1.2.0 (oggi)\n## Nuovo\n- a\n# v1.1.0\n- b": "## Nuovo\n- a",
+                           "## [1.2.0]\n- a\n\n[1.2.0]: https://x": "- a", "## [1.2.0]\n\n### Nuovo\n": "",
+                           "## 1.2.01\n- a": "", "## 1.2.0-rc.1\n- a": "", "## [Unreleased]\n- a": "", "": ""}.items():
+            with self.subTest(text):
+                self.assertEqual(gf.described(text, (1, 2, 0)), want)
+
     def test_a_support_line_is_never_the_latest(self) -> None:
         self.g("push", "-q", "origin", "v1.1.0^{commit}:refs/heads/support/1.1")
         self.g("fetch", "-q")
@@ -563,8 +594,10 @@ class Server(unittest.TestCase):
 
     def test_an_agent_merges_ordinary_work_and_asks_for_the_rest(self) -> None:
         def ask(*args: str, files: tuple = ("src/search.ts",), base: str = "develop", head: str = "feature/a",
-                fork: str = "o/r", tested: bool = True, **cfg: object) -> tuple[int, str]:
+                fork: str = "o/r", tested: bool = True, changelog: str = "## 1.2.0\n- a\n", **cfg: object) -> tuple[int, str]:
             def gh(path: str):
+                if "/contents/" in path:
+                    return {"content": base64.b64encode(changelog.encode()).decode()}
                 if "/files?" in path:
                     return [{"filename": f} for f in files]
                 if "/pulls/" in path:
@@ -592,6 +625,7 @@ class Server(unittest.TestCase):
                 code, said = ask("--yes", "sì, unisci", **case)
                 self.assertEqual(code, 0)
                 self.assertIn("sì, unisci", said)
+        self.assertEqual(ask("--yes", "sì", base="main", head="release/1.2.0", changelog="## 1.2.0\n")[0], 1)
         for f in ("app/checkout/page.tsx", "lib/auth.ts", "db/schema.ts"):
             with self.subTest(f):
                 self.assertEqual(ask(files=(f,))[0], 1)
