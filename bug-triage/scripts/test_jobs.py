@@ -88,14 +88,15 @@ class Jobs(unittest.TestCase):
         (self.root / ".workflow" / "meta.json").write_text('{"tracker": {"provider": "linear"}}')
         jobs.decide(self.root, "triage", "sì", new_issues=False, **YES)
         (triage,) = jobs.show(self.root, "o/n")
-        self.assertEqual((triage["also_on"], triage["connectors"]), (None, ["linear"]))
+        self.assertEqual((triage["also_on"], triage["environment"]), (None, ["LINEAR_API_KEY"]))
         (self.root / ".workflow" / "meta.json").write_text('{"tracker": {"provider": "jira"}}')
         jobs.decide(self.root, "triage", "sì", **YES)
         self.assertIn("Jira Automation", jobs.show(self.root, "o/n")[0]["also_on"])
         self.assertIn("triage (new-issue, schedule)", jobs.todo(self.root))
         text = jobs.workflow(self.root, "triage", "i", 'a "$PROMPT"', "KEY")
         self.assertNotIn("issues:\n    types", text)     # Jira's rule starts it through workflow_dispatch
-        self.assertNotIn("steps.work", text)            # the script cannot read Jira's queue
+        self.assertIn("steps.work", text)
+        self.assertIn("JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}", text)
 
     def test_the_workflow_for_any_agent(self):
         with self.assertRaises(jobs.Refused):

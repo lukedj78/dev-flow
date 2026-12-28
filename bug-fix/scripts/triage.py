@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""triage.py — the bug queue of a GitHub repository, with the confirmation rule held by code.
+"""triage.py — the bug queue of a project, on GitHub, Jira or Linear, with the confirmation rule held by code.
 
     triage.py file    --repo O/N --title T --body-file B --key K   a tester, person or agent, reports a bug once per key
     triage.py queue   --repo O/N [--limit 20]            what still needs a decision, oldest first (reads only)
@@ -12,14 +12,16 @@
     triage.py hold    N --repo O/N                       security: a person looks at it, nothing is said in public
     triage.py confirm N --repo O/N (--user-said "…" | --on-github) [--severity S2] [--priority P1]
     triage.py ready   --repo O/N [--json]                the agents' lane: what a fix can start on, worst first
+    triage.py doing   --repo O/N                         taken by a fix and not finished
     triage.py report  --repo O/N [--hours 24]            the summary: to confirm first (reads only)
 
 Two lanes. The agents' lane is the rule, whatever the severity; S1 and S2 enter it only with the severity a second agent
 gave on its own (`--second`), and the worse of the two stands. Only what a person must decide (`--needs-person`) waits:
 the issue gets its severity and the label `triage: to confirm`, and its priority once they answer. With
 BUG_TRIAGE_UNATTENDED=1 (a night run) `--user-said` is refused, because nobody is there to say anything. Nothing here
-touches code; an issue is closed only as a duplicate a second agent agreed on, or when nobody answered. Only `gh api` is
-used. Stdlib only.
+touches code; an issue is closed only as a duplicate a second agent agreed on, or when nobody answered. GitHub goes
+through `gh api`, Jira and Linear through `trackers.py`; `meta.json#tracker.provider` says which. N is 12 or ABC-12.
+Stdlib only.
 """
 from __future__ import annotations
 
@@ -116,15 +118,34 @@ class Tracker:
         return next((p for p in PRIORITY.values() if self.priority_label(p).lower() in have), None)
 
     def issue(self, n: int) -> dict:
+        i = self.any_issue(n)
+        if i["state"] != "open":
+            raise Refused(f"{ref(n)} is closed; a bug that came back is a new issue that cites it")
+        return i
+
+    def any_issue(self, n: int) -> dict:
         i = self.api("GET", f"repos/{self.repo}/issues/{n}")
         if "pull_request" in i:
-            raise Refused(f"#{n} is a pull request, not an issue")
-        if i["state"] != "open":
-            raise Refused(f"#{n} is closed; a bug that came back is a new issue that cites it")
+            raise Refused(f"{ref(n)} is a pull request, not an issue")
         return i
+
+    def open_issues(self) -> list:
+        """Oldest first."""
+        return [i for i in self.pages("issues?state=open&sort=created&direction=asc") if "pull_request" not in i]
+
+    def closed_issues(self, since: str) -> list:
+        """Touched since then; `closed_at` says when each was closed."""
+        return [i for i in self.pages(f"issues?state=closed&since={since}") if "pull_request" not in i]
 
     def comments(self, n: int) -> list:
         return self.pages(f"issues/{n}/comments")
+
+    def private(self) -> bool:
+        return self.api("GET", f"repos/{self.repo}")["private"]
+
+    def closes(self, body: str) -> list:
+        """The issues a pull request's description closes."""
+        return [int(x) for x in re.findall(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", body, re.I)]
 
     def own_comment(self, n: int, comments: list | None = None, kind: str | None = None) -> tuple[dict, dict] | None:
         """Our last comment (of that kind) and its state. Anyone can paste the marker: the author must be able to write."""
@@ -145,9 +166,19 @@ class Tracker:
         body = f"<!-- bug-triage {data} -->\n{text}"
         mine = self.own_comment(n, kind="severity") if state["kind"] == "severity" else None
         if mine:
-            self.api("PATCH", f"repos/{self.repo}/issues/comments/{mine[0]['id']}", {"body": body})
+            self.edit_comment(n, mine[0]["id"], body)
         else:
-            self.api("POST", f"repos/{self.repo}/issues/{n}/comments", {"body": body})
+            self.comment(n, body)
+
+    def comment(self, n: int, body: str) -> None:
+        self.api("POST", f"repos/{self.repo}/issues/{n}/comments", {"body": body})
+
+    def edit_comment(self, n: int, id_: int, body: str) -> None:
+        self.api("PATCH", f"repos/{self.repo}/issues/comments/{id_}", {"body": body})
+
+    def create(self, title: str, key: str, body: str, bug: str) -> int:
+        return self.api("POST", f"repos/{self.repo}/issues",
+                        {"title": title, "body": f"<!-- bug-report {key} -->\n{body}", "labels": [bug]})["number"]
 
     def add(self, n: int, names: list) -> None:
         # one call: a severity must never land without its `to confirm`, or it would read as confirmed
@@ -156,12 +187,48 @@ class Tracker:
     def close(self, n: int, reason: str) -> None:
         self.api("PATCH", f"repos/{self.repo}/issues/{n}", {"state": "closed", "state_reason": reason})
 
+    def move(self, n: int, step: str) -> None:
+        """todo · in_progress · in_review · done. GitHub has no columns: the labels say it, and done is closed. A pull
+        request closes its issue by itself only on the default branch, so it is not left to that."""
+        if step == "done" and self.any_issue(n)["state"] == "open":
+            self.close(n, "completed")
+
     def drop(self, n: int, issue: dict, names: list) -> None:
         from urllib.parse import quote
         gone = {x.lower() for x in names}
         for x in issue["labels"]:
             if x["name"].lower() in gone:
                 self.api("DELETE", f"repos/{self.repo}/issues/{n}/labels/{quote(x['name'], safe='')}")
+
+
+def ref(n) -> str:
+    """How people write it: #12 on GitHub, ABC-12 elsewhere."""
+    return n if isinstance(n, str) else f"#{n}"
+
+
+def issue_id(text: str):
+    text = text.lstrip("#")
+    if text.isdigit():
+        return int(text)
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*-\d+", text):
+        return text.upper()
+    raise argparse.ArgumentTypeError(f"{text!r} is not an issue: 12 or ABC-12")
+
+
+def age(n) -> int:
+    return n if isinstance(n, int) else int(n.rsplit("-", 1)[1])
+
+
+def tracker(repo: str, meta: dict) -> Tracker:
+    """Where the project's bugs live: `meta.json#tracker.provider`, GitHub when nothing says otherwise."""
+    provider = (meta.get("tracker") or {}).get("provider") or "github"
+    if provider == "github":
+        return Tracker(repo, meta)
+    sys.modules.setdefault("triage", sys.modules[__name__])   # run as a script, this module is `__main__`
+    import trackers
+    if provider not in trackers.KINDS:
+        raise Refused(f"no tracker called {provider!r} here: github, jira or linear")
+    return trackers.KINDS[provider](repo, meta)
 
 
 def names_of(issue: dict) -> set:
@@ -196,9 +263,7 @@ def queue(t: Tracker) -> dict:
     """new · answered (the reporter replied) · confirmed (a person removed `to confirm` on GitHub)."""
     out: dict = {"new": [], "answered": [], "confirmed": []}
     bug = t.bug_label().lower()
-    for i in t.pages("issues?state=open&sort=created&direction=asc"):
-        if "pull_request" in i:
-            continue
+    for i in t.open_issues():
         have = names_of(i)
         if CONFIRM in have or "duplicate" in have:
             continue
@@ -222,13 +287,13 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str, text: st
     i = t.issue(n)
     have = t.severity_of(i)
     if have and have != severity and not user_said:
-        raise Refused(f"#{n} already has {have}: a person changes it with `confirm {n} --severity {severity}`")
+        raise Refused(f"{ref(n)} already has {have}: a person changes it with `confirm {n} --severity {severity}`")
     if have and have == severity and t.priority_of(i):
-        return f"#{n} already triaged: {have} · {t.priority_of(i)}"
+        return f"{ref(n)} already triaged: {have} · {t.priority_of(i)}"
     if have and not user_said and (CONFIRM in names_of(i) or t.own_comment(n)):
-        raise Refused(f"#{n} is {have} already: it is waiting for a person, or confirmed (`confirm {n} --on-github`)")
+        raise Refused(f"{ref(n)} is {have} already: it is waiting for a person, or confirmed (`confirm {n} --on-github`)")
     if severity in SERIOUS and not (second or needs_person or user_said):
-        raise Refused(f"{severity} needs a second agent: one that has not seen your answer reads #{n} and gives "
+        raise Refused(f"{severity} needs a second agent: one that has not seen your answer reads {ref(n)} and gives "
                       "its own severity; pass it with --second")
     if second and second < severity:  # "S1" < "S2": a smaller number is worse
         raise Refused(f"the second agent says {second}: the worse of the two stands, so --severity {second}")
@@ -246,7 +311,7 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str, text: st
     t.drop(n, i, [INFO, CONFIRM] if not waits else [INFO])
     if have and have != severity:
         t.drop(n, i, [t.severity_label(have)])
-    return f"#{n} {severity} · {p}" + (" — proposed, waits for a person" if waits else "")
+    return f"{ref(n)} {severity} · {p}" + (" — proposed, waits for a person" if waits else "")
 
 
 def confirm(t: Tracker, n: int, severity: str | None = None, priority: str | None = None,
@@ -256,14 +321,14 @@ def confirm(t: Tracker, n: int, severity: str | None = None, priority: str | Non
     state = mine[1] if mine else {}
     if on_github:
         if CONFIRM in names_of(i):
-            raise Refused(f"#{n} still has `{CONFIRM}`: nobody has confirmed it")
+            raise Refused(f"{ref(n)} still has `{CONFIRM}`: nobody has confirmed it")
         if not have or not state:
-            raise Refused(f"#{n} was never proposed by a triage: run `apply`")
+            raise Refused(f"{ref(n)} was never proposed by a triage: run `apply`")
         if severity or priority:
             raise Refused("--on-github takes what the person left on the issue; drop --severity and --priority")
     s = severity or have
     if not s:
-        raise Refused(f"#{n} has no severity: pass --severity")
+        raise Refused(f"{ref(n)} has no severity: pass --severity")
     p = priority or (state["priority"] if state.get("severity") == s and state.get("priority") else PRIORITY[s])
     if words:  # the fix starts from this answer, so it is written where the fix will read it
         if EMAIL.search(words):
@@ -275,39 +340,38 @@ def confirm(t: Tracker, n: int, severity: str | None = None, priority: str | Non
     t.add(n, [t.bug_label(), t.severity_label(s), t.ensure(t.priority_label(p), "d93f0b")])
     old = [t.severity_label(x) for x in PRIORITY if x != s] + [t.priority_label(x) for x in PRIORITY.values() if x != p]
     t.drop(n, i, old + [CONFIRM])
-    return f"#{n} {s} · {p} — confirmed"
+    return f"{ref(n)} {s} · {p} — confirmed"
 
 
 def info(t: Tracker, n: int, text: str) -> str:
     i = t.issue(n)
     if t.severity_of(i):
-        raise Refused(f"#{n} already has a severity")
+        raise Refused(f"{ref(n)} already has a severity")
     t.say(n, {"kind": "info"}, text)
     t.add(n, [t.ensure(INFO, "d4c5f9")])
-    return f"#{n} waits for the reporter"
+    return f"{ref(n)} waits for the reporter"
 
 
 def duplicate(t: Tracker, n: int, of: int, text: str, second_agrees: bool = False) -> str:
     if n == of:
         raise Refused("an issue is not a duplicate of itself")
     i = t.issue(n)
-    first = t.api("GET", f"repos/{t.repo}/issues/{of}")
-    if "pull_request" in first or first["state"] != "open":
-        raise Refused(f"#{of} is not an open issue: a bug that came back is triaged, and cites the old one")
-    t.say(n, {"kind": "duplicate", "of": of}, f"#{of}\n\n{text}")
+    if t.any_issue(of)["state"] != "open":
+        raise Refused(f"{ref(of)} is not an open issue: a bug that came back is triaged, and cites the old one")
+    t.say(n, {"kind": "duplicate", "of": of}, f"{ref(of)}\n\n{text}")
     t.add(n, [t.ensure("duplicate", "cfd3d7")])
     t.drop(n, i, [INFO])
     if not second_agrees:
-        return f"#{n} marked as a duplicate of #{of}, still open"
+        return f"{ref(n)} marked as a duplicate of {ref(of)}, still open"
     t.close(n, "duplicate")
-    return f"#{n} closed as a duplicate of #{of}"
+    return f"{ref(n)} closed as a duplicate of {ref(of)}"
 
 
 def tidy(t: Tracker, now: datetime | None = None) -> list:
     """Close the issues whose question got no answer in STALE_DAYS. A closed one can always be reopened."""
     now, closed = now or datetime.now(timezone.utc), []
-    for i in t.pages("issues?state=open"):
-        if "pull_request" in i or INFO not in names_of(i) or i.get("state_reason") == "reopened":
+    for i in t.open_issues():
+        if INFO not in names_of(i) or i.get("state_reason") == "reopened":
             continue
         comments = t.comments(i["number"])
         mine = t.own_comment(i["number"], comments)
@@ -325,13 +389,13 @@ def other(t: Tracker, n: int, label: str) -> str:
     if label.lower() == t.bug_label().lower() or label.lower() in (CONFIRM, INFO):
         raise Refused(f"{label!r} would keep it in the triage")
     t.add(n, [t.labels[label.lower()]])
-    return f"#{n} is not a bug: {label}"
+    return f"{ref(n)} is not a bug: {label}"
 
 
 def hold(t: Tracker, n: int) -> str:
     t.issue(n)
     t.add(n, [t.ensure(CONFIRM, "d93f0b")])
-    return f"#{n} waits for a person; the details go in the private advisory and in the report, never on the issue"
+    return f"{ref(n)} waits for a person; the details go in the private advisory and in the report, never on the issue"
 
 
 def file(t: Tracker, title: str, body: str, key: str, security: bool = False) -> str:
@@ -340,29 +404,28 @@ def file(t: Tracker, title: str, body: str, key: str, security: bool = False) ->
         raise Refused("--key is 3-200 letters, digits or ./:#@_- : the failing check's own name, stable across runs")
     if EMAIL.search(title):
         raise Refused("the title holds an email address")
-    if security and not t.api("GET", f"repos/{t.repo}")["private"]:
+    if security and not t.private():
         raise Refused("a security hole on a public repository: no issue. Open a draft advisory "
                       "(references/github.md, Security), which only the repository's admins read")
-    for i in t.pages("issues?state=open"):
+    for i in t.open_issues():
         m = KEY.match(i.get("body") or "")
-        if m and m.group(1) == key and "pull_request" not in i:
+        if m and m.group(1) == key:
             if INFO in names_of(i):  # nobody else answers for a test agent: seeing it again is the answer
-                t.api("POST", f"repos/{t.repo}/issues/{i['number']}/comments", {"body": body})
-                return f"#{i['number']} was waiting for information: seen again, back in the queue"
-            return f"#{i['number']} already open for {key}"
+                t.comment(i["number"], body)
+                return f"{ref(i['number'])} was waiting for information: seen again, back in the queue"
+            return f"{ref(i['number'])} already open for {key}"
     bug = t.ensure(t.bug_label(), "d73a4a")
-    n = t.api("POST", f"repos/{t.repo}/issues",
-              {"title": title, "body": f"<!-- bug-report {key} -->\n{body}", "labels": [bug]})["number"]
-    return f"#{n} created"
+    n = t.create(title, key, body, bug)
+    return f"{ref(n)} created"
 
 
 def ready(t: Tracker) -> list:
     """The agents' lane: decided here, or confirmed by a person. What still waits for a person is in `report`."""
     out = []
-    for i in t.pages("issues?state=open&sort=created&direction=asc"):
+    for i in t.open_issues():
         s = t.severity_of(i)
         have = names_of(i)
-        if "pull_request" in i or not s or have & {CONFIRM, INFO, DOING, "duplicate"}:
+        if not s or have & {CONFIRM, INFO, DOING, "duplicate"}:
             continue
         mine = t.own_comment(i["number"], kind="severity")
         if not mine:
@@ -371,16 +434,19 @@ def ready(t: Tracker) -> list:
                     "priority": t.priority_of(i) or mine[1]["priority"],
                     "evidence": mine[1].get("evidence"), "where": mine[1].get("where"),
                     "answer": mine[1].get("answer")})
-    return sorted(out, key=lambda x: (x["severity"], x["priority"], x["number"]))
+    return sorted(out, key=lambda x: (x["severity"], x["priority"], age(x["number"])))
+
+
+def doing(t: Tracker) -> list:
+    """Taken by a fix and not finished: a run that died leaves them here."""
+    return [i for i in t.open_issues() if DOING in names_of(i)]
 
 
 def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
     rows: dict = {"confirm": [], "doing": [], "decided": [], "duplicate": [], "closed": [], "waiting": []}
-    for i in t.pages("issues?state=open&sort=created&direction=asc"):
-        if "pull_request" in i:
-            continue
-        have, line = names_of(i), f"#{i['number']} {i['title']}"
+    for i in t.open_issues():
+        have, line = names_of(i), f"{ref(i['number'])} {i['title']}"
         s = t.severity_of(i)
         if CONFIRM in have:
             mine = t.own_comment(i["number"], kind="severity")
@@ -396,20 +462,20 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
             mine = t.own_comment(i["number"])
             if mine and now - when(mine[0]["updated_at"]) <= timedelta(hours=hours):
                 if "duplicate" in have:
-                    rows["duplicate"].append(("", f"{line} → #{mine[1].get('of')}"))
+                    rows["duplicate"].append(("", f"{line} → {ref(mine[1].get('of'))}"))
                 elif s:
                     rows["decided"].append((s, f"{s} · {t.priority_of(i) or '?'} — {line}"))
     since = (now - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    for i in t.pages(f"issues?state=closed&since={since}"):
-        if "pull_request" in i or i["closed_at"] < since:
+    for i in t.closed_issues(since):
+        if i["closed_at"] < since:
             continue
         mine = t.own_comment(i["number"])
         if mine and mine[1].get("kind") in ("duplicate", "info") and names_of(i) & {"duplicate", INFO}:
-            why = (f"duplicate of #{mine[1]['of']}" if mine[1]["kind"] == "duplicate"
+            why = (f"duplicate of {ref(mine[1]['of'])}" if mine[1]["kind"] == "duplicate"
                    else f"no answer in {STALE_DAYS} days")
-            rows["closed"].append(("", f"#{i['number']} {i['title']} — {why}"))
+            rows["closed"].append(("", f"{ref(i['number'])} {i['title']} — {why}"))
     q = queue(t)
-    rows["left"] = [("", f"#{i['number']} {i['title']}") for k in q for i in q[k]]
+    rows["left"] = [("", f"{ref(i['number'])} {i['title']}") for k in q for i in q[k]]
     heads = [("confirm", "To confirm"), ("doing", "Being fixed"), ("decided", f"Decided in the last {hours} hours"),
              ("duplicate", "Possible duplicates, still open"), ("closed", f"Closed in the last {hours} hours"),
              ("waiting", "Waiting for the reporter"), ("left", "Still in the queue")]
@@ -425,7 +491,7 @@ def main(argv=None) -> int:
     def cmd(name: str, number: bool = True):
         c = sub.add_parser(name)
         if number:
-            c.add_argument("number", type=int)
+            c.add_argument("number", type=issue_id)
         c.add_argument("--repo", required=True)
         c.add_argument("--root", type=Path, default=Path("."), help="reads .workflow/meta.json when there")
         return c
@@ -447,7 +513,7 @@ def main(argv=None) -> int:
     c.add_argument("--user-said")
     cmd("info").add_argument("--text-file", required=True)
     c = cmd("duplicate")
-    c.add_argument("--of", type=int, required=True)
+    c.add_argument("--of", type=issue_id, required=True)
     c.add_argument("--text-file", required=True)
     c.add_argument("--second-agrees", action="store_true", help="a second agent, on its own, found the same cause")
     cmd("tidy", False)
@@ -460,32 +526,33 @@ def main(argv=None) -> int:
     c.add_argument("--severity", choices=list(PRIORITY))
     c.add_argument("--priority", choices=list(PRIORITY.values()))
     cmd("ready", False).add_argument("--json", action="store_true")
+    cmd("doing", False)
     cmd("report", False).add_argument("--hours", type=int, default=24)
     a = ap.parse_args(argv)
 
     try:
         meta_path = a.root / ".workflow" / "meta.json"
         meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-        provider = (meta.get("tracker") or {}).get("provider")
-        if provider not in (None, "github"):
-            raise Refused(f"this project's tracker is {provider}: follow references/other-trackers.md")
-        t = Tracker(a.repo, meta)
+        t = tracker(a.repo, meta)
         if a.cmd == "queue":
             q = queue(t)
             total, left = sum(map(len, q.values())), a.limit
             for kind, issues in ((k, q[k]) for k in ("confirmed", "answered", "new")):
                 for i in issues[:max(left, 0)]:
-                    print(f"{kind}\t#{i['number']}\t{i['created_at'][:10]}\t{i['author_association']}\t{i['title']}")
+                    print(f"{kind}\t{ref(i['number'])}\t{i['created_at'][:10]}\t{i['author_association']}\t{i['title']}")
                 left -= len(issues)
             print(f"{total} in the queue" + (f", {a.limit} shown" if total > a.limit else ""), file=sys.stderr)
         elif a.cmd == "report":
             print(report(t, a.hours))
+        elif a.cmd == "doing":
+            for i in doing(t):
+                print(f"{ref(i['number'])}\t{i['title']}")
         elif a.cmd == "ready":
             rows = ready(t)
             if a.json:
                 print(json.dumps(rows, ensure_ascii=False, indent=1))
             for x in [] if a.json else rows:
-                print(f"{x['severity']} · {x['priority']}\t#{x['number']}\t{x['where']}\t{x['title']}")
+                print(f"{x['severity']} · {x['priority']}\t{ref(x['number'])}\t{x['where']}\t{x['title']}")
         elif a.cmd == "file":
             print(file(t, a.title, text_of(a.body_file), a.key, a.security))
         elif a.cmd == "apply":
@@ -498,7 +565,7 @@ def main(argv=None) -> int:
         elif a.cmd == "duplicate":
             print(duplicate(t, a.number, a.of, text_of(a.text_file), a.second_agrees))
         elif a.cmd == "tidy":
-            print("\n".join(f"#{n} closed: no answer in {STALE_DAYS} days" for n in tidy(t)) or "nothing to close")
+            print("\n".join(f"{ref(n)} closed: no answer in {STALE_DAYS} days" for n in tidy(t)) or "nothing to close")
         elif a.cmd == "other":
             print(other(t, a.number, a.label))
         elif a.cmd == "hold":

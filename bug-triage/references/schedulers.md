@@ -19,7 +19,8 @@ No row fits: any machine that is always on, with `cron` and the agent's command 
   session `/schedule` is not there: use the session's own scheduling tool if it can bind the repository, otherwise give
   the user [claude.ai/code/routines](https://claude.ai/code/routines) and the values `show` printed, ready to paste.
 - The Claude GitHub App must be on the repository, or no issue event arrives.
-- Every connector the user has is attached **by default**: remove all but the ones `show` lists.
+- Every connector the user has is attached **by default**: remove them all. The keys `show` lists go in the cloud
+  environment, which must also allow the tracker's host.
 - It pushes only to `claude/…` unless the prompt names other branches; the prompt from `show` does.
 - It acts as the user on GitHub. Events over an hourly cap are dropped: keep the fixed hour even with the trigger.
 
@@ -38,7 +39,7 @@ Documentation to read the flags from: [Copilot CLI](https://docs.github.com/en/c
 [Claude Code](https://code.claude.com/docs/en/github-actions). The command must let the agent use the shell and the
 network (`gh api`), and never wait for a person.
 
-- **An empty queue starts no agent**: a script looks first, on GitHub's tracker. It costs a minute of Actions.
+- **An empty queue starts no agent**: a script looks first, on any tracker. It costs a minute of Actions.
 - **The fix needs its own token**, the secret `BUG_FIX_TOKEN` (rights in `bug-fix/references/unattended.md`): pull requests opened with
   GitHub's built-in token do not start CI, so the gate would wait for ever.
 - **The user pastes the secrets**, in the repository's *Settings → Secrets and variables → Actions*. Never in chat.
@@ -60,6 +61,4 @@ administrator of the Jira project makes the rule.
 
 Where a new issue cannot start it, say so **in the question**, propose the fixed hour, and record `--no-new-issues`.
 
-On Jira and Linear the job also needs a connection to the tracker that never asks for a sign-in, and follows
-`references/other-trackers.md`. There `bug-fix` opens the pull requests and the user merges them: its gate reads GitHub
-issues only.
+On Jira and Linear the job also needs the tracker's key: `references/other-trackers.md` §Once.

@@ -48,6 +48,9 @@ EVENTS = {"github": "issue opened",
           "linear": "Linear's issue-created event, where the scheduler listens to it (references/schedulers.md)"}
 
 
+SECRETS = {"jira": ["JIRA_EMAIL", "JIRA_API_TOKEN"], "linear": ["LINEAR_API_KEY"]}
+
+
 def here() -> str | None:
     """The tool this runs in, when it says so. Claude Code sets CLAUDECODE in every shell it opens."""
     return "claude" if os.environ.get("CLAUDECODE") else None
@@ -144,7 +147,7 @@ def show(root: Path, repo: str) -> list:
             "schedule": f"every day at {h:02d}:{minute:02d}, {r['tz']}",
             "cron": f"CRON_TZ={r['tz']} {minute} {h} * * *",
             "also_on": EVENTS.get(tracker, "issue created") if "new-issue" in wanted(r, job) else None,
-            "connectors": [] if tracker == "github" else [tracker],
+            "connectors": [], "environment": SECRETS.get(tracker, []),
             "prompt": PROMPTS[job].format(repo=repo) + FALLBACK.format(source=SOURCE, skill=skill),
             "created": (r.get("created") or {}).get(job)})
     return out
@@ -175,21 +178,16 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str) -> str:
     lines += ["permissions:", "  contents: read"] + ([] if fixes else ["  issues: write"])
     lines += ["concurrency:", f"  group: {skill}", "jobs:", f"  {job}:", "    runs-on: ubuntu-latest",
               f"    timeout-minutes: {180 if fixes else 60}", "    env:", f"      GH_TOKEN: {token}",
-              "      BUG_TRIAGE_UNATTENDED: '1'", "    steps:", "      - uses: actions/checkout@v6", "        with:"]
+              "      BUG_TRIAGE_UNATTENDED: '1'", *(f"      {x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), [])),
+              "    steps:", "      - uses: actions/checkout@v6", "        with:"]
     lines += ["          fetch-depth: 0", f"          token: {token}"] if fixes else ["          persist-credentials: false"]
     lines += [f'      - run: git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow"']
-    guard = provider(root) == "github"
-    if guard:
-        ask = f'python3 "$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py" {{}} --repo "$GITHUB_REPOSITORY"'
-        lines += ["      - id: work", "        run: |"]
-        if fixes:
-            lines += ["          todo=$(" + ask.format("ready") + ")",
-                      '          left=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=fix:%20in%20progress"'
-                      " --jq '.[].number')"]
-        else:
-            lines += ["          " + ask.format("tidy"), "          todo=$(" + ask.format("queue") + ")", "          left="]
-        lines += ['          if [ -n "$todo$left" ]; then echo "any=yes" >> "$GITHUB_OUTPUT"; fi']
-    when = ["        if: steps.work.outputs.any == 'yes'"] if guard else []
+    ask = 'python3 "$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py" {} --repo "$GITHUB_REPOSITORY"'
+    first = (["todo=$(" + ask.format("ready") + ")", "left=$(" + ask.format("doing") + ")"] if fixes else
+             [ask.format("tidy"), "todo=$(" + ask.format("queue") + ")", "left="])
+    lines += ["      - id: work", "        run: |", *(f"          {x}" for x in first),
+              '          if [ -n "$todo$left" ]; then echo "any=yes" >> "$GITHUB_OUTPUT"; fi']
+    when = ["        if: steps.work.outputs.any == 'yes'"]
     lines += [f"      - run: {json.dumps(install)}", *when, f"      - run: {json.dumps(run)}", *when, "        env:",
               f"          {secret}: ${{{{ secrets.{secret} }}}}", f"          PROMPT: {json.dumps(prompt)}"]
     return "\n".join(lines)

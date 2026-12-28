@@ -137,9 +137,10 @@
       "scripts": [
         "fix.py",
         "test_fix.py",
+        "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 98,
+      "skill_md_lines": 99,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -157,10 +158,12 @@
       "scripts": [
         "jobs.py",
         "test_jobs.py",
+        "test_trackers.py",
         "test_triage.py",
+        "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 153,
+      "skill_md_lines": 152,
       "bundle": "dist/bug-triage.skill"
     },
     {
