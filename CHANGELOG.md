@@ -41,6 +41,14 @@ What a bump means here:
 - **More than one agent triages when more than one report waits**: two up to eight reports, three from nine, never more. Measured on 38 invented issues.
 
 ### Fixed
+- **A new monorepo could not find its own shared packages.** Tried on a real Next.js 16 and Expo 58 app: `tsc`, `next build` and `expo export` now pass, on TypeScript 5, 6 and 7.
+  - `packages/typescript-config/base.json` pointed `paths` at the wrong folder, and an app's own `@/*` dropped them anyway. Packages now resolve through the `exports` of their `package.json`; `paths` and `baseUrl` (refused by TypeScript 7) are gone.
+  - `init-monorepo.sh` writes `packages/shared`, `packages/api` and, with mobile, `packages/design`, instead of leaving them to the text.
+  - `scaffold-web.sh --patch` stopped at "already scaffolded" and never connected the packages.
+  - `scaffold-mobile.sh` wrote a Metro setting that stopped the mobile bundle under pnpm. Expo handles the workspace itself since SDK 52.
+  - `monorepo-add-shared-package` repeated the wrong links; `monorepo-sync-types` relied on them, and a failed Supabase run emptied the existing types.
+  - The agent-inside-the-web-app topology could not be reached, because the rule before it always matched. `verify.ts` failed on every project without a mobile app.
+  - **Projects made before:** remove `baseUrl` and `paths` from `base.json` and give the packages the `exports` in `monorepo-bootstrap/references/structure.md`.
 - **What the second round of invented issues showed**, on 38 of them.
   - A P0 or a P1 that nobody had taken stopped every fix going on. Now a P1 stops nobody while there is a free place, and otherwise only the least urgent fix makes room, and a request to pause ends when its reason does.
   - Two reports with the same key, opened in the same second, became two issues: GitHub's list shows a new one some seconds late. `file` now reads the numbers just before its own.
@@ -67,6 +75,7 @@ What a bump means here:
   - The outcome is no longer believed when `github-actions[bot]` writes it, because a workflow can repeat a stranger's text. The first real run of the quick read, on the update of Mini Shop's own gate, found it. git-flow's gate is version 3: installed projects need `setup` again.
 
 ### Changed
+- **The installers' test on macOS runs only when it can say something** (`install-macos.yml`, out of `lint-skills`): on pull requests that change the installers, their templates or the project setups they run, and once a day on `main`. It ran on every push, and GitHub's Macs are scarce: on 2026-12-28 the median wait was two hours and many runs never started. A newer push to a pull request cancels its older run. Linux still runs the same tests on every change.
 - **Every sprint ends with a review and a retrospective** (`scrum/references/sprint-end.md`), short, on any tracker. The user is shown what can be done now that could not before, and says if it is right: what is wrong becomes a bug, what should be different becomes new work. The agents look at what went back, stalled or was asked twice, and make three proposals at most, for the project or for dev-flow. Nothing changes without a yes, and a proposal for dev-flow leaves out everything about the project, because this repository is public. The next sprint has already started: no answer holds it back, and silence approves nothing. Kept in `.workflow/sprints.md`. **Not tried yet** at the end of a real sprint.
 - **What the first trial on a real project showed outside `bug-fix` and `bug-triage`.**
   - "Fai tu" has its own record (`--delegated`), apart from a choice and from an assumption, and gives no access away.

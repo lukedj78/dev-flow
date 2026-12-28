@@ -85,7 +85,7 @@ This is the default DB stack for most projects (see `module-add/references/modul
    npx drizzle-kit pull
    ```
    This introspects the Neon database and (re)writes the schema file. Confirm the target path against `module-add/references/module-db.md` — by default `apps/web/lib/db/schema.ts`.
-2. Re-export typed rows via `InferSelectModel` / `InferInsertModel` (from `drizzle-orm`) into `packages/shared/src/types/db.ts`:
+2. Add `drizzle-orm` to the package that imports it, at the version `apps/web` uses (`pnpm --filter @<slug>/shared add drizzle-orm@<version>`): pnpm does not lend one workspace's dependencies to another. Then re-export typed rows via `InferSelectModel` / `InferInsertModel` (from `drizzle-orm`) into `packages/shared/src/types/db.ts`:
    ```ts
    import type { InferSelectModel, InferInsertModel } from 'drizzle-orm';
    import { users, posts } from '../../../../apps/web/lib/db/schema'; // adjust relative path to the real schema location
@@ -140,7 +140,9 @@ Ask the user where the schema lives:
 
 ### Step 3 — Verify
 
-Run `pnpm tsc --noEmit` from `apps/web`, `apps/mobile`, and `packages/shared`. Must pass.
+Run `pnpm exec tsc --noEmit` from `packages/shared`, `packages/api` and each app (`apps/mobile` only when it exists). Must pass.
+*"Cannot find module '@<slug>/shared/types/…'"* is not a type error to hand to the user: the package's `exports` are
+wrong or the importer lacks `"@<slug>/shared": "workspace:*"`.
 
 If types changed in ways that broke existing code, report each error — the user fixes the consumers (the skill doesn't auto-fix arbitrary call sites).
 
@@ -166,7 +168,8 @@ If git repo: commit with `chore(types): sync from <provider>`.
 - ❌ Generate types into `packages/api/` — types are general-purpose, both apps consume them; they live in `packages/shared/`.
 - ❌ Hand-edit generated type files — they will be overwritten next sync.
 - ❌ Skip the `packages/shared/src/index.ts` re-export — apps would need deep import paths.
-- ❌ Forget the `--project-id` flag on `supabase gen types` — it will fail or generate the wrong schema.
+- ❌ Run `supabase gen types` without saying where from (`--linked`, `--local` or `--project-id <ref>`) — it will fail or read the wrong schema.
+- ❌ Add `paths` to a tsconfig to make `@<slug>/shared/types/…` resolve — it comes from the `exports` of `packages/shared/package.json` (`"./*": "./src/*.ts"`). On an older project, fix them there (`monorepo-bootstrap/references/structure.md`).
 - ❌ Run gen without verifying the user is logged into the right project (`supabase status`).
 - ❌ For tRPC: import the server router via a brittle relative path (`../../../../server/src/router`). Instead use a workspace import if the server is in the monorepo, or a `.d.ts` shim file if not.
 
