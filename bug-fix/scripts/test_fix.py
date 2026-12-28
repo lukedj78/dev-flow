@@ -220,7 +220,8 @@ class Gate(unittest.TestCase):
         self.expect("user", "a release is the user's")
         self.hub.pr["base"]["ref"] = "develop"
         self.expect("merge")
-        self.assertEqual(self.hub.writes[-2][2]["merge_method"], "merge")
+        self.assertEqual([w[2]["merge_method"] for w in self.hub.writes if w[0] == "PUT"], ["merge"])
+        self.assertIn(("PATCH", "repos/o/r/issues/1", {"state": "closed", "state_reason": "completed"}), self.hub.writes)
 
     def test_one_bug_that_nobody_waits_on(self):
         self.hub.pr["body"] = "Closes #1, fixes #2"
@@ -228,6 +229,63 @@ class Gate(unittest.TestCase):
         self.hub.pr["body"] = "Closes #1"
         self.hub.issue["labels"].append({"name": tr.CONFIRM})
         self.expect("user", "waits for the user's answer")
+
+
+class Elsewhere(tr.Tracker):
+    """A tracker that is not GitHub, holding one triaged bug. trackers.py's own tests cover Jira and Linear."""
+
+    def __init__(self, labels=("bug", "severity: S2", "priority: P1", fix.DOING), broken=False):
+        super().__init__("o/r", api=None)
+        self._labels, self.broken, self.moves = {}, broken, []
+        self.one = {"number": "ABC-1", "title": "t", "state": "open", "labels": [{"name": x} for x in labels]}
+
+    def closes(self, body):
+        import re
+        return re.findall(r"(?i)closes (ABC-\d+)", body)
+
+    def any_issue(self, n):
+        if n != "ABC-1":
+            raise tr.Refused("no such issue")
+        return self.one
+
+    def comments(self, n):
+        return [{"id": 1, "body": '<!-- bug-triage {"kind": "severity", "severity": "S2", "priority": "P1"} -->\nx',
+                 "author_association": "OWNER"}]
+
+    def drop(self, n, issue, names):
+        self.one["labels"] = [x for x in self.one["labels"] if x["name"] not in names]
+
+    def move(self, n, step):
+        if self.broken:
+            raise RuntimeError("Jira answered 503")
+        self.moves.append((n, step))
+
+
+class AnotherTracker(unittest.TestCase):
+    def setUp(self):
+        self.hub = Hub()
+        self.hub.pr["body"] = "Closes ABC-1"
+        self.t = tr.Tracker("o/r", api=self.hub)
+
+    def test_the_same_gate_merges_and_closes_the_bug(self):
+        b = Elsewhere()
+        self.assertEqual(fix.gate(self.t, 9, b)[0], "merge")
+        self.assertNotIn("by hand", fix.merge(self.t, 9, b))
+        self.assertEqual(b.moves, [("ABC-1", "done")])
+        self.assertNotIn(fix.DOING, tr.names_of(b.one))
+
+    def test_a_github_number_is_not_its_bug(self):
+        self.hub.pr["body"] = "Closes #1"
+        self.assertEqual(fix.gate(self.t, 9, Elsewhere())[0], "fix")
+
+    def test_waiting_for_the_user_there_stops_it_here(self):
+        verdict, why = fix.gate(self.t, 9, Elsewhere(labels=("severity: S2", tr.CONFIRM)))
+        self.assertEqual(verdict, "user", why)
+
+    def test_a_tracker_that_fails_after_the_merge_is_told_not_hidden(self):
+        said = fix.merge(self.t, 9, Elsewhere(broken=True))
+        self.assertIn("merged into main", said)
+        self.assertIn("ABC-1 has to be moved to done by hand: Jira answered 503", said)
 
 
 class TheBug(Gate):

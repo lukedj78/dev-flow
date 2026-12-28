@@ -60,12 +60,12 @@ other question asked once (`bug-triage/references/unattended.md`).
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |
    | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug |
-9. **After the merge**, delete the branch, unless another open pull request is based on it, and watch CI on the base branch. Red because of this: revert first, through a pull request, then
-   look again. Verify on the running app when the project has a `verify-<app>` manual. With git-flow the issue closes
-   when it reaches the default branch; without, `Closes #N` does it.
+9. **After the merge**, delete the branch, unless another open pull request is based on it, and watch CI on the base branch.
+   Red because of this: revert first, through a pull request, then look again. Verify on the running app when the project has a `verify-<app>` manual. `fix.py merge` has closed the
+   issue already, on every tracker: do what it says is left, if anything.
 
 The pull request says, in the project's language: what users saw, the cause sentence, the fix, how it was proved,
-`Closes #N`.
+`Closes #N` (`Closes ABC-12` on Jira and Linear; put that key in the branch name and the title too).
 
 ## What goes to the user
 
@@ -90,9 +90,10 @@ starts. Bounds for a night, rights and the summary: `references/unattended.md`.
 
 ## Contract
 
-Writes on GitHub, and in the code of the bug it claimed. Reads `.workflow/meta.json` when there; with a user present it
+Writes on GitHub, on the bug's tracker, and in the code of the bug it claimed. Reads `.workflow/meta.json` when there; with a user present it
 appends `{skill: "bug-fix", action: "fix"}` to `history` (`dev-flow/scripts/update_meta.py append-history`), never in the
-fix's own pull request. Never changes `phase`. On Linear and Jira the issue moves by hand
-(`bug-triage/references/other-trackers.md`): the gate reads GitHub issues only, so there it never merges alone.
+fix's own pull request. Never changes `phase`. The bug can be on GitHub, Jira or Linear, the gate is the same;
+`fix.py` moves it on the board as the work goes, by the steps `scrum` defines. Without the tracker's key it is moved by hand
+and nothing merges alone (`bug-triage/references/other-trackers.md`).
 
 Done when the bug is merged and green on the base branch, waits for the user with its reason, or went back to the lane.

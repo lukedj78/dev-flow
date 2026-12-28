@@ -11,7 +11,7 @@ which refuses if someone pushed meanwhile.
 | Files that judge the pull request: `.github/`, `.claude/`, git hooks, `CODEOWNERS` | `user` |
 | No test file removed, shortened, skipped or marked `only` | `user` |
 | Lines of logic, added plus removed, within `max_logic_lines` | `user` |
-| Exactly one `Closes #N`, a triaged bug not waiting for the user | `fix` or `user` |
+| Exactly one `Closes #N` (or `Closes ABC-12`), a triaged bug not waiting for the user, read on its own tracker | `fix` or `user` |
 | Proof on this commit, when there is logic | `fix` |
 | Second agent's verdict on this commit | `review`; `rules` → `user`; `no` → `fix` |
 | Every check finished and green; the `checks` you named must have run and passed | `fix` |

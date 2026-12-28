@@ -45,7 +45,8 @@ The yes covers this whole section: do it, do not hand the user a list. What only
 paste a secret) is one message with the link and the exact values.
 
 1. **`jobs.py show --repo O/N`** prints each job: name, prompt, hours, access. Create them as printed, by
-   `references/schedulers.md`. That repository only; only the connectors listed, none on GitHub.
+   `references/schedulers.md`. That repository only, no connectors; on Jira and Linear
+   the job needs the variables listed under `environment` (`references/other-trackers.md` §Once).
 2. **What the fix needs first**: CI that runs the tests, and `.github/bug-fix.json` for merging alone (`bug-fix` §Once per
    project). Ask that one in the same sitting. With no CI yet, create the triage now and the fix when CI is there: the
    yes holds, and `status` keeps naming it.

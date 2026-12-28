@@ -19,10 +19,9 @@ people, test agents → one issue per bug → triage ── S1, S2, any doubt �
                                             └→ user's lane: only delicate bugs    ←────┘
 ```
 
-On GitHub every write goes through `scripts/triage.py`, which holds the rules below; commands in
-`references/github.md`. In a dev-flow project whose tracker is Linear or Jira (`meta.json#tracker.provider`):
-`references/other-trackers.md`, same rules. Outside dev-flow the tracker is GitHub, with the labels the repository
-already has.
+Every write goes through `scripts/triage.py`, which holds the rules below; commands in `references/github.md`. It works on
+GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the last two need:
+`references/other-trackers.md`. Outside dev-flow the tracker is GitHub, with the labels the repository already has.
 
 ## Pick the mode
 

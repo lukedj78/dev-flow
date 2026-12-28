@@ -357,15 +357,14 @@ def bugs_line(meta: dict, root: Path) -> str | None:
     if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("module_added"):
         return None
     provider = (meta.get("tracker") or {}).get("provider") if isinstance(meta.get("tracker"), dict) else None
-    if provider not in (None, "github"):
-        return (f"Bugs: on {provider} — bug-triage decides, bug-fix opens the pull requests and never merges alone there "
-                "(bug-triage/references/other-trackers.md)")
     try:
         cfg = json.loads((root / ".github" / "bug-fix.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         cfg = None
     merges = isinstance(cfg, dict) and cfg.get("auto_merge") is True
-    return ("Bugs: what waits for the user — bug-triage/scripts/triage.py report --repo <owner/name>. " +
+    key = {"jira": "JIRA_EMAIL and JIRA_API_TOKEN", "linear": "LINEAR_API_KEY"}.get(provider or "")
+    return ("Bugs: what waits for the user — bug-triage/scripts/triage.py report --repo <owner/name>"
+            + (f" (on {provider}: needs {key}, bug-triage/references/other-trackers.md)" if key else "") + ". " +
             ("Proved fixes merge without them (.github/bug-fix.json)" if merges else
              "Every fix waits for their merge: to let proved ones through, bug-fix §Once per project"))
 

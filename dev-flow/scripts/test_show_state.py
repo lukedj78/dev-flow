@@ -528,8 +528,9 @@ class Bugs(unittest.TestCase):
                 self.assertIn("waits for their merge", ss.bugs_line({"phase": "deployed"}, root), text)
             cfg.write_text('{"auto_merge": true}')
             self.assertIn("merge without them", ss.bugs_line({"phase": "deployed"}, root))
-            self.assertIn("never merges alone",
-                          ss.bugs_line({"phase": "deployed", "tracker": {"provider": "linear"}}, root))
+            linear = ss.bugs_line({"phase": "deployed", "tracker": {"provider": "linear"}}, root)
+            self.assertIn("merge without them", linear)
+            self.assertIn("LINEAR_API_KEY", linear)
 
 
 class BugJobs(unittest.TestCase):
