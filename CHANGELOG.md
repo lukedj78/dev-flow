@@ -14,6 +14,7 @@ What a bump means here:
 - **A finished fix stops nobody** (`bug-fix/scripts/turns.py`): one that is proved and only waits for its review no longer pauses
   another that touches the same file. The other goes on, and brings the base in before it proves.
 - **A report with nothing wrong behind it is closed** (`triage.py other --label invalid`): it stayed open with a label, waiting for nobody.
+
 ### Fixed — skills that contradicted themselves or each other
 
 - **`state-discipline`**: the ban on bare `useEffect` was a sentence no project enforced, and its own example broke it. The skill now brings the lint rule (`assets/eslint-no-bare-effect.mjs`), proposes it once per project, and names the one exception: a subscription that follows a changing value, with its reason on the line.
