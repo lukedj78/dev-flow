@@ -95,8 +95,8 @@ def plainly(text: str, python: bool) -> str:
     return "\n".join([text, calls(text), *([] if python else [calls(without_notes(text))])])
 
 
-ESCAPED = re.compile(r"(?:[\w$.]\\u\{?00[2-7][0-9a-f]|\\u\{?0*[4-7][0-9a-f]\}?[\w$]*\s*[(\[.=]|(?:\\(?:x|u00)[2-7][0-9a-f]){3})", re.I)   # `f\\u0065tch` is fetch
-COOKIE = re.compile(r"^#.*?coding[:=][ \t]*(?!utf-?8)[-\w.]+", re.I | re.M)
+ESCAPED = re.compile(r"\\u(?:00|\{0*)(?:4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])|(?:\\(?:x|u00)[2-7][0-9a-f]){3}|\*/[ \n?.]*\(", re.I)   # nobody writes a plain letter so, or a note before a parenthesis
+COOKIE = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*(?!utf-?8)[-\w.]+", re.I | re.M)
 ROUTED = re.compile(r"(^|/)(app|pages|routes|api)/", re.I)   # there the framework serves a file whatever its name says
 LONG_LINE = 2_000   # nobody reads it, so nobody can have checked it
 
@@ -136,7 +136,7 @@ def danger(files: list) -> list:
         if TEST.search(name):
             text = MADE_UP.sub("//localhost", text)
         text = unicodedata.normalize("NFKC", text)   # what the languages read, not what the page shows
-        if ESCAPED.search(text) or name.lower().endswith(".py") and COOKIE.search(text):
+        if ESCAPED.search(re.sub(r"\s+", " ", text)) or name.lower().endswith(".py") and COOKIE.search(text):
             out.setdefault("hides what it says behind codes", []).append(name)
         text = plainly(text, name.lower().endswith(".py"))
         for what, pattern in DOES.items():

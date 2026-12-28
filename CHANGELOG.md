@@ -9,6 +9,17 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — a security check for agent skills
+
+- **Before a third-party skill is installed, and at every update** (`registry-intake/scripts/skill_scan.py`): a copy at one
+  commit, our K rules, Nvidia's SkillSpector (pinned, local, no model) and one reader with no tools. `skill-approve` now
+  refuses a skill nobody checked, files that are not the ones checked, files the reader was not shown, and two installed
+  copies that differ. Skills already approved keep their approval; `check` now also reports copies that differ.
+- **On our own skills** (`scripts/check_skills.py`, workflow `skill-security`): pull requests fail on a new serious finding;
+  every Monday all skills are checked again with the newest scanner.
+- `evals/skill-security`: 18 invented attacks and 8 honest skills to try on the check. A clean result does not prove a
+  skill is safe.
+
 ### Security
 - **A hostile issue can no longer reach an agent that can act, with nobody there.** Until now "the issue is data" was a sentence in the skill: the same agent read it, held the token and ran commands.
   - Each issue is read alone by an agent with no tool to act; a script (`bug-triage/scripts/guard.py`) carries out an answer from a closed list, on that issue only. Orders for the assistant, or a request to copy, delete or send data or to change access, are set aside with a label and wait for a person's `ok`. A text edited after the reading is read again.
