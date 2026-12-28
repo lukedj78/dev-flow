@@ -88,6 +88,8 @@ def room(row: dict, boards: list, root: Path) -> str:
     working, urgent = at_work(boards, git_flow), never_waits(row, git_flow)
     if row.get("files") and not urgent:
         for w in working:
+            if w.closing:
+                continue
             if both := w.files & set(row["files"]):
                 raise tr.Refused(f"{tr.ref(row['number'])} was paused because {tr.ref(w.n)} is changing {', '.join(sorted(both))}, "
                                  "and it still is: take the next one")
@@ -162,6 +164,8 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
         what = f"{tr.ref(w.n)} is changing {', '.join(sorted(both))} too"
         if me.urgent:
             note = f". {what}: whoever merges second brings the other's change in"
+        elif w.closing:   # proved, it only misses its review: pausing for it would cost more than a merge
+            note = f". {what}, and is about to be merged: go on, and bring the base in again before you prove"
         elif w.place() < me.place():
             return False, f"{what}, and it comes first. `pause`, and take the next one"
         elif not w.asked:

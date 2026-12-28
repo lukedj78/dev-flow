@@ -393,6 +393,12 @@ class File(Base):
         typed = self.hub.add(type={"name": "Bug"})
         self.assertIn("change it", tr.other(self.t, typed, "question"))
 
+    def test_a_report_with_nothing_wrong_behind_it_does_not_stay_open(self):
+        self.hub.labels.append("invalid")
+        tr.file(self.t, "The typo is back", "b", "typo")
+        self.assertIn("closed", tr.other(self.t, 1, "invalid"))
+        self.assertEqual(self.hub.issues[1]["state"], "closed")
+
     def test_a_hole_on_private_code_is_a_normal_issue(self):
         self.hub.private = True
         self.assertEqual(tr.file(self.t, "Hole", "b", "sec/x", security=True), "#1 created")

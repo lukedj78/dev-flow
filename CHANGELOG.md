@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — found by the evening of the second trial round
+
+- **A finished fix stops nobody** (`bug-fix/scripts/turns.py`): one that is proved and only waits for its review no longer pauses
+  another that touches the same file. The other goes on, and brings the base in before it proves.
+- **A report with nothing wrong behind it is closed** (`triage.py other --label invalid`): it stayed open with a label, waiting for nobody.
+
 ### Added — a security check for agent skills
 
 - **Before a third-party skill is installed, and at every update** (`registry-intake/scripts/skill_scan.py`): a copy at one

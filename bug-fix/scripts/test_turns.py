@@ -154,6 +154,18 @@ class Turns:
         with self.assertRaisesRegex(tr.Refused, "finish those first"):   # two that nobody reviews are enough
             self.claim(c)
 
+    def test_the_files_of_a_finished_fix_stop_nobody(self):
+        self.slots(3)
+        a, b = self.bug("P1"), self.bug("P3")
+        self.claim(a)
+        self.claim(b)
+        self.turn(a, "lib/cart.ts")
+        self.assertFalse(self.turn(b, "lib/cart.ts")[0])
+        turns.closing(self.t, a)
+        go, why = self.turn(b, "lib/cart.ts")
+        self.assertTrue(go)
+        self.assertIn("about to be merged", why)
+
     def test_a_claim_says_what_comes_first(self):
         self.slots(3)
         low, high = self.bug("P3"), self.bug("P1")

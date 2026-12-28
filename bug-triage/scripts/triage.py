@@ -1005,6 +1005,9 @@ def other(t: Tracker, n: int, label: str) -> str:
     t.drop(n, i, [t.bug_label(), BUSY, QUEUED, INFO])   # with it the issue would stay in the queue, and stop a release as never triaged
     typed = ((i.get("type") or {}).get("name") or "").lower() == "bug"
     todo = ". Now `answer` it" if label.lower() == t.question_label().lower() else ""
+    if label.lower() == "invalid":   # nothing to build and nothing to answer: open, it would wait for nobody
+        t.close(n, "not_planned")
+        todo = ", and closed"
     return f"{ref(n)} is not a bug: {label}{todo}" + (". Its type is still Bug: change it, or it stays in the queue" if typed else "")
 
 
