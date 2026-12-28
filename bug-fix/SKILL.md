@@ -121,7 +121,7 @@ A P1 stops nobody while there is a free place: it only has to be claimed too. **
 read. An agent that can only answer with its last message keeps its claim and ends there; whoever started it decides.
 **Whoever hands out the work starts the P0 first**, and the others only once it is claimed.
 
-After `prove` a fix is finished, not paused: stopping there costs more than ending. A fix is paused for an urgent bug once; after that it
+After `prove` a fix is finished, not paused, unless its review refuses it or it takes new files: stopping there costs more than ending. A fix is paused for an urgent bug once; after that it
 goes to the end. `references/unattended.md` §Several agents has the rest.
 
 ## A security fix

@@ -659,9 +659,9 @@ def main(argv=None) -> int:
             read_at(a.sha, pull.sha)
             pull.say({"kind": "review", "sha": pull.sha, "verdict": a.verdict},
                      f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
-            if a.verdict == "no":
-                for n in pull.bugs(bugs()):
-                    turns.closing(bugs(), n, done=False)
+            proof = pull.mark("proof")
+            for n in pull.bugs(bugs()):   # refused, it is work again; a second reading of the same proved commit can take that back
+                turns.closing(bugs(), n, done=a.verdict != "no" and bool(proof) and proof["sha"] == pull.sha)
             print(f"recorded on {pull.sha[:9]}" + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
         elif a.cmd == "gate":
             verdict, why = gate(t, a.number, bugs(), secret)

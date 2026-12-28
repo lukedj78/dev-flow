@@ -1004,14 +1004,17 @@ def other(t: Tracker, n: int, label: str, nothing: str | None = None) -> str:
     if label.lower() == t.bug_label().lower() or label.lower() in (CONFIRM, INFO):
         raise Refused(f"{label!r} would keep it in the triage")
     if nothing:
+        if t.severity_of(i) or names_of(i) & {CONFIRM, ASIDE, DOING} or label.lower() == t.question_label().lower():
+            raise Refused(f"{ref(n)} was judged, waits for a person, is being fixed or is a question: this way closes only a report nobody judged")
+        t.close(n, "not_planned")   # first: refused by the tracker, the issue has to stay in the queue as it is
         t.say(n, {"kind": "nothing", "label": label}, nothing)
-        t.close(n, "not_planned")   # first: refused by the tracker, the issue has to stay in the queue
+        t.add(n, [t.labels[label.lower()], t.labels.get(t.bug_label().lower()) or t.ensure(t.bug_label(), "d73a4a")])   # reopened, it is new again
+        t.drop(n, i, [BUSY, QUEUED, INFO])
+        return f"{ref(n)} closed: {label}"
     t.add(n, [t.labels[label.lower()]])
     t.drop(n, i, [t.bug_label(), BUSY, QUEUED, INFO])   # with it the issue would stay in the queue, and stop a release as never triaged
     typed = ((i.get("type") or {}).get("name") or "").lower() == "bug"
     todo = ". Now `answer` it" if label.lower() == t.question_label().lower() else ""
-    if nothing:
-        return f"{ref(n)} closed: {label}"
     return f"{ref(n)} is not a bug: {label}{todo}" + (". Its type is still Bug: change it, or it stays in the queue" if typed else "")
 
 

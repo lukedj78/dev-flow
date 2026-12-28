@@ -139,9 +139,10 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
     me = next((w for w in working if w.n == n), None)
     if not me:
         raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`: `claim` it first. If you had, somebody took it back: stop, and look at the issue")
+    again = ""
     if files:
         if me.closing and set(files) - me.files:   # new files: it is being worked on again, `prove` will say when it is done
-            me.closing = False
+            me.closing, again = False, ". New files: `prove` again at the end"
         me.write(files=sorted(me.files | set(files)), closing=me.closing)
         me.files |= set(files)
     if me.closing:
@@ -158,7 +159,7 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
             return False, "a more urgent bug needs the place. Commit, push, then `pause`"
         t.drop(n, me.i, [tr.PAUSED])   # who asked is done already
         me.asked = False
-    note = ""
+    note = again
     for w in working:
         both = me.files & w.files if w.n != n else set()
         if not both:
