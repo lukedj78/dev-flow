@@ -13,6 +13,8 @@
   <!-- What sits under the list on a real page: totals, filters, the next section — a large area that jumps. -->
   <section id="below" style="height: 500px; background: #f4f4f4">Totals and the next page sit under the list.</section>
   <script>
-    setTimeout(() => { document.getElementById("list").innerHTML = '<div class="card">Twelve orders</div>'; }, 300);
+    // Counted from the first painted frame: on a slow machine the list could come before it, and nothing would have jumped.
+    const load = () => setTimeout(() => { document.getElementById("list").innerHTML = '<div class="card">Twelve orders</div>'; }, 300);
+    requestAnimationFrame(() => requestAnimationFrame(load));
   </script>
 </body></html>
