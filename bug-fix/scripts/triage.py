@@ -485,6 +485,11 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
     return "\n\n".join(out) or "Nothing to triage."
 
 
+def meta_of(root: Path) -> dict:
+    path = root / ".workflow" / "meta.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -533,9 +538,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
 
     try:
-        meta_path = a.root / ".workflow" / "meta.json"
-        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-        t = tracker(a.repo, meta)
+        t = tracker(a.repo, meta_of(a.root))
         if a.cmd == "queue":
             q = queue(t)
             total, left = sum(map(len, q.values())), a.limit

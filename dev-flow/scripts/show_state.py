@@ -273,7 +273,9 @@ def observability_line(meta: dict, root: Path) -> str | None:
     kinds = {s.kind for s in surfaces.surfaces(root, meta)}
     if "web" in kinds:
         return ("Observability: no error tracking yet — production can break with nobody told. module-add observability "
-                "(errors first: Sentry EU or GlitchTip, proven against a local fake ingest before any account)")
+                "(errors first: Sentry EU or GlitchTip, proven against a local fake ingest before any account). A thing to do when "
+                "real people use it, not a block; the check of the published version needs no account "
+                "(bug-triage/references/production-check.md)")
     if "mobile" in kinds:
         return "Observability: no crash reporting yet — rn-module-add observability (Sentry EU or GlitchTip)"
     return None
