@@ -477,14 +477,18 @@
       "scripts": [
         "github_sync.py",
         "jira_estimate.py",
+        "jira_setup.py",
+        "linear_setup.py",
         "meta_io.py",
         "meta_tracker.py",
         "task_key.py",
         "test_github_sync.py",
         "test_jira_estimate.py",
+        "test_jira_setup.py",
+        "test_linear_setup.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 116,
+      "skill_md_lines": 122,
       "bundle": "dist/scrum.skill"
     },
     {
