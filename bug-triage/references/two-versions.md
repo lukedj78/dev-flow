@@ -18,6 +18,10 @@ git -C ../try-develop rev-parse --short HEAD                      # the commit t
 - Evidence `logs` or `code`: the answer is still one per version. Read the line in each
   (`git show <tag>:<file>`); for an S4 that is enough.
 - No release yet: `--published none`. Branch names other than these are in `.github/git-flow/config.json`.
+- **The published version has no such page, or no such rule yet**: it does not have the bug, `works`. Say in the text that the feature is new.
+- **Same symptom, another cause**: judge the cause of this report. The other one is a second bug, with its own issue.
+- **Only another branch has it** (a trial, somebody's pull request): not for the queue. `apply` refuses a `--develop` commit that is not in
+  `develop`; whoever works on that branch fixes it there.
 - **It works in `develop`**: find what fixed it (`git log -S "<the wrong code>" <tag>..origin/develop -- <file>`), and pass it
   as `--fixed-by`. If you cannot tell which commit, leave the flag out and say so in the text. Never guess.
 
