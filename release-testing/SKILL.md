@@ -100,7 +100,8 @@ one: say so, and do not run it in its place unless the user accepts that.
 5. **The answer** is `book.py ready <name>`: exit 0, or what is missing.
 
 Then triage what was filed, in the same sitting: what the exploration found is listed by `ready` but judged only there. Commit
-the results file with the book.
+the results file with the book. **Not yet, on public code, when a failed case says `private`**: with the case's title it tells
+everyone where the hole is. It goes in once the fix is published.
 
 **After the fixes, the tester tries each one again**, on a build that has them: the failed cases (`ready` lists them), and for
 what the exploration found, the steps of its issue. Closed is what the fixer says; fixed is what the tester sees. The issue

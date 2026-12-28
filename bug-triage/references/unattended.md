@@ -6,7 +6,8 @@
 2. **Triage** runs at a fixed hour, on a new issue, and whenever the user asks. Two runs that overlap do no harm: a
    decided issue leaves the queue, one being examined is refused to a second run for two hours (`start`), and a second `apply` changes
    nothing.
-3. **The second agent** is a subagent of the triage run, or a new session: the job must be allowed to start one.
+3. **Nobody who reads an issue can act.** `references/untrusted-text.md` has the path: one agent without tools reads, a script acts. The
+   second agent is one more of those.
 4. **The fix** starts from `ready` (`bug-fix/references/unattended.md`), an hour after the triage, and right after one that left a P0 or a P1. A separate job.
 5. **The user** reads one summary, answers the delicate ones, and from there works on it live with an agent.
 
@@ -25,7 +26,7 @@ any tracker (GitHub, Jira, Linear).
 Then one question, in the user's language, with your recommendation first:
 
 > **Attivo i lavori automatici sui bug?** Girerebbero su **<dove>**, ogni notte verso le 2: un agente classifica i bug,
-> anche a ogni nuova issue e appena chi l'ha segnalata risponde, e un altro li corregge, di notte oppure subito quando il bug è urgente. *E ogni notte un agente prova l'app in sviluppo come un cliente e
+> anche a ogni nuova issue e appena chi l'ha segnalata risponde, e un altro prepara la correzione e apre la pull request, che unisci tu, di notte oppure subito quando il bug è urgente. *E ogni notte un agente prova l'app in sviluppo come un cliente e
 > apre le issue, così i bug saltano fuori subito e non il giorno della release: è il lavoro più caro, perché avvia l'app e la usa,
 > ma se in giornata non è cambiato niente si ferma subito. E ogni notte un agente rilegge le
 > novità cercando falle di sicurezza: è uno solo, di solito
@@ -64,10 +65,10 @@ paste a secret) is one message with the link and the exact values.
 1. **`jobs.py show --repo O/N`** prints each job: name, prompt, hours, access. Create them as printed, by
    `references/schedulers.md`. That repository only, no connectors; on Jira and Linear
    the job needs the variables listed under `environment` (`references/other-trackers.md` §Once).
-2. **What the fix needs first**: CI that runs the tests, and `.github/bug-fix.json` for merging alone (`bug-fix` §Once per
-   project). Ask that one in the same sitting. With no CI yet, create the triage now and the fix when CI is there: the
+2. **What the fix needs first**: CI that runs the tests, and GitHub Actions, the only place where the agent that fixes can be kept without a token
+   (`untrusted-text.md`). Elsewhere `show` says `blocked`: the user starts the fixes and is there. Say it in the question. With no CI yet, create the triage now and the fix when CI is there: the
    yes holds, and `status` keeps naming it.
-3. **Run each once, now, and read the run**: it found the skill, read the queue, could start a second agent, ended with
+3. **Run each once, now, and read the run**: it found the skill, read the queue, could start the reading agents, ended with
    the report. A job nobody has seen work is not created.
 4. **`jobs.py created --job triage --ref <link> --on schedule --on new-issue`**, only for the triggers that exist
    (`--job fix`: `schedule`, `urgent`). Then commit
@@ -92,11 +93,11 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
 - **The check of the published version** (`references/production-check.md`), an hour before the triage: no agent. Contents
   read, Issues write, and a test account.
 - **Token.** Triage: Issues read and write, Contents read; no push, no admin. On GitHub Actions the generated workflow
-  has exactly that, so "triage never touches code" is a fact. Where the job acts as the user (Claude's scheduled
+  has exactly that and never next to an agent, so "triage never touches code" is a fact. Where the job acts as the user (Claude's scheduled
   tasks), it is only an instruction in the prompt: branch protection is what holds.
 - **Public code only**, security reports: the job also needs Issues read and write on the private one
   (`references/security.md`). On GitHub Actions it does without, and says so.
-- **Reproducing** happens on a local build or a preview with test accounts. No production credentials in the job.
+- **No production credentials in any job**: `guard.py` and `fix.py` stop when they see an address or a key of live data.
 - `BUG_TRIAGE_UNATTENDED` keeps an honest agent from answering for the user. It is not a lock.
 - **An S1 in production** should not wait for the morning summary: if the job has a way to reach the user (a push, a
   chat connector), use it once per bug, with the rollback as the proposal. If it has none, say so when setting it up.

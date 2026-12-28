@@ -31,19 +31,30 @@ name of the secret that signs it in, all from the agent's documentation:
 
 ```bash
 python3 <skills>/bug-triage/scripts/jobs.py workflow --job triage --install "npm install -g <cli>" \
-    --run '<cli> -p "$PROMPT" <flags>' --secret <NAME> > .github/workflows/bug-triage.yml
+    --read '<cli, no tool at all>' --run '<cli, reads files only>' --secret <NAME> > .github/workflows/bug-triage.yml
+python3 <skills>/bug-triage/scripts/jobs.py workflow --job fix --install "npm install -g <cli>" \
+    --run '<cli, edits files and runs commands>' --setup "npm ci" --secret <NAME> > .github/workflows/bug-fix.yml
 ```
+
+These two get the packet on standard input, and what they print is the answer: no `$PROMPT`, no token of GitHub in their job. The flags,
+and what they do not hold: `untrusted-text.md` §Agent by agent. The other jobs keep `--run '<cli> -p "$PROMPT" <flags>'`.
 
 Documentation to read the flags from: [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/automate-with-actions),
 [Codex](https://developers.openai.com/codex/github-action), [Gemini CLI](https://github.com/google-github-actions/run-gemini-cli),
-[Claude Code](https://code.claude.com/docs/en/github-actions). The command must let the agent use the shell and the
-network (`gh api`), and never wait for a person.
+[Claude Code](https://code.claude.com/docs/en/github-actions). It never waits for a person. For `board`, `test` and `security` the agent also needs the
+shell and the network (`gh api`).
 
 - **An empty queue starts no agent**: a script looks first, on any tracker. For the board (`--job board`, file
   `board-check.yml`) the script makes the plain moves itself and calls the agent only for the rest; for the night test
   (`night-test.yml`) it looks for commits of the last day. That workflow also needs the app's own test variables: add them. It costs a minute of Actions.
-- **The fix needs its own token**, the secret `BUG_FIX_TOKEN` (rights in `bug-fix/references/unattended.md`): pull requests opened with
-  GitHub's built-in token do not start CI, so the gate would wait for ever.
+- **The fix uses GitHub's own token, never another one.** A pull request opened with it
+  [runs no workflow](https://docs.github.com/en/actions/concepts/security/github_token) until a person who can write presses *Approve workflows to run*: the code
+  an agent left is not executed before somebody looked at it. In *Settings → Actions → General* the user allows Actions to create pull
+  requests. A service outside Actions that builds every branch (Vercel, for example) does not wait: give its previews no real secret, or switch them off for `fix/*`.
+- **What signs the agent in, and what it costs** (read 2026-12-28). Claude Code: `CLAUDE_CODE_OAUTH_TOKEN`, made with `claude setup-token`,
+  [uses the plan the user already pays](https://code.claude.com/docs/en/github-actions) and its limits; `ANTHROPIC_API_KEY` is billed by use. Codex: an API key, billed by
+  use; OpenAI says [not to use a ChatGPT sign-in in the workflows of a public repository](https://learn.chatgpt.com/docs/auth/ci-cd-auth). GitHub's machines are
+  [free for public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions); a private one has a monthly allowance. Never add a paid key without the user's yes.
 - **The user pastes the secrets**, in the repository's *Settings → Secrets and variables → Actions*. Never in chat.
 - On a public repository anyone can open an issue, and so spend: set a cap on the key, or use the fixed hour alone.
 - The workflows start working once merged into the default branch.
