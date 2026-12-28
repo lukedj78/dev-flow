@@ -316,6 +316,77 @@ class Hooks(Repo):
         self.assertFalse(gf.pre_push([row(a, "feature/x", b)], CFG))
 
 
+class Publish(Repo):
+    """The tag and the release after a merge: real git, GitHub in memory."""
+
+    def publish(self, head: str | None, base: str = "main", cfg: dict = CFG, broken: bool = False) -> tuple[int, str]:
+        self.g("fetch", "-q", "--tags")
+        sha, out = self.g("rev-parse", f"origin/{base}"), io.StringIO()
+
+        def gh(path: str, method: str = "GET", body: dict | None = None):
+            if path.endswith("/pulls"):
+                return [{"merged_at": "x", "merge_commit_sha": sha, "base": {"ref": base}, "head": {"ref": head}}] if head else []
+            if method == "POST" and not broken:
+                self.made[body["tag_name"]] = body
+                return body
+            if path.rsplit("/", 1)[1] in self.made:
+                return {}
+            raise gf.CannotCheck("403" if broken else "404")
+        with mock.patch.object(gf, "gh", gh), mock.patch.object(gf.time, "sleep", lambda _: None), \
+                mock.patch.dict(os.environ, ENV), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            real = gf.publish
+            with mock.patch.object(gf, "publish", lambda *a: real(*a, cwd=self.r)), \
+                    mock.patch.object(gf, "load_config", lambda _: cfg), mock.patch.object(gf, "git", self.git):
+                code = gf.main(["publish", "--repo", "o/r", "--sha", sha, "--base", base])
+        return code, out.getvalue()
+
+    def git(self, *a: str, cwd: Path | None = None) -> str:
+        try:
+            return self.g(*a, at=cwd)
+        except AssertionError as e:
+            raise gf.CannotCheck(str(e)) from None
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.made: dict = {}
+
+    def test_a_merged_release_is_tagged_and_published_once(self) -> None:
+        self.branch("feature/a", "develop", "a.txt")
+        self.merge("feature/a", "develop")
+        self.branch("release/1.2.0", "develop", "v.txt")
+        self.merge("release/1.2.0", "main")
+        self.assertEqual(self.publish("release/1.2.0", broken=True)[0], 2)  # tagged, the release refused
+        for _ in range(2):  # run again: it finishes, and then changes nothing
+            self.assertEqual(self.publish("release/1.2.0")[0], 0)
+        tags = self.g("ls-remote", "--tags", "origin")
+        self.assertIn(self.g("rev-parse", "origin/main") + "\trefs/tags/v1.2.0^{}", tags)
+        self.assertNotIn("target_commitish", self.made["v1.2.0"])
+        self.assertEqual((list(self.made), self.made["v1.2.0"]["make_latest"]), (["v1.2.0"], "true"))
+        self.assertEqual(gf.audit(CFG, self.r)[0][:19], "back-merge missing:")  # and no missing tag
+
+    def test_what_is_not_a_new_version_is_not_published(self) -> None:
+        self.g("switch", "-q", "--detach", "origin/main")
+        self.commit("x.txt", "x\n")
+        self.g("push", "-q", "origin", "HEAD:refs/heads/main")
+        for name, head in {"pushed directly": None, "a feature": "feature/a", "no version": "release/next",
+                           "tag elsewhere": "release/1.1.0", "older": "hotfix/1.0.9"}.items():
+            with self.subTest(name):
+                self.assertEqual(self.publish(head)[0], 1)
+        self.assertEqual(self.publish("release/1.2.0", cfg={**CFG, "publish": False})[0], 0)
+        self.assertEqual(self.made, {})
+        self.assertNotIn("1.2.0", self.g("ls-remote", "--tags", "origin"))
+
+    def test_a_support_line_is_never_the_latest(self) -> None:
+        self.g("push", "-q", "origin", "v1.1.0^{commit}:refs/heads/support/1.1")
+        self.g("fetch", "-q")
+        self.branch("hotfix/1.1.1", "support/1.1", "s.txt")
+        self.merge("hotfix/1.1.1", "support/1.1")
+        self.assertEqual(self.publish("fix/typo", "support/1.1")[0], 0)
+        self.assertEqual(self.made, {})
+        self.assertEqual(self.publish("hotfix/1.1.1", "support/1.1")[0], 0)
+        self.assertEqual(self.made["v1.1.1"]["make_latest"], "false")
+
+
 class Server(unittest.TestCase):
     def test_what_we_apply_verifies_clean(self) -> None:
         self.assertEqual(gf.compare(gf.rulesets(CFG), gf.rulesets(CFG)), [])
