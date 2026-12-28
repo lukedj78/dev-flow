@@ -12,6 +12,11 @@ What a bump means here:
 ### Fixed
 - **The light security review blocked every merge from a cloud session.** Its outcome was a commit status, which an agent's token often may not write. It is now one comment on the pull request, rewritten each time, believed only from who can write to the repository. git-flow's gate is version 2: installed projects need `setup` again.
 - **The light review was not started on delicate changes in unsuspected files.** Sixteen invented holes out of sixteen went unnoticed: a cookie made readable, orders given to outside agents, a lower total. It now reads what the changed lines do. On Mini Shop's 53 merged pull requests it starts on 39 instead of 36. It still misses some, so the author answers one question too.
+- **The light security review now follows a quick read, not a list of names.** That list missed 4 of 12 new holes and still started the review on 39 of 53 past pull requests. Now two small agents read every change to the code, in about ten seconds, and the review starts when one has a doubt. On Mini Shop: 20 of 20 invented holes sent to the review, which starts on 17 of the same 53 pull requests.
+  - The change's author no longer has to answer the question; `--because` still goes straight to the review.
+  - A reader that gives no usable answer is asked once more, and then the review starts. No answer is never a pass.
+  - `setup` adds `security-reader`, an agent for Claude Code with the tools to read and search only. In the trial an ordinary one had sent its answer to another conversation.
+  - `finish` says which files did not fit in the packet, next to a finding too; `start --files` reads them, also where the project switched the review off.
 
 ### Changed
 - **What the first trial on a real project showed outside `bug-fix` and `bug-triage`.**

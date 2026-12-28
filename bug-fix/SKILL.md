@@ -73,8 +73,8 @@ other question asked once (`bug-triage/references/unattended.md`).
 7. **Second agent.** A fresh one, given the pull request, the issue and `references/review.md`, **not your
    explanation**. It writes `fix.py review P --sha <commit it read> --verdict ok|rules|no`. After a `no` and its fix, the same
    agent may read again: `review.md` §A second reading. When `ready` says `kind: security`, the diff also gets the light
-   review of `app-security`. So does one with a delicate name, and every one where `.github/security-review.json` exists: its
-   `start` decides, and `fix.py merge` refuses without its answer on the last commit.
+   review of `app-security` (`--because "kind: security"`). Any other fix gets its quick read first. With a delicate name, and
+   everywhere `.github/security-review.json` exists, `fix.py merge` refuses without its answer on the last commit.
 8. **Gate.** `fix.py gate P` answers with who acts next:
 
    | | Then |
