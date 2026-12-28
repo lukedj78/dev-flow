@@ -41,7 +41,7 @@ For every component you author:
    - "Nav full pill → compact pill with hamburger"
 
    Each of these is a concrete Tailwind class set:
-   - `hero h1`: `text-4xl lg:text-6xl` — the theme's `--text-*` slots, redefined from DESIGN.md (§Typography tokens
+   - `hero h1`: `text-4xl lg:text-6xl` — the theme's `--text-*` slots, redefined from DESIGN.md (`shadcn-mapping.md` §Type scale tokens
      below), so "64px" is whatever slot DESIGN.md's display level landed on. Never an arbitrary `text-[…]` value
      or an inline `fontSize`: the project's design lint rejects both. Fit the headline to two lines at 390 px in the **longest**
      locale (`references/i18n-next-intl.md` §Headlines in every locale).

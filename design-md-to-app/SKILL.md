@@ -76,19 +76,21 @@ step looks familiar: the summary here is not enough to do the step.
 | Step | Read |
 |---|---|
 | 1 — the DESIGN.md does not open, or has no frontmatter | `references/input-shapes.md` |
-| 2 — library | `references/library-choice.md`, then **only** the file of the one chosen: `shadcn-mapping.md` · `base-ui-mapping.md` · `mui-mapping.md` · `coss-mapping.md` |
+| 2 — library | `references/library-choice.md`, then **only** the file of the one chosen: `shadcn-mapping.md` · `base-ui-mapping.md` · `mui-mapping.md` · `coss-mapping.md` · `ui-sdk-mapping.md` (with `stack.ui_registry`: `ui-sdk-registry.md`) |
 | 3 — i18n wiring | `references/i18n-next-intl.md` |
+| 4 — before the tokens: one mode or two, and the fonts | `references/dark-and-light.md` · `references/fonts.md` |
+| 4 — install and theme | the library's file (shadcn: from §Scaffolding with shadcn) · `references/chat-and-typeset.md` for any chat or rendered markdown |
 | 4.3 — before any component | `references/primitives-first.md` + `references/scaffold-primitives.md` |
 | 4.4 — folders | `references/folder-structure.md` |
 | 4.5 — navigation stubs · an icon the set lacks | `references/placeholder-routes.md` · `references/missing-icon.md` |
-| 4.5b, 4.5c — screenshots exist | `references/screenshots-and-copy.md` |
+| 4.5b, 4.5c — always, before the home page or any page copy | `references/screenshots-and-copy.md` |
 | 4.5d — the source is silent | `references/anti-slop-fallbacks.md` + `references/mobile-web.md` |
 | 4.6, 4.6b — root layout | `references/theme-and-announcer.md` |
 | 4.7, 4.8 — server actions, robustness | `references/server-and-robustness.md` |
-| 4.9 — responsive | `references/mobile-first.md` |
+| 4.5, before the first layout, and again at 4.9 | `references/mobile-first.md` |
 | 4.10 — design lint | `references/design-system-lint.md` |
 | 5 — showcase and site-shell | `references/showcase-page.md` + `references/showcase-template.md` |
-| fonts · the second colour mode · forms | `references/fonts.md` · `references/dark-and-light.md` · `references/companion-skills.md` |
+| forms, data fetching, client state, motion — before writing any | `references/companion-skills.md` |
 
 ### Step 1 — Locate and parse the DESIGN.md
 
@@ -96,16 +98,14 @@ step looks familiar: the summary here is not enough to do the step.
 - **Fallback:** if the user gave a file path, use it. Otherwise look for `DESIGN.md` in the project root (case-insensitive). If multiple are found, ask which one.
 - Run `python scripts/parse_design_md.py <path>` to get a normalized JSON dump of `{ frontmatter, body_sections, resolved_components }` where token references like `{colors.primary}` are resolved to literal values.
 - If parsing fails (malformed YAML, duplicate sections), surface the error and stop. The user must fix the source.
-
 - **If the file exists and cannot be read, stop and ask the user to copy it into the working directory.** Never
   reconstruct it from the brand, the project or habit: everything after it would look right and be invented.
-- **Exit `2` means it is not a DESIGN.md**: an Agent Skill (`name` + `description` and prose, like
-  `vercel.com/design.md`) or a Refero Styles export. Do not parse it. A Refero export is adapted with
+- **Exit `2`: read the message.** An Agent Skill (`name` + `description` and prose, like `vercel.com/design.md`) or a
+  Refero Styles export is not a DESIGN.md: do not parse it. A missing `pyyaml` or a wrong path exits `2` too: fix that and
+  run it again. A Refero export is adapted with
   `url-to-design-md/references/from-style.md`, before the wireframes.
 - **Empty `frontmatter` is a valid file** written in prose. Do not ask for YAML: extract the tokens section by
-  section and record how under `extraction_method` in `_design-md-mapping.json`.
-
-All three in `references/input-shapes.md`.
+  section and record how under `extraction_method` in `_design-md-mapping.json`. All three cases: `references/input-shapes.md`.
 
 ### Step 2 — Pick the library
 
@@ -186,6 +186,9 @@ color source) and confirm the same way. **Never scaffold on assumed config.** Wh
 `stack.shadcn_preset` is set, run `pnpm dlx shadcn@latest preset decode <code>` and show the
 decoded config in the recap (so the user confirms what the preset carries).
 
+**Before writing any token**, read `references/dark-and-light.md` (one mode or two: look for a single-mode declaration
+first) and `references/fonts.md`.
+
 Read the relevant mapping reference and follow it:
 
 - Any conversational surface or rendered markdown → `references/chat-and-typeset.md` (shadcn chat components + typeset + streamdown, the standard — never hand-roll chat or render model markdown as plain text).
@@ -196,6 +199,7 @@ Read the relevant mapping reference and follow it:
 - Base UI → `references/base-ui-mapping.md`
 - MUI → `references/mui-mapping.md`
 - Coss/UI → `references/coss-mapping.md`
+- UI SDK → `references/ui-sdk-mapping.md`, or `references/ui-sdk-registry.md` when `stack.ui_registry` is set
 
 Each reference describes:
 - the exact files to write,
@@ -234,10 +238,10 @@ library has no such pattern, or when it would be five lines either way.
 
 **Pin it now**, before writing application code. Tree and rules: `references/folder-structure.md`.
 
-- A new component starts in `app/<route>/_components/` (L0). Third use → `app/(group)/_components/` in the same route
+- A new component starts in `app/<route>/_components/` (L0). Second use → **copy** the file. Third use → `app/(group)/_components/` in the same route
   group (L1), or `components/shared/<business domain>/` across groups (L2), with `promote-component`.
-- `components/ui/` holds the primitives, touched only for `cva` variants and tokens; `components/theme/` the theme.
-- `"use server"` files in `lib/server/<domain>.ts`, reads in `lib/queries/<domain>.ts`, never under `app/`.
+- `components/ui/` holds the primitives, touched only for `cva` variants; `components/theme/` the theme.
+- `"use server"` files in `lib/server/<domain>.ts`, never under `app/`; reads in `lib/queries/<domain>.ts`.
 - No import from another route group's `_components/`, and no folder named "shared", "common", "global" or "misc" inside
   `components/shared/`.
 
@@ -245,7 +249,8 @@ library has no such pattern, or when it would be five lines either way.
 
 **Every item of the primary navigation must resolve to a real route**: mandatory in dev-flow mode when a navigation is
 detected (first screenshot, DESIGN.md components, PRD stories; unclear → ask once). One stub per item except the
-primary screen, all through one `<PlaceholderPage>`, inside the app's shell, with an empty state and no fake data.
+primary screen, all through one `<PlaceholderPage>`, inside the app's shell, with an empty state and no real data, forms
+or business logic.
 Then `pnpm run build`. Details: `references/placeholder-routes.md`.
 
 **An icon missing from `stack.icon_library`** is taken as one source file, never as a second icon dependency, and
@@ -253,9 +258,13 @@ Then `pnpm run build`. Details: `references/placeholder-routes.md`.
 
 ### Step 4.5b — Read `.workflow/screenshots/` before authoring the home page (mandatory)
 
+**Before the first layout, read `references/mobile-first.md`**; Step 4.9 is its verification. A public page's nav and
+footer: `references/showcase-page.md` §Site-shell.
+
 List the folder and `Read` the images. If one shows the product's canonical layout (dashboard, home, app), the home
 page **mirrors it**: same layout, density, metric names, chart types and navigation. Name the source image in the
-hand-off. Only marketing frames, an empty folder, or the user's word justify a generic home, and the hand-off says so.
+hand-off. Only marketing frames, an empty folder with no PROJECT.md
+describing a specific product, or the user's word justify a generic home, and the hand-off says so.
 Protocol: `references/screenshots-and-copy.md`.
 
 ### Step 4.5c — Verbatim copy from screenshots, never invent (mandatory)
@@ -277,7 +286,7 @@ Step 4.5c pins the verbatim-Figma rule for content the **source actually shows**
 - Empty states and loading states on any route.
 - Invented animations / hover effects when DESIGN.md is silent on motion.
 
-The rules are explicitly subordinate to Steps 4.5b and 4.5c — when Figma shows a value, Figma wins. Anti-slop fallbacks fire **only** where the source is silent.
+Illustrations only when the DESIGN.md admits them: `references/illustrations.md`. The rules are explicitly subordinate to Steps 4.5b and 4.5c — when Figma shows a value, Figma wins. Anti-slop fallbacks fire **only** where the source is silent.
 
 When you apply a fallback, log it to `_design-md-mapping.json` under `fallbacks_applied` so the reviewer can audit every opinionated default in one place.
 
@@ -356,7 +365,7 @@ here in Step 4 the workspace is not installed yet. Skip it when invoked from `mo
 theme-only mode.
 
 Read `references/showcase-page.md` and follow it exactly: the site-shell (`<SiteTopNav>` and a footer **decided by the
-DESIGN.md**, never a wordmark by habit), then nine sections in this order, each full-width with `border-b`, an Eyebrow and
+DESIGN.md**, never a wordmark by habit; silent → wordmark), then nine sections in this order, each full-width with `border-b`, an Eyebrow and
 a brand-voice h2:
 
 1. Header · 2. Colors · 3. Typography · 4. Buttons · 5. Cards & containers · 6. Inputs & forms · 7. Badges ·
@@ -444,7 +453,7 @@ recorded with its quote under `modes_skipped`. When deriving the other mode, sur
 
 ## Font loading
 
-- Google font → `next/font/google`. System stack → as it is. Load **only the weights the DESIGN.md declares**.
+- Google font → `next/font/google`. System stack → as it is. Load **only the weights the DESIGN.md declares**, and in every case declare a CSS fallback chain.
 - **Any other font: never substitute it silently.** Files in `public/fonts/<family>/` → `next/font/local`. No files →
   **stop and ask**, with exactly two alternatives and their differences. No answer → `system-ui`, a warning in
   `STYLE_NOTES.md` and one in the hand-off.
@@ -470,8 +479,9 @@ The question to ask, the pairs per family and what to record: `references/fonts.
 
 ## Companion skills (Next.js 16 App Router)
 
-`forms`, `data-fetching`, `state-discipline` and `transitions` are installed with this skill and own what comes after the
-scaffold. What each one covers: `references/companion-skills.md`.
+`forms`, `data-fetching`, `state-discipline` and `transitions` are loaded alongside this skill, and their
+bans hold for the code the scaffold writes: no fetch in `useEffect`, no bare `useEffect`, no raw `useForm`, no inline
+`toast`, motion tokens with a reduced-motion fallback. What each one covers: `references/companion-skills.md`.
 
 ## Next.js 16 + App Router — canonical
 

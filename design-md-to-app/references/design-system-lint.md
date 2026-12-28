@@ -122,7 +122,7 @@ export default defineConfig([
   },
   // shadcn's chart injects per-series CSS variables at runtime
   { files: ["components/ui/chart.tsx"], rules: { "shadcn/no-inline-styles": "off" } },
-  // the type specimen renders literal values on purpose (see SKILL.md §showcase)
+  // the type specimen renders literal values on purpose (see references/showcase-page.md)
   {
     files: ["app/**/showcase/**"],
     rules: { "shadcn/no-inline-styles": "off", "shadcn/no-arbitrary-values": "off" },
@@ -565,7 +565,7 @@ lint cap, appends a block to `AGENTS.md`, and records `stack.design_lint = "shad
 changes nothing. **On Oxlint** (`.oxlintrc.json` + `oxlint` ≥ 1.80 at the root, no `eslint.config.*`) — the
 way for a project on TypeScript 7, which `@typescript-eslint/parser` cannot read — the same rules load as
 Oxlint JS plugins, `components.json` is optional and the cap goes on the `oxlint` command of a chained
-`lint` script (`references/design-system-lint.md` §Oxlint).
+`lint` script (§Oxlint).
 
 **Golden rule 3 is in the preset and at write time.** The preset carries `design/no-handmade-ui` (always
 `error`: raw elements, hand-written roles, classes that redraw a card/badge/alert/separator, each message
@@ -577,8 +577,8 @@ guard**: `scripts/guard/primitives-guard.mjs` + `eslint.guard.mjs` (copied from 
 right after it; `Stop`, `SubagentStop`), the «UI: only the primitives» section in `AGENTS.md`, and
 `stack.primitives_guard = "installed"`. A write that adds hand-made UI is refused with the primitive to use;
 only added findings count, so converting a legacy file is never blocked. `--check` fails if the rule or the
-guard is missing. Details and evidence: `references/design-system-lint.md` §Hand-made UI. Every rule it encodes was hit on a real project first
-(`references/design-system-lint.md`): shadows allowed by exact name from `@theme` (never `shadow-*`),
+guard is missing. Details and evidence: §Hand-made UI. Every rule it encodes was hit on a real project first
+(above): shadows allowed by exact name from `@theme` (never `shadow-*`),
 the vendored component directory exempt except for raw colours and inline styles, `chart.tsx` and the
 showcase specimen exempt, `carousel.tsx` / `hooks/use-mobile.ts` / `sidebar.tsx` overridden as shadcn
 delivers them, and `eslint-plugin-only-warn` answered with a `--max-warnings` cap.
