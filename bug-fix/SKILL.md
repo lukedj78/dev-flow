@@ -31,8 +31,8 @@ other question asked once (`bug-triage/references/unattended.md`).
 ## The loop
 
 1. **Claim.** `bug-triage/scripts/triage.py ready --repo O/N`, take the first, `fix.py claim N --by <level>:<agent>/<model>/<effort>`. An S1 or S2, a security hole or a
-   delicate file is **deep** work: hand it to an agent at that level when you run lower (`dev-flow/references/levels.md`). Refused: someone has it,
-   there is no place for it now, or its text changed after the triage; take the next. `paused: true`: go on from its `branch` and from the notes on the issue. **From here
+   delicate file is **deep** work: hand it to an agent at that level when you run lower (`dev-flow/references/levels.md`). Refused because someone has it, or its text changed after the triage: take the next. **Because every place is taken**: the next P2 or P3 gets the same answer, so
+   finish what is only missing its review or its merge. `paused: true`: go on from its `branch` and from the notes on the issue. **From here
    on `fix.py turn N` between one step and the next** (§When a more urgent bug arrives). A bug that was **reopened** had a fix that does
    not work: read that pull request and the comment first, and say in step 4 why it was not enough. If it carries an `answer`, the user has already decided the behaviour: follow it to the letter.
 2. **Branch**, in its own worktree when several agents run. The issue's `where` and the project decide:
@@ -66,6 +66,8 @@ other question asked once (`bug-triage/references/unattended.md`).
    `fix.py prove --base origin/<base> --tests <file> --run "<command>" --shows "<what the test says when the bug is there>"
    --pr P --repo O/N`. It puts the old code back under the new test, wants red **with those words**, restores, and records the
    failure on that commit. `--run` is the test alone, without types and build: they break first when a signature changes.
+   Every file in `--tests` must be run by `--run`, otherwise its test proves nothing. A browser test that needs a build has the build inside
+   `--run` (Next.js: `next build --experimental-build-mode compile` is the quick one), or the old code is never what the browser sees.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot
    before and after does the job.
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
@@ -99,19 +101,23 @@ The pull request says, in the project's language: what users saw, the cause sent
 
 ## When a more urgent bug arrives
 
-Three fixes at once, or `at_once` in `.github/bug-fix.json`. **Only the priority decides who goes first and who stops**; the
+Three fixes at once, or `at_once` in `.github/bug-fix.json`. One that is proved and only waits for its review or its merge leaves its place. **Only the priority decides who goes first and who stops**; the
 severity breaks a tie, then the older bug.
 
 | The bug | With every place taken |
 |---|---|
-| P0, or a hotfix (git-flow, S1 or S2 in production) | starts at once, and stops nobody |
+| P0, or a hotfix (git-flow, S1 or S2 in production) | starts at once, and stops nobody. While nobody has taken it, the least urgent fix makes room and the others go on |
 | P1 | the fix with the lowest priority is asked to pause; never another P1 |
 | P2, P3 | waits for a place |
 
 Nobody can interrupt an agent from outside, so it asks: `fix.py turn N` after each commit and before each step, never in the middle of a change. Exit 0:
 go on. Exit 3: stop, it says why. Commit, push, then `fix.py pause N --branch <branch> --text-file <notes>`: what was found, what
-is done, the next step. A security fix is not pushed: its branch stays on this machine. When it says that an urgent bug waits and
-nobody has it: start another agent on it if you can, otherwise pause and take it yourself.
+is done, the next step. Nothing written yet: `--branch none`. A security fix is not pushed: its branch stays on this machine. When it says that an urgent bug waits and
+nobody has it: start another agent on it if you can; if another session hands out the work, tell it and wait; alone, `claim` it and then `pause` yours, in this order: the other
+fixes stop looking for somebody who makes room.
+A P1 stops nobody while there is a free place: it only has to be claimed too. **Never put `turn` and the next step in one command**: its answer has to be
+read. An agent that can only answer with its last message keeps its claim and ends there; whoever started it decides.
+**Whoever hands out the work starts the P0 first**, and the others only once it is claimed.
 
 After `prove` a fix is finished, not paused: stopping there costs more than ending. A fix is paused for an urgent bug once; after that it
 goes to the end. `references/unattended.md` §Several agents has the rest.
@@ -147,6 +153,9 @@ A fix that grows past the limit is often two fixes, or a cause not found yet. Sp
 **Never split, rename or reformat to get under a limit.**
 
 ## When it does not work
+
+**The cause is known and the fix needs a rule nobody wrote**: not a pause. `drop N --ask "<question, and what you would do>"` at once: the bug waits
+for the user, with your notes.
 
 Two honest attempts at the cause, then `fix.py drop N` with what you tried and what you ruled out. The bug returns to
 the lane for **one more agent**, which starts from those notes. If that one fails too, `drop --ask "<question>"` takes it
