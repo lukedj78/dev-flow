@@ -32,6 +32,9 @@ class Turns:
         self.addCleanup(d.cleanup)
         self.root = Path(d.name)
         (self.root / ".github").mkdir()
+        still = mock.patch.object(turns, "quiet", return_value=False)   # the fakes' clock does not move
+        self.quiet = still.start()
+        self.addCleanup(still.stop)
         self.slots(1)
         self.make()
 
@@ -130,6 +133,29 @@ class Turns:
         self.claim(top)
         self.assertTrue(self.turn(c)[0])
 
+    def test_a_dead_fix_makes_no_room(self):
+        self.slots(3)
+        live, dead = self.bug("P2"), self.bug("P3")
+        self.claim(live)
+        self.claim(dead)
+        self.bug("P0", "S1")
+        self.quiet.side_effect = lambda i: i["number"] == dead
+        self.assertFalse(self.turn(live)[0])
+
+    def test_only_one_stops_and_a_p0_stops_who_was_paused_before(self):
+        self.slots(3)
+        low, mid = self.bug("P3"), self.bug("P2")
+        self.claim(low)
+        self.pause(low)
+        self.claim(low)
+        self.claim(mid)
+        self.bug("P0", "S1")
+        self.t.add(mid, [self.t.ensure(tr.PAUSED)])   # asked already, over a file
+        self.assertTrue(self.turn(low)[0])
+        self.assertFalse(self.turn(mid)[0])
+        self.t.drop(mid, self.t.issue(mid), [tr.PAUSED])
+        self.assertFalse(self.turn(low)[0])
+
     def test_a_request_to_pause_ends_with_its_reason(self):
         self.slots(1)
         low, high = self.bug("P3"), self.bug("P1")
@@ -147,8 +173,9 @@ class Turns:
         self.assertIsNone(next(r for r in tr.ready(self.t) if r["number"] == n)["branch"])
         self.claim(n)
         self.turn(n, "lib/cart.ts")
-        with self.assertRaisesRegex(tr.Refused, "declared"):
+        with self.assertRaisesRegex(tr.Refused, "or a branch"):
             turns.pause(self.t, n, "x", "none")
+        self.pause(n)
 
     def test_almost_done_is_finished(self):
         low, top = self.bug("P3"), self.bug("P1")

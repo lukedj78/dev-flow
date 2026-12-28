@@ -154,7 +154,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 174,
+      "skill_md_lines": 175,
       "bundle": "dist/bug-fix.skill"
     },
     {

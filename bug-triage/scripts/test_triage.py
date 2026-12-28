@@ -659,12 +659,15 @@ class Labels(Base):
     def test_nothing_is_left_without_an_outcome(self):
         left = lambda: {i["number"]: why for i, why in tr.no_outcome(self.t)}  # noqa: E731
         new, idea, asked, twin, old, mine = (self.hub.add(labels=x) for x in (["bug"], ["idea"], ["bug"], ["bug"], ["bug"], ["bug"]))
-        bare = self.hub.add(milestone={"title": "1.2"})   # not in the queue, and nobody labelled it
+        self.hub.add(milestone={"title": "1.2"})   # planned work, not a report
+        self.hub.add(type={"name": "Task"})
+        hand = self.hub.add(labels=["bug", "severity: S2", "priority: P1", "kind: data"])
         tr.info(self.t, asked, "which browser?")
         tr.duplicate(self.t, twin, new, "same page")
         self.apply(old, "S3")
         self.wait(mine, "S3", kind="data")
-        self.assertEqual(sorted(left()), [new, twin, old, bare])
+        self.assertEqual(sorted(left()), [new, twin, old, hand])
+        self.assertIn("by hand", left()[hand])
         self.assertIn("never judged", left()[new])
         self.assertIn("second agent", left()[twin])
         self.assertIn("--kind", left()[old])
@@ -673,7 +676,7 @@ class Labels(Base):
         self.apply(new, "S3", kind="data")
         tr.label(self.t, old, "data", None)
         tr.duplicate(self.t, twin, new, "same page", second_agrees=True)
-        tr.other(self.t, bare, "idea") if "idea" in self.t.labels else self.t.add(bare, ["idea"])
+        tr.confirm(self.t, hand, words="yes, that bad")
         self.assertEqual(left(), {})
 
     def test_two_reports_opened_together(self):
@@ -1020,6 +1023,7 @@ class TwoVersions(Base):
                 self.hub.private = True   # private code: no other place to look at
                 self.assertEqual(tr.main(call + ["--published", "v1:works", "--develop", "abc1234:broken"]), 2)   # another branch
                 self.hub.main.add("abc1234")
+                self.assertEqual(tr.main(["check", "--repo", "o/r", "--root", d]), 3)
                 self.assertEqual(tr.main(call + ["--published", "v1:works", "--develop", "abc1234:broken"]), 0)
                 self.assertEqual(tr.main(["blockers", "--repo", "o/r", "--root", d]), 0)
                 self.hub.add("new", ["bug"])

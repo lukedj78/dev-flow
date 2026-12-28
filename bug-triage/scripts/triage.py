@@ -567,7 +567,6 @@ def contains(t: Tracker, branch: str, commit: str) -> bool:
 def queue(t: Tracker) -> dict:
     """new · answered (the reporter replied) · confirmed (a person removed `to confirm` on GitHub) · question (to answer)."""
     out: dict = {"new": [], "answered": [], "confirmed": [], "question": []}
-    bug = t.bug_label().lower()
     for i in t.open_issues():
         have = names_of(i) - {BUSY, QUEUED}   # neither is a decision
         if have & {CONFIRM, ASIDE, "duplicate"}:
@@ -582,11 +581,15 @@ def queue(t: Tracker) -> dict:
                 out["confirmed"].append(i)
         elif is_question(t, i):
             out["confirmed" if t.own_comment(i["number"], kind="question") else "question"].append(i)
-        else:
-            kind = ((i.get("type") or {}).get("name") or "").lower()
-            if bug in have or kind == "bug" or not (have or kind or i.get("milestone")):
-                out["new"].append(i)
+        elif is_new(t, i):
+            out["new"].append(i)
     return out
+
+
+def is_new(t: Tracker, i: dict) -> bool:
+    """A bug nobody judged, or something nobody planned, typed or labelled."""
+    have, kind = names_of(i) - {BUSY, QUEUED}, ((i.get("type") or {}).get("name") or "").lower()
+    return t.bug_label().lower() in have or kind == "bug" or not (have or kind or i.get("milestone"))
 
 
 def mark(t: Tracker) -> int:
@@ -615,12 +618,13 @@ def no_outcome(t: Tracker) -> list:
             continue   # it waits for a person, and says so
         elif "duplicate" in have:
             why = "perhaps a duplicate: a second agent has to say it"
-        elif t.severity_of(i):
-            why = "" if tag_of(i, "kind") else f"no kind: `label {n} --kind …`"
+        elif t.severity_of(i) and not t.own_comment(n, kind="severity"):
+            why = f"a severity put by hand, and no fix starts on it: `confirm {n} --user-said`, or take it off and triage it"
+        elif t.severity_of(i) and not tag_of(i, "kind"):
+            why = f"no kind: `label {n} --kind …`"
         else:
-            why = "" if have else "no label at all"
-        if why:
-            out.append((i, why))
+            continue   # decided, or not a bug: work that somebody planned
+        out.append((i, why))
     return out
 
 
@@ -738,7 +742,8 @@ def stop(t: Tracker, n=None, dead_only: bool = False, now: datetime | None = Non
     for i in [t.any_issue(n)] if n else t.open_issues():
         if BUSY in names_of(i) and not (dead_only and busy(i, now)):
             t.drop(i["number"], i, [BUSY])
-            if i["state"] == "open" and not (t.severity_of(i) or names_of(i) & {CONFIRM, ASIDE, INFO, "duplicate"}):
+            if i["state"] == "open" and is_new(t, i) and not (
+                    t.severity_of(i) or names_of(i) & {CONFIRM, ASIDE, INFO, "duplicate"}):
                 t.add(i["number"], [t.ensure(QUEUED, "ededed")])
             out.append(i["number"])
     return out
@@ -1453,6 +1458,7 @@ def main(argv=None) -> int:
             print(f"{total} in the queue" + (f", {a.limit} shown" if total > a.limit else ""), file=sys.stderr)
         elif a.cmd == "check":
             rows = [f"{name_of(x, i)} — {why}" for x in both for i, why in no_outcome(x)]
+            rows += ["security reports — not checked, see above"] * unread
             print("\n".join(rows) or "every open issue has its outcome")
             return 3 if rows else 0
         elif a.cmd == "report":
@@ -1508,10 +1514,18 @@ def main(argv=None) -> int:
                 raise Refused("--needs-person is the question to answer, with no email address in it")
             flow = flow_of(a.root)
             place = placed(a.where, a.published, a.develop, a.fixed_by, flow, a.release, a.tell)
-            if flow and not contains(t, flow["develop"], a.develop.split(":")[0]):
-                raise Refused(f"{a.develop.split(':')[0]} is not in {flow['develop']}: a bug that is only on another branch belongs to "
-                              "who is working there, not to the queue. Say it on that branch's pull request, and close this one "
-                              "with the reason")
+            if flow:
+                tried = a.develop.split(":")[0]
+                try:
+                    there = contains(t, flow["develop"], tried)
+                except RuntimeError as e:
+                    if "404" not in str(e):
+                        raise
+                    raise Refused(f"GitHub does not know the commit {tried}: write the one of {flow['develop']} you tried") from e
+                if not there:
+                    raise Refused(f"{tried} is not in {flow['develop']}. Try the bug on {flow['develop']}. If only another branch has it, it "
+                                  "belongs to who is working there: say it on that branch's pull request, then take this one out of "
+                                  f"the queue with `other {a.number} --label <invalid, or the label this repository uses>`")
             print(apply(t, a.number, a.severity, a.evidence, place, text_of(a.text_file), a.priority,
                         said(a.user_said), a.needs_person, a.second, a.kind, a.area, a.new_area,
                         a.second_priority))

@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import triage as tr
 
 AT_ONCE = 3
+QUIET = timedelta(hours=2)   # a fix that wrote nothing for so long may be dead: nobody counts on it to make room
 TOGETHER = timedelta(minutes=5)   # two claims this close are a race, an older one is a run that ended
 CONFIG = ".github/bug-fix.json"
 
@@ -60,6 +61,10 @@ class Work:
     def ask_to_pause(self) -> None:
         self.t.add(self.n, [self.t.ensure(tr.PAUSED, "e4e669")])
         self.asked = True
+
+
+def quiet(i: dict) -> bool:
+    return datetime.now(timezone.utc) - tr.when(i["updated_at"]) > QUIET
 
 
 def at_work(boards: list, git_flow: bool) -> list:
@@ -129,8 +134,9 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
         if me.asked:
             t.drop(n, me.i, [tr.PAUSED])
         return True, "almost done: finish it"
-    waiting = [r for r in tr.in_order([r for b in boards for r in tr.ready(b)])
-               if r["priority"] < me.priority and (never_waits(r, git_flow) or r["priority"] == "P1")]
+    held_by = set().union(*(w.files for w in working if w.n != n))
+    waiting = [r for r in tr.in_order([r for b in boards for r in tr.ready(b)]) if r["priority"] < me.priority and (
+        never_waits(r, git_flow) or r["priority"] == "P1" and not held_by & set(r.get("files") or []))]   # that one could not start
     others = [w for w in working if w.n != n and not w.asked]
     if me.asked and not me.urgent:
         held = any(me.files & w.files and w.place() < me.place() for w in others)
@@ -155,11 +161,13 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
         row = waiting[0]
         name = f"{tr.ref(row['number'])} ({row['priority']}) waits and nobody has it"
         # one makes room, the least urgent: an urgent bug must not stop every other fix
-        free = [w for w in [me, *others] if w.priority > row["priority"] and not (w.urgent or w.closing or w.rested)]
-        last = max(free, key=lambda w: (w.priority, w.severity, tr.age(w.n)), default=None)
+        now = never_waits(row, git_flow)
+        free = [w for w in working if w.priority > row["priority"] and not (w.urgent or w.closing or w.rested and not now)
+                and (w.n == n or not quiet(w.i))]
+        last = max(free, key=lambda w: (w.asked, w.priority, w.severity, tr.age(w.n), str(w.n)), default=None)
         if last and last.n == n:
             return False, (f"{name}. If you can start another agent, have it `claim {row['number']}` and go on. If somebody else "
-                           f"hands out the work, tell them and wait for the answer. If you are alone, `pause` and take it yourself")
+                           f"hands out the work, tell them and wait for the answer. If you are alone, `claim` it, then `pause` this one")
         note += f". {name}" + (f": {tr.ref(last.n)} makes room for it" if last else "")
     return True, "go on" + note
 
@@ -170,8 +178,8 @@ def pause(t: tr.Tracker, n, text: str, branch: str) -> None:
     if tr.DOING not in tr.names_of(i):
         raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`")
     if branch == "none":   # nothing was written yet: the notes are all there is
-        if Work(t, i).files:
-            raise tr.Refused("files were declared for this fix: name its branch, or the work is lost")
+        if Work(t, i).files or any(s.get("kind") == "paused" and s.get("branch") for _, s in t.own_comments(n)):
+            raise tr.Refused("this fix has files or a branch already: name the branch, or the work is lost")
     elif not tr.is_private(n):   # the branch of a security fix stays on this machine
         from urllib.parse import quote
         try:
