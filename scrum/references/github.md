@@ -48,7 +48,7 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 **In a cloud session `gh issue`, `gh label` and `gh pr` are refused** (they speak GraphQL). The scripts here already use `gh api`; for the rows
 above: `gh api -X PATCH repos/O/N/issues/12 -F body=@<file>` (body), `-F milestone=<number>` (sprint), `-f state=closed`;
 `gh api repos/O/N/issues/12/comments -F body=@<file>` (comment). A list:
-`gh api "repos/O/N/issues?milestone=<number>&state=closed&per_page=100&page=1"`, page by page; it also holds the pull requests, the ones with a
+`gh api "repos/O/N/issues?milestone=<number>&state=closed&per_page=100&page=1"`, page by page (for Adopt: `state=all`, no `milestone`); it also holds the pull requests, the ones with a
 `pull_request` field.
 
 GitHub closes an issue by itself only when the pull request targets the **default branch**; with git-flow and `main` as
