@@ -1,6 +1,6 @@
 ---
 name: scrum
-description: 'Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target, triaged bugs placed in it. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "formato delle issue", "modello di issue", "setup scrum", "pianifica lo sprint", "report di velocity", "sposta le issue", "chiudi lo sprint", "chiudi il progetto", "adotta questo progetto", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync, Close. Not for: triaging a bug (`bug-triage`), writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill), the headless server loop (docs/loop-engineering.md).'
+description: 'Run a dev-flow project with agile scrum on Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target, triaged bugs placed in it, a review and a retrospective at its end. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "formato delle issue", "modello di issue", "setup scrum", "pianifica lo sprint", "report di velocity", "sposta le issue", "chiudi lo sprint", "revisione dello sprint", "retrospettiva", "chiudi il progetto", "adotta questo progetto", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync, Close. Not for: triaging a bug (`bug-triage`), writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill).'
 ---
 
 # scrum — agile scrum on Linear, Jira or GitHub
@@ -80,7 +80,7 @@ setting would change for other people too (a Linear team with more members).
    names the tasks with no priority). Linear and Jira: the reference's tools, then `meta_tracker.py <meta>
    record-issues --mapping '{"<task_key>": "<KEY>"}'`. **Then pack the sprints** (`scrum-model.md`: by priority band
    and capacity, spare capacity kept at the end of a release) and assign each issue to its sprint — on GitHub
-   `gh issue edit <n> --milestone "<Sprint N — goal>"`, with the plan in `.workflow/sprints.md`. Never every task into
+   `gh issue edit <n> --milestone "<Sprint N — goal>"`, with the plan in `.workflow/sprints.md`, and there the versions too (`references/project-page.md`). Never every task into
    Sprint 1.
 5. **The issue format**: when `.workflow/issue-format.md` is missing, `references/issue-format.md` — read the signals,
    ask what is left in one go, one yes on two samples, save the file. When it exists, ask nothing. Then write the bodies
@@ -107,6 +107,8 @@ setting would change for other people too (a Linear team with more members).
   `apply` on GitHub. A comment always; the description only where the old words still stand; people's text never
   (`flow.md` §A requirement that changes).
 - **Close the sprint whose last day has passed**, and start the next (`flow.md` §A sprint).
+- **Review and retrospective of the sprint just closed**, last, once the next is planned (`references/sprint-end.md`): the user
+  is shown what was done and says if it is right; the agents say what slowed them down and propose changes. No answer holds anything back.
 - **Push new tasks**: each `tasks.md` line whose `task_key` is not in `issue_map` (GitHub: `github_sync.py` does
   exactly this; `--milestone` puts that run's new issues straight into the current sprint). Never push an existing
   issue again — the tracker owns status, ordering, estimates.
@@ -118,7 +120,8 @@ setting would change for other people too (a Linear team with more members).
   Taking something out is always the user's answer (`references/backlog.md`).
 - **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
   and write its test book from them (`release-testing`, if installed). New work pushed into a running sprint extends the book.
-- **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. No report file.
+- **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. Then make the project's page again
+  (`scripts/project_page.py`, `references/project-page.md`): on time or late, roadmap, what is going on, bugs, burndown, velocity. Its link goes in the report.
   With git-flow, when the last issue planned for a version is done: `git-flow/references/release-readiness.md`.
 - An issue created mid-sprint that matches no PRD story is a **scope change**: it passes
   `prd-from-idea/references/scope-check.md` before it enters the sprint. A descoped story's issues go back to the
@@ -135,12 +138,12 @@ The user says so, or everything is done and they agree: `references/flow.md` §T
 ## Definition of Done (per run)
 
 - **Setup**: the tracker lists the pushed issues; `meta.json#tracker` populated; a re-run creates **no duplicates**.
-- **Sync**: the board matches the pull requests, no sprint is open past its end, the sprint holds planned issues up to the velocity target, and a report was given; no issue asks for something `tasks.md` no longer says.
+- **Sync**: the board matches the pull requests, no sprint is open past its end, the sprint holds planned issues up to the velocity target, and a report was given; the last closed sprint has its review and retrospective in `.workflow/sprints.md`; no issue asks for something `tasks.md` no longer says.
 - Scripts green: `cd scrum/scripts && python3 -m unittest discover -p 'test_*.py'`.
 
 ## What this skill does NOT do
 
 - Write or estimate the tasks (`prd-to-tasks`), triage a bug (`bug-triage`), fix it or build the app (the owning skill).
-- Run human ceremonies (standup, retro).
+- Hold meetings, or a daily standup: the board says it.
 - Move a project from one tracker to another, or support other trackers.
 - Bump `phase`.

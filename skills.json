@@ -501,7 +501,7 @@
       "name": "scrum",
       "family": "core",
       "role": "operative",
-      "description": "Run a dev-flow project with agile scrum on the tracker chosen at design time — Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milest...",
+      "description": "Run a dev-flow project with agile scrum on Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as t...",
       "skill_file": "scrum/SKILL.md",
       "references": [
         "backlog.md",
@@ -512,7 +512,9 @@
         "issue-standard.md",
         "jira.md",
         "linear.md",
+        "project-page.md",
         "scrum-model.md",
+        "sprint-end.md",
         "unattended.md"
       ],
       "scripts": [
@@ -525,6 +527,10 @@
         "linear_setup.py",
         "meta_io.py",
         "meta_tracker.py",
+        "project_page.html",
+        "project_page.py",
+        "project_state.py",
+        "sprint_history.py",
         "task_key.py",
         "tasks_file.py",
         "test_backlog.py",
@@ -534,9 +540,10 @@
         "test_jira_estimate.py",
         "test_jira_setup.py",
         "test_linear_setup.py",
+        "test_project_page.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 146,
+      "skill_md_lines": 149,
       "bundle": "dist/scrum.skill"
     },
     {
