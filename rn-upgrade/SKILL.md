@@ -21,7 +21,7 @@ See `references/contracts.md` (vendored from `dev-flow`). Key facts:
 
 ## Knowledge dependencies (read these first)
 
-- `rn-fundamentals/SKILL.md` — the 4 non-negotiables (Expo managed, latest SDK, TypeScript, npm) this skill is restoring/advancing.
+- `rn-fundamentals/SKILL.md` — the non-negotiables (Expo managed, latest SDK, TypeScript, npm) this skill is restoring/advancing.
 - `rn-bootstrap/references/stack-defaults.md` — the pinned baseline versions used at scaffold time; the diff target for this upgrade.
 - `rn-eas-build-submit-update/references/eas-json.md` — `runtimeVersion` policy must be re-verified after an SDK bump (a new SDK usually means a new runtime version, which affects EAS Update compatibility).
 - `rn-module-add/SKILL.md` + `rn-backend/references/*` — if a wired module depends on a module being deprecated (e.g. `expo-av` used for audio/video in a wired feature), the breaking-changes step touches that code.

@@ -29,11 +29,11 @@ If pages/ exists or `nextjs_version` is not 16 → refuse, explain why, stop.
 
 ```bash
 # Files importing both a "use server" action AND useEffect
-rg -l --type=tsx --type=ts -e '"use server"' lib/actions/ \
+rg -l --type=ts -e '"use server"' lib/actions/ \
   | xargs -I{} basename {} .ts | sed 's/\.actions$//' \
   > /tmp/action-files.txt
 
-rg -n --type=tsx -B2 -A6 -e 'useEffect' \
+rg -n --type=ts -B2 -A6 -e 'useEffect' \
   -g '!node_modules' -g '!.next' \
   | rg -B6 -A4 -e 'from\s+["'\''"]@/lib/actions/'
 ```
@@ -43,7 +43,7 @@ Open each candidate by eye — confirm the action being called is a read (`getX`
 ### B. `useState + useEffect + fetch` in a Client Component — HIGH
 
 ```bash
-rg -n --type=tsx -B2 -A10 -e 'useEffect' \
+rg -n --type=ts -B2 -A10 -e 'useEffect' \
   -g '!node_modules' -g '!.next' \
   | rg -B6 -A4 -e 'fetch\(' -e 'useState'
 ```
@@ -53,9 +53,9 @@ The pattern: a Client Component that holds `useState<X[]>([])` + `useEffect(() =
 ### C. Filter/tab state in `useState` causing client-side refetch loop — HIGH
 
 ```bash
-rg -n --type=tsx -B2 -A8 -e 'useEffect.*\[\s*\w+\s*\]' \
+rg -n --type=ts -B2 -A8 -e 'useEffect.*\[\s*\w+\s*\]' \
   -g '!node_modules' -g '!.next' \
-  | rg -B6 -A4 -e 'fetch\(' -e 'getCases\|getX\|listX'
+  | rg -B6 -A4 -e 'fetch\(' -e 'getCases|getX|listX'
 ```
 
 If the effect's dependency array references a state variable that drives a fetch → the user typed "I want filter state in useState and refetch on change". Move to URL `searchParams`.
@@ -73,8 +73,8 @@ These should live in `lib/services/` (server-only code; no `"use server"` direct
 
 ```bash
 # async page that imports a Client Component
-rg -ln --type=tsx -e '^export\s+default\s+async\s+function' app/ \
-  | xargs -I{} rg -lH --type=tsx -e '"use client"' {} 2>/dev/null
+rg -ln --type=ts -e '^export\s+default\s+async\s+function' app/ \
+  | xargs -I{} rg -lH --type=ts -e '"use client"' {} 2>/dev/null
 ```
 
 Open each candidate. If the page does `const x = await fetch...; return <ClientComponent x={x}>` without a `<Suspense>` wrapper, it's pattern E: streaming is blocked. Refactor to pass `xPromise` and let the client `use(xPromise)`.
@@ -83,16 +83,16 @@ Open each candidate. If the page does `const x = await fetch...; return <ClientC
 
 ```bash
 # Pattern: await action(); then await listX() then setState
-rg -n --type=tsx -B1 -A6 -e 'await\s+\w+Action' \
+rg -n --type=ts -B1 -A6 -e 'await\s+\w+Action' \
   -g '!node_modules' -g '!.next' \
-  | rg -B4 -A4 -e 'setState\|setMsgs\|setItems\|setCases\|setUsers'
+  | rg -B4 -A4 -e 'setState|setMsgs|setItems|setCases|setUsers'
 ```
 
 Cross-check the corresponding `"use server"` files for `revalidatePath` / `revalidateTag` / `refresh` — if they don't call any, that's the bug. The client shouldn't re-read; the action should invalidate.
 
 ```bash
 # Actions missing revalidate*
-rg -L 'revalidatePath\|revalidateTag\|refresh' lib/actions/*.actions.ts
+rg --files-without-match 'revalidatePath|revalidateTag|refresh' lib/actions/*.actions.ts
 ```
 
 ### G. Route Handler + SWR for a read that should be a Server Component — MEDIUM

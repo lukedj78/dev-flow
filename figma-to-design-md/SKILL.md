@@ -1,6 +1,6 @@
 ---
 name: figma-to-design-md
-description: 'Use when the user provides a Figma URL and wants to export/extract/generate design tokens, colors, typography, or system documentation into DESIGN.md format—a portable, AI-readable design standard. Includes requests like "crea il design.md", "estrai i token", "portare il design fuori da figma", "design system documentation". Not for converting Figma to code, reviewing production websites, or design brainstorming before Figma work.'
+description: 'Use when the user provides a Figma URL and wants to export/extract/generate design tokens, colors, typography, or system documentation into DESIGN.md format—a portable, AI-readable design standard. Includes requests like "crea il design.md", "estrai i token", "portare il design fuori da figma", "design system documentation". Not for: images or exported PNGs without a Figma file (use `image-to-design-md`), a live website (use `url-to-design-md`), drawing the screens (use `wireframe-canvas` after), scaffolding the app (use `design-md-to-app` after), or building one page (use `screenshot-to-page`).'
 ---
 
 # Figma → DESIGN.md
@@ -66,13 +66,13 @@ You have **three** ways to read Figma. Try them in this order and stop at the fi
 
 | # | Path | When available | Reference |
 |---|------|----------------|-----------|
-| A | **Figma Dev Mode MCP** | A tool whose name contains `figma` (e.g. `mcp__figma__*`, `mcp__figma_dev_mode__*`) is exposed in this session | `references/figma-mcp.md` |
+| A | **Figma MCP server** (remote or desktop) | A tool whose name contains `figma` (e.g. `mcp__figma__*`, `mcp__figma_dev_mode__*`) is exposed in this session | `references/figma-mcp.md` |
 | B | **Figma REST API** | A `FIGMA_ACCESS_TOKEN` env var is set, or the user can provide a personal access token | `references/figma-api.md` |
 | C | **Manual export** | Neither of the above is available | `references/figma-manual.md` |
 
-**How to detect path A**: scan available tools for any name containing the substring `figma`. If at least one is present, use path A. If you find a Figma MCP tool but it requires the user to be running Figma Desktop with Dev Mode active, tell them and fall back to B if it doesn't work.
+**How to detect path A**: scan available tools for any name containing the substring `figma`. If at least one is present, use path A. The remote server needs no desktop app; the desktop one needs Figma Desktop open on the file. If it doesn't work, say why and fall back to B.
 
-**How to detect path B**: run `printenv FIGMA_ACCESS_TOKEN` (Bash). If empty, ask the user "Hai un Figma personal access token? (https://www.figma.com/developers/api#access-tokens)". If yes, accept it for the session — do **not** persist it to disk.
+**How to detect path B**: run `printenv FIGMA_ACCESS_TOKEN` (Bash). If empty, ask the user "Hai un Figma personal access token? (https://developers.figma.com/docs/rest-api/authentication)". If yes, accept it for the session — do **not** persist it to disk.
 
 **Fallback to C** only if A and B both fail. Path C requires the user to manually export PNG screenshots and (ideally) a tokens JSON from Figma; it's slower and less complete, but always works.
 
@@ -160,7 +160,7 @@ Before writing the file, mentally check:
 - ✅ Section headings are `##`, in spec order, with no duplicates.
 - ✅ No `## Colors` (or any other section) appears twice — that's a hard error per spec.
 
-Then write the file with the `Write` tool to `<project-root>/DESIGN.md`.
+Then write the file with the `Write` tool to the target chosen in Step 1: `<root>/.workflow/DESIGN.md` in dev-flow mode, `<project-root>/DESIGN.md` in standalone mode.
 
 ### Step 7 — Update state and report
 
@@ -186,7 +186,7 @@ Skip this in standalone mode.
 - How many color / typography / component tokens you extracted.
 - Any sections you couldn't fill confidently and would benefit from human input.
 - Where the file was saved.
-- In dev-flow mode: the new phase and the next-step proposal (`design-md-to-app` to scaffold the codebase, or stay here to refine).
+- In dev-flow mode: the new phase and the next-step proposal (`wireframe-canvas`: every screen drawn and approved before `design-md-to-app` scaffolds; or stay here to refine).
 
 If the user wants companion artifacts (Tailwind config, `tokens.json`), offer them — but they're outside the spec and only on request.
 
@@ -194,6 +194,7 @@ If the user wants companion artifacts (Tailwind config, `tokens.json`), offer th
 
 - **Do not invent values that aren't in Figma.** If something can't be extracted (e.g. brand voice not visible in the file), ask the user or leave the prose intentionally light and flag the gap.
 - **Do not duplicate section headings.** Per spec, this rejects the file.
-- **Do not write the file in a directory other than the project root** unless the user explicitly says so.
+- **Write the file only at the target of Step 1** unless the user names another place.
+- **Plan the calls before making them.** A View or Collab seat gets up to 20 tool calls or file reads *a month*, and variables over REST need an Enterprise plan: `references/figma-api.md` § Rate limits.
 - **Do not store the user's Figma token to disk.** Use it only for the current session.
 - **The spec evolves.** If you're unsure about a detail, the canonical reference is in `references/spec.md` — re-read it rather than guessing.
