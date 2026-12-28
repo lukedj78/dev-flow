@@ -37,7 +37,7 @@ PHASE_NEXT_BY_STACK = {
         "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  design-md-to-app",
         "scaffolded":       "primitives guard check (setup_design_lint.py --check)  THEN  screenshot-to-page  OR  module-add (project-infra-setup first if the account does not exist)",
         "page_generated":   "spec-review on the diff (whenever work lands, whatever the phase)  THEN  module-add  OR  more screenshot-to-page  ·  app-verification create once (a manual to prove features on the real app)",
-        "module_added":     "spec-review  OR  write-tests  OR  iterate — set phase feature_complete when the build is done",
+        "module_added":     "spec-review  OR  write-tests  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done",
         "feature_complete": "app-verification maintain  THEN  gates: compliance-audit + vercel-doctor + shadscan + launch-audit + app-security  THEN  vercel-deploy",
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — re-run compliance-audit + vercel-doctor + shadscan + launch-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
@@ -47,7 +47,7 @@ PHASE_NEXT_BY_STACK = {
         "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  rn-bootstrap",
         "scaffolded":       "rn-add-screen (UI)  OR  rn-module-add (auth/db/storage/realtime/push/payments)",
         "page_generated":   "spec-review on the diff  THEN  rn-module-add  OR  more rn-add-screen  ·  app-verification create once",
-        "module_added":     "spec-review  OR  rn-write-tests  OR  iterate — set phase feature_complete when the build is done",
+        "module_added":     "spec-review  OR  rn-write-tests  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done",
         "feature_complete": "app-verification maintain  THEN  gates: compliance-audit + app-security (dependencies, secrets, the mobile checklist)  THEN  rn-eas-deploy",
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — rn-add-screen for features, rn-eas-build-submit-update for OTA hotfixes, compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
@@ -58,7 +58,7 @@ PHASE_NEXT_BY_STACK = {
         "monorepo_initialized": "monorepo-bootstrap continues (design-md-to-app in apps/web, rn-bootstrap in apps/mobile)",
         "scaffolded":       "web: primitives guard check THEN screenshot-to-page / module-add · mobile: rn-add-screen / rn-module-add · agent: eve-agent · shared: monorepo-add-shared-package / monorepo-sync-types",
         "page_generated":   "spec-review  THEN  module-add / rn-module-add  OR  more screens  ·  app-verification create once per app",
-        "module_added":     "spec-review  OR  monorepo-sync-types  OR  iterate — set phase feature_complete when the build is done",
+        "module_added":     "spec-review  OR  monorepo-sync-types  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done",
         "feature_complete": "app-verification maintain  THEN  gates: compliance-audit + app-security (+ vercel-doctor, shadscan, launch-audit for web)  THEN  vercel-deploy + rn-eas-deploy + eve deploy, as apply",
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop on every side — the web gates, rn-eas-build-submit-update, compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
@@ -368,6 +368,31 @@ def bugs_line(meta: dict, root: Path) -> str | None:
     return ("Bugs: what waits for the user — bug-triage/scripts/triage.py report --repo <owner/name>. " +
             ("Proved fixes merge without them (.github/bug-fix.json)" if merges else
              "Every fix waits for their merge: to let proved ones through, bug-fix §Once per project"))
+
+
+JOBS_SCRIPT = Path(__file__).resolve().parents[2] / "bug-triage" / "scripts" / "jobs.py"
+
+
+def jobs_line(meta: dict, root: Path) -> str | None:
+    """From `module_added` on, on any tracker: the automatic triage and fixes, until the user has answered and what they
+    wanted exists. bug-triage's own `jobs.todo` decides. Never a block."""
+    phase = routing_phase(meta.get("phase"))
+    if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("module_added") \
+            or not JOBS_SCRIPT.is_file():
+        return None
+    import importlib.util
+    sys.path.insert(0, str(JOBS_SCRIPT.parent))   # jobs.py imports its sibling triage.py
+    try:
+        spec = importlib.util.spec_from_file_location("jobs_for_show_state", JOBS_SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path.remove(str(JOBS_SCRIPT.parent))
+    try:
+        left = mod.todo(root)
+    except mod.Refused as e:
+        left = str(e)
+    return f"Bug jobs: {left}" if left else None
 
 
 def git_line(meta: dict, root: Path) -> str | None:
@@ -737,6 +762,9 @@ def main() -> int:
         print(note)
         print()
     if (note := bugs_line(meta, root)):
+        print(note)
+        print()
+    if (note := jobs_line(meta, root)):
         print(note)
         print()
     if (note := ci_line(meta, root)):

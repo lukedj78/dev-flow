@@ -18,5 +18,6 @@ hands change, and here **no script holds them**: apply them yourself, in this or
 4. A security hole goes on the tracker only if everyone who can read the project may know it. Otherwise tell the user.
 5. The summary has the same order as `triage.py report`: to confirm, decided, duplicates, closed, waiting, left.
 
+Automatic runs, at a fixed hour or at every new issue: `unattended.md` and `schedulers.md`, same question, same record.
 An unattended run needs a connection that does not ask for a sign-in; check it with one read before the first night.
 Nothing here has been tried on a live Linear or Jira queue yet: do the first run with the user watching.

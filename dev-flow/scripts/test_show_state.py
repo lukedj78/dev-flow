@@ -532,6 +532,25 @@ class Bugs(unittest.TestCase):
                           ss.bugs_line({"phase": "deployed", "tracker": {"provider": "linear"}}, root))
 
 
+class BugJobs(unittest.TestCase):
+    """The automatic triage and fixes are asked by the orchestrator, not remembered by the user."""
+
+    def test_named_until_answered_and_done(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertIsNone(ss.jobs_line({"phase": "page_generated"}, root))
+            for tracker in ("github", "jira", "linear"):
+                self.assertIn("never asked", ss.jobs_line({"phase": "module_added", "tracker": {"provider": tracker}}, root))
+            (root / ".github").mkdir()
+            record = root / ".github" / "bug-jobs.json"
+            record.write_text('{"answer": "no"}')
+            self.assertIsNone(ss.jobs_line({"phase": "deployed"}, root))
+            record.write_text('{"answer": "triage", "where": "claude", "new_issues": false}')
+            self.assertIn("still to create on claude", ss.jobs_line({"phase": "deployed"}, root))
+            record.write_text("{")
+            self.assertIn("repair it", ss.jobs_line({"phase": "deployed"}, root))
+
+
 class CiSpeed(unittest.TestCase):
     """From module_added on, a project that runs GitHub Actions and never audited them gets a note — never a block."""
 

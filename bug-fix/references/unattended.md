@@ -4,10 +4,8 @@ The third job of the chain in `bug-triage/references/unattended.md`: test agents
 Keep it apart from triage: triage reads what strangers write and needs no push, this one pushes and reads only bugs that
 were already decided.
 
-> Use `bug-fix` on `O/N`, unattended, with `BUG_TRIAGE_UNATTENDED=1`: at most 5 bugs, worst first. Finish with
-> `triage.py report` and the pull requests that wait for me.
-
-**Creating the job is the user's step, or done on their explicit yes.**
+**It is asked and created together with the triage**, in the guided step of `bug-triage/references/unattended.md`: one
+question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py` holds the prompt and says what is missing.
 
 - **Rights**: Contents, Issues and Pull requests write, Checks and Commit statuses read, Actions write
   (to re-run a check that found no runner; with read alone, that stays the user's), on that repository.
