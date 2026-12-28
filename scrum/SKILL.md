@@ -96,6 +96,7 @@ Record it: `meta_tracker.py <meta> choose --provider linear|jira|github`.
   as waiting for the user. Bugs with no severity yet: run `bug-triage` first.
 - **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`).
 - **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. No report file.
+  With git-flow, when the last issue planned for a version is done: `git-flow/references/release-readiness.md`.
 - An issue created mid-sprint that matches no PRD story is a **scope change**: it passes
   `prd-from-idea/references/scope-check.md` before it enters the sprint. A descoped story's issues go back to the
   backlog with the reason in a comment — never deleted.

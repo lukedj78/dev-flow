@@ -696,6 +696,9 @@ def agents_block(cfg: dict) -> str:
   in its own worktree when several agents work at once. The pull request's base is `{d}`, never `{m}`.
 - Only `release/X.Y.Z` (cut from `{d}`) and `hotfix/X.Y.Z` (cut from `{m}`) enter `{m}`. After the merge:
   tag `{t}X.Y.Z`, then back-merge `{m}` into `{d}` through `backmerge/X.Y.Z`.
+- When the last issue planned for a version is on `{d}`, check that it is ready (the `git-flow` skill,
+  `references/release-readiness.md`) and propose the release to the user: what is in, what is out, how each check
+  stands. No release branch, tag or merge into `{m}` before their yes.
 - Merge commits only: no squash, no rebase merge, no force-push on a long-lived branch.
 - A fix needed on another line is moved with `git cherry-pick -x`, never by merging `{d}` down.
 - A refusal from the gate, a hook or GitHub is answered by fixing the branch. No `--no-verify`, no `--admin`, no
