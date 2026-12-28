@@ -1,6 +1,8 @@
 """Tests for trackers.py: the same bug, from report to merge, on an in-memory Jira and an in-memory Linear."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -267,6 +269,15 @@ class Flow:
                            ("in_review", "Done")):
             self.t.move(n, step)
             self.assertEqual(self.hub.status_of(n), name, step)
+
+    def test_move_from_the_command_line(self):
+        n, out = self.bug(), io.StringIO()
+        with mock.patch.object(tr, "tracker", lambda *_: self.t), contextlib.redirect_stdout(out):
+            self.assertEqual(tr.main(["move", n, "--repo", "o/r", "--to", "in_review"]), 0)
+        self.assertEqual(out.getvalue().lower(), f"{n} is now: in review\n".lower())
+        with mock.patch.object(tr, "tracker", lambda *_: tr.Tracker("o/r", api=None)), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(tr.main(["move", "12", "--repo", "o/r", "--to", "done"]), 2)
 
     def test_what_a_pull_request_closes(self):
         self.assertEqual(self.t.closes("Fixes ABC-1 and closes [eng-22](https://x). See DEF-3. Closes #4"), ["ABC-1", "ENG-22"])

@@ -15,6 +15,10 @@ What a bump means here:
 - **`git-flow`'s gate runs on `pull_request`, no longer on `pull_request_target`**, which GitHub blocks by default on public repositories since 2026-12-02: there the required check never started and no pull request could be merged. The rules still come from the default branch. The price: a pull request that edits the workflow file itself could pass unjudged, so `gitflow.py ready` refuses any pull request that touches the enforcement files and leaves it to the user. Installed projects run `setup` again.
 
 ### Added
+- **The morning check of the board and the night test of the app join the question on automatic bugs.** One question, one yes, up to four jobs: the test two hours before the triage, the fixes one hour after, the board five. The last two are offered only where they fit and their skill is installed. `jobs.py decide --answer yes --jobs triage,fix,board,test`; an answer older than a job is not a yes for it, and `status` says so once.
+  - On GitHub Actions neither can push. A script makes the board's plain moves, so a quiet morning starts no agent, and a day with nothing merged is not tested again.
+  - **Not tried yet**: a real run of either; `scrum`'s and `release-testing`'s own rules for the night arrive with their pull requests.
+  - `triage.py move ABC-12 --to in_review` moves an issue on Jira or Linear from a script, forward only, with the same key as the triage.
 - **Bugs on Jira and Linear follow the same rules, in the same code, merges included.** `triage.py` and `fix.py` read `meta.json#tracker.provider`: a fix whose bug is `ABC-12` is proved, read by the second agent, judged by the same gate and merged alone, and the issue moves on the board as the work goes. Before, those two trackers were followed by hand and nothing merged without the user.
   - `bug-triage/scripts/trackers.py` gives both trackers GitHub's shape. It needs a key in the environment (`LINEAR_API_KEY`, or `JIRA_EMAIL` and `JIRA_API_TOKEN`), sent only to the tracker. Without it, the way by hand stays, and nothing merges alone.
   - On GitHub too the issue is now closed by `fix.py merge`: `Closes #N` works only on the default branch.

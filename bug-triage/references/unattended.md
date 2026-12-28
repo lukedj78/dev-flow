@@ -23,21 +23,30 @@ any tracker (GitHub, Jira, Linear).
 
 Then one question, in the user's language, with your recommendation first:
 
-> **Attivo il triage e le correzioni automatiche dei bug?** Girerebbero su **<dove>**, ogni notte verso le 2 e il triage
-> anche a ogni nuova issue. Ogni esecuzione consuma **<il tuo piano Claude, i crediti API…>**.
-> - **Sì, tutti e due** · **Solo il triage** · **Più avanti** (quando?) · **No**
+> **Attivo i lavori automatici sui bug?** Girerebbero su **<dove>**, ogni notte verso le 2: un agente classifica i bug,
+> anche a ogni nuova issue, e un altro li corregge. *E ogni mattina rimetto in pari la board. E ogni notte un agente
+> prova l'app come un cliente e apre le issue: è il più caro, perché avvia l'app e la usa.*
+> Ogni esecuzione consuma **<il tuo piano Claude, i crediti API…>**.
+> - **Sì, tutto** · **Tutto tranne la prova dell'app** · **Solo i bug** · **Solo il triage** · **Più avanti** (quando?) · **No**
+
+The two clauses in italics, and their answers, only for the jobs `status` names: `board` where `scrum` has set a board up,
+`test` where `release-testing` is installed; leave `test` out when there is no app to open. Any mix is an answer.
 
 Another place, another hour, or only the fixed hour are answers too. Say it when tasks live on the same tracker: every
 new task starts a run as well, which finds nothing and stops, but is not free. **Creating the jobs needs this yes in
 each project**; a yes given elsewhere, or silence, is not one. Record the words:
 
 ```bash
-python3 <skills>/bug-triage/scripts/jobs.py decide --answer both --where <claude|github-actions|…> \
-    --at 02:07 --tz Europe/Rome --user-said "<their words>"      # --no-new-issues: only the fixed hour
+python3 <skills>/bug-triage/scripts/jobs.py decide --answer yes --jobs triage,fix,board \
+    --where <claude|github-actions|…> --at 02:07 --tz Europe/Rome --user-said "<their words>"      # --no-new-issues: only the fixed hour
 python3 <skills>/bug-triage/scripts/jobs.py decide --answer later --until "<what has to happen>" --user-said "…"
 ```
 
 A `no` is never asked again. Pick a minute off the hour: jobs set on the hour start late.
+
+**A job that came later.** An answer says nothing about a job it did not name: `status` says so once. Ask that clause alone,
+then record the whole answer again, old jobs and new, or the old ones alone on a no. Same place and hour as before: what
+already runs is not created again.
 
 ## Create them
 
@@ -60,6 +69,10 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
 
 ## The least it needs
 
+- **The board check** (`scrum`), five hours after the triage: Issues write, Pull requests and Contents read. It changes the
+  tracker, never the repository.
+- **The night test** (`release-testing`), two hours before the triage, so what it files is decided the same night: Issues
+  write, Contents read, and what the app needs to start, with test accounts. On a day with nothing merged it stops.
 - **Token.** Triage: Issues read and write, Contents read; no push, no admin. On GitHub Actions the generated workflow
   has exactly that, so "triage never touches code" is a fact. Where the job acts as the user (Claude's scheduled
   tasks), it is only an instruction in the prompt: branch protection is what holds.
