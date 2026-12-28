@@ -115,6 +115,44 @@ class Case(unittest.TestCase):
         return b.ready(self.root, "sprint-7")
 
 
+class OnePart(Case):
+    """One area or one feature, always with the critical paths that go through it."""
+
+    def ids(self, name, **kw):
+        cases, unsaid = b.pick(self.root, name, kw.get("area"), kw.get("of"))
+        return [c["id"] for c in cases], unsaid
+
+    def area(self, case_from, area, name="product"):
+        self.edit(f"- **From:** {case_from}\n", f"- **From:** {case_from}\n- **Area:** {area}\n", name)
+
+    def test_an_area_brings_its_cases_and_its_critical_paths(self):
+        self.area("US-2", "Footer")
+        self.assertEqual(self.ids("product", area="footer"), (["footer", "buy"], 0))   # `buy` names none: it could go through any
+        self.area("US-1", "checkout, cart")
+        self.assertEqual(self.ids("product", area="footer"), (["footer"], 0))
+        self.area("#31, US-4", "cart", "sprint-7")
+        self.assertEqual(self.ids("sprint-7", area="cart"), (["declined", "buy"], 1))   # long-name says no area
+
+    def test_a_feature(self):
+        self.area("#31, US-4", "cart", "sprint-7")
+        self.area("US-1", "account")
+        self.assertEqual(self.ids("sprint-7", of="US-4"), (["declined"], 0))
+        with self.assertRaisesRegex(b.Refused, "US-1"):
+            self.ids("product", of="US-77")
+
+    def test_the_areas_are_the_projects_own(self):
+        self.area("US-2", "foter")
+        self.assertEqual(b.problems(self.root, "sprint-7"), [])   # a project with no list
+        (self.root / ".workflow").mkdir()
+        (self.root / ".workflow" / "meta.json").write_text('{"scrum": {"areas": {"cart": "x", "footer": "y"}}}')
+        self.assertEqual(b.problems(self.root, "sprint-7"), ["footer: 'foter' is not an area of this project (cart, footer)"])
+
+    def test_naming_an_area_does_not_ask_for_the_case_again(self):
+        self.run_all()
+        self.area("#31, US-4", "cart", "sprint-7")
+        self.assertTrue(self.left()["ready"])
+
+
 class TheBook(Case):
     def test_complete(self):
         self.assertEqual(b.problems(self.root, "sprint-7"), [])

@@ -1,7 +1,7 @@
 ---
 name: release-testing
 description: >-
-  Give a project its QA: a written test book for every sprint and every release (cases with steps and expected result), carried out by a testing agent that uses the running app as a customer would and is not the one that wrote the code. The book starts with the sprint, from the acceptance criteria, grows with every feature, and the release tests the whole application again. Then the tester explores freely. What fails goes to `bug-triage`; a failed must-pass case keeps the version from being ready. Any coding agent, any tracker, web and mobile. Triggers: "test book", "piano di test", "casi di test", "fai provare l'app", "collauda la release", "agente tester", "QA", "test plan", "test the release", "exploratory testing". Not for: automated tests in the code (`write-tests`, `rn-write-tests`), how to launch and drive the app (`app-verification`), severity (`bug-triage`), fixes (`bug-fix`), diffs (`spec-review`), publishing (`git-flow`).
+  Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails is reopened), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It follows a written test book (cases with steps and expected result) that starts from the acceptance criteria and grows with every feature, then explores freely. What fails goes to `bug-triage`; a failed must-pass case keeps the version from being ready. Any coding agent, any tracker, web and mobile. Triggers: "test book", "piano di test", "casi di test", "fai provare l'app", "collauda la release", "prova solo il carrello", "agente tester", "QA", "test plan", "test the release", "exploratory testing". Not for: automated tests in the code (`write-tests`, `rn-write-tests`), how to launch and drive the app (`app-verification`), severity (`bug-triage`), fixes (`bug-fix`), diffs (`spec-review`), publishing (`git-flow`).
 ---
 
 # release-testing — the test book, and the agent that carries it out
@@ -11,14 +11,22 @@ to be verified, use the app to verify it, and report what is broken.
 
 ## What is tested, and when
 
-| Level | What is checked | When | What fails |
-|---|---|---|---|
-| **Issue** | its acceptance criteria, on the running app | before it is closed | goes back to work, with a note on the issue. No bug: it is not finished |
-| **Sprint** | the sprint's cases, plus the critical paths | before the sprint closes | a bug, through `bug-triage`. It never holds the sprint open |
-| **Hotfix** | the bug's own case, plus the critical paths; not the whole book | before it goes to `main` | the hotfix waits, and is corrected |
-| **Release** | the whole application: the version's cases, its sprints', every case of the product | before the version is proposed | a bug. A failed must-pass case, or an S1 or S2, stops the release |
+In layers, like an onion: the smallest one that covers what changed, and a wider one when it finds something serious. The
+rule is the user's (2026-12-28).
 
-The first line belongs to whoever does the work (`dev-flow/references/finishing-a-feature.md` §1). The others are here.
+| Layer | What the tester tries | When | What fails |
+|---|---|---|---|
+| **1. One issue** | the acceptance criteria of a task, the steps of a fixed bug. Nothing else | each time one is finished, inside the sprint | **that same issue is reopened**, with what was seen. No new bug |
+| **2. One area, or one feature** | its cases, plus the critical paths that go through it | when the user asks ("only the cart"), or layer 1 found something serious | a bug, through `bug-triage` |
+| **3. The sprint** | the sprint's cases, plus the critical paths | before the sprint closes | a bug. It never holds the sprint open |
+| **4. Everything** | the whole application: every case of the product, of the version and of its sprints | before every release; every two weeks when none came out | a bug. Before a release, a failed must-pass case, or an S1 or S2, stops it |
+| **Hotfix** | the bug's own case, plus the critical paths; not the whole book | before it goes to `main` | the hotfix waits, and is corrected |
+
+**Widen** to the next layer when what failed breaks a critical path, or the triage calls it S1 or S2: something that serious
+has rarely broken alone. One step at a time, and say so to the user in a line, with why.
+
+Whoever does the work still tries each criterion before the merge (`dev-flow/references/finishing-a-feature.md` §1): layer 1
+is the second pair of eyes, and does not replace the first.
 The automated tests still run on every pull request, where a red one stops the merge, and at the start of each night run on
 `develop`, where each cause becomes one issue (`bug-triage/references/own-tests.md`).
 
@@ -26,9 +34,9 @@ The automated tests still run on every pull request, where a red one stops the m
 
 ```
 people ──────────────┐
-the tester ──────────┴→ bug-triage → bug-fix → the tester tries it again → release or hotfix
-(sprint, release,                                      │ fails
- hotfix, night)      ←─────────────────────────────────┘
+the tester ──────────┴→ bug-triage → bug-fix → the tester tries it again (layer 1) → release or hotfix
+(layers 2, 3, 4,                 ↑                     │ fails: the same issue, reopened
+ hotfix, night)                  └─────────────────────┘
 ```
 
 What it finds before a release never reaches a customer. A hotfix is for what got past it, and it is tried too.
@@ -38,7 +46,8 @@ What it finds before a release never reaches a customer. A hotfix is for what go
 In `docs/test-book/`, in the project's language, under git:
 
 - **`product.md`** is the whole application as it is today. `Must: yes` marks the critical paths (sign in, buy, pay),
-  which every sprint runs. The rest runs at every release.
+  which every sprint runs. The rest runs in every full run. `Area:` on a case is what lets one part be tried alone, and
+  `Full run: every 14 days without a release` near the top is how often everything is: a number the user can change, or `never`.
 - **`sprint-7.md`** holds the cases of what one sprint brings.
 - **`1.2.0.md`** is a release: `Includes: sprint-6, sprint-7`, plus the fixed bugs and what no sprint covers. A hotfix is
   a book too (`new 1.2.1 --scope hotfix`), written in a minute: the case is the steps of the bug's issue.
@@ -50,11 +59,47 @@ No sprints here? One book per release is enough. How to write a case: `reference
 
 | Now | Mode |
 |---|---|
+| An issue was just finished: merged, its deploy or build has it | **One finished issue** |
+| "Try only the cart", "try the discounts again" | **One area** |
 | A sprint is being planned, a feature is added and split, a requirement changed | **Draft** |
 | A sprint is about to close, a version is about to be proposed, a hotfix is ready, the user asks | **Update**, then **Run** |
-| A fix landed after a failed case | **Run**, only what `ready` lists |
+| A fix landed after a failed case | **One finished issue**; before a release also **Run**, only what `ready` lists |
+| A Sync, or a night run, and `rounds.py full-due` exits 1 | **The periodic full run** |
 | A version shipped | **Keep** |
 | A scheduled run | `references/unattended.md` |
+
+## One finished issue — layer 1, small on purpose
+
+```bash
+rounds="python3 <skills>/release-testing/scripts/rounds.py"
+$rounds waiting --repo O/N --since <the sprint's first day>     # finished, and not tried since
+$rounds tried 31 --repo O/N --works --commit <sha> --started <second> --text-file seen.md      # or --fails, --nothing-to-see
+$rounds times --repo O/N --since <the sprint's first day>
+```
+
+1. **After the merge, on a build that has it.** Nobody waits: the developer takes the next issue, the merge was not held.
+   Several finished close together are tried on one build, one after the other.
+2. **Another agent**, as in *Run*, with `references/tester.md` §One finished issue. A new one for each group of issues, not one
+   kept for the whole sprint.
+3. **Only the criteria** (for a bug, its steps), about ten minutes an issue. No book, no exploration, no neighbours: the
+   sprint's round is for those. Something else looks broken: a report through `bug-triage`, on its own.
+4. **It works**: a comment, and it stays closed. **It does not**: `--fails` reopens *that* issue with what was seen, and it
+   is the first work to take back, before anything new. No second issue. The comment matters: the sprint's retrospective reads
+   it. After a release came out it is a bug, and the script says so.
+5. **Twice on the same issue**: tell the user. A criterion two people read differently is the likely cause.
+6. **Say how long it takes**: `times` goes in the sprint's report, in one line. A median over ten minutes, or a tester that
+   is always behind: say it, and propose what to cut (group more issues on one build, `--nothing-to-see` for work with no
+   screen, a slow start of the app). Never stop doing it in silence.
+
+What nobody tried during the day is picked up by the night run, and whatever still waits is tried before the sprint closes.
+
+## One area — layer 2, on request
+
+`book.py list product --area cart` prints that area's cases and the critical paths that go through it; `--of US-4` (or
+`#31`) does the same for one feature. With a sprint running, name its book instead of `product` and both are searched. The
+names are the project's own, `meta.json#scrum.areas`, the ones on the `area:` labels. Then *Run*, steps 1 to 4, with the
+exploration kept to that area. **Its results are not recorded in a book**: a part never says that a version is ready. The answer goes to
+the user, in the chat, with the issues filed and the minutes it took.
 
 ## Draft — before the code
 
@@ -102,10 +147,18 @@ one: say so, and do not run it in its place unless the user accepts that.
 Then triage what was filed, in the same sitting: what the exploration found is listed by `ready` but judged only there. Commit
 the results file with the book.
 
-**After the fixes, the tester tries each one again**, on a build that has them: the failed cases (`ready` lists them), and for
-what the exploration found, the steps of its issue. Closed is what the fixer says; fixed is what the tester sees. The issue
+**After the fixes, the tester tries each one again**, on a build that has them, as in *One finished issue*; before a release
+also the failed cases, which `ready` lists. Closed is what the fixer says; fixed is what the tester sees. The issue
 that still fails is **reopened**, never opened a second time (`references/tester.md`, *Trying a fix again*), and the round
 starts over.
+
+## The periodic full run — layer 4 with no release
+
+So that a project that ships rarely does not find everything on the last day. `rounds.py full-due --repo O/N` counts from the last
+release whose book was run to the end, or from the last full run. When it is due: `book.py list product`, plus the running
+sprint's cases whose issue is closed, then *Run*, steps 1 to 4. Close with `rounds.py full-done --commit … --cases … --failed …
+--started …`, which writes the date and the minutes on one closed issue, the log of these runs, and nothing in the repository. The night run does it by
+itself (`references/unattended.md`); in a project without one, it is proposed at the Sync that finds it due.
 
 ## When something fails before a release
 
@@ -131,7 +184,7 @@ an intermittent bug. **Never turn a failure green by editing the case**, or by m
 ## Contract
 
 Writes `docs/test-book/` in the project and issues on the tracker; the files go in with a pull request, like any change.
-Reads `.workflow/PRD.md` and `meta.json#tracker` when they exist, and works without them. One `history` entry per run,
+Reads `.workflow/PRD.md`, `meta.json#tracker` and `meta.json#scrum.areas` when they exist, and works without them. One `history` entry per run,
 through `dev-flow/scripts/update_meta.py append-history`. Never changes `phase`. It touches no code.
 
 Runs of its own accord, at night, need the user's yes in each project: `references/unattended.md`.
@@ -139,5 +192,6 @@ Runs of its own accord, at night, need the user's yes in each project: `referenc
 ## Reference files
 
 - `references/cases.md`: writing a case, and which ones to write.
-- `references/tester.md`: the brief for the testing agent.
+- `references/tester.md`: the brief for the testing agent, for a book and for one finished issue.
+- `scripts/book.py`: the books, their cases and results. `scripts/rounds.py`: finished issues, and when everything is due.
 - `references/unattended.md`: the night run.

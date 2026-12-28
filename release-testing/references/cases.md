@@ -5,6 +5,7 @@
 
 - **Must:** yes
 - **From:** #31, US-4
+- **Area:** checkout, cart
 - **Given:** a customer with two products in the cart, phone, the payment provider's declined test card
 - **Steps:**
   1. Open the cart and go to the payment
@@ -17,6 +18,9 @@ The labels stay in English, because `book.py` reads them. The rest is in the pro
 
 - **The id never changes**: the bug's key comes from it, so the same failure finds the same issue next time.
 - **From** repeats the reference exactly as *Contents* writes it (`#31`, `SHOP-31`, `US-4`), separated by commas.
+- **Area** is where in the app, with the project's own names (`meta.json#scrum.areas`): it is what lets one part be tried
+  alone. A critical path names every area it goes through; one that names none is run with all of them. No list in the
+  project: leave the line out.
 - **Steps** are what a customer does, with no selector and no internal address. How to drive this app is in the
   `verify-<app>` manual, and it would be written twice.
 - **Expected** can be seen and has one reading: what is on the screen, and what is still true after a reload. "It works"
