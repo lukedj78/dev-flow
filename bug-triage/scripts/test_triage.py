@@ -186,6 +186,8 @@ class TheRule(Base):
             self.apply(n, "S2", priority="P2")
         with self.assertRaisesRegex(tr.Refused, "more urgent"):
             self.apply(n, "S2", priority="P2", second_priority="P1")
+        with self.assertRaisesRegex(tr.Refused, "more urgent"):
+            self.apply(n, "S2", second_priority="P0")
         self.apply(n, "S2", priority="P2", second_priority="P3")
         self.assertEqual(self.t.priority_of(self.hub.issues[n]), "P2")
         self.apply(self.hub.add(labels=["bug"]), "S2", priority="P0")   # sooner, and a minor one either way: one is enough
@@ -217,6 +219,8 @@ class TheRule(Base):
     def test_what_a_duplicate_adds_reaches_the_original(self):
         a, b = (self.hub.add(labels=["bug"]) for _ in range(2))
         tr.duplicate(self.t, b, a, "same", adds="It also happens after a purchase")
+        self.assertEqual(self.hub.comments.get(a, []), [])   # only a second agent makes it a duplicate
+        tr.duplicate(self.t, b, a, "same", second_agrees=True, adds="It also happens after a purchase")
         self.assertIn("after a purchase", self.hub.comments[a][-1]["body"])
 
     def test_a_reporter_who_is_not_here_is_asked_by_the_user(self):
