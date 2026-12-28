@@ -79,8 +79,15 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
    After a handover go on with other work. When the user says it is done, check it yourself with step 7; their pasted
    output is a good sign, not the proof. If `verify` cannot see the bypass list with your token, say that this one line
    rests on their output.
-7. Prove it: `gitflow.py verify --repo <owner/name>` exits 0, and a throwaway pull request from a `feature/` branch
-   to `main` is refused by GitHub. Close it. On a dev-flow project record it with
+7. Prove it: `gitflow.py verify --repo <owner/name>` exits 0, and a throwaway pull request
+   to `main` is refused by GitHub. **It gets its own branch and its own commit**, never the branch of real work: checks
+   belong to the commit, so its red would show on the real pull request too and block it.
+   ```bash
+   git fetch origin && git switch -c feature/gate-proof --no-track origin/develop
+   git commit --allow-empty -m "Prove that the gate refuses this" && git push origin feature/gate-proof
+   ```
+   Open it with base `main` and a title that says it is a test meant to fail, see the refusal, close it, delete the
+   branch. On a dev-flow project record it with
    `dev-flow/scripts/git_flow.py verified <root> --repo <owner/name>`: until then `show_state.py` keeps naming the step.
 
 Done when `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**.
@@ -102,7 +109,7 @@ becomes the default branch, because the gate runs from there. Then:
    agent hook refuses a merge that does not carry the commit `ready` checked.
 4. Enable the `pre-push` hook in every clone (`git config core.hooksPath .githooks`; husky does it by itself), the
    user's included: give them the line.
-5. Prove the gate runs: a throwaway pull request from a `feature/` branch to `main` turns red. Close it.
+5. Prove the gate runs: the throwaway pull request of step 7, on its own branch and commit, turns red. Close it.
 6. If the plan changes, run `enforceable` again and finish step 6.
 
 ## Work
