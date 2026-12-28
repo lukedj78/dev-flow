@@ -994,6 +994,8 @@ npm facts are read with the history a name hides. A name that **changed hands** 
 
 Four barriers, each mechanical: an **allowlist** (a new registry is the user's decision, with a reason); a **review** of the item's whole closure — config/tooling targets, host process execution, obfuscation, env vars, theme tokens (DESIGN.md owns them), npm existence, licence, install scripts and age, and for eve code the tool keys the *installed* eve accepts, ungated side effects, global credentials, a shared store, US-shaped PII regexes; a **snapshot** installed with `shadcn@4.21.0` instead of the URL (local items and root-relative `registryDependencies` verified on that version); and **nothing around it** — the hook denies every other `shadcn add @…`, URL install, `eve add @…` and `eve registry add` using the documented `permissionDecision: "deny"` contract, while `check` catches edited snapshots, stray vendor files, unlisted registries in any `components.json`, and a design-lint `--max-warnings` raised to make room for imported code. Blocking findings are fixed, ported by hand (`eve-registry-porting`), or accepted one by one with a written reason — never waved through. `@coss` is the one registry trusted live, and only when `stack.ui = "coss"`. The rules are heuristics over source text, stated as such: typecheck, the capped lint, `eve build` and tests still run after install. 30 tests, no network, in CI.
 
+**Agent skills get a check before the install, and again at every update.** `scripts/skill_scan.py` copies the skill at one commit outside the project; our own rules, Nvidia's SkillSpector (free, Apache-2.0, run locally with no model) and one agent that reads the text with no tools each say what they see; the user installs that copy, and `skill-approve` refuses files that are not the ones checked. A clean result does not prove that a skill is safe.
+
 ### `release-intelligence` — from code complete to production confidence (optional, off by default)
 
 **Input**: an **existing** dev-flow project at `feature_complete` or `deployed` that has explicitly opted in (`scripts/release.py <root> enable`) + the diff + what the pre-deploy gates already recorded in `meta.json`.
@@ -1661,6 +1663,10 @@ old text. Verified, not assumed: the run before and after `./install.sh` matched
 The cadence that works is **install on every edit, `skill-doctor` periodically** — once the edited
 skills have been used enough to have a history worth grading. The linter judges an edit; the doctor
 judges a habit.
+
+### The security check of our own skills
+
+`scripts/check_skills.py` runs SkillSpector on the skills a pull request changes and fails on a serious finding nobody accepted. Read the finding, then fix it or run `python3 scripts/check_skills.py --accept "why" <skill>`: the acceptance is a line in the diff. A workflow repeats it on every skill each Monday with the newest scanner, and its public issue says how many findings there are, never what they are. It reads patterns, so it does not see an order written in plain words: for a new skill, or one taken from somewhere, also give `skill_scan.py prompt <skill>` to a separate agent with no tools. [`evals/skill-security`](./evals/skill-security/README.md) has the attacks we try on the check itself.
 
 ### Two axes of skill rot — and which tool owns which
 
