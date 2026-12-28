@@ -19,7 +19,7 @@ A security hole (`sec:12`) is fixed in private and shown to nobody before the us
 
 With nobody there, the agent that fixes has no token, and a script publishes what it leaves (references/unattended.md):
     fix.py next    --repo O/N --out DIR [--limit 3] [--urgent]   claims, and writes one packet for each bug: DIR/<n>.fix.md
-    fix.py propose --repo O/N --out DIR --bug N --from FOLDER    FOLDER/fix.patch and fix.json: a pull request, or the user. Never a merge
+    fix.py propose --repo O/N --out DIR --bug N --base B --branch R --from FOLDER    FOLDER/fix.patch and fix.json: a pull request, or the user. Never a merge
 
     fix.py setup   --checks lint [--checks e2e …] --user-said "…" [--max-logic 120] [--delicate GLOB …] [--at-once 3]
 
@@ -543,6 +543,8 @@ def main(argv=None) -> int:
     s.add_argument("--urgent", action="store_true", help="only P0 and P1")
     s = c["propose"] = sub.add_parser("propose")
     s.add_argument("--bug", required=True, help="the name `next` gave it")
+    s.add_argument("--base", required=True, help="what `next` printed, not what the packets say")
+    s.add_argument("--branch", required=True)
     s.add_argument("--from", dest="folder", type=Path, required=True)
     for s in (c["next"], c["propose"]):
         s.add_argument("--repo", required=True)
@@ -585,13 +587,15 @@ def main(argv=None) -> int:
             guard.safe_here(a.root)
         if a.cmd == "next":
             b = bugs()
+            guard.no_strangers(b)
             print(json.dumps(outcome.next_ones(b, a.out, a.root, lambda n: claim(b, n, boards_of(b, meta), a.root), a.limit, a.urgent)))
         elif a.cmd == "propose":
-            kept = a.out / f"{guard.name(a.bug)}.fix.kept.json"
+            kept = json.loads((a.out / f"{guard.name(a.bug)}.fix.kept.json").read_text("utf-8"))
+            outcome.same(kept, a.bug, a.base, a.branch)
             if not (a.folder / "fix.json").is_file():   # the agent died: the bug goes back, with its place
-                print(drop(bugs(), json.loads(kept.read_text("utf-8"))["n"], "✗ `.fix.json`"))
+                print(drop(bugs(), kept["n"], "✗ `.fix.json`"))
                 return 0
-            print(outcome.propose(t, bugs(), json.loads(kept.read_text("utf-8")), a.folder, a.root, lambda x: hit(x, GUARDS), meta))
+            print(outcome.propose(t, bugs(), kept, a.folder, a.root, lambda x: hit(x, GUARDS), meta))
         elif a.cmd == "claim":
             b = bugs()
             print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root), ensure_ascii=False, indent=1))

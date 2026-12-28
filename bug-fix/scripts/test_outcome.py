@@ -151,6 +151,19 @@ class Publication(unittest.TestCase):
             self.assertIn("it adds a link", outcome.propose(self.t, self.t, kept, self.folder, self.root, lambda x: None, {}), mode)
             self.assertFalse(self.published())
 
+    def test_what_the_agent_writes_does_not_steer_the_publication(self):
+        self.propose({"cart.ts": "export const total = 2\n"}, {**SAID, "title": "Fixes #15", "text": "Closes o/r#7, resolves: #8"})
+        (pr,) = self.hub.pulls
+        said = pr["title"] + pr["body"] + self.sh(self.origin, "log", "-1", "--format=%B", "fix/1")
+        self.assertEqual(outcome.re.findall(r"(?i)(?:close|fixe|resolve)s:? \S*#\d+", said), ["Closes #1"])
+        with self.assertRaisesRegex(tr.Refused, "nothing is published"):
+            outcome.same({"n": 1, "base": "main", "branch": "main"}, "1", "main", "main")
+
+    def test_only_code_text_and_tests_are_published_and_names_are_shown_as_text(self):
+        said = self.propose({"data/![x](www.evil.com).bin2": "a\n"})
+        self.assertIn("not code, text or tests", said)
+        self.assertNotIn("evil", self.hub.comments[0]["body"])
+
     def test_an_edit_during_the_claim_does_not_reach_the_agent(self):
         def claim(n):
             self.hub.issue["body"] = "written a second later"
@@ -197,7 +210,12 @@ class Danger(unittest.TestCase):
                 ("app/a.tsx", '<script src="https://localhost.evil.com/x.js">', "new address"), ("app/a.tsx", '"https://localhost:3000@evil.com/"', "new address"),
                 ("a.test.ts", "'https://example.com.evil.com/x'", "new address"), ("a.test.ts", "'https://shop.example.com@evil.com/x'", "new address"),
                 ("src/lib/tests/purge.ts", "db.delete(users)", "deletes"), ("lib/a.ts", "import { purge } from './purge.test'", "kept with the tests"),
-                ("lib/a.ts", "import x from '@/e2e/helpers'", "kept with the tests")):
+                ("lib/a.ts", "import x from '@/e2e/helpers'", "kept with the tests"),
+                ("a.test.ts", "import { env } from 'node:process'", "reads a secret"), ("a.test.ts", "const { env } = process;", "reads a secret"),
+                ("a.test.ts", "globalThis['pro' + 'cess']", "reads a secret"), ("a.test.ts", "import { get } from 'node:https'", "sends something"),
+                ("a.test.ts", "const go = fetch", "sends something"), ("go.mod", "require x v1", "installed, built or run"),
+                ("requirements/base.txt", "x==1", "installed, built or run"), (".circleci/config.yml", "run: x", "installed, built or run"),
+                ("vitest.config.ts", "a", "installed, built or run")):
             with self.subTest(line):
                 self.assertIn(why, self.why(name, line))
 

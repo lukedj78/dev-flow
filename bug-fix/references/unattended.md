@@ -4,7 +4,7 @@ The third job of the chain in `bug-triage/references/unattended.md`: test agents
 
 **It ends at a pull request.** The agent that reads the bug has files and tests and no token; `fix.py propose`, which has the token, reads the difference
 and never the words. One that deletes, copies or sends data, runs commands, calls a new address, reads a secret, or touches dependencies, pipelines or
-agents' files is not even pushed: the bug goes to the user's lane with the reason. Why, and what this does not hold:
+agents' files, or adds a file that is not code, text or a test, is not even pushed: the bug goes to the user's lane with the reason. Why, and what this does not hold:
 `bug-triage/references/untrusted-text.md`. It exists on GitHub Actions only (`jobs.py workflow --job fix`). What follows about merges, pauses and reverts is for fixes
 that several agents do while the user is there.
 

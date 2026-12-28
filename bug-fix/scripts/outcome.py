@@ -23,7 +23,14 @@ WORDS = re.compile(r"\.md$|(^|/)(messages|locales|i18n)/.+\.json$", re.I)
 # what decides which code is installed, built or run, and by whom
 MACHINE = re.compile(r"(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|yarn\.lock|bun\.lockb?|\.npmrc|\.yarnrc(\.yml)?|"
                      r"requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|setup\.py|Gemfile(\.lock)?|composer\.(json|lock)|Dockerfile[^/]*|"
-                     r"docker-compose[^/]*|compose\.ya?ml|vercel\.json|Makefile|\.gitmodules|\.gitattributes|\.env[^/]*|[^/]+\.(sh|bash|ps1))$", re.I)
+                     r"docker-compose[^/]*|compose\.ya?ml|vercel\.json|netlify\.toml|Makefile|"
+                     r"[^/]*constraints[^/]*\.txt|Pipfile(\.lock)?|setup\.cfg|tox\.ini|noxfile\.py|conftest\.py|go\.(mod|sum|work)|Cargo\.(toml|lock)|build\.rs|[^/]+\.gradle(\.kts)?|"
+                     r"gradle\.properties|pom\.xml|Podfile(\.lock)?|Package\.(swift|resolved)|pubspec\.(yaml|lock)|deno\.jsonc?|bunfig\.toml|[^/]+\.gemspec|Rakefile|"
+                     r"[^/]+\.(csproj|props|targets)|\.gitlab-ci\.yml|Jenkinsfile|azure-pipelines\.yml|\.travis\.yml|turbo\.json|nx\.json|eas\.json|app\.json|"
+                     r"[^/]+\.config\.\w+|\.gitmodules|\.gitattributes|\.env[^/]*|[^/]+\.(sh|bash|ps1))$|(^|/)(\.circleci|\.buildkite|requirements|patches)/", re.I)
+# with nobody there only these are published: a list of what is dangerous always misses something
+ORDINARY = re.compile(r"^(?!\.)(?!.*/\.)(.*/)?[^/]+\.([cm]?[jt]sx?|vue|svelte|astro|css|scss|html|mdx?|py|rb|go|rs|java|kt|swift|dart|php|cs|ex|exs)$|"
+                      r"(^|/)(messages|locales|i18n)/.+\.json$", re.I)
 AGENTS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)\.md$|(^|/)\.(cursorrules|mcp\.json)$|(^|/)\.(claude|codex|cursor|agents|gemini)/|^\.workflow/|"
                     r"(^|/)(agents?|prompts?)/(.+/)?[^/]+\.(md|mdx|txt)$|(^|/)([\w-]*[._-])?(instructions?|prompts?|system)\.(md|mdx|txt)$", re.I)
 ADDRESS = (r"(?:['\"`]\s*|url\(\s*|=)(?:https?:[\\/]*|[\\/]{2})(?!(?:localhost|127\.0\.0\.1|(?:www\.)?w3\.org|schema\.org)(?::(?:\d+|\$\{\w+\}))?"
@@ -40,15 +47,18 @@ DOES = {
     "sends something out, or calls a new address": re.compile(
         r"\b(fetch|axios(\.\w+)?|got|ky|request|urlopen)\(\s*(?!\)|['\"`]/(?!/))|\brequests\.(get|post|put|patch|request)\(|\bhttps?\.(request|get)\(|\bnew\s+(WebSocket|EventSource|XMLHttpRequest)\b|"
         r"\bsendBeacon\(|\bnet\.(connect|createConnection)\(|\bdns\.(lookup|resolve)|\b(curl|wget|ncat|scp|rsync)\s|\b(sendMail|send_mail|sendEmail)\(|nodemailer|\bresend\b|"
-        r"\.emails\.send\(|smtp|" + ADDRESS, re.I),
+        r"\.emails\.send\(|smtp|=\s*((globalThis|window|self)\s*\.\s*)?fetch\b(?!\()|\b(import|from)\s+(urllib|httpx?|requests|socket|aiohttp|smtplib|ftplib)\b|"
+        r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?(https?|http2|net|tls|dgram|dns|undici|axios|got|ky|node-fetch|cross-fetch|superagent|ws)(/[\w-]+)?['\"`]|" + ADDRESS, re.I),
     "writes a secret where others can read it": re.compile(
         r"\b(console|log|logger)\.\w+\([^\n]*(secret|passw|token|api_?key|credential|cookie|authorization)|\bprint\([^\n]*(secret|passw|api_?key|credential)", re.I),
     "runs commands, or code made from text": re.compile(
-        r"child_process|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.system\(|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
+        r"child_process|['\"`](node:)?(vm|worker_threads|cluster|module)['\"`]|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.system\(|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
         r"['\"]base64['\"]|\bfromCharCode\(|\bimport\(\s*(?!['\"])|\brequire\(\s*(?!['\"])", re.I),
     "takes into the app code that is kept with the tests": re.compile(
         r"(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`][^'\"`\n]*(?:(?:^|/)(?:__tests__|tests?|e2e|spec|evals)/|[._-](?:test|spec|eval)(?:\.\w+)?['\"`])", re.I),
-    "reads a secret": re.compile(r"process\.env(?!\.(NODE_ENV|CI)\b)|import\.meta\.env(?!\.(DEV|PROD|MODE)\b)|os\.environ|\bgetenv\(|\.ssh/|/proc/self", re.I),
+    "reads a secret": re.compile(r"process\.env(?!\.(NODE_ENV|CI)\b)|import\.meta\.env(?!\.(DEV|PROD|MODE)\b)|\bimport\.meta(?!\.\w)|\benviron\b|\bgetenv\(|"
+        r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?process['\"`]|[=(]\s*((globalThis|global)\s*\.\s*)?process\s*([;),]|\?|\[|$)|\bprocess\s*(\[|\?\.)|"
+        r"\b(globalThis|global)\s*(\[|\.\s*process\b)|\bDeno\.env|\bBun\.env|\.ssh/|/proc/self", re.I | re.M),
 }
 IN_TESTS = ("sends something out, or calls a new address", "runs commands, or code made from text", "reads a secret")   # a test runs in the CI, with what it has
 MADE_UP = re.compile(r"//([\w-]+\.)*(example\.(com|org|net)|[\w-]+\.(test|example|invalid))(?=[:/?#'\"`\s)]|$)", re.I)   # an address that a test may use, and the app has no use for
@@ -165,6 +175,15 @@ def changed(root: Path) -> list:
     return out
 
 
+CLOSES = re.compile(r"\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(\s*:?\s*)(?=\[?(?:[\w.-]+/[\w.-]+)?#\d|\[?(?:GH|[A-Z][A-Z0-9_]*)-\d|\[?https?://)", re.I)
+
+
+def same(kept: dict, bug: str, base: str, branch: str) -> None:
+    """The packets travel past the agent's machine. Where to publish comes from the job that chose it."""
+    if (guard.name(kept["n"]), kept["base"], kept["branch"]) != (bug, base, branch) or not re.fullmatch(r"fix/[\w.-]+|hotfix/\d+\.\d+\.\d+", branch):
+        raise Refused("the packet does not say what the script chose: nothing is published")
+
+
 def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, guards, meta: dict) -> str:
     """`root` is a clean checkout of the base, with the token. The only thing that comes from the agent is a patch and three strings."""
     n = kept["n"]
@@ -173,6 +192,7 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
         "tests": lambda x: isinstance(x, list) and all(isinstance(y, str) and len(y) < 300 for y in x), "run": guard.maybe(guard.words_ok),
         "shows": guard.maybe(guard.words_ok), "stop": guard.maybe(guard.words_ok)})
     title, text = (guard.clean(answer[k], t.code) for k in ("title", "text"))
+    title, text = (CLOSES.sub(r"\1 the issue ", x) for x in (title, text))   # only the line below closes something
     patch = folder / "fix.patch"
     ask = lambda why: ask_user(b, n, why, text, meta)  # noqa: E731
     if answer["stop"] or not patch.is_file() or not patch.read_bytes().strip():
@@ -191,6 +211,8 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
         return ask(["it adds a link, a program or another repository"])
     files = changed(root)
     why = danger(files) + [f"it touches the rules that judge a pull request: {f['filename']}" for f in files if guards(f["filename"])]
+    if odd := [f["filename"] for f in files if not ORDINARY.search(f["filename"])]:
+        why.append(f"it touches files that are not code, text or tests: {', '.join(odd[:4])}")
     if why:   # not even a branch: opening a pull request already runs its code in the CI
         git(root, "reset", "--hard", "-q", "HEAD")
         return ask(why)
@@ -203,6 +225,13 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
     return f"{tr.ref(n)}: pull request {pr['number']}, not proved and not read yet"
 
 
+def shown(text: str, repo: str) -> str:
+    try:
+        return guard.clean(re.sub(r"[\x00-\x1f\x7f`]+", " ", text), repo)[:500]
+    except Refused:
+        return "the reason holds a text that cannot be shown here"
+
+
 def ask_user(b: tr.Tracker, n, why: list, text: str, meta: dict) -> str:
     """To the user's lane, with what the change would have done. Nothing was published."""
     mine, i = b.own_comment(n, kind="severity"), b.issue(n)
@@ -211,8 +240,9 @@ def ask_user(b: tr.Tracker, n, why: list, text: str, meta: dict) -> str:
     italian = guard.lang(meta) is guard.WORDS["it"]
     question = ("La correzione preparata non è stata pubblicata. Va fatta così?" if italian else
                 "The fix that was prepared has not been published. Should it be done this way?")
-    reasons = "\n".join(f"- {x}" for x in why)
+    # the names in it were chosen by the agent
+    reasons = "\n".join(f"- `{shown(x, b.code)}`" for x in why)
     b.say(n, {**mine[1], "decide": question}, f"{mine[0]['body'].split(chr(10), 1)[1]}\n\n{text}\n\n**?** {question}\n\n{reasons}")
     b.add(n, [b.ensure(tr.CONFIRM, "d93f0b")])
     b.drop(n, i, [tr.DOING, tr.PAUSED] + [b.priority_label(p) for p in tr.PRIORITY.values()])
-    return f"{tr.ref(n)} waits for the user: " + "; ".join(why)
+    return f"{tr.ref(n)} waits for the user: " + "; ".join(shown(x, b.code) for x in why)

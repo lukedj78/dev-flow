@@ -167,6 +167,19 @@ class Yes(Base):
             self.hub.issues[n]["body"] = "harmless"   # the text the person did say yes to
             self.assertEqual(guard.pending(self.t)[1], [n])
 
+    def test_a_record_of_somebody_who_only_reads_is_not_a_yes(self):
+        n = self.hub.add()
+        dig = guard.digest(guard.written(self.t, n))
+        for kind in ("approved", "severity"):
+            self.t.say(n, {"kind": kind, "digest": dig, "severity": "S3"}, "x")
+            self.hub.comments[n][-1].update(author_association="COLLABORATOR", user={"type": "User", "login": "x"})
+        self.hub.permission = "read"
+        self.assertFalse(guard.approved(self.t, n, dig))
+        with self.assertRaises(tr.Refused):
+            guard.fresh(self.t, n)
+        self.hub.permission = "write"
+        guard.fresh(self.t, n)
+
     def test_a_bot_that_repeats_a_record_says_no_yes(self):
         n = self.hub.add()
         dig = guard.digest(guard.written(self.t, n))
@@ -312,9 +325,26 @@ class Unattended(Base):
 
 
 class Page(unittest.TestCase):
+    def test_a_secret_in_two_halves_is_a_secret(self):
+        with self.assertRaisesRegex(tr.Refused, "secret"):
+            guard.clean("ghp_" + "a" * 10 + "<!-- -->" + "b" * 12, "o/r")
+
+    def test_the_details_of_a_hole_do_not_travel_on_public_code(self):
+        import urllib.error
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            write = lambda: [(out / f"{n}.first.json").write_text(x) for n, x in (  # noqa: E731
+                (1, json.dumps({**APPLY, "kind": "security", "text": "where it is"})), (2, json.dumps(APPLY)), (3, "where it is"))]
+            for code, held in ((404, []), (403, ["1.first.json", "3.first.json"])):
+                write()
+                with mock.patch("urllib.request.urlopen", side_effect=urllib.error.HTTPError("", code, "", {}, None)):
+                    self.assertEqual(guard.hush(out, "o/r", {}), held)
+                self.assertEqual("where it is" in (out / "1.first.json").read_text(), not held)
+            self.assertEqual(guard.decision(out / "1.first.json", False)["kind"], "security")
+
     def test_no_way_out_for_a_link_or_a_picture(self):
         for text in ("see www.evil.com/?d=1", "[x](https:&#47;&#47;evil.com/)", "[x](https:&amp;#47;&amp;#47;evil.com/)", "!![a](https://evil.com/a.png)",
-                     "[x](https:evil.com)", "[x](https:\\/\\/evil.com)", "! [a](//evil.com/a)"):
+                     "[x](https:evil.com)", "[x](https://evil%2Ecom/evil.com)", "https://github.com/o/r.evil.com/", "[x](https:\\/\\/evil.com)", "! [a](//evil.com/a)"):
             got = guard.clean(text, "o/r")
             self.assertNotIn("evil.com", got, text)
             self.assertNotRegex(got, r"!\s*\[", text)

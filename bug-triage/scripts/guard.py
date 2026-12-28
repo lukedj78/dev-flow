@@ -11,6 +11,7 @@ defence is that whoever reads an issue has nothing to act with, and this script,
     guard.py write       --repo O/N --out DIR [--final]      carries out DIR/<n>.first.json (and .second.json): on issue <n>,
                                                              on no other. Prints the ones that need a second agent
     guard.py approve N   --repo O/N --user-said "…"          with the user there: the request set aside may be worked on
+    guard.py hush        --repo O/N --out DIR                in a workflow of public code: takes a hole's details out of the answers
     guard.py credentials [--root R]                          exit 2 when something here can reach live data
     guard.py setup       --root R                            Claude Code: the two agents that have no tool to act with
 
@@ -182,13 +183,22 @@ def packet(t: tr.Tracker, n, out: Path, role: str, root: Path = Path("."), more:
 
 
 # --- a person's yes ---------------------------------------------------------------------------------------------
+def may_write(t: tr.Tracker, c: dict) -> bool:
+    """MEMBER and COLLABORATOR do not say it: both can be people who only read."""
+    if type(t) not in (tr.Tracker, tr.Vault):
+        return c.get("author_association") in tr.TRUSTED   # Jira and Linear: only our own account counts, trackers.py
+    who = (c.get("user") or {}).get("login")
+    return c.get("author_association") == "OWNER" or c.get("author_association") in tr.TRUSTED and t.api(
+        "GET", f"repos/{t.repo}/collaborators/{who}/permission")["permission"] in ("admin", "write")
+
+
 def approved(t: tr.Tracker, n, dig: str) -> bool:
     """A person who can write to the repository answered `ok <code>` for this very text, by hand: GitHub says when a comment came
     from an app, and an agent's does. Or the user said it to an agent, which recorded it (`approve`)."""
     rows = t.comments(n)
     ours = {c["id"]: (c, s) for c, s in t.own_comments(n, rows)}
     # a bot can be talked into writing a line, so its record of a yes is not one
-    if any(s.get("kind") == "approved" and s.get("digest") == dig and c.get("author_association") in tr.TRUSTED
+    if any(s.get("kind") == "approved" and s.get("digest") == dig and may_write(t, c)
            for c, s in ours.values()):
         return True
     if not isinstance(t, tr.Tracker) or type(t).__name__ not in ("Tracker", "Vault"):
@@ -199,8 +209,7 @@ def approved(t: tr.Tracker, n, dig: str) -> bool:
             asked = ours[c["id"]][1].get("digest")
         m, who = OK.fullmatch((c.get("body") or "").strip()), c.get("user") or {}
         if m and asked == dig and dig.startswith(m.group(1).lower()) and who.get("type") == "User" and not c.get("performed_via_github_app") \
-                and c.get("author_association") in tr.TRUSTED and (c["author_association"] == "OWNER" or t.api(
-                    "GET", f"repos/{t.repo}/collaborators/{who.get('login')}/permission")["permission"] in ("admin", "write")):
+                and may_write(t, c):
             return True
     return False
 
@@ -235,7 +244,8 @@ def set_aside(t: tr.Tracker, n, why: list, dig: str, meta: dict) -> str:
 # --- the three steps --------------------------------------------------------------------------------------------
 def judged(t: tr.Tracker, n) -> dict | None:
     mine = t.own_comment(n, kind="severity")
-    return mine[1] if mine else None
+    # a record that says "read already" is worth a yes: the script's own, or of somebody who can write
+    return mine[1] if mine and ((mine[0].get("user") or {}).get("type") == "Bot" or may_write(t, mine[0])) else None
 
 
 def pending(t: tr.Tracker, limit: int = 20) -> tuple[list, list]:
@@ -317,16 +327,55 @@ def clean(text: str, repo: str) -> str:
     before = None
     while text != before:   # as the page will show it: `&#47;` and `\\/` are a slash there
         before, text = text, re.sub(r"\\(?=[/:.@!\[])", "", HIDDEN.sub("", html.unescape(text)))
+        text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
     if tr.EMAIL.search(text):
         raise Refused("the text holds an email address")
     values = [v for k, v in os.environ.items() if SECRET_NAME.search(k) and len(v) >= 12]
     if SECRET.search(text) or any(v in text for v in values):
         raise Refused("the text holds something shaped like a secret: nothing is written")
-    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
     text = re.sub(r"!+(?=\s*\[)", "", text)
     text = re.sub(r"<(?=/?[a-z!])", "&lt;", text, flags=re.I)
-    text = re.sub(r"(?:https?:[\\/]*|[\\/]{2}|\bwww\.)(?!github\.com/" + re.escape(repo) + r"(?:[/\s)]|$))[^\s/)>\"']+\.[^\s)>\"']+", "‹link›", text, flags=re.I)
+    ours = re.compile(r"https://github\.com/" + re.escape(repo) + r"(?![\w.-])[\w./#?=&%-]*", re.I)
+    text = re.sub(r"(?:https?:|[\\/]{2}|\bwww\.)[^\s)>\"']+", lambda m: m.group() if ours.fullmatch(m.group().rstrip("`*_,;:]")) else "‹link›", text, flags=re.I)
     return re.sub(r"(?<![\w`/.])@(?=[a-z\d])", "@\u200b", text, flags=re.I).strip()
+
+
+HUSH = {"it": "Una falla di sicurezza. I dettagli non sono scritti qui, perché il codice è pubblico.",
+        "en": "A security hole. The details are not written here, because the code is public."}
+
+
+def hush(out: Path, repo: str, meta: dict) -> list:
+    """On GitHub Actions the answers go from one job to the next as files that, on public code, anyone can download. What an answer says
+    about a hole is taken out before. Asked without a token, because the job has none: no clear answer counts as public."""
+    import urllib.error
+    import urllib.request
+    try:
+        urllib.request.urlopen(f"https://api.github.com/repos/{repo}", timeout=20).close()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return []
+    except OSError:
+        pass
+    done = []
+    for path in sorted(out.glob("*.json")):
+        if path.name.endswith(".kept.json"):
+            continue
+        try:
+            got = json.loads(re.sub(r"\A```(?:json)?\s*\n(.*)\n```\Z", r"\1", path.read_text(encoding="utf-8", errors="replace").strip(), flags=re.S))
+        except ValueError:
+            got = None
+        if isinstance(got, dict) and got.get("do") == "apply" and got.get("kind") != "security":
+            continue
+        if isinstance(got, dict) and got.get("do") in SHAPES:
+            continue
+        if isinstance(got, dict) and got.get("kind") == "security":
+            text = HUSH["it" if lang(meta) is WORDS["it"] else "en"]
+            got = {**got, "text": text, "question": text if got.get("question") else None}
+        else:
+            got = {}   # not an answer: it could hold anything
+        path.write_text(json.dumps(got), encoding="utf-8")
+        done.append(path.name)
+    return done
 
 
 SHAPES = {
@@ -476,6 +525,12 @@ def setup(root: Path) -> str:
     return f"{folder}: {', '.join(AGENTS)}. Commit them: a scheduled session reads them from the default branch"
 
 
+def no_strangers(t: tr.Tracker) -> None:
+    """The packets of a workflow can be downloaded by anyone when the code is public: they cannot hold a private board."""
+    if os.environ.get("GITHUB_ACTIONS") == "true" and type(t) not in (tr.Tracker, tr.Vault) and tr.code_is_public(t):
+        raise Refused("the code is public and the bugs are not: on GitHub Actions their text would be public too. Run this elsewhere")
+
+
 def boards(t: tr.Tracker) -> list:
     try:
         return [x for x in (tr.vault_of(t), t) if x]
@@ -487,12 +542,12 @@ def boards(t: tr.Tracker) -> list:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for c in ("pending", "screen", "write", "approve", "credentials", "setup"):
+    for c in ("pending", "screen", "write", "approve", "hush", "credentials", "setup"):
         p = sub.add_parser(c)
         p.add_argument("--root", type=Path, default=Path("."))
         if c not in ("credentials", "setup"):
             p.add_argument("--repo", required=True)
-        if c in ("pending", "screen", "write"):
+        if c in ("pending", "screen", "write", "hush"):
             p.add_argument("--out", type=Path, required=True, help="a folder outside the repository")
         if c == "pending":
             p.add_argument("--limit", type=int, default=20)
@@ -517,10 +572,14 @@ def main(argv=None) -> int:
             print("nothing here reaches live data, as far as names and addresses tell")
             return 0
         meta = tr.meta_of(a.root)
+        if a.cmd == "hush":
+            print(f"without the details: {hush(a.out, a.repo, meta)}")
+            return 0
         t = tr.holder(a.repo, meta, getattr(a, "number", None))
         if a.cmd == "approve":
             print(approve(t, a.number, tr.said(a.user_said)))
             return 0
+        no_strangers(t)
         both, done = boards(t), []
         if a.cmd == "pending":
             for x in both:

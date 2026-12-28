@@ -318,8 +318,8 @@ def checked(run: str, what: str = "--run") -> None:
                       "(references/untrusted-text.md)")
 
 
-def put(name: str, path: str) -> list:
-    return ["      - uses: actions/upload-artifact@v4", "        if: always()", "        with:", f"          name: {name}",
+def put(name: str, path: str, when: str = "always()") -> list:
+    return ["      - uses: actions/upload-artifact@v4", f"        if: {when}", "        with:", f"          name: {name}",
             f"          path: {path}", "          include-hidden-files: true", "          retention-days: 1"]
 
 
@@ -374,7 +374,8 @@ def triage_jobs(root: Path, install: str, run: str, read: str, secret: str, repl
     think = lambda who: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *published, *take("packets-triage"),  # noqa: E731
                          "      - run: cp -r \"$RUNNER_TEMP/dev-flow/bug-triage\" .bug-triage",
                          *agent(install, run, secret, OUT + "/${{ matrix.bug }}.triage.md", OUT + f"/${{{{ matrix.bug }}}}.{who}.json"),
-                         *put(f"{who}-${{{{ matrix.bug }}}}", "${{ runner.temp }}/out/${{ matrix.bug }}." + who + ".json")]
+                         f'      - run: {SCRIPT.format(guard, "hush")}',
+                         *put(f"{who}-${{{{ matrix.bug }}}}", "${{ runner.temp }}/out/${{ matrix.bug }}." + who + ".json", "success()")]
     settle = lambda more: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *take("packets-triage"), *take("first-*"), *take("second-*"),  # noqa: E731
                            *script(*tag, *go("write", versions + more))]
     return [
@@ -414,7 +415,7 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
         *section("propose", ["contents: read"], [*checkout(token, "${{ matrix.bug.base }}"), DEV_FLOW, *take("packets"),
                  "      - uses: actions/download-artifact@v4", "        continue-on-error: true", "        with:", "          name: fix-${{ matrix.bug.n }}",
                  "          path: ${{ runner.temp }}/out/${{ matrix.bug.n }}",
-                 *script(SCRIPT.format(fix, "propose") + f' --bug "${{{{ matrix.bug.n }}}}" --from "{box}" >> "$GITHUB_STEP_SUMMARY"')],
+                 *script(SCRIPT.format(fix, "propose") + f' --bug "${{{{ matrix.bug.n }}}}" --base "${{{{ matrix.bug.base }}}}" --branch "${{{{ matrix.bug.branch }}}}" --from "{box}" >> "$GITHUB_STEP_SUMMARY"')],
                  ["take", "fix"], f"always() && needs.take.result == 'success' && {ran}", "needs.take.outputs.bugs", env=env),
     ]
 
