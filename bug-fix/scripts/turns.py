@@ -101,7 +101,7 @@ def take(t: tr.Tracker, n, files: list) -> None:
     t.comment(n, record({"kind": "claim", "token": token, "files": files}, f"`{tr.DOING}`"))
     ours, claims = t.own_comments(n), []
     for c, s in ours:
-        if s.get("kind") in ("paused", "dropped"):
+        if s.get("kind") in ("paused", "dropped", "reopened"):
             claims = []
         elif s.get("kind") == "claim":
             claims.append((c, s))

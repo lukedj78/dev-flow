@@ -101,6 +101,11 @@ one: say so, and do not run it in its place unless the user accepts that.
 Then triage what was filed, in the same sitting: what the exploration found is listed by `ready` but judged only there. Commit
 the results file with the book.
 
+**After the fixes, the tester tries each one again**, on a build that has them: the failed cases (`ready` lists them), and for
+what the exploration found, the steps of its issue. Closed is what the fixer says; fixed is what the tester sees. The issue
+that still fails is **reopened**, never opened a second time (`references/tester.md`, *Trying a fix again*), and the round
+starts over.
+
 ## When something fails before a release
 
 | | |

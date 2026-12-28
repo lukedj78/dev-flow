@@ -19,8 +19,9 @@ was built from, the tracker. Nothing about how the code was written.
 
 ## Each case
 
-Start from its *Given*, follow the *Steps* through the interface, and compare with *Expected*, a reload included. An internal
-endpoint or a value written in the database is not a customer. Then record it, one at a time, so that a session that
+Prepare its *Given*, with seed data or a value in the test database when the app has no way to do it. From there on only the
+interface counts: follow the *Steps* as a customer would, with no internal endpoint, and compare with *Expected*, a reload
+included. Then record it, one at a time, so that a session that
 stops loses nothing:
 
 ```bash
@@ -55,6 +56,17 @@ private channel, tell only whoever started you, and add `--private 1` when you r
 failed, its `--issue` is `private`.
 
 A feature whose issue is still in development gets no bug: write what you saw on that issue.
+
+## Trying a fix again
+
+The build has the fix: check that its merge is in the commit you test, or you would reopen a good one. Then repeat the case,
+or the steps of the issue when no case covers it. The pull request and its green tests prove nothing here.
+
+- **It works**: record the case, and look at its closest neighbour (the other quantity, the other language).
+- **It still fails**: file it again with the same key, `triage.py file --key test-book/<case id>`. It finds the closed issue and
+  reopens it, with what you saw and the commit. An issue that someone else reported has another key: `triage.py reopen N
+  --text-file …`. Then record the case as `fail` with that number.
+- Refused because a release came out since: it is a new issue that cites the old one.
 
 ## Then explore
 

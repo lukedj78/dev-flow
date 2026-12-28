@@ -27,6 +27,7 @@
     triage.py doing   --repo O/N                         taken by a fix and not finished
     triage.py blockers --repo O/N                        what stops a release; exit 3 when there is something (reads only)
     triage.py shipped N --repo O/N --commit C            its fix is in the published version: close it
+    triage.py reopen  N --repo O/N --text-file F         its fix does not work: back to the fixing agents, same issue
     triage.py move    N --repo O/N --to in_review         Jira and Linear: the issue's step on the board, forward only
     triage.py visibility --repo O/N                      asked to GitHub now; exit 3 when the code is public, or nobody can tell
     triage.py report  --repo O/N [--hours 24]            the summary: to confirm first (reads only)
@@ -85,6 +86,7 @@ AREA = re.compile(r"[^\W_]+(?:-[^\W_]+)*")
 COLORS = {"S1": "b60205", "S2": "d93f0b", "S3": "fbca04", "S4": "c5def5"}
 EVIDENCE = ("reproduced", "logs", "code")
 STALE_DAYS = 20
+SAME_BUG_DAYS = 30  # closed longer ago than this, or before the last release: a new issue that cites it
 KEY = re.compile(r"\A<!-- bug-report (\S+) -->")
 MARK = re.compile(r"\A<!-- bug-triage (\{.*?\}) -->")
 # an address that can be somebody's: the domains reserved for examples (RFC 2606) belong to nobody
@@ -182,7 +184,8 @@ class Tracker:
     def issue(self, n: int) -> dict:
         i = self.any_issue(n)
         if i["state"] != "open":
-            raise Refused(f"{ref(n)} is closed; a bug that came back is a new issue that cites it")
+            raise Refused(f"{ref(n)} is closed. Its fix does not work and no release had it: `reopen`. It "
+                          "came back after a release: a new issue that cites it")
         return i
 
     def any_issue(self, n: int) -> dict:
@@ -256,6 +259,9 @@ class Tracker:
 
     def close(self, n: int, reason: str) -> None:
         self.api("PATCH", f"repos/{self.repo}/issues/{n}", {"state": "closed", "state_reason": reason})
+
+    def reopen(self, n: int) -> None:
+        self.api("PATCH", f"repos/{self.repo}/issues/{n}", {"state": "open", "state_reason": "reopened"})
 
     def move(self, n: int, step: str) -> None:
         """todo · in_progress · in_review · done. GitHub has no columns: the labels say it, and done is closed. A pull
@@ -925,21 +931,68 @@ def key_of(issue: dict) -> str | None:
 
 
 def original(t: Tracker, key: str) -> dict | None:
-    """The open issue that a report with this key was closed as a duplicate of. Without it, a check that fails every night
-    would open its duplicate again every night, until the original is fixed."""
+    """The issue that a report with this key was closed as a duplicate of; an open one first. Without it, a check that
+    fails every night would open its duplicate again every night, until the original is fixed."""
+    last = None
     for i in t.closed_duplicates():
         if key_of(i) != key:
             continue
         seen = set()
-        while i["state"] != "open" and i["number"] not in seen:
+        while i["state"] != "open" and i["number"] not in seen and "duplicate" in names_of(i):
             seen.add(i["number"])
-            mine = t.own_comment(i["number"], kind="duplicate") if "duplicate" in names_of(i) else None
+            mine = t.own_comment(i["number"], kind="duplicate")
             if not mine:
                 break
             i = t.any_issue(mine[1]["of"])
         if i["state"] == "open":
             return i
+        if "duplicate" not in names_of(i):
+            last = last or i
+    return last
+
+
+def released_at(t: Tracker) -> datetime | None:
+    try:
+        return when((t.api or gh_api)("GET", f"repos/{t.code}/releases/latest")["published_at"])
+    except RuntimeError as e:
+        if "404" not in str(e):
+            raise
+        return None
+
+
+def came_back(t: Tracker, i: dict, now: datetime | None = None) -> str | None:
+    """Why a failure seen now is not this closed bug any more. None: it is, and its fix did not work."""
+    if i.get("state_reason") in ("not_planned", "duplicate") or "duplicate" in names_of(i):
+        return "it was not closed by a fix"
+    if not t.severity_of(i) or not t.own_comment(i["number"], kind="severity"):
+        return "it was never triaged"
+    closed, out = when(i["closed_at"]), released_at(t)
+    if out and out > closed:
+        return "a release came out after it was closed"
+    if (now or datetime.now(timezone.utc)) - closed > timedelta(days=SAME_BUG_DAYS):
+        return f"it was closed more than {SAME_BUG_DAYS} days ago"
     return None
+
+
+def reopen(t: Tracker, n, text: str, now: datetime | None = None) -> str:
+    """The fix is merged and the bug is still there. The first time it goes back to the agents that fix, with the severity it
+    had. The second time to the triage: two fixes that did not work mean that nobody has understood it."""
+    i = t.any_issue(n)
+    if i["state"] == "open":
+        raise Refused(f"{ref(n)} is open already")
+    if why := came_back(t, i, now):
+        raise Refused(f"{ref(n)} stays closed: {why}. `file` a new issue that cites it")
+    c, state = t.own_comment(n, kind="severity")
+    again = any(s.get("kind") == "reopened" for _, s in t.own_comments(n))
+    # what said that develop has the fix is no longer true, and would keep the bug out of the lane and of `blockers`
+    kept = {k: v for k, v in state.items() if k not in ("develop", "fixed_in", "fixed_by", "release", "tell")}
+    t.say(n, kept, c["body"].split("\n", 1)[1])
+    t.say(n, {"kind": "reopened"}, text)
+    judged = [t.severity_label(s) for s in PRIORITY] + [t.priority_label(p) for p in PRIORITY.values()]
+    t.drop(n, i, [DOING, PAUSED, PUBLISH, CONFIRM] + (judged if again else []))
+    t.reopen(n)
+    return f"{ref(n)} reopened, " + ("the second fix that does not work: back to the triage" if again else
+                                     "back to the agents that fix")
 
 
 def file(t: Tracker, title: str, body: str, key: str, security: bool = False, published: str | None = None) -> str:
@@ -953,6 +1006,14 @@ def file(t: Tracker, title: str, body: str, key: str, security: bool = False, pu
     if security and (published is None or published.endswith(":broken")):   # nobody can use a hole no user has
         t = vault_of(t) or t
     i = next((i for i in t.open_issues() if key_of(i) == key), None) or original(t, key)
+    live = key.startswith("live/")   # it tries the published version: a closed bug may be fixed and not there yet
+    if not i and not live:
+        since = (datetime.now(timezone.utc) - timedelta(days=SAME_BUG_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        i = next((i for i in t.closed_issues(since) if key_of(i) == key and "duplicate" not in names_of(i)), None)
+    if i and i.get("state") == "closed":
+        if not live and not came_back(t, i):
+            return reopen(t, i["number"], body)
+        body, i = f"{body}\n\n{ref(i['number'])}", None
     if i:
         if INFO in names_of(i):  # nobody else answers for a test agent: seeing it again is the answer
             t.comment(i["number"], body)
@@ -1231,6 +1292,7 @@ def main(argv=None) -> int:
     c.add_argument("--commits", type=int, required=True, help="how many it read")
     c.add_argument("--started", type=int, required=True, metavar="SECONDS", help="`date +%%s`, run when the review began")
     cmd("shipped").add_argument("--commit", required=True)
+    cmd("reopen").add_argument("--text-file", required=True)
     cmd("move").add_argument("--to", required=True, choices=("todo", "in_progress", "in_review", "done"))
     cmd("report", False).add_argument("--hours", type=int, default=24)
     a = ap.parse_args(argv)
@@ -1283,6 +1345,8 @@ def main(argv=None) -> int:
             print(reviewed(t, a.commit, a.commits, a.started))
         elif a.cmd == "shipped":
             print(shipped(t, a.number, a.commit, (flow_of(a.root) or {"main": "main"})["main"]))
+        elif a.cmd == "reopen":
+            print(reopen(t, a.number, text_of(a.text_file)))
         elif a.cmd == "move":
             if type(t) is Tracker:
                 raise Refused("on GitHub the board is labels: scrum/scripts/flow.py moves them")

@@ -38,7 +38,7 @@ GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the 
 `triage.py file --key <key>` opens the issue and leaves the severity to the triage: a tester that also judges its own
 finding is judged by nobody. The key is the failing check's stable name (`e2e/pay.spec.ts:card`); for a person's
 report, a short slug. A check that fails every night finds its open issue and adds nothing; when that issue was closed as a
-duplicate, it finds the original.
+duplicate, it finds the original. When a fix closed it and no release came out since, the fix did not work: `file` reopens it.
 
 The body, in the project's language: steps, expected, observed, evidence (log lines, a screenshot, the `request_id`),
 the version or commit, and where it was seen. **Never an end user's personal data**: an internal id, redacted logs, no
@@ -64,7 +64,10 @@ bug in the queue, `stop N`.
    you found**. If it finds the same, `duplicate --second-agrees` closes this one; if not, triage it. What this report has and
    the original lacks (another way in, a version) goes there with `--adds-file`: whoever fixes reads only the original. Same as a closed one: when its fix is merged and not out yet, `apply` with `--fixed-by`, `--release 1.0.2` and `--tell
    "<words for the reporter>"`: nobody fixes it twice, and `tidy` says those words and closes it once that version is out.
-   Otherwise it came back: triage it and cite the old issue.
+   When its fix is in the version you tried and the bug is still there, `reopen` that one and close this as its duplicate. After
+   a release it came back: triage it and cite the old issue.
+   **Reopened twice** (it is in the queue again, with no severity): read why both fixes failed before you judge. No new cause
+   found: `--needs-person`, with what was tried.
 4. **Reproduce it** on a local or preview build, never by writing to production: the project's `verify-<app>` manual
    (`app-verification`) or its own scripts. `--evidence` says what you have: `reproduced`, `logs` (a trace that shows
    it happening) or `code` (the line that is wrong). With none of the three, a second agent tries from the issue alone;

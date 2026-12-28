@@ -23,6 +23,7 @@ class Hub:
 
     def __init__(self, private=False, labels=("bug", "question")):
         self.private, self.labels, self.vault, self.issues, self.comments, self.writes = private, list(labels), None, {}, {}, []
+        self.released: str | None = None
         self.main: set | None = set()   # the commits the published branch has
 
     def add(self, title="t", labels=(), **kw):
@@ -38,6 +39,11 @@ class Hub:
              "user": {"type": "User"}, "created_at": at, "updated_at": at}
         self.comments[n].append(c)
         return c
+
+    def fixed(self, n, at=None):
+        """The fix was merged: closed, just now or then."""
+        self.issues[n].update(state="closed", state_reason="completed",
+                              closed_at=at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
     def names(self, n):
         return {x["name"] for x in self.issues[n]["labels"]}
@@ -59,6 +65,8 @@ class Hub:
                 raise RuntimeError("gh api: HTTP 404")
             return {"status": "ahead" if rest.split("/")[1].split("...")[0] in self.main else "diverged"}
         if rest == "releases/latest":
+            if self.released:
+                return {"tag_name": "v9.0.0", "published_at": self.released}
             raise RuntimeError("gh api: HTTP 404")
         if rest.startswith("commits/"):
             return {"sha": rest.split("/")[1]}
@@ -325,9 +333,45 @@ class File(Base):
         for k in keys:   # the next night
             self.assertIn(f"#{first} already open", tr.file(self.t, k, "b", k))
         self.assertEqual(len(self.hub.issues), 3)
-        self.hub.issues[first]["state"] = "closed"   # fixed, and it fails again: it came back
-        self.assertEqual(tr.file(self.t, "x", "b", keys[1]), "#4 created")
-        self.assertIn("#4 already open", tr.file(self.t, "x", "b", keys[1]))
+        self.hub.fixed(first)   # and it still fails
+        self.assertEqual(tr.file(self.t, "x", "b", keys[2]), "#4 created")   # the published version has no fix yet
+        self.assertIn(f"#{first} reopened", tr.file(self.t, "x", "b", keys[1]))
+
+    def test_a_fix_that_does_not_work_reopens_the_same_issue(self):
+        tr.file(self.t, "Cart", "b", "test-book/cart-3")
+        tr.apply(self.t, 1, "S2", "reproduced", {"where": "production", "fixed_in": "abc1234", "published": "v1.0.0:broken", "develop": "abc1234:works"},
+                 "why it is\ntwo lines", second="S2")
+        self.hub.fixed(1)
+        self.assertEqual(tr.blockers(self.t), [])
+        self.assertIn("#1 reopened, back to the agents", tr.file(self.t, "Cart", "still empty on def5678", "test-book/cart-3"))
+        (row,) = tr.ready(self.t)
+        self.assertEqual((row["number"], row["severity"], row["priority"], row["fixed_in_develop"]), (1, "S2", "P1", False))
+        self.assertEqual(len(tr.blockers(self.t)), 1)   # and it stops the release again
+        self.assertIn("why it is\ntwo lines", self.t.own_comment(1, kind="severity")[0]["body"])
+        self.assertIn("still empty on def5678", self.hub.comments[1][-1]["body"])
+        self.hub.fixed(1)   # a second fix, and it does not work either: nobody has understood it
+        self.assertIn("back to the triage", tr.reopen(self.t, 1, "the same"))
+        self.assertEqual((tr.ready(self.t), self.queued()["new"], len(self.hub.issues)), ([], [1], 1))
+
+    def test_one_that_came_back_later_is_a_new_issue(self):
+        for case in ("release", "long ago", "not a fix"):
+            with self.subTest(case):
+                self.setUp()
+                tr.file(self.t, "Cart", "b", "test-book/cart-3")
+                self.apply(1, "S3")
+                self.hub.fixed(1, "2026-10-01T00:00:00Z" if case == "long ago" else None)
+                if case == "release":
+                    self.hub.released = "2999-01-01T00:00:00Z"
+                if case == "not a fix":
+                    self.hub.issues[1]["state_reason"] = "not_planned"
+                with self.assertRaisesRegex(tr.Refused, "stays closed"):
+                    tr.reopen(self.t, 1, "again")
+                self.assertEqual(tr.file(self.t, "Cart", "again", "test-book/cart-3"), "#2 created")
+                self.assertIn("#1", self.hub.issues[2]["body"])   # it cites the old one
+
+    def test_an_open_one_is_not_reopened(self):
+        with self.assertRaisesRegex(tr.Refused, "open already"):
+            tr.reopen(self.t, self.hub.add(labels=["bug"]), "x")
 
     def test_a_duplicate_of_a_duplicate_leads_to_the_one_that_is_open(self):
         a, b, c = (int(tr.file(self.t, k, "b", k)[1:].split()[0]) for k in ("key-a", "key-b", "key-c"))
