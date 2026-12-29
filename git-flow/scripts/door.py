@@ -249,7 +249,27 @@ def packet(repo: str, n: int, role: str, language: str) -> str:
 
 
 def said(out: Path, n: int, role: str) -> dict:
-    return guard.answer_of(out / f"{n}.{role}.answer", {"verdict": lambda x: x in ("ok", "no", "rule"), "why": guard.words_ok})
+    """The answer, and in `tokens` what it cost when the agent says it (`claude --output-format json`): [read, written]."""
+    file, tokens = out / f"{n}.{role}.answer", None
+    try:
+        run = json.loads(file.read_text(encoding="utf-8", errors="replace"))
+    except (ValueError, RecursionError):
+        run = None
+    if isinstance(run, dict) and run.get("type") == "result":
+        if run.get("is_error") or not isinstance(run.get("result"), str):
+            raise guard.Unreadable(f"{file.name}: the reader stopped with an error")
+        file = out / f"{n}.{role}.text"
+        file.write_text(run["result"], encoding="utf-8")
+        used = run.get("usage") if isinstance(run.get("usage"), dict) else {}
+        read, wrote = ([used.get(k) for k in keys] for keys in (("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"),
+                                                                ("output_tokens",)))
+        tokens = [sum(x for x in got if type(x) is int and x > 0) for got in (read, wrote)]
+    return {**guard.answer_of(file, {"verdict": lambda x: x in ("ok", "no", "rule"), "why": guard.words_ok}), "tokens": tokens}
+
+
+def spent(answers: dict, words: dict) -> list[str]:
+    known = [a["tokens"] for a in answers.values() if a["tokens"]]
+    return [words["spent"].format(len(known), *(f"{sum(x):,}".replace(",", words["comma"]) for x in zip(*known)))] if known else []
 
 
 def tried(repo: str, n: int) -> tuple[dict | None, dict]:
@@ -309,10 +329,12 @@ def verdict(j: dict, answers: dict, back: set, user_ok: bool = False, high: str 
 
 SAY = {
     "it": {"merge": "Entra in {}", "fix": "Torna a chi l'ha scritta", "stop": "Si ferma: due tentativi non sono bastati", "user": "Serve il tuo ok",
-           "wait": "Aspetta", "watch": "Prova: la porta è spenta e non ha unito niente.", "weight": "Peso",
+           "wait": "Aspetta", "watch": "Prova: la porta è spenta e non ha unito niente.", "comma": ".",
+           "spent": "Letture: {}. Token letti {}, scritti {}.", "weight": "Peso",
            "low": "basso", "medium": "medio", "high": "alto"},
     "en": {"merge": "It goes into {}", "fix": "Back to its author", "stop": "It stops: two tries were not enough", "user": "It needs your ok",
-           "wait": "It waits", "watch": "Trial: the door is off and merged nothing.", "weight": "Weight", "low": "low", "medium": "medium", "high": "high"},
+           "wait": "It waits", "watch": "Trial: the door is off and merged nothing.", "comma": ",",
+           "spent": "Readings: {}. Tokens read {}, written {}.", "weight": "Weight", "low": "low", "medium": "medium", "high": "high"},
 }
 
 
@@ -355,6 +377,7 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
     title, lines = words[what].format(cfg["develop"]), [f"- {safe(x, repo)}" for x in why]
     text = "\n".join([f"<!-- {NAME} {json.dumps({'sha': sha, 'said': what, 'back': sorted(back)})} -->",
                       f"**{title}**" + (f" · {words['weight']}: {words[j['weight']]}" if j["weight"] else ""), "", *lines,
+                      *(f"\n_{x}_" for x in spent(answers, words)),
                       *([] if on else ["", f"_{words['watch']}_"])])
     if mine:
         gh(f"repos/{repo}/issues/comments/{mine['id']}", "PATCH", {"body": text})

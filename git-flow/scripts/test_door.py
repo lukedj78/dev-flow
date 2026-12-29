@@ -218,6 +218,18 @@ class Decide(Door):
             self.assertEqual(self.decide(hub, a), "wait", a)
             self.assertEqual(hub.merged(), [])
 
+    def test_the_agents_own_wrapper_gives_the_answer_and_what_it_cost(self):
+        usage = {"input_tokens": 1000, "cache_creation_input_tokens": 200, "cache_read_input_tokens": 34, "output_tokens": 50, "server": {}}
+        run = {"type": "result", "is_error": False, "result": f"```json\n{json.dumps(OK)}\n```", "usage": usage}
+        hub = Hub(language="it")
+        self.assertEqual(self.decide(hub, {"harm": run}), "merge")
+        self.assertIn("Letture: 1. Token letti 1.234, scritti 50.", hub.sent[0][2]["body"])
+        for bad in ({"is_error": True}, {"result": None}, {"result": "Not logged in"}):
+            hub = Hub()
+            self.assertEqual(self.decide(hub, {"harm": {**run, **bad}}), "wait", bad)
+            self.assertEqual(hub.merged(), [])
+        self.assertEqual(self.decide(Hub(), {"harm": {**run, "usage": None}}), "merge")
+
     def test_medium_needs_both(self):
         files = [changed("app/page.tsx", additions=door.BIG + 1)]
         self.assertEqual(self.decide(Hub(files), {"harm": OK}), "wait")

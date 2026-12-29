@@ -69,9 +69,15 @@ jobs:
       - env:
           @SECRET@: ${{ secrets.@SECRET@ }}
         run: |
+          # a key copied from a terminal often brings a space or a line break along
+          export @SECRET@="$(printf %s "$@SECRET@" | tr -d '[:space:]')"
+          if [ -z "$@SECRET@" ]; then echo "::error::the secret @SECRET@ is empty or missing"; exit 1; fi
+          echo "::add-mask::$@SECRET@"
           mkdir -p "$RUNNER_TEMP/empty" "$RUNNER_TEMP/answer" && cd "$RUNNER_TEMP/empty"
           in="$RUNNER_TEMP/out/$PR.$ROLE.md"; to="$RUNNER_TEMP/answer/$PR.$ROLE.answer"
-          if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to"; else @QUICK@ < "$in" > "$to"; fi
+          read_it() { if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to"; else @QUICK@ < "$in" > "$to"; fi; }
+          # the agent writes why it stopped where its answer goes: without this the log says only "exit code 1"
+          read_it || { why="$(jq -r '.result // empty' "$to" 2>/dev/null || head -c 300 "$to")"; echo "::error::the reader stopped: $(printf %s "$why" | tr '\n' ' ' | head -c 300)"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: answer-${{ matrix.row.pr }}-${{ matrix.row.role }}
