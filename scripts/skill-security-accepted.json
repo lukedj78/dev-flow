@@ -34,7 +34,7 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "design-md-to-app": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; the zero-width space in the live region's code re-announces an identical message; same code as before, moved out of SKILL.md"
   },
   "dev-flow": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; text and tests that quote attacks: the scanner's own row in resources.md, the check's tests and its instructions"
@@ -238,11 +238,9 @@
    "AR2 assets/lint/lint-changed.mjs c4762be462dc",
    "AR2 scripts/setup_design_lint.py 40c138d9b32d",
    "AR2 scripts/setup_design_lint.py 94c1950b99bb",
-   "P2 SKILL.md a206ccbfdd43",
+   "P2 references/theme-and-announcer.md a206ccbfdd43",
    "PE3 references/env.template.ts d35c05384d64",
-   "SC2 SKILL.md 171f631abad7",
    "YR1 references/contracts.md abfe1531487c",
-   "YR4 SKILL.md 9d4efd9ca9da",
    "YR4 scripts/setup_design_lint.py 22584facd31e"
   ],
   "dev-flow": [

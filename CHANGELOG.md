@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — `design-md-to-app` is split: steps in the main file, one file per library
+
+- `SKILL.md` goes from 1,416 lines to about 490 and holds the steps. What a step needs is in a reference opened at that
+  step, and each component library (shadcn, Base UI, MUI, Coss) has its own file, opened only when it is the one chosen.
+  Moved, not rewritten: every line of the old file stands word for word in one of the new ones,
+  except eleven lines, for a pointer or the showcase section count.
+- After the tokens, the primitives are aligned once in their own files: same height, 44px hit areas, and a solid focus outline
+  when the DESIGN.md does not name one. `buttonVariants` on a link goes through `cn`, or the outline variant loses its border.
+- `scripts/test_skill_layout.py` fails when a reference is missing or no line sends a reader to it.
+
 ### Changed — `registry-intake` is split: rules in the main file, one document per surface
 
 - `SKILL.md` goes from 917 lines to about 220. Skills, MCP servers, hooks, `sweep` and trust levels have a reference each;
