@@ -39,6 +39,7 @@ What a bump means here:
   - Every outcome of `bug-triage`, `bug-fix`, `qa-testing` and the light security review takes `--by level:agent/model/effort`; `triage.py compare` puts triages, second opinions, fixes and readings side by side.
   - `jobs.py show` prints the level of each automatic job, with the model and effort chosen for it.
 - **`git-flow` says when the git hook is off.** The `pre-push` hook has to be turned on in every copy of a project, and nothing told anyone when it was not: it was off in the copy of the first real project. `gitflow.py session`, a `SessionStart` hook that `setup` adds, tells the user and the agent with the line that turns it on. It names the hooks that line would switch off, follows husky and worktrees, and changes nothing. Version 4 of the installed copy: older projects are offered the update.
+  - The advice fits the case: it also says when the file is there but lost the line that starts the check, where the same command at every session did nothing, and it names the hooks that would stop also when the file cannot be run. Version 6 of the installed copy.
 
 ### Changed — the two reminder issues close by themselves
 

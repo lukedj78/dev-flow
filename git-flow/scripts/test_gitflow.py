@@ -815,7 +815,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (5, "60f8b1ca87337d4e"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (6, "dbe3dadbef4912d6"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
@@ -874,6 +874,11 @@ class Setup(Repo):
         own.write_text("#!/bin/sh\n")
         own.chmod(0o755)
         self.assertIn("would stop running: pre-commit", self.session())
+        (self.r / ".githooks/pre-push").chmod(0o644)
+        both = self.session()
+        self.assertIn("chmod +x .githooks/pre-push && git config core.hooksPath .githooks", both)
+        self.assertIn("would stop running: pre-commit", both)
+        (self.r / ".githooks/pre-push").chmod(0o755)
         self.g("config", "core.hooksPath", ".githooks")
         self.assertEqual(self.session(), "")
         self.g("add", "-A")
@@ -883,10 +888,11 @@ class Setup(Repo):
         hook = self.r / ".githooks/pre-push"
         text = hook.read_text()
         hook.write_text(text.replace("python3", "# python3"))
-        self.assertIn("is off", self.session())
+        self.assertIn("no longer has the line", self.session())
+        self.assertNotIn("git config", self.session())   # it is set already: the same advice at every session would do nothing
         hook.write_text(text)
         hook.chmod(0o644)
-        self.assertIn("chmod +x", self.session())
+        self.assertTrue(self.session().endswith("To turn it on: chmod +x .githooks/pre-push"))
         hook.unlink()
         self.assertIn("is missing", self.session())
 
@@ -901,7 +907,7 @@ class Setup(Repo):
         (self.r / ".husky/_/pre-push").chmod(0o755)
         self.assertEqual(self.session(), "")
         (self.r / ".husky/pre-push").write_text("pnpm test\n")
-        self.assertIn("is off", self.session())
+        self.assertIn("no longer has the line", self.session())
 
     def test_an_older_project_gets_the_notice_and_keeps_its_hooks(self) -> None:
         self.run_setup()
