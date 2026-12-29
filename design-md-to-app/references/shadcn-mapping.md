@@ -949,7 +949,8 @@ featured pricing card, a product mockup band, with no duplicated styles and no s
 
 ### Focus: match the treatment, do not default to the ring
 
-Two shapes, and the DESIGN.md names one:
+Two shapes. The DESIGN.md names one; **when it says nothing about focus, take the solid outline**: the default ring at
+50% is about 2:1 on a light page, under the 3:1 a focus mark needs, and on a filled button it is all that shows.
 
 - **Ring with alpha** ("3px coral at 15%") → replace `ring-ring/50` with the documented alpha on the
   field components: `input`, `textarea`, `input-group`, `select`, `native-select`, `combobox`,
@@ -1077,7 +1078,8 @@ Keep it visual, no business logic. This is the verification surface.
 - **If the DESIGN.md bans blur**, remove the `backdrop-blur` the overlays ship with (dialog, alert-dialog,
   sheet, drawer); otherwise leave it.
 - **Links styled as buttons:** `<Button nativeButton={false} render={<Link/>}>` gives the anchor
-  `role="button"`. Navigation stays a link: `<Link className={buttonVariants({ variant })}>`.
+  `role="button"`. Navigation stays a link: `<Link className={cn(buttonVariants({ variant }))}>`, **with `cn`**: `cva` only
+  joins the classes, so without it the base `border-transparent` can beat the variant's border and an outline link has none.
 - **Biome** must exclude `src/components/ui`, the shadcn-added lib/hooks files, `scripts/guard`,
   `eslint.design-system.mjs`, `.claude`, `.workflow` and `registry-lock.json`: `biome check --write` on the
   guard copies breaks `setup_design_lint.py --check` (it compares them byte for byte). The `lint` script runs

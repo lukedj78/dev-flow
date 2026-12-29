@@ -197,7 +197,7 @@ Read the relevant mapping reference and follow it:
   (it sets density, control heights and the icon library), `add --all` plus `trace code-block`, and the CLI parameters.
   `--base` is never overridden by the DESIGN.md: if `stack.ui_base` is unset, ask. **After the tokens, align the
   primitives once, in their own files**, with §Elevation, control heights, dark bands and focus: every control the same
-  height, its text at the DESIGN.md level it should have, a 44px hit area on checkbox and switch too, the design's focus.
+  height, its text at the DESIGN.md level it should have, a 44px hit area on checkbox and switch too, a solid focus outline unless the design names another.
 - Base UI → `references/base-ui-mapping.md`
 - MUI → `references/mui-mapping.md`
 - Coss/UI → `references/coss-mapping.md`
