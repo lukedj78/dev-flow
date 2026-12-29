@@ -1,4 +1,4 @@
-> Snapshot date: 2026-12-18. Refresh with `python3 scripts/refresh_stack_defaults.py` (dry-run) — **not** by hand.
+> Snapshot date: 2026-12-29. Refresh with `python3 scripts/refresh_stack_defaults.py` (dry-run) — **not** by hand.
 > This file is carried by `rn-fundamentals` and `rn-bootstrap`, byte-identical (`lint_skills.py` fails otherwise).
 
 # Stack defaults (opinionated)
@@ -22,15 +22,15 @@ track npm `latest`, since Expo does not manage them.
 
 | Package | Version | Purpose | Notes |
 |---|---|---|---|
-| `expo` | `^58.1.4` | Expo SDK | Latest stable. New Architecture ON by default. |
+| `expo` | `^58.1.5` | Expo SDK | Latest stable. New Architecture ON by default. |
 | `react-native` | `0.88.2` | RN core | Bumped by Expo SDK — DO NOT override manually. Verified 2026-12-18 against `expo-template-blank-typescript@58.0.40`'s own `dependencies` (RN `0.88.2`, React `19.3.0`; 2026-10-17: `58.0.23`, RN `0.88.0`) (the SDK-bundled version, not npm `latest` — Expo pins a specific RN per SDK and `expo install` resolves to that, not to whatever npm calls latest). |
 | `react` | `19.3.0` | React | Bumped by Expo SDK — DO NOT override manually. |
 | `typescript` | `^7.1.2` | TS | npm `latest`, tracked by the script — **but not what a new app gets**: `expo-template-blank-typescript@58.0.40` pins `typescript ~6.0.3` (checked 2026-12-18), and `install-stack.sh` does not touch it. Keep the template's version unless the project decides on 7 (TypeScript 7 ships no JS compiler API, so tools built on it — typescript-eslint among them — may refuse it). |
-| `expo-router` | `~58.1.1` | File-based routing | Mandatory for all apps in this set. |
+| `expo-router` | `~58.1.2` | File-based routing | Mandatory for all apps in this set. |
 | `nativewind` | `^4.2.7` | Tailwind for RN | Major 4 only. |
 | `tailwindcss` | `^3.4` | Required by NativeWind v4 | ⚠️ DO NOT install Tailwind 4.x yet — NativeWind v4 is not yet compatible. Pin to 3.4.x until NativeWind confirms support. |
-| `zustand` | `^5.1.0` | Global state | Default for non-trivial global state. |
-| `@tanstack/react-query` | `^5.108.8` | Data fetching | Major 5 only. |
+| `zustand` | `^5.1.1` | Global state | Default for non-trivial global state. |
+| `@tanstack/react-query` | `^5.109.0` | Data fetching | Major 5 only. |
 | `react-native-reanimated` | `4.7.1` | Animations | Required by Expo Router for native stack animations. **Reverted 2026-10-03 to the SDK pin.** It was bumped to `4.7.0` on 2026-09-22 on the strength of the peer range alone — the wrong test: for a native module in an Expo-managed project the authority is the SDK's `bundledNativeModules.json`, not npm `latest` and not the peer range. Expo 57.0.26 bundled `4.5.1`, so `4.7.0` made `npx expo install --check` complain in every project scaffolded from this table. SDK 58 (`expo@58.0.14`) bundles `4.7.1`, which is why it is here now. ⚠️ 4.7 makes the new layout-animations engine the default, and Jest needs `react-native-reanimated/jest/resolver` (see `rn-write-tests`). |
 | `react-native-worklets` | `0.13.3` | Worklets runtime | **Separate package since Reanimated 4** — `expo install` takes both, and the SDK pins them as a pair (57.0.26: reanimated `4.5.1` + worklets `0.10.1`; 58.0.14: `4.7.1` + `0.13.0`; 58.1.4: `4.7.1` + `0.13.3`; SDK 59 beta: `4.8.1` + `0.14.1`). Missing it fails at runtime, not at build. Reverted with Reanimated on 2026-10-03, and now tracked by `refresh_stack_defaults.py`, which did not watch it before — which is how one half of the pair got bumped alone. |
 | `react-native-gesture-handler` | `~3.3.0` | Gestures | Required by Expo Router. ⚠️ **Major 3 since SDK 58**: the hook API (`usePanGesture`, …) replaces the `Gesture.*` builders, which still work but are deprecated. See `rn-animations-gestures`. |

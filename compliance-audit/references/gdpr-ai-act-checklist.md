@@ -54,7 +54,10 @@ between 1.9.0 and 1.20.0, read 2026-12-18) — quote them in R1 and R4 instead o
 deletes a session's stored data on demand, or every session that belongs to one person"*: an erasure
 request cannot be served by eve alone, so the R1 path must either rely on the run-data retention above
 (private sessions already request deletion when the run ends) or record which sessions belong to whom
-and end them. Session timeout and workflow-tool runs **always keep the World's default retention**;
+and end them. Session-timeout and workflow-tool runs follow the same retention as the session by **1.30.0** (read
+2026-12-29; at 1.20.0 they always kept the World's default). What `0` never deletes is the run, step and
+event **records**, whose attributes can include the session title. An idle session keeps its content until
+it times out, 30 days by default;
 memory survives session end and file memory is removed only through the model's `*__remove_memory`
 tool or in the backend store; exported traces, channel messages and provider data are deleted at each
 destination. The same page has an 8-step **single-region review** (function region — `iad1` by default

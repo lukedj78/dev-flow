@@ -129,6 +129,14 @@ class TestClassification(unittest.TestCase):
     def test_the_version_whose_docs_were_read_is_a_reference(self):
         self.assertEqual(self.kind("from `next@16.3.3`'s own shipped docs"), "reference")
 
+    def test_what_a_page_was_verified_against_is_a_reference_even_beside_the_word_pin(self):
+        self.assertEqual(self.kind("re-verified the same day against `ai@7.0.87` (they no longer pin each other)"), "reference")
+        self.assertEqual(self.kind("we pin `ai@7.0.87` here"), "pin")
+
+    def test_the_words_we_date_a_reading_with(self):
+        for words in ("checked", "re-swept", "re-measured", "re-counted"):
+            self.assertEqual(str(fr.newest_date(f"{words} 2026-12-29 against the tarball")), "2026-12-29", words)
+
     def test_a_bugs_upper_bound_is_a_reference(self):
         self.assertEqual(self.kind("Up to `next@16.4.2`, cookies written on an Edge route"), "reference")
 
@@ -265,6 +273,49 @@ class TestReport(unittest.TestCase):
         report = fr.run(offline=True, today=TODAY)
         self.assertEqual(report["checked"]["zod"]["status"], "not checked")
         self.assertEqual(self.kinds(report, "overdue"), [])
+
+    def test_no_release_since_the_file_was_read_is_nothing_to_re_read(self):
+        self.write("a/SKILL.md", 'Verified 2026-10-01.\nimport { x } from "tiny"\n')
+        self.npm["tiny"] = {"version": "0.7.1", "created": "2020-01-01", "released": "2026-09-30T10:00:00Z"}
+        self.assertEqual(fr.run(today=TODAY)["findings"], [])
+        for released in ("2026-10-01T09:00:00Z", "2026-11-02T10:00:00Z", None):   # the same day counts, not knowing counts
+            self.npm["tiny"]["released"] = released
+            self.assertEqual(len(self.kinds(fr.run(today=TODAY), "overdue")), 1, released)
+
+    def test_another_package_of_the_file_can_still_make_it_due(self):
+        self.write("a/SKILL.md", 'Verified 2026-08-01.\nimport { x } from "tiny"\nimport { z } from "zod"\n')
+        self.npm["tiny"] = {"version": "0.7.1", "created": "2020-01-01", "released": "2026-01-01"}
+        self.npm["zod"] = {"version": "4.0.0", "created": "2015-01-01", "released": "2026-11-01"}
+        self.assertEqual(self.kinds(fr.run(today=TODAY), "overdue")[0]["package"], "zod")
+
+    def test_a_patch_of_a_stable_package_is_nothing_to_do(self):
+        self.write("a/SKILL.md", 'Verified 2026-11-16. Pinned at `zod@4.1.0`. Pinned at `young@0.4.1`.\n')
+        self.npm["zod"] = {"version": "4.1.3", "created": "2015-01-01"}
+        self.npm["young"] = {"version": "0.4.2", "created": "2015-01-01"}
+        report = fr.run(today=TODAY)
+        self.assertEqual([f["package"] for f in self.kinds(report, "patch")], ["zod"])
+        self.assertEqual([f["package"] for f in self.kinds(report, "behind")], ["young"])
+
+    def test_an_older_version_beside_the_current_one_is_a_record(self):
+        self.npm["zod"] = {"version": "4.24.1", "created": "2015-01-01"}
+        for body, kind in (("Pinned at `zod@4.19.0`, re-checked in `4.24.0`. Verified 2026-11-16.", "reference"),
+                           ("Pinned at `zod@4.19.0`. Verified 2026-11-16, not 14.24.1 nor 4.24.1-beta.", "behind"),
+                           ("Pinned at `zod@4.19.0`. Verified 2026-11-16.", "behind")):
+            self.write("a/SKILL.md", body)
+            self.assertEqual([f["kind"] for f in fr.run(today=TODAY)["findings"]], [kind], body)
+
+    def test_what_the_job_should_do_with_its_issue(self):
+        self.write("a/SKILL.md", 'Verified 2026-11-16. Pinned at `zod@4.1.0`.\n')
+        self.npm["zod"] = {"version": "4.1.3", "created": "2015-01-01"}
+        self.assertEqual(fr.state(fr.run(today=TODAY)), "clear")
+        self.write("b/SKILL.md", 'Verified 2026-11-16.\nimport { x } from "mystery"\n')
+        self.assertEqual(fr.state(fr.run(today=TODAY)), "unknown")
+        self.npm["zod"]["version"] = "5.0.0"
+        self.assertEqual(fr.state(fr.run(today=TODAY)), "act")
+
+    def test_a_name_that_is_not_on_npm_by_design_is_not_asked(self):
+        self.write("a/SKILL.md", 'import crm from "@acme/crm";\n')
+        self.assertEqual(fr.run(today=TODAY)["findings"], [])
 
     def test_exit_zero_when_only_things_to_re_read(self):
         self.write("a/SKILL.md", 'import { x } from "zod"\n')

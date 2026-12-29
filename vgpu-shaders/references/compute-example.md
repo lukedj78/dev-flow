@@ -1,8 +1,5 @@
-> Grounded in the generated API docs of **`vgpu@0.3.1`** (`skills/vgpu/references/vgpu/compute.docs.md`,
-> `frame.docs.md`, `core/storage-buffer.docs.md`), fetched **2026-08-26**.
-> ⚠️ **Two things are deliberately absent because they are not documented** where I looked — see
-> §"What this example avoids, and why" at the end. `[VERIFY]` with `npx -y vgpu docs cat compute`
-> before extending it.
+> Checked **2026-12-29** against **`vgpu@0.7.1`**: the shader was run in Node with the software renderer and
+> gives the values the test below expects. Docs: `vgpu docs cat Compute`.
 
 # A complete compute-shader example — and whether it was worth it
 
@@ -62,18 +59,20 @@ import simSource from "./sim.wgsl";
 const COUNT = 10_000;
 const WG = 64;                                    // ⬅️ one value, two consumers (below)
 
-export async function startPulse(canvas: HTMLCanvasElement, seed: Float32Array) {
+export async function startPulse(canvas: HTMLCanvasElement, seed: Float32Array<ArrayBuffer>) {
   const gpu = await init();
 
   // pingPongStorage takes BYTES: one vec4f (4 × f32) per particle.
   const particles = pingPongStorage(gpu, COUNT * 4 * 4);
   particles.write.write(seed);                    // StorageBuffer.write(BufferSource)
+  particles.swap();                               // ⬅️ the first step reads `read`: put the seed there
 
   const step = compute(gpu, simSource, {
     label: "gym-pulse",
     constants: { WG },                            // ⬅️ drives @workgroup_size
     entry: "cs_step",
   });
+  await step.compile();                           // before the loop: the frame callback can't be async
 
   const handle = frameLoop(gpu, (frame) => {
     step.set({
@@ -81,9 +80,11 @@ export async function startPulse(canvas: HTMLCanvasElement, seed: Float32Array) 
       src: particles.read,
       dst: particles.write,
     });
-    step.dispatch(Math.ceil(COUNT / WG));         // ⬅️ …and the dispatch maths
+    // ⬇️ …and the dispatch maths. computePass keeps it in order with this frame's draws;
+    // step.dispatch() would be sent on its own, outside the frame.
+    frame.computePass((pass) => pass.dispatch(step, Math.ceil(COUNT / WG)));
     particles.swap();
-    // …then a draw that reads particles.read as a vertex buffer, inside the same frame
+    // …then a draw that reads particles.read, inside the same frame
   });
 
   return () => { handle.stop(); gpu.dispose(); };  // both, on unmount
@@ -102,12 +103,18 @@ result. The docs put it as: retuning `wg` "cannot desynchronize them".
 
 ## Testing it — on CI, without a GPU
 
-The compute API's own examples are written against **`vgpu/mock`**, which is the point: a simulation
-step is a pure function of its buffers, so it is unit-testable with no device, no SwiftShader, no
-`--headed` browser.
+A simulation step is a pure function of its buffers, so it can be tested in Node, with no browser. Use
+**`vgpu/node`**, not `vgpu/mock`: the mock checks the calls but **does not run the shader**, so `dst` reads
+back as zeros and this test fails on it (measured; an earlier version of this page said otherwise). On a
+runner without a GPU, run `npx vgpu install-software-renderer` first.
 
 ```ts
-import { init, compute, storage } from "vgpu/mock";
+import { init, compute, storage } from "vgpu/node";
+import { prepareShader } from "@vgpu/wgsl/prepare";
+import { readFileSync } from "node:fs";
+
+// The test runner has no `.wgsl` loader, so prepare the file here.
+const simSource = prepareShader(readFileSync("lib/pulse/sim.wgsl", "utf8"), "sim.wgsl");
 
 test("a stationary particle accelerates toward the attractor", async () => {
   const gpu = await init();
@@ -125,6 +132,7 @@ test("a stationary particle accelerates toward the attractor", async () => {
   const [x, , vx] = new Float32Array(await dst.read());
   expect(vx).toBeGreaterThan(0);
   expect(x).toBeGreaterThan(0);
+  gpu.dispose();
 });
 ```
 
@@ -146,8 +154,8 @@ The criterion is not "is the data big" but **"does the data stay"**.
 
 ## What this example avoids, and why
 
-Both would have made a better demo and neither is documented where I looked (`compute.docs.md`,
-`core/storage-buffer.docs.md`, `core/texture.docs.md`, 2026-08-26):
+Both would have made a better demo and neither is documented in the docs `vgpu@0.7.1` ships (searched
+2026-12-29):
 
 - **`atomic<u32>` in a storage buffer.** A colour histogram or any reduction wants atomics, and vgpu's
   reflection may well handle them — but "may well" is not a reference. Written with atomics, this file
@@ -155,5 +163,5 @@ Both would have made a better demo and neither is documented where I looked (`co
 - **Uploading an `ImageBitmap` into a `Texture`.** No `write` / `copyExternalImage` path appears in the
   texture doc, so every image-processing example is out of reach here.
 
-If you need either, ask the first-party skill — `npx -y vgpu docs grep -i atomic` — rather than
+If you need either, search the installed docs — `pnpm exec vgpu docs grep -i atomic` — rather than
 extending this file from inference.

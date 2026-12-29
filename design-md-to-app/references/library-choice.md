@@ -35,7 +35,7 @@ Pick Base UI when the DESIGN.md shows any of:
 
 - **Headless + Tailwind philosophy preferred** (same as shadcn), BUT the user does NOT want to maintain copy-pasted source — they want a library they can `pnpm update` and not think about.
 - **Strong accessibility requirements** (WCAG AA+, screenreader-first, keyboard navigation rigor) — Base UI inherits MUI team's a11y track record without Material's visual baggage.
-- **Modest component surface** suffices: the DESIGN.md uses Buttons, Dialogs, Popovers, Tabs, Forms — none of the things Base UI hasn't shipped yet (**re-read 2026-10-22 against `@base-ui/react@1.9.0`** — note the package rename from `@base-ui-components/react`, which is frozen at `1.0.0-rc.0`: Calendar and DatePicker are still absent, but **Drawer now ships**, as do Combobox, Autocomplete and OTP field).
+- **Modest component surface** suffices: the DESIGN.md uses Buttons, Dialogs, Popovers, Tabs, Forms — none of the things Base UI hasn't shipped yet (**re-read 2026-12-29 against `@base-ui/react@1.10.0`** — note the package rename from `@base-ui-components/react`, which is frozen at `1.0.0-rc.0`: Calendar and DatePicker are still absent, but **Drawer now ships**, as do Combobox, Autocomplete and OTP field; Listbox and Password Field are there as previews, exported as `ListboxPreview` / `PasswordFieldPreview`).
 - The user has tried shadcn before and found CLI updates / `components.json` maintenance friction.
 - **Tree-shake matters** — Base UI imports cleanly per-primitive; shadcn ships everything you `add --all` (negligible for most apps, mentionable for embedded / kiosks).
 - **The project is part of an MUI shop** but the new app's visual identity wants to escape Material — Base UI is the smooth migration path because the headless layer is the same team.
@@ -51,7 +51,7 @@ Pick MUI when the DESIGN.md shows any of:
 
 ## Strong signals for UI SDK (`ui="ui-sdk"`)
 
-⚠️ **Beta, and never the default.** `@ui-sdk/core@0.1.0-beta.1` was first published **2026-11-12** (`0.1.0-beta.26` on 2026-12-18, still no stable release)
+⚠️ **Beta, and never the default.** `@ui-sdk/core@0.1.0-beta.1` was first published **2026-11-12** (`0.1.0-beta.26`, checked 2026-12-29, still no stable release)
 under Vercel's public-beta terms, which reserve API changes; three of its most interesting APIs — the
 `agent` key, `createHistory`, `stageChanges` — are marked experimental. Two signals earn it. Without
 one of them the answer is `"shadcn"`, and say so.
@@ -95,7 +95,8 @@ us; it is reproducible at `benchmarks/agent`.
 
 ### If it is chosen
 
-`stack.ui = "ui-sdk"`, and then: no CLI and no copied kit, so `components/ui/` holds **your**
+(shadcn CLI ≥ 4.24.0 can also build its own components on UI SDK, `init --base ui-sdk`: a different thing, not
+offered here while UI SDK is in beta.) `stack.ui = "ui-sdk"`, and then: no CLI and no copied kit, so `components/ui/` holds **your**
 compositions and the headless base is an import, exactly as for `"base-ui"` standalone. DESIGN.md
 still commands — `web.css` is an optional default look, and the rule is *you bring the styles*.
 `@layer ui-sdk;` goes at the top of the global stylesheet, **above** `@import "tailwindcss"`.
@@ -189,12 +190,12 @@ replacement, adopted 2026-09-02 across the fleet; `cva` for variant-shaped compo
 global state (`state-discipline` owns when that is warranted); `next-themes` for dark mode.
 
 **These four are the gaps** — tasks that recur and where we had never made a pick, so each one got
-hand-rolled or improvised. Verified on npm 2026-10-04, all MIT:
+hand-rolled or improvised. Verified on npm 2026-10-04, versions re-checked 2026-12-29, all MIT:
 
 | Task | Pick | Version | Why this one |
 |---|---|---|---|
-| **Virtualization** — a long list or a large table | [`react-virtuoso`](https://virtuoso.dev) | 4.18.16 | Handles variable-height rows without measuring them yourself, which is the thing `react-window` makes you do. Reach for it **before** pagination hacks; `write-tests/references/worst-case-data.md` treats 1,000 unpaginated rows as a break. |
-| **Drag and drop** — reorder, kanban, drop zones | [`@dnd-kit/core`](https://dndkit.com) | 6.3.1 | Keyboard-accessible and screen-reader-aware out of the box, which a mouse-only implementation never is — that makes it a `shadscan` concern as well as a convenience. (`@dnd-kit/react` exists at 0.5.0; stay on core until it is 1.x.) |
+| **Virtualization** — a long list or a large table | [`react-virtuoso`](https://virtuoso.dev) | 4.18.28 | Handles variable-height rows without measuring them yourself, which is the thing `react-window` makes you do. Reach for it **before** pagination hacks; `write-tests/references/worst-case-data.md` treats 1,000 unpaginated rows as a break. |
+| **Drag and drop** — reorder, kanban, drop zones | [`@dnd-kit/core`](https://dndkit.com) | 6.3.1 | Keyboard-accessible and screen-reader-aware out of the box, which a mouse-only implementation never is — that makes it a `shadscan` concern as well as a convenience. (`@dnd-kit/react` exists at 0.5.4; stay on core until it is 1.x.) |
 | **Animated numbers** — counters, prices, stats | [`@number-flow/react`](https://number-flow.barvian.me) | 0.6.2 | Digit-level transitions. The hand-rolled version re-renders the text, which jitters; `tabular-nums` fixes the alignment but not the change. Pre-1.0 — pin it. |
 | **OTP / verification-code inputs** | [`input-otp`](https://input-otp.dev) | 1.5.0 | The one-box-per-digit input with paste, autofill and `inputmode` handled. shadcn's own `input-otp` component wraps this package, so if the project has shadcn, `shadcn add input-otp` is the install. |
 

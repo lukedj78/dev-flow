@@ -2,27 +2,34 @@
 
 The **how**, not just "use i18next". Doc-grounded (docs.expo.dev, i18next.com, react.i18next.com) so we scaffold it right the first time. Golden rule 2: every frontend ships i18n from day one, minimum locales **en + it**, `stack.locales = ["en","it"]`, default `en`, **zero hardcoded user-facing strings**. Web sibling: `design-md-to-app/references/i18n-next-intl.md`.
 
-Verified **2026-10-17** — npm registry for the plain packages, and `expo@58.0.14`'s
+Checked 2026-12-29 — npm registry for the plain packages (the init module below was run on
+these versions), and `expo@58.1.5`'s
 `bundledNativeModules.json` for anything installed with `expo install`. `[VERIFY]` on every bump:
 
 | Package | Version | Install with |
 |---|---|---|
-| `expo-localization` | `~58.0.4` (SDK 58 line) | `npx expo install` |
-| `i18next` | `26.5.0` | `npm install` |
-| `react-i18next` | `17.1.0` | `npm install` |
-| `@formatjs/intl-pluralrules` | `6.3.15` | `npm install` |
+| `expo-localization` | `~58.0.5` (SDK 58 line) | `npx expo install` |
+| `i18next` | `27.2.17` | `npm install` |
+| `react-i18next` | `18.0.5` (needs i18next ≥ 27) | `npm install` |
+| `@formatjs/intl-pluralrules` | `8.0.0` | `npm install` |
 | `@react-native-async-storage/async-storage` | **`2.2.0`** — see below | `npx expo install` |
+
+⚠️ **Upgrading an app from i18next 26 / react-i18next 17** — the two majors go together. What can change on
+screen: `fallbackLng` no longer defaults to `dev` (we always set it); an **empty translation (`""`) now falls
+back** to English instead of rendering blank; `Trans` re-renders by itself on a language change. What can fail
+the type-check: `t()` now **requires the variables** a string uses (`strictInterpolationChecks`), and
+`compatibilityJSON` is gone from the types. Full list: i18next's migration guide, v26 → v27.
 
 ⚠️ **The async-storage row was wrong, and wrong in the way this repo has a rule against.** It said
 `3.1.1` — which *is* npm `latest` — next to `npx expo install`, and those two cannot both be right:
-**`expo install` resolves from `bundledNativeModules.json`, and `expo@57.0.16` pins `2.2.0`** (still `2.2.0` in `expo@58.0.14`). Run the
+**`expo install` resolves from `bundledNativeModules.json`, and `expo@57.0.16` pins `2.2.0`** (still `2.2.0` in `expo@58.1.5`). Run the
 documented command and you get 2.x, a full major below the number the table promised. For anything
 `expo install` touches, **the SDK's pin is the authority and npm `latest` is a distraction** — the 3.x
 line belongs to a later SDK.
 
 ## Library choice
 
-Expo's localization guide does **not** crown one winner: its worked example uses `i18n-js`, and it lists as alternatives **Lingui**, **fbtee**, **React i18next** ("stable, well-maintained library based on i18next") and **Intlayer**. So "i18next is the officially recommended path" is *not* something the docs say. **Re-read live on 2026-08-26 and unchanged**: the guide still says it *"uses `i18n-js` as an example"*, and still lists React i18next as one of four alternatives — *"a stable, well-maintained library based on i18next"* — alongside Lingui, fbtee and Intlayer. We pick i18next because it fits our stack, not because Expo endorses it; say it that way.
+Expo's localization guide does **not** crown one winner: its worked example uses `i18n-js`, and it lists as alternatives **Lingui**, **fbtee**, **React i18next** ("stable, well-maintained library based on i18next") and **Intlayer**. So "i18next is the officially recommended path" is *not* something the docs say. **Re-read 2026-12-29 and unchanged**: the guide still says it *"uses `i18n-js` as an example"*, and still lists React i18next as one of four alternatives — *"a stable, well-maintained library based on i18next"* — alongside Lingui, fbtee and Intlayer. We pick i18next because it fits our stack, not because Expo endorses it; say it that way.
 
 Our default is **i18next + react-i18next** anyway, deliberately:
 
@@ -35,7 +42,7 @@ Our default is **i18next + react-i18next** anyway, deliberately:
 
 Hermes gives you `Intl` on all platforms (Expo guide: "If you're using Hermes in your app, you can use the `Intl` API on all platforms"), **but `Intl.PluralRules` is still unimplemented** — `facebook/hermes#1462` (*"Intl.PluralRules support"*) — **checked via the GitHub API on 2026-08-26: still `open`, zero comments, last touched 2024-07-23**, so the polyfill is not going away soon. `[VERIFY]` again before removing it. i18next's docs are blunt: "In environments without Intl.PluralRules support you need to polyfill it (notably React Native: the Hermes engine still does not implement `Intl.PluralRules`)" and "Since i18next v24 there is no fallback: without Intl only English-style `_one`/`_other` forms resolve."
 
-The old escape hatch is gone too: in i18next 26 the type for `compatibilityJSON` accepts **only `'v4'`** — `compatibilityJSON: 'v3'` is no longer valid. So: **polyfill, always**, imported *before* the init runs, using `/polyfill-force` because "The polyfill conditional detection code runs very slowly on Android" (FormatJS).
+The old escape hatch is gone too: `compatibilityJSON` has had no effect since v24, and i18next 27 removed it. So: **polyfill, always**, imported *before* the init runs, using `/polyfill-force` because "The polyfill conditional detection code runs very slowly on Android" (FormatJS).
 
 Symptom if you skip it: en/it look fine (both `one`/`other`), then you add `ru`/`pl`/`ar` and every plural silently falls back to the English shape. That's why it goes in at scaffold, not later.
 
@@ -80,9 +87,10 @@ Plural suffixes are `_zero | _one | _two | _few | _many | _other` per CLDR categ
 
 ```ts
 // lib/i18n.ts — side-effectful: importing this module configures i18next.
-import '@formatjs/intl-pluralrules/polyfill-force';   // MUST come before i18next init
-import '@formatjs/intl-pluralrules/locale-data/en';
-import '@formatjs/intl-pluralrules/locale-data/it';
+// The `.js` is required: the package's `exports` map lists only the names with the extension.
+import '@formatjs/intl-pluralrules/polyfill-force.js';   // MUST come before i18next init
+import '@formatjs/intl-pluralrules/locale-data/en.js';
+import '@formatjs/intl-pluralrules/locale-data/it.js';
 
 import { getLocales } from 'expo-localization';
 import i18n from 'i18next';

@@ -36,11 +36,13 @@ mechanically checkable without opening a single doc page: we had written
 `launchDarkly.variation()` (not an export) and "eve vendors chat 4.42.0" (a peer, not a dependency).
 Prose is checked by re-reading it, which is what the date is for; this is the half a script can own.
 
-Four findings, and only the first fails the run:
+Five findings, and only the first fails the run:
 
 - **`gone`** — the package, or the exact version we name, is not on npm. Exit 1.
 - **`behind`** — we name a version and npm has a newer one, with how many releases in between.
-- **`overdue`** — the file's newest date is older than that package's window.
+- **`overdue`** — the file's newest date is older than that package's window, **and the package has released
+  since**. Without a release there is nothing new to read, and the list would never be empty.
+- **`patch`** — a pin of a stable package, only a patch behind. Shown, never something to do.
 - **`undated`** — the file names a package and carries no date at all. The 232.
 
 🔴 **A package it could not reach is `not checked`, never ok** — the same rule every checker in this
@@ -75,7 +77,7 @@ EXEMPT = ("CHANGELOG.md", "AUDIT.md", "docs/superpowers/", "evals/compliance/bas
 
 # Reused from lint_skills.py check 21 so one file cannot be fresh for one checker and stale for the other.
 DATED_MARKER_RE = re.compile(
-    r"\b(verified|re-verified|checked|snapshot date|last pass|read|as of)\b:?\s*(?:on\s+)?"
+    r"\b(verified|re-verified|checked|snapshot date|last pass|read|re-swept|re-measured|re-counted|as of)\b:?\s*(?:on\s+)?"
     r"(20\d\d-\d\d(?:-\d\d)?)\b", re.I)
 
 # 🔴 A version in our prose almost never means "use this one".
@@ -96,11 +98,16 @@ PIN_WORDS = re.compile(
     r"|version floor|stay on|locked?)\b", re.I)
 
 
+READING = re.compile(r"\bverified\b[^.;`]{0,40}\bagainst[\s>*`]*$", re.I)
+
+
 def claim_kind(text: str, start: int, end: int, version: str) -> str:
     """`pin` (a version to use) or `reference` (a record, a fact, or somebody else's constraint)."""
     window = text[max(0, start - 90):min(len(text), end + 90)]
     if version.startswith(("^", "~")):
         return "reference"          # a range is a requirement or a floor, not a version we run
+    if READING.search(text[max(0, start - 60):start]):
+        return "reference"          # "re-verified the same day against `ai@7.0.87`": what was read, whatever follows
     if REFERENCE_WORDS.search(window) and not PIN_WORDS.search(window):
         return "reference"
     if PIN_WORDS.search(window):
@@ -141,10 +148,11 @@ WINDOW_MID = 30
 WINDOW_OLD = 90
 
 
-def load_pins() -> dict:
-    """A deliberate pin and its release condition. Absent file is not an error: no pins."""
+def load_pins(what: str = "pins") -> dict:
+    """A deliberate pin and its release condition, or (`not_npm`) a name our examples invent or another registry owns.
+    Absent file is not an error: no pins."""
     try:
-        return json.loads(PINS_FILE.read_text(encoding="utf-8")).get("pins", {})
+        return json.loads(PINS_FILE.read_text(encoding="utf-8")).get(what, {})
     except (OSError, json.JSONDecodeError):
         return {}
 
@@ -223,7 +231,8 @@ def inventory(files: list[str]) -> tuple[dict, dict]:
                 found.add(name)
         if not found:
             continue
-        per_file[rel] = {"date": newest_date(text), "pins": pins}
+        per_file[rel] = {"date": newest_date(text), "pins": pins,
+                         "current": lambda v, text=text: names_current(text, v)}
         for name in found:
             packages.setdefault(name, set()).add(rel)
     return packages, per_file
@@ -234,7 +243,7 @@ def npm_facts(name: str, cache: dict) -> dict:
     if name in cache:
         return cache[name]
     try:
-        out = subprocess.run(["npm", "view", name, "version", "time.created", "--json"],
+        out = subprocess.run(["npm", "view", name, "version", "time", "--json"],
                              capture_output=True, text=True, timeout=45)
     except (OSError, subprocess.TimeoutExpired) as exc:
         cache[name] = {"error": str(exc)}
@@ -248,12 +257,12 @@ def npm_facts(name: str, cache: dict) -> dict:
     except json.JSONDecodeError:
         cache[name] = {"error": "npm returned no JSON"}
         return cache[name]
-    # `npm view a b --json` gives {"version": ..., "time.created": ...}; a single field gives a scalar.
+    # `npm view a b --json` gives {"version": ..., "time": {...}}; a single field gives a scalar.
     if isinstance(raw, dict):
-        version, created = raw.get("version"), raw.get("time.created")
+        version, times = raw.get("version"), raw.get("time") or {}
     else:
-        version, created = raw, None
-    cache[name] = {"version": version, "created": created}
+        version, times = raw, {}
+    cache[name] = {"version": version, "created": times.get("created"), "released": times.get(version)}
     return cache[name]
 
 
@@ -280,6 +289,31 @@ def window_for(version: str | None, created: str | None, today: dt.date) -> tupl
     return WINDOW_OLD, f"{version}, over two years old"
 
 
+def released_since(released: str | None, checked: dt.date) -> bool:
+    """Is there a version the file has not been read against? A published version never changes, so with none there is
+    nothing to re-read, however many days went by. Same day counts as after, and no release date counts as yes."""
+    try:
+        return dt.date.fromisoformat((released or "")[:10]) >= checked
+    except ValueError:
+        return True
+
+
+def only_a_patch(ours: str, npm: str) -> bool:
+    """`16.5.0` against `16.5.3`: every install picks that up, and no text about 16.5 becomes false. Below 1.0, and in
+    prereleases, a patch can change anything, so it counts."""
+    a, b = (re.fullmatch(r"([1-9]\d*)\.(\d+)\.[\dx]+", v) for v in (ours, npm))
+    return bool(a and b and a.groups() == b.groups())
+
+
+def names_current(text: str, npm: str) -> bool:
+    """Does the file already name the version npm has now (its minor, from 1.0 on)? Then the older one beside it is the
+    record of an earlier reading: "confirmed at `4.19.0`, re-checked in `4.24.1`". Eleven of the 24 "behind" of
+    2026-12-28 were that, and bumping one falsifies it."""
+    stable = re.fullmatch(r"([1-9]\d*\.\d+)\.\d+", npm)
+    want = re.escape(stable.group(1)) + r"\.\d+" if stable else re.escape(npm)
+    return bool(re.search(rf"(?<![\w.]){want}(?![\w-]|\.\d)", text))
+
+
 def run(offline: bool = False, only: str | None = None, today: dt.date | None = None) -> dict:
     today = today or dt.date.today()
     files = tracked_markdown()
@@ -288,7 +322,8 @@ def run(offline: bool = False, only: str | None = None, today: dt.date | None = 
         packages = {k: v for k, v in packages.items() if k == only}
         per_file = {f: d for f, d in per_file.items() if any(f in v for v in packages.values())}
 
-    pins = load_pins()
+    pins, not_npm = load_pins(), load_pins("not_npm")
+    packages = {k: v for k, v in packages.items() if k not in not_npm}
     cache: dict[str, dict] = {}
     findings: list[dict] = []
     checked: dict[str, dict] = {}
@@ -303,7 +338,8 @@ def run(offline: bool = False, only: str | None = None, today: dt.date | None = 
             continue
         days, why = window_for(facts["version"], facts.get("created"), today)
         checked[name] = {"status": "ok", "version": facts["version"],
-                         "created": facts.get("created"), "window_days": days, "window_why": why}
+                         "created": facts.get("created"),
+                         "released": facts.get("released"), "window_days": days, "window_why": why}
 
     for rel in sorted(per_file):
         info = per_file[rel]
@@ -332,7 +368,9 @@ def run(offline: bool = False, only: str | None = None, today: dt.date | None = 
                     findings.append({"kind": "expired", "file": rel, "package": name,
                                      "ours": info_pin, "npm": c["version"], "detail": pin["why"]})
                 continue                      # an honoured pin is a decision, not a finding
-            findings.append({"kind": "behind" if claim_is_pin else "reference",
+            kind = ("reference" if not claim_is_pin else "patch" if only_a_patch(info_pin, c["version"])
+                    else "reference" if info["current"](c["version"]) else "behind")
+            findings.append({"kind": kind,
                              "file": rel, "package": name,
                              "ours": info_pin, "npm": c["version"]})
         if not windows:
@@ -343,12 +381,14 @@ def run(offline: bool = False, only: str | None = None, today: dt.date | None = 
                              "window_days": days, "detail": why})
         else:
             age = (today - info["date"]).days
-            if age > days:
+            due = [w for w in windows if age > w[0] and released_since(checked[w[1]].get("released"), info["date"])]
+            if due:
+                days, driver, why = min(due)
                 findings.append({"kind": "overdue", "file": rel, "package": driver,
                                  "checked": info["date"].isoformat(), "age_days": age,
                                  "window_days": days, "detail": why})
 
-    order = {"gone": 0, "expired": 1, "behind": 2, "overdue": 3, "reference": 4, "undated": 5, "not checked": 6}
+    order = {"gone": 0, "expired": 1, "behind": 2, "overdue": 3, "patch": 3.5, "reference": 4, "undated": 5, "not checked": 6}
     findings.sort(key=lambda f: (order.get(f["kind"], 9), f["file"], f["package"]))
     return {"date": today.isoformat(), "files_in_scope": len(files),
             "files_naming_packages": len(per_file), "packages": len(packages), "deferred": sorted(deferred),
@@ -384,6 +424,10 @@ def render(report: dict) -> str:
         for f in by_kind["overdue"]:
             lines.append(f"    {f['file']:<52} checked {f['checked']} ({f['age_days']}d) "
                          f"> {f['window_days']}d — {f['package']}: {f['detail']}")
+    if by_kind.get("patch"):
+        lines.append(f"\n  PATCH — only a patch behind: an install picks it up, nothing to do ({len(by_kind['patch'])})")
+        for f in by_kind["patch"]:
+            lines.append(f"    {f['package']:<28} ours {f['ours']:<14} npm {f['npm']:<14} {f['file']}")
     if by_kind.get("undated"):
         lines.append(f"\n  UNDATED — names a package, never says when it was checked "
                      f"({len(by_kind['undated'])})")
@@ -404,15 +448,24 @@ def render(report: dict) -> str:
     return "\n".join(lines)
 
 
+def state(report: dict) -> str:
+    """What the issue the weekly job keeps should do (`keep_issue.py`): is there work, none, or could we not tell?"""
+    kinds = {f["kind"] for f in report["findings"]}
+    return "act" if kinds & {"gone", "expired", "behind", "overdue"} else "unknown" if "not checked" in kinds else "clear"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--offline", action="store_true",
                     help="skip the registry: inventory and undated files only")
+    ap.add_argument("--state-file", type=Path, help="write `act`, `clear` or `unknown` here, for keep_issue.py")
     ap.add_argument("--package", help="one package")
     args = ap.parse_args(argv)
 
     report = run(offline=args.offline, only=args.package)
+    if args.state_file:
+        args.state_file.write_text(state(report), encoding="utf-8")
     print(json.dumps(report, indent=2) if args.json else render(report))
     # Only a claim that is provably wrong fails the run. Old is a reason to re-read, not proof of error.
     return 1 if any(f["kind"] == "gone" for f in report["findings"]) else 0

@@ -2,6 +2,24 @@
 
 Every page of <https://eve.dev/docs> mapped to where this skill covers it. Purpose: prove and *maintain* full coverage — when eve adds a docs page, add a row and point it at a reference. The golden rule still holds: this skill encodes the **workflow + conventions**, not a frozen copy — always `[VERIFY]` against `node_modules/eve/docs/` — the published package ships its full docs **and a CHANGELOG**, which is the only place the breaking-change history exists (eve.dev has no changelog page). `npm pack eve@<version>` is enough; you do not need to install it.
 
+> **Verification pass 2026-12-29 against eve@1.30.0 — ten minors, one import path of ours gone, and no step limit per turn any more.**
+> Part of the package re-read asked for in dev-flow issue 45. `npm pack` of **1.20.0** and **1.30.0**; `CHANGELOG.md` sliced 1.21.0 → 1.30.0. **94 entries differ in `docs/`**: `experimental/compaction.md` removed, `experimental/harness.md` new, plus two `_parts` includes. `exports`: `./experimental/harness`, `./experimental/agent` (with `/browser` and `/storage`) and `./internal` added; `./experimental/compaction` and `./internal/compiled/*` removed. All `eve/*` imports and doc paths in our references were resolved against both versions: **one** went dead, `eve/experimental/compaction`.
+>
+> **Behaviour that changes what we tell people (each checked in 1.30.0's `.d.ts`, `dist` or docs):**
+> 1. **1.26.0 — no per-turn step limit by default** (50, then 200 since 1.24.0). `limits.sessionUsage` is the only brake left. → `eve-concepts.md` §limits.
+> 2. **1.21.0 — `sessionUsage` also takes `{ limit, onExceed: "ask" | "fail" }`.** → `eve-concepts.md` §limits.
+> 3. **`experimental.compaction` replaced by `experimental.harness`.** → `eve-concepts.md` `compaction`.
+> 4. **1.21.0 — eve's own default model is `google/gemini-helium`**, medium reasoning. We pin ours, so only a config-less agent changes provider. → `eve-concepts.md`, `eve-scaffold.md`, `eve-conventions.md`.
+> 5. **1.22.0 — Workflow 5.13.1**; self-hosted Postgres needs `world-postgres` **5.9.0** and `bootstrap` (migrations 0037/0038). → `eve-concepts.md` §Self-hosting.
+> 6. **1.28.0 — new runtime ID for workspace members and custom `publicRoutePrefix` deployments**: their earlier sessions are unreachable after the upgrade. → `eve-concepts.md` §Self-hosting.
+> 7. **An agent-wide `approval` policy also gates `eve__search` and `eve__skill`.** → `eve-conventions.md` §approval.
+>
+> **Privacy, for `compliance-audit`:** run-data retention `0` now also covers session-timeout and workflow-tool runs; run, step and event records stay. → `gdpr-ai-act-checklist.md` R4. **Security:** 1.26.0 updates the bundled `parse5` (CVE-2026-133245).
+>
+> **Only new — registered, not written up:** `createAgent()` embedded agents, `createSleep`, skills over MCP, `slackAttachFilesTool`, transcript selectors, the opt-in QuickJS workflow VM, `ctx.approval.responder` on tools without a `response` policy (1.28.0), tool-output budget 100,000 bytes (1.28.0; the task-output budget in `eve-concepts.md` is a different one), a failed model call failing only its turn (1.28.0).
+>
+> The baseline for the next weekly run is **1.30.0** — this note keeps the *Verification pass* title so the sweep's grep finds it.
+
 > **Verification pass 2026-12-18 against eve@1.20.0 — eleven minors, one access rule that changes who can answer an approval.**
 > Full-suite update on request (not the weekly task). `npm pack` of **1.9.0** and **1.20.0**; cumulative `CHANGELOG.md` from `vercel/eve` `main` (5,079 lines), sliced 1.10.0 → 1.20.0. Releases: **1.10.0 → 1.20.0, 11 minors in 11 days**. **122 files differ in `docs/`**, 7 new (`guides/deployment/data-storage-and-residency.md`, `guides/portable-bundles.md`, `evals/ci.mdx`, `patterns/software-factory.mdx`, three `channels/_parts/board/*`), none removed. `exports` 114 → 118 (`./client/errors`, `./bundle`, `./internal/compiled/*`, `./internal/compiled-artifacts-override`), **none removed**.
 >
@@ -17,7 +35,7 @@ Every page of <https://eve.dev/docs> mapped to where this skill covers it. Purpo
 >
 > **Only new — registered, not written up:** `eve/bundle` portable bundles (1.12.0), multi-agent deployments via `compiled-artifacts-override` (1.12.0), `ctx.emitData()` / `data.emitted` custom data events and `Session.reply()` (1.11.0), `agent({ models: "*" })` (1.11.0), `modelOptions.gatewayAgentTag` (1.11.0), `nativeCompaction()` / `referenceCompaction()` (1.13.0), `responseModelId` on `model.settled` (1.13.0), `experimental.eagerToolExecution` (1.12.0), `getCurrentAuth()` from `eve/context` (1.12.0), Slack native Stop button + `onStop` (1.16.0), `eve/nuxt` `remote` (1.17.0), `credentials` on `Client`/`useEveAgent` (1.17.0), `surfaceEvents({ omitReply })` and `web_search` stubs in evals (1.19.0), `preserveAuthAttributes` (1.20.0), ~20 new `eve add connection/*` registry items (Jira, GitLab, Cloudflare, Resend, Attio, Exa…). `read_file`/`edit_file` stop at 20 MiB (1.12.0).
 >
-> The baseline for the next weekly run is **1.20.0** — this note keeps the *Verification pass* title so the sweep's grep finds it.
+> (Baseline for the pass above: **1.20.0**.)
 
 > **Verification pass 2026-12-07 against eve@1.9.0 — thirteen releases, and two of our claims had been false since 1.0.0.**
 > Scheduled weekly sweep. `npm pack` of **1.4.0** (the real baseline — see the last paragraph) and **1.9.0**. The package now ships **only its own release's changelog**, so the cumulative `CHANGELOG.md` came from `vercel/eve` at tag `eve@1.9.0` (4,706 lines). Releases: 1.0.1 and 1.0.2 already counted, then **1.1.0 → 1.9.0, 13 stable in 14 days** from the 1.4.0 pin (1.5.0, 1.6.0, 1.6.1, 1.7.0, 1.8.0, 1.9.0 after it). **102 entries differ in `docs/`**: 6 new pages, 4 directories moved to where their site URL already pointed (`observability/`, `guides/dynamic-capabilities/`, `human-in-the-loop.md`, `dynamic-schedules.mdx`), and `_parts/` includes everywhere. `exports` 106 → 114, **none removed**. Same three surfaces as 11-24, measured on both versions: **5 doc paths** went dead between them (all moves); **0 subpaths**.

@@ -160,8 +160,20 @@ def major_of(ver: str) -> int:
         return -1
 
 
+def admits(curr: str, new: str) -> bool:
+    """Does the range in the table already let `new` in? `^58.1.4` installs 58.1.5 today, so nobody has anything to do."""
+    prefix, bare = strip_prefix(curr)
+    a, b = ([int(x) for x in m.groups()] if (m := re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", v)) else None for v in (bare, new))
+    if not (prefix and a and b) or b < a:
+        return False
+    # Below 1.0 a caret holds the minor too, as npm does (and the patch at 0.0.x)
+    fixed = 2 if prefix == "~" else 1 if a[0] else 2 if a[1] else 3
+    return a[:fixed] == b[:fixed]
+
+
 def main() -> int:
     apply = "--apply" in sys.argv[1:]
+    state_file = sys.argv[sys.argv.index("--state-file") + 1] if "--state-file" in sys.argv else None
 
     print("→ Resolving target versions…\n")
 
@@ -200,11 +212,13 @@ def main() -> int:
     print(f"{'-' * 35} {'-' * 15:>15} {'-' * 15:>15}  {'----'}")
 
     changes: list[tuple[str, str, str, str]] = []  # (pkg, current, new_pinned, prefix)
+    outside, unknown = 0, not bundled              # without Expo's own list npm's `latest` gives false drifts
     for pkg in PACKAGES:
         curr = current.get(pkg, "?")
         new = latest.get(pkg)
         if curr == "?" or new is None:
             print(f"{pkg:<35} {curr:>15} {new or '?':>15}  ? (skip)")
+            unknown = True
             continue
         prefix, bare = strip_prefix(curr)
         # When Expo dictates the range, its operator wins over ours.
@@ -223,14 +237,19 @@ def main() -> int:
         if bare == new:
             print(f"{pkg:<35} {curr:>15} {new:>15}  ✓")
         else:
-            print(f"{pkg:<35} {curr:>15} {new:>15}  ✗ drift")
+            inside = admits(curr, new) and prefix == curr[:1]
+            outside += not inside
+            print(f"{pkg:<35} {curr:>15} {new:>15}  {'· inside the range' if inside else '✗ drift'}")
             changes.append((pkg, curr, new, prefix))
 
     print()
     if changes:
-        print(f"→ {len(changes)} package(s) drifted.")
+        print(f"→ {outside} package(s) drifted, {len(changes) - outside} moved inside their range (an install takes them already).")
     else:
         print("→ All versions current.")
+
+    if state_file:
+        Path(state_file).write_text("unknown" if unknown else "act" if outside else "clear", encoding="utf-8")
 
     if not apply:
         print("\nDry-run mode. To apply changes, re-run with --apply.")
