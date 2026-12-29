@@ -36,7 +36,7 @@ import triage as tr  # noqa: E402
 
 Refused = tr.Refused
 RECORD = ".github/bug-jobs.json"
-SKILL = {"triage": "bug-triage", "fix": "bug-fix", "board": "scrum", "test": "release-testing",
+SKILL = {"triage": "bug-triage", "fix": "bug-fix", "board": "scrum", "test": "qa-testing",
          "security": "app-security", "live": "bug-triage"}
 NAME = {**SKILL, "board": "board-check", "test": "night-test", "security": "night-security", "live": "production-check"}
 ALWAYS = ("triage", "fix")
@@ -56,7 +56,7 @@ PROMPTS = {
               "Finish with the report.",
     "board": "Use the `scrum` skill on `{repo}`, unattended, by its `references/unattended.md`. Change only the tracker, "
              "never the repository. If nothing is out of step, say so and stop. Finish with the report.",
-    "test": "Use the `release-testing` skill on `{repo}`, unattended, by its `references/unattended.md`. If nothing landed "
+    "test": "Use the `qa-testing` skill on `{repo}`, unattended, by its `references/unattended.md`. If nothing landed "
             "on the integration branch in the last 24 hours, say so and stop. Never push code, never test on production. "
             "Finish with the report.",
     "security": "Use the `app-security` skill on `{repo}`, unattended, by its `references/unattended.md`. If nothing landed on "

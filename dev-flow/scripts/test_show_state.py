@@ -646,7 +646,7 @@ class TestBook(unittest.TestCase):
             root = Path(tmp)
             self.assertIsNone(ss.test_book_line({"phase": "prd_drafted"}, root))
             for phase in ("tasks_split", "feature_complete", "deployed"):
-                self.assertIn("release-testing", ss.test_book_line({"phase": phase}, root))
+                self.assertIn("qa-testing", ss.test_book_line({"phase": phase}, root))
             (root / "docs" / "test-book").mkdir(parents=True)
             (root / "docs" / "test-book" / "product.md").write_text("x")
             self.assertIsNone(ss.test_book_line({"phase": "deployed"}, root))

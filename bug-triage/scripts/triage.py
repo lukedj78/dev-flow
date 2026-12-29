@@ -1151,7 +1151,7 @@ def came_back(t: Tracker, i: dict, now: datetime | None = None) -> str | None:
 def reopen(t: Tracker, n, text: str, now: datetime | None = None, **trace) -> str:
     """The fix is merged and the bug is still there. The first time it goes back to the agents that fix, with the severity it
     had. The second time to the triage: two fixes that did not work mean that nobody has understood it. `trace` is
-    what the tester measured (release-testing/scripts/rounds.py)."""
+    what the tester measured (qa-testing/scripts/rounds.py)."""
     i = t.any_issue(n)
     if i["state"] == "open":
         raise Refused(f"{ref(n)} is open already")

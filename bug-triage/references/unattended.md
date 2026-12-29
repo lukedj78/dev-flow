@@ -37,7 +37,7 @@ Then one question, in the user's language, with your recommendation first:
 
 **`test` is part of the set you recommend**, with its cost said: a bug found the night it enters `develop` is fixed that week;
 found at the release, it moves the release. The clauses in italics, and their answers, only for the jobs `status` names: `board` where `scrum` has set a board up,
-`test` where `release-testing` is installed; `security` where `app-security` has its page for the night; leave `test` out when there is no app to open; `live` once the app is
+`test` where `qa-testing` is installed; `security` where `app-security` has its page for the night; leave `test` out when there is no app to open; `live` once the app is
 published, and on a prototype recommend leaving it out. Any mix is an answer.
 
 Another place, another hour, or only the fixed hour are answers too, and so are other hours or days for one job:
@@ -82,7 +82,7 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
 
 - **The board check** (`scrum`), five hours after the triage: Issues write, Pull requests and Contents read. It changes the
   tracker, never the repository.
-- **The night test** (`release-testing`), two hours before the triage, so what it files is decided the same night: Issues
+- **The night test** (`qa-testing`), two hours before the triage, so what it files is decided the same night: Issues
   write, Contents read, and what the app needs to start, with test accounts. On a day with nothing merged it stops. It starts with
   the project's own unit and end-to-end tests (`references/own-tests.md`), then uses the app.
 - **The nightly security review** (`app-security`), three hours before the triage: Contents read with the whole history, Issues

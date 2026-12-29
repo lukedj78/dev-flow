@@ -13,7 +13,7 @@ question is about.
 | `docs/wireframes/` | which screens, for which role, in which states; what the public page says | `wireframe-canvas` |
 | `docs/compliance/` | personal data: what is kept, for how long, who receives it | `compliance-audit` |
 | The issues of a sprint | acceptance criteria, in more detail than the PRD | the issue; the PRD too when the rule outlives it |
-| `docs/test-book/` | the expected result of a case, taken from one of the above (its `From` line) | `release-testing`, after its origin |
+| `docs/test-book/` | the expected result of a case, taken from one of the above (its `From` line) | `qa-testing`, after its origin |
 
 Not made with dev-flow: the README, `docs/`, the issues, in the same spirit.
 

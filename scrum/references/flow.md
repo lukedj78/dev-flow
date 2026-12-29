@@ -13,7 +13,7 @@ tracker; each adapter (`linear.md`, `jira.md`, `github.md`) has its own way to m
 | Changes asked, work resumes | In Review | the pull request is still open; its own checks say the rest |
 | A criterion fails on the running app, before the merge | In Progress | the pull request goes back to draft; a comment says which criterion and what happens instead. No bug is opened (§Ready, and done) |
 | Merged into the branch the work goes to (`develop` with git-flow, else the default) | Done | every tracker, bug or task. What has shipped is told by the release, not by the board |
-| Done, and the tester finds a criterion that fails | Todo, reopened | `release-testing` §One finished issue does it, with what was seen in a comment. The first to take back. No bug is opened |
+| Done, and the tester finds a criterion that fails | Todo, reopened | `qa-testing` §One finished issue does it, with what was seen in a comment. The first to take back. No bug is opened |
 | Merged, but it was a part (`Refs`) | stays In Progress | |
 | Pull request closed unmerged, or work dropped | Todo | a comment: what was tried, what is left |
 | Waiting on something | unchanged, plus the `blocked` label | a comment, `Waits for: …` (§Blocked). The label goes when it arrives |
@@ -42,7 +42,7 @@ it as part of the work.
   Without one, planning does not take it: write the criteria from the story first, and ask when the PRD does not say.
 - **Done**: before the merge each criterion is tried on the running app, and the pull request says how each one went.
 - **One that fails is still this issue's work**: back to In Progress with the comment, fixed, tried again. It opens no bug.
-- **After the merge the independent tester tries them again**, issue by issue, while the work goes on (`release-testing` §One
+- **After the merge the independent tester tries them again**, issue by issue, while the work goes on (`qa-testing` §One
   finished issue, where installed). What fails reopens that issue, so that no known bug is carried along.
 - **Any other problem found after Done is a bug**: `bug-triage`. So is a criterion that fails at the sprint's round, or once a
   release came out.
@@ -116,7 +116,7 @@ today's text and says how many.
 **Close**, at the first Sync after its last day, without asking (the date was the agreement). Before that day, only if
 the user asks, even when everything is done.
 
-1. `flow.py check`, so that what is merged counts as done. With `release-testing` installed: the finished issues nobody tried
+1. `flow.py check`, so that what is merged counts as done. With `qa-testing` installed: the finished issues nobody tried
    (`rounds.py waiting`), which can still reopen; then the sprint's test book (`docs/test-book/sprint-<n>.md`), §Run, where what
    fails is a bug. It informs the report and never holds the closing back; if it was not run, the report says so. The
    report has the line of `rounds.py times`: how many were tried, sent back, and how long it took.

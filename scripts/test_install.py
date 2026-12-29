@@ -160,6 +160,16 @@ class Claude(Fixture):
         self.assertIn("linear-scrum", r.stdout)
         self.assertIn("scrum", r.stdout)
 
+    def test_the_testers_old_name_is_retired(self) -> None:
+        # release-testing became qa-testing: with both installed, two skills answer "QA"
+        old = self.skills / "release-testing"
+        old.mkdir(parents=True)
+        (old / "SKILL.md").write_text("---\nname: release-testing\n---\n")
+        self.install()
+        self.assertFalse(old.exists())
+        self.assertTrue((self.skills / "qa-testing" / "SKILL.md").is_file())
+        self.assertTrue(any((b / "release-testing" / "SKILL.md").is_file() for b in self.backups(self.skills)))
+
     def test_a_retired_bak_inside_the_skills_dir_goes_too(self) -> None:
         # installs before 2026-08-28 left `<name>.bak` inside the skills dir, registered as a duplicate skill
         bak = self.skills / "linear-scrum.bak"
