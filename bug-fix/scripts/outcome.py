@@ -173,17 +173,16 @@ TOUCHES = {
                            r"spedizion|billing|subscri|abbonament|stripe|paypal|licen[sc]e|quantit", re.I),
 }
 
-NOTE = re.compile(r"^[ +-][ \t]*(?://[^{$`\n]*|\{?/\*[^*{$`\n]*\*+/\}?[ \t]*)$", re.M)   # a whole line that is only a note, with nothing a text around it could run
-
 
 def touches(files: list) -> dict:
-    """{what: files}: data, access or payments, by the names of the files and by the lines around the change. Words of a page do not count."""
+    """{what: files}: data, access or payments, by the names of the files and by the lines around the change, comments included: what
+    looks like one can be code. Words of a page do not count."""
     out: dict = {}
     for f in files:
         name = f["filename"]
         if TEST_FILE.search(name) and not ROUTED.search(name) or WORDS.search(name) or name.lower().endswith((".css", ".scss")):
             continue
-        seen = "\n".join([name, f.get("previous_filename") or "", (f.get("patch") or "") if name.lower().endswith(".py") else NOTE.sub("", f.get("patch") or "")])
+        seen = "\n".join([name, f.get("previous_filename") or "", f.get("patch") or ""])
         for what, pattern in TOUCHES.items():
             if pattern.search(seen):
                 out.setdefault(what, []).append(name)

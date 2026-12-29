@@ -122,8 +122,8 @@ class Publication(unittest.TestCase):
             self.hub.issue["body"] = body
             self.assertEqual(guard.outsiders(self.t, 1), [] if own else ["github-actions[bot]"], body)
 
-    def test_a_note_that_could_run_is_read(self):
-        for name, line in (("lib/a.ts", "+  // ${user.email}"), ("lib/a.py", "+    // total"), ("app/a.tsx", "+  // {order.id}"), ("pages/api/a.test.ts", "+  return orders")):
+    def test_what_looks_like_a_note_is_read(self):
+        for name, line in (("lib/a.ts", "+  // ${user.email}"), ("lib/a.ts", "+// */ session.userId = other"), ("app/a.vue", "+  // <a href=/login>"), ("lib/a.py", "+    // total"), ("app/a.tsx", "+  // {order.id}"), ("pages/api/a.test.ts", "+  return orders")):
             self.assertTrue(outcome.touches([{"filename": name, "patch": "@@ -1 +1 @@\n" + line}]), line)
         self.assertTrue(outcome.touches([{"filename": "lib/a.ts", "patch": "@@ -1 +1,3 @@\n+/*\n+ read(user)\n+*/"}]))
 
@@ -133,7 +133,7 @@ class Publication(unittest.TestCase):
                                  ("lib/orders.ts", "+  return rows[0]", "payments"), ("app/(auth)/page.tsx", "+  <p>", "access"), ("lib/a.ts", "+ sconto * 2", "payments"),
                                  ("e2e/helpers.ts", "+ setCookie()", "access"), ("lib/a.py", "+    if user.is_admin:", "access"), ("lib/a.ts", "+ isPaid = true", "payments")):
             self.assertIn(what, see(name, line), line)
-        for name, line in (("components/grid.tsx", '+    <div className="grid grid-cols-1">'), ("components/a.tsx", '+  <ul role="list">'), ("lib/a.ts", " // the total of the order"),
+        for name, line in (("components/grid.tsx", '+    <div className="grid grid-cols-1">'), ("components/a.tsx", '+  <ul role="list">'),
                            ("messages/it.json", '+  "pay": "Paga"'), ("app/globals.css", "+  /* an address */"), ("cart.test.ts", "+ expect(total)"), ("lib/dates.ts", "+  return day.padStart(2)")):
             self.assertEqual(see(name, line), [], line)
 
