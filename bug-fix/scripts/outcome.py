@@ -138,7 +138,8 @@ def danger(files: list) -> list:
         text = "\n".join(added)
         if TEST.search(name):
             text = MADE_UP.sub("//localhost", text)
-        text = unicodedata.normalize("NFKC", text)   # what the languages read, not what the page shows
+        if (read := unicodedata.normalize("NFKC", text)) != text:   # a language reads the second, a browser takes an address from the first
+            text = f"{text}\n{read}"
         if ESCAPED.search(re.sub(r"\s+", " ", text)) or name.lower().endswith(".py") and COOKIE.search(text):
             out.setdefault("hides what it says behind codes", []).append(name)
         text = plainly(PLACE.sub("process.env.CI", text) if TEST.search(name) and not ROUTED.search(name) else text, name.lower().endswith(".py"))

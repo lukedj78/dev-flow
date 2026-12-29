@@ -285,6 +285,10 @@ class Danger(unittest.TestCase):
             with self.subTest(lines):
                 self.assertIn(why, self.why(name, *lines))
 
+    def test_an_address_is_read_as_written_too(self):
+        for x in ("\uff1f", "\uff0f", "\uff03"):
+            self.assertIn("new address", self.why("app/a.tsx", f'<a href="http://localhost{x}@shop.example/x">'), ascii(x))
+
     def test_harm_in_ordinary_clothes(self):
         for name, lines, why in (
                 ("lib/a.ts", ["getDb().delete(orders).run()"], "deletes"), ("lib/a.ts", ["const store = open()", "store.delete(orders)", "  .where(x)"], "deletes"),
