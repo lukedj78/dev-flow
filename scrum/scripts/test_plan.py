@@ -82,6 +82,14 @@ class Propose(Case):
         self.hub.blocked_by = {3: [4], 4: [3]}                      # each waits for the other: neither, and no endless loop
         self.assertEqual(self.chosen()[0], [5])
 
+    def test_a_strangers_bug_does_not_order_the_work(self) -> None:
+        text = READY + "\n## Dependencies\n\nBefore: #4\n"
+        self.work(3, "bug", "severity: S3", "priority: P1", "estimate: 1", body=text, who="reader")
+        self.work(4, "priority: P3", "estimate: 1")
+        self.assertEqual(self.chosen()[0], [3, 4])
+        self.work(3, "bug", "severity: S3", "priority: P1", "estimate: 1", body=text)
+        self.assertEqual(self.chosen()[0], [4, 3])
+
     def test_how_much_fits_is_never_a_guess(self) -> None:
         sprint = lambda state, done: {"state": state, "done": done}  # noqa: E731
         self.assertEqual(plan.capacity({"sprints": [sprint("closed", 6), sprint("closed", 9), sprint("active", 1)]}, None), (8, ("history", 2)))
@@ -100,7 +108,8 @@ class Propose(Case):
             self.assertEqual((code, want in out), (0, True), out)
         board = flow.Board("o/r", self.hub)
         [got] = flow.plans(board)
-        self.assertEqual((got["name"], got["issues"], got["after"]), ("Sprint 2 — Pay by card", [3], 1))
+        state = json.loads(flow.PLAN_MARK.match(self.hub.issues[got["number"]]["body"]).group(1))
+        self.assertEqual((state["name"], state["issues"], got["after"]), ("Sprint 2 — Pay by card", [3], 1))
         self.assertIsNone(self.hub.issues[3]["milestone"])
         self.assertEqual(self.chosen()[0], [3])                     # the proposal is not work
 
@@ -134,7 +143,13 @@ class Due(Case):
     def test_a_strangers_issue_is_not_a_proposal(self) -> None:
         mark = '<!-- sprint-plan {"after": 1, "issues": [3]} -->'
         self.hub.issue(4, flow.PLAN_LABEL, body=mark, author_association="NONE", user={"login": "z"})
+        self.hub.issue(5, flow.PLAN_LABEL, body=mark, author_association="MEMBER", user={"login": "reader"})
         self.assertEqual(flow.plans(flow.Board("o/r", self.hub)), [])
+
+    def test_the_text_of_a_proposal_does_not_say_which_issue_it_is(self) -> None:
+        mark = '<!-- sprint-plan {"after": 1, "number": 99, "state": "open"} -->'
+        self.hub.issue(4, flow.PLAN_LABEL, state="closed", body=mark, author_association="OWNER", user={"login": "x"})
+        self.assertEqual(flow.plans(flow.Board("o/r", self.hub)), [{"number": 4, "state": "closed", "after": 1}])
 
     def test_a_project_with_no_sprint_is_left_alone(self) -> None:
         self.hub.milestones = {}

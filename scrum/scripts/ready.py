@@ -5,29 +5,13 @@ from __future__ import annotations
 import re
 
 import flow
+from flow import can_write
 
 SECTION = r"^#+[ \t]*(?:%s)[^\n]*\n(.*?)(?=^#+[ \t]|\Z)"
 CRITERIA = re.compile(SECTION % "criteri di accettazione|acceptance criteria", re.I | re.M | re.S)
 ACCEPTANCE = re.compile(r"^\s*[-*]\s*(?:acceptance|accettazione):\s*\S", re.I | re.M)
 DEPENDS = re.compile(SECTION % "dipendenze|dependencies", re.I | re.M | re.S)
 BEFORE = re.compile(r"\b(?:prima|before)\s*:(.*?)(?=\b(?:dopo|after)\s*:|\Z)", re.I | re.S)
-
-
-def can_write(board: flow.Board, said: dict) -> bool:
-    """Is this issue or comment by somebody who can write to the repository, or by its own workflow? `flow.ours` is not enough:
-    a member of the organization, or somebody invited only to read, passes it and has no write access."""
-    who = (said.get("user") or {}).get("login") or ""
-    if not flow.ours(said) or who == "github-actions[bot]":
-        return flow.ours(said)
-    known = board.__dict__.setdefault("writers", {})
-    if who not in known:
-        try:
-            known[who] = board.call("GET", f"/collaborators/{who}/permission")["permission"] in ("admin", "write")
-        except RuntimeError as e:
-            if "404" not in str(e):
-                raise   # not known is not a no: the command stops and says so
-            known[who] = False
-    return known[who]
 
 
 def has_criteria(body: str) -> bool:
@@ -45,7 +29,7 @@ def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> lis
         if "404" not in str(e):
             raise
         found = set()   # a GitHub without issue dependencies
-    section = DEPENDS.search(body)
+    section = DEPENDS.search(body) if can_write(board, issue) else None   # a stranger's text does not order the work
     before = BEFORE.search(section.group(1)) if section else None
     if before:
         text = before.group(1)

@@ -166,15 +166,32 @@ def due_sprints(board: Board, today: str) -> list[dict]:
             for m in board.pages("/milestones?state=open") if m.get("due_on") and m["due_on"][:10] < today]
 
 
+def can_write(board: Board, said: dict) -> bool:
+    """Is this issue or comment by somebody who can write to the repository, or by its own workflow? `ours` is not enough:
+    a member of the organization, or somebody invited only to read, passes it and has no write access."""
+    who = (said.get("user") or {}).get("login") or ""
+    if not ours(said) or who == "github-actions[bot]":
+        return ours(said)
+    known = board.__dict__.setdefault("writers", {})
+    if who not in known:
+        try:
+            known[who] = board.call("GET", f"/collaborators/{who}/permission")["permission"] in ("admin", "write")
+        except RuntimeError as e:
+            if "404" not in str(e):
+                raise   # not known is not a no: the command stops and says so
+            known[who] = False
+    return known[who]
+
+
 def plans(board: Board) -> list[dict]:
-    """The proposals of a sprint, open and closed, that somebody of the project wrote: plan.py's issues, with what each records."""
+    """The proposals of a sprint, open and closed, by somebody who can write to the repository: plan.py's issues, with the sprint each comes after."""
     out = []
     for i in board.pages(f"/issues?state=all&labels={PLAN_LABEL.replace(' ', '%20')}"):
         m = PLAN_MARK.match(i.get("body") or "")
-        if m and ours(i) and not i.get("pull_request"):
+        if m and not i.get("pull_request") and can_write(board, i):
             try:
-                out.append({"number": i["number"], "state": i["state"], **json.loads(m.group(1))})
-            except ValueError:
+                out.append({"number": i["number"], "state": i["state"], "after": json.loads(m.group(1)).get("after")})
+            except (ValueError, AttributeError):
                 continue
     return out
 
