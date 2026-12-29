@@ -466,6 +466,21 @@ class File(Base):
             shut(n, "yes, close it")
             self.assertEqual((self.hub.issues[n]["state"], self.hub.names(n) & {tr.PUBLISH, tr.CONFIRM}), ("closed", set()))
 
+    def test_a_security_report_is_remembered_and_only_the_user_closes_it(self):
+        self.hub.labels.append("invalid")
+        n = int(tr.file(self.t, "Open window", "b", "window", security=True, published="none")[1:].split()[0])
+        with self.assertRaisesRegex(tr.Refused, "nobody has judged"):
+            tr.label(self.t, n, "function", None)
+        with self.assertRaisesRegex(tr.Refused, "security report"):
+            tr.other(self.t, n, "invalid", "nothing here")
+        place = {"where": "unreleased"}
+        self.assertIn("light review", tr.apply(self.t, n, "S3", "code", place, "x", kind="function"))
+        tr.other(self.t, n, "invalid", "right", judged=True, user_said="yes")
+        self.hub.issues[n].update(state="open", state_reason="reopened")
+        tr.apply(self.t, n, "S3", "code", place, "x", kind="function")
+        with self.assertRaisesRegex(tr.Refused, "security report"):
+            tr.other(self.t, n, "invalid", "right", judged=True)
+
     def test_a_bug_users_still_have_is_not_nothing(self):
         self.hub.labels.append("invalid")
         n = int(tr.file(self.t, "Wrong total", "b", "total")[1:].split()[0])

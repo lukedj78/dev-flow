@@ -33,7 +33,7 @@ environment needs access to it (Issues read and write). **When it is missing, `f
 `report` opens with `NOT CHECKED`**: tell the user that a security report waits, without a detail in public, and keep the
 details where only they read them until the place exists.
 
-The label `kind: security` follows the same table: `apply` puts it on an issue in the first and third row, and in the private
+The label `kind: security` follows the same table: `file --security` and `apply` put it on an issue in the first and third row, and in the private
 repository. On a public issue about a hole that users have, it refuses.
 
 ## From there on

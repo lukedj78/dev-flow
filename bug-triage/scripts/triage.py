@@ -19,7 +19,8 @@
     triage.py tidy    --repo O/N                         close what nobody answered in 20 days
     triage.py other   N --repo O/N --label enhancement   not a bug: an existing label takes it out of the queue
                                         [--second-agrees --text-file F]: nothing to do at all, it is closed too
-                                        [--judged [--user-said "…"]]: also a bug already judged, when the fix finds no defect
+                                        [--judged]: also a bug already judged, when the fix finds no defect
+                                        [--user-said "…"]: for what only the user closes
     triage.py answer  N --repo O/N --text-file F --source .workflow/PRD.md:41 [--user-said "…"]
                       or --source "#12" --quote "words of its acceptance criteria"
                                                          a question: answered with the line that says so, and closed
@@ -784,6 +785,8 @@ def label(t: Tracker, n, kind: str | None, area: str | None, new_area: bool = Fa
     mine = t.own_comment(n, kind="severity")
     unreleased = bool(mine) and mine[1].get("where") == "unreleased"
     add, old = tags(t, i, kind, area, new_area, i["state"] == "open" and not unreleased)
+    if not mine and kind and kind != "security" and is_hole(i):
+        raise Refused(f"{ref(n)} was reported as a security hole and nobody has judged it: `apply` first")
     if mine and kind and kind != "security" and is_hole(i) and not mine[1].get("hole"):   # taken off by one agent, it is still remembered
         t.say(n, {**mine[1], "hole": True}, mine[0]["body"].split("\n", 1)[1])
     t.add(n, add)
@@ -830,8 +833,10 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
     if place.get("release"):
         (t.api or gh_api)("GET", f"repos/{t.code}/commits/{place['fixed_by']}")   # a wrong one would wait for ever
         line += f"\n\n✓ {place['fixed_by']} → {place['release']}"
+    before = t.own_comment(n, kind="severity")
+    hole = is_hole(i) or kind == "security" or bool(before and before[1].get("hole"))
     state = {"kind": "severity", "severity": severity, "priority": p, "evidence": evidence, **place,
-             "decide": needs_person if waits else None, "second": second, **({"hole": True} if is_hole(i) or kind == "security" else {})}
+             "decide": needs_person if waits else None, "second": second, **({"hole": True} if hole else {})}
     t.say(n, state, f"{line}\n\n" + (f"**?** {needs_person}\n\n" if state["decide"] else "") + text)
     add += [t.bug_label(), t.severity_label(severity)]
     add.append(t.ensure(CONFIRM, "d93f0b") if waits else t.ensure(t.priority_label(p), "d93f0b"))
@@ -840,7 +845,7 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
     if have and have != severity:
         t.drop(n, i, [t.severity_label(have)])
     # what that review finds is filed as audit/…: it must not start another one
-    look = kind == "security" and not (key_of(i) or "").startswith("audit/")
+    look = hole and not (key_of(i) or "").startswith("audit/")
     return f"{ref(n)} {severity} · {p}" + (" — proposed, waits for a person" if waits else "") + (
         "\nnow the light review of `app-security`, once, on the files this hole goes through" if look else "")
 
@@ -1041,7 +1046,8 @@ def other(t: Tracker, n: int, label: str, nothing: str | None = None, judged: bo
             raise Refused(f"{ref(n)} was judged or is being fixed: this way closes only a report nobody judged. A fix that found no defect: --judged")
         if judged and not have:
             raise Refused(f"{ref(n)} was never judged: without --judged")
-        why = users_word(t, i, have) if judged and not user_said else None
+        why = None if user_said else users_word(t, i, have) if judged else (
+            "a security report" if isinstance(t, Vault) or PUBLISH in names_of(i) or is_hole(i) else None)
         if why:
             raise Refused(f"{ref(n)} is {why}: only the user closes it as nothing, with --user-said. Nobody there: `fix.py drop --ask`")
         mine = t.own_comment(n, kind="severity") if judged else None
@@ -1449,7 +1455,7 @@ def main(argv=None) -> int:
     c.add_argument("--second-agrees", action="store_true", help="there is nothing to do, and a second agent, on its own, says so too: close it")
     c.add_argument("--text-file", help="with --second-agrees: why there is nothing to do")
     c.add_argument("--judged", action="store_true", help="with --second-agrees: it has a severity, and who went to fix it found no defect")
-    c.add_argument("--user-said", help="with --judged: the user's words, for S1, S2, a security hole and a bug they decided on")
+    c.add_argument("--user-said", help="with --second-agrees: the user's words, for S1, S2, a security hole and a bug they decided on")
     cmd("hold")
     c = cmd("answer")
     c.add_argument("--text-file")
@@ -1603,8 +1609,8 @@ def main(argv=None) -> int:
         elif a.cmd == "other":
             if a.second_agrees != bool(a.text_file):
                 raise Refused("to close it: --second-agrees, and --text-file with the reason")
-            if (a.judged and not a.second_agrees) or (a.user_said is not None and not a.judged):
-                raise Refused("--judged goes with --second-agrees, and --user-said with --judged")
+            if (a.judged and not a.second_agrees) or (a.user_said is not None and not a.second_agrees):
+                raise Refused("--judged and --user-said go with --second-agrees")
             if EMAIL.search(a.user_said or ""):
                 raise Refused("--user-said holds an email address: write it without")
             print(other(t, a.number, a.label, text_of(a.text_file) if a.second_agrees else None, a.judged, said(a.user_said)))
