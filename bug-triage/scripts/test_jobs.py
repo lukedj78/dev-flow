@@ -31,6 +31,16 @@ class Jobs(unittest.TestCase):
         rules.start()
         self.addCleanup(rules.stop)
 
+    def test_the_level_of_a_job_and_the_model_the_project_chose(self):
+        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
+        self.assertEqual([(x["level"], x["model"], x["effort"]) for x in jobs.show(self.root, "o/r")], [("standard", "inherit", "default")] * 2)
+        (self.root / ".workflow").mkdir()
+        row = {"standard": {"model": "model-a", "effort": "medium"}}
+        for agents, model in (({"claude": row}, "model-a"), ({"codex": row}, "inherit")):
+            (self.root / ".workflow" / "meta.json").write_text(json.dumps({"stack_config": {"work_levels": {"agents": agents}}}))
+            self.assertEqual(jobs.show(self.root, "o/r")[0]["model"], model)
+        self.assertEqual(jobs.served(self.root, "fix", "github-actions")["model"], "model-a")
+
     def record(self):
         return json.loads((self.root / jobs.RECORD).read_text())
 
@@ -243,6 +253,16 @@ class Jobs(unittest.TestCase):
         for bad in ({"url": "http://localhost:3000"}, {"url": "https://a.it/'; x"}, {"run": "a 'b'"}, {"secrets": ["p-1"]}):
             with self.assertRaises(jobs.Refused):
                 go(**bad)
+
+    def test_the_second_agent_has_its_own_command_and_each_outcome_says_who(self):
+        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
+        a, b = "standard:claude/m[x=1]/medium", "deep:claude/big/high"
+        text = jobs.workflow(self.root, "triage", "i", "a --files", "KEY", "a --nothing", second="a --big", by=a, second_by=b)
+        self.assertEqual((text.count("a --big <"), text.count("a --files <")), (1, 1))
+        self.assertEqual(text.count(f"--by '{a}' --second-by '{b}'"), 2)
+        self.assertIn(f"--by '{a}'", jobs.workflow(self.root, "fix", "i", "a --files", "KEY", by=a))
+        with self.assertRaisesRegex(jobs.Refused, "--second"):
+            jobs.workflow(self.root, "triage", "i", "a", "KEY", "a -n", second="a --yolo")
 
     def split(self, job, **kw):
         import yaml

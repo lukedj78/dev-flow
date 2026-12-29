@@ -393,6 +393,18 @@ def security_line(meta: dict, root: Path) -> str | None:
             "in a small pull request")
 
 
+def levels_line(meta: dict) -> str | None:
+    """From `module_added` on, until the user has said which models serve the three levels. Never a block."""
+    phase = routing_phase(meta.get("phase"))
+    config = meta.get("stack_config")
+    got = config.get("work_levels") if isinstance(config, dict) else None
+    if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("module_added") \
+            or isinstance(got, dict) and not got.get("assumed"):
+        return None
+    return ("Work levels: nobody has said which model and effort serve light, standard and deep work, so every agent uses the "
+            "session's own — one question, dev-flow/references/levels.md §Ask once")
+
+
 JOBS_SCRIPT = Path(__file__).resolve().parents[2] / "bug-triage" / "scripts" / "jobs.py"
 GITFLOW_SCRIPT = Path(__file__).resolve().parents[2] / "git-flow" / "scripts" / "gitflow.py"
 
@@ -834,6 +846,9 @@ def main() -> int:
         print(note)
         print()
     if (note := bugs_line(meta, root)):
+        print(note)
+        print()
+    if (note := levels_line(meta)):
         print(note)
         print()
     if (note := jobs_line(meta, root)):

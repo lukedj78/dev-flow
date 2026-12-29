@@ -578,6 +578,14 @@ class Bugs(unittest.TestCase):
             self.assertIn("LINEAR_API_KEY", linear)
 
 
+class WorkLevels(unittest.TestCase):
+    def test_named_until_the_user_answers(self) -> None:
+        self.assertIsNone(ss.levels_line({"phase": "scaffolded"}))
+        for config in ({}, {"work_levels": {"agents": {}, "assumed": "nobody there"}}):
+            self.assertIn("Ask once", ss.levels_line({"phase": "module_added", "stack_config": config}))
+        self.assertIsNone(ss.levels_line({"phase": "module_added", "stack_config": {"work_levels": {"agents": {}, "user_said": "così"}}}))
+
+
 class BugJobs(unittest.TestCase):
     """The automatic triage and fixes are asked by the orchestrator, not remembered by the user."""
 

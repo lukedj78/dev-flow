@@ -9,6 +9,11 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added
+- **Three levels of work instead of model names.** The skills say `light`, `standard` or `deep` (`dev-flow/references/levels.md`); each project says once which model and effort serve each, for every coding agent it uses, and who gives the second opinions (`dev-flow/scripts/levels.py`, `meta.json#stack_config.work_levels`). With no answer nothing changes and nothing is blocked. The reference says how Claude Code, Codex, Copilot, Cursor, Gemini and OpenCode are told, and what happens where one cannot be.
+  - Every outcome of `bug-triage`, `bug-fix`, `release-testing` and the light security review takes `--by level:agent/model/effort`; `triage.py compare` puts triages, second opinions, fixes and readings side by side.
+  - `jobs.py show` prints the level of each automatic job, with the model and effort chosen for it.
+
 ### Changed — `design-md-to-app` is split: steps in the main file, one file per library
 
 - `SKILL.md` goes from 1,416 lines to about 490 and holds the steps. What a step needs is in a reference opened at that

@@ -100,6 +100,9 @@ EMAIL = re.compile(r"[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+
                    r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.I)
 TRIED = re.compile(r"([\w./+-]+):(broken|works)")
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
+# who did the work: level:agent/model/effort, `unknown` for what the agent cannot tell, and the tokens when they are known
+BY = re.compile(r"(light|standard|deep):([\w.-]+)/([\w.:/@#+\[\]=-]+)/([\w-]+)(?:,tokens=(\d+))?")
+BY_FORM = "level:agent/model/effort, e.g. deep:codex/<model>/high, or deep:codex/unknown/unknown,tokens=48000 (dev-flow/references/levels.md)"
 
 
 class Refused(Exception):
@@ -790,7 +793,8 @@ def label(t: Tracker, n, kind: str | None, area: str | None, new_area: bool = Fa
 def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, text: str, priority: str | None = None,
           user_said: str | None = None, needs_person: str | None = None, second: str | None = None,
           kind: str | None = None, area: str | None = None, new_area: bool = False,
-          second_priority: str | None = None) -> str:
+          second_priority: str | None = None, first: str | None = None, by: str | None = None,
+          second_by: str | None = None) -> str:
     place = where if isinstance(where, dict) else {"where": where}
     i = t.issue(n)
     have = t.severity_of(i)
@@ -804,6 +808,8 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
     if severity in SERIOUS and not (second or needs_person or user_said):
         raise Refused(f"{severity} needs a second agent: one that has not seen your answer reads {ref(n)} and gives "
                       "its own severity; pass it with --second")
+    if first and not (second and first > severity):
+        raise Refused("--first is the severity you gave before the second agent's stood: with --second, and milder than --severity")
     if second and second < severity:  # "S1" < "S2": a smaller number is worse
         raise Refused(f"the second agent says {second}: the worse of the two stands, so --severity {second}")
     if second_priority and second_priority < (priority or PRIORITY[severity]) and not user_said:
@@ -827,8 +833,9 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
         (t.api or gh_api)("GET", f"repos/{t.code}/commits/{place['fixed_by']}")   # a wrong one would wait for ever
         line += f"\n\n✓ {place['fixed_by']} → {place['release']}"
     state = {"kind": "severity", "severity": severity, "priority": p, "evidence": evidence, **place,
-             "decide": needs_person if waits else None, "second": second}
-    t.say(n, state, f"{line}\n\n" + (f"**?** {needs_person}\n\n" if state["decide"] else "") + text)
+             "decide": needs_person if waits else None, "second": second, **({"first": first} if first else {})}
+    t.say(n, *signed(state, f"{line}\n\n" + (f"**?** {needs_person}\n\n" if state["decide"] else "") + text, by=by,
+                     second_by=second_by))
     add += [t.bug_label(), t.severity_label(severity)]
     add.append(t.ensure(CONFIRM, "d93f0b") if waits else t.ensure(t.priority_label(p), "d93f0b"))
     t.add(n, add)
@@ -889,14 +896,29 @@ def info(t: Tracker, n: int, text: str, outside: bool = False) -> str:
     return f"{ref(n)} waits for the reporter" + (": the report asks the user to carry the question" if outside else "")
 
 
-def duplicate(t: Tracker, n: int, of: int, text: str, second_agrees: bool = False, adds: str | None = None) -> str:
+def by(text: str) -> str:
+    """The value of --by. Read back by `compare`, so a form nobody can read is refused here."""
+    if not BY.fullmatch(text):
+        raise argparse.ArgumentTypeError(f"{text!r} is not {BY_FORM}")
+    return text
+
+
+def signed(state: dict, text: str, **who: str | None) -> tuple[dict, str]:
+    """The comment with who did the work, for the machine and for people. Nothing is added when nobody said it."""
+    who = {k: v for k, v in who.items() if v}
+    words = {"by": "", "second_by": "second agent "}
+    return {**state, **who}, text + (f"\n\n_{' · '.join(words[k] + v for k, v in who.items())}_" if who else "")
+
+
+def duplicate(t: Tracker, n: int, of: int, text: str, second_agrees: bool = False, adds: str | None = None,
+              by: str | None = None, second_by: str | None = None) -> str:
     if n == of:
         raise Refused("an issue is not a duplicate of itself")
     i = t.issue(n)
     if t.any_issue(of)["state"] != "open":
         raise Refused(f"{ref(of)} is not an open issue. Its fix is merged and not out yet: `apply` with --fixed-by, --release "
                       "and --tell. It came back: triage it, and cite the old one")
-    t.say(n, {"kind": "duplicate", "of": of}, f"{ref(of)}\n\n{text}")
+    t.say(n, *signed({"kind": "duplicate", "of": of}, f"{ref(of)}\n\n{text}", by=by, second_by=second_by))
     t.add(n, [t.ensure("duplicate", "cfd3d7")])
     t.drop(n, i, [INFO, BUSY, QUEUED])
     if not second_agrees:
@@ -1308,6 +1330,69 @@ def private_report(t: Tracker, hours: int = 24, now: datetime | None = None) -> 
     return f"# Security, private\n\n{got}\n\n# Bugs\n\n" if got not in ("", "Nothing to triage.") else ""
 
 
+def compare(t: Tracker, days: int = 30, now: datetime | None = None) -> str:
+    """What each level, agent and model did, and how it went, from the records on the issues and on the fixes' pull requests.
+    It counts; whether one is better is for who reads the numbers, and a handful of bugs says nothing."""
+    from collections import Counter, defaultdict
+    now = now or datetime.now(timezone.utc)
+    since = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows: dict = defaultdict(Counter)
+
+    def add(work: str, who: str | None, **went: bool) -> tuple:
+        m = BY.fullmatch(who or "")
+        at = (work, *(m.groups()[:4] if m else ("not recorded", "", "", "")))
+        rows[at]["n"] += 1
+        rows[at].update({k: 1 for k, v in went.items() if v})
+        if m and m.group(5):
+            rows[at].update(tokens=int(m.group(5)), told=1)
+        return at
+
+    for i in t.open_issues() + t.closed_issues(since):
+        fixer = None
+        for c, s in t.own_comments(i["number"]):
+            kind = s.get("kind")
+            if kind == "reopened" and fixer:
+                rows[fixer]["reopened"] += 1
+                fixer = None
+            if c["created_at"] < since:
+                continue
+            if kind in ("severity", "duplicate"):
+                worse = s.get("first") not in (None, s.get("severity"))
+                add("triage", s.get("by"), corrected=worse)
+                if s.get("second") or s.get("second_by"):
+                    add("second opinion", s.get("second_by"), corrections=worse)
+            elif kind == "claim":
+                fixer = add("fix", s.get("by"))
+    for m in readings(t, since):
+        add("reading of a fix", m.get("by"), refused=m.get("verdict") == "no")
+    words = {"corrected": "made worse by the second agent", "corrections": "found worse than the first", "reopened": "reopened",
+             "refused": "sent back"}
+    out = []
+    for (work, level, agent, model, effort), n in sorted(rows.items()):
+        went = [f"{n[k]} {w}" for k, w in words.items() if n[k]]
+        cost = [f"{n['tokens'] // n['told']} tokens each ({n['told']} of {n['n']} said it)"] if n["told"] else []
+        out.append(f"{work}\t{level}\t{'/'.join(x for x in (agent, model, effort) if x) or '-'}\t{n['n']}\t{', '.join(went + cost) or '-'}")
+    return f"work\tlevel\twho\tdone\thow it went, last {days} days\n" + "\n".join(out) if out else "nothing recorded yet"
+
+
+FIXED = re.compile(r"\A<!-- bug-fix (\{.*?\}) -->")
+
+
+def readings(t: Tracker, since: str) -> list:
+    """The verdicts on the fixes' pull requests, always on GitHub whatever the tracker is."""
+    api, out = t.api if type(t) is Tracker and t.api else gh_api, []
+    for p in api("GET", f"repos/{t.code}/pulls?state=all&sort=updated&direction=desc&per_page=100"):
+        if p["updated_at"] < since or not p["head"]["ref"].startswith(("fix/", "hotfix/")):
+            continue
+        for c in api("GET", f"repos/{t.code}/issues/{p['number']}/comments?per_page=100"):
+            m = FIXED.match(c["body"] or "")
+            if m and (c.get("author_association") in TRUSTED or (c.get("user") or {}).get("type") == "Bot"):
+                mark = json.loads(m.group(1))
+                if mark.get("kind") == "review" and c["created_at"] >= since:
+                    out.append(mark)
+    return out
+
+
 REVIEW = "night-security"
 # what an agent decides after reading an issue. With nobody there guard.py carries it out, on that issue only
 DECIDES = ("apply", "label", "info", "duplicate", "other", "answer", "hold", "confirm")
@@ -1354,6 +1439,11 @@ def review_lines(t: Tracker, root: Path, hours: int = 24, now: datetime | None =
     return f"Security review: {seen[0][2]}, up to {seen[0][1]}{before}. What it found is among the issues.\n\n"
 
 
+def unsigned(a: argparse.Namespace) -> str:
+    """The work is done and stays; the note is for the next one."""
+    return "" if a.by else f"\nnot recorded who did it: next time --by {BY_FORM}"
+
+
 def meta_of(root: Path) -> dict:
     path = root / ".workflow" / "meta.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -1393,6 +1483,7 @@ def main(argv=None) -> int:
     c.add_argument("--evidence", required=True, choices=EVIDENCE)
     c.add_argument("--second", choices=list(PRIORITY), help="the severity a second agent gave without seeing yours")
     c.add_argument("--second-priority", choices=list(PRIORITY.values()), help="the priority it gave: needed to lower an S1 or S2")
+    c.add_argument("--first", choices=list(PRIORITY), help="the severity you gave, when the second agent's was worse and stands")
     c.add_argument("--needs-person", metavar="QUESTION", help="what only a person can decide, whatever the severity")
     c.add_argument("--where", choices=("production", "unreleased"), help="without git-flow")
     c.add_argument("--published", metavar="TAG:broken|works", help="git-flow: the last release, or `none`")
@@ -1410,6 +1501,10 @@ def main(argv=None) -> int:
     c.add_argument("--text-file", required=True)
     c.add_argument("--second-agrees", action="store_true", help="a second agent, on its own, found the same cause")
     c.add_argument("--adds-file", help="what this report has and the original lacks: another way in, a version, a step")
+    for name in ("apply", "duplicate"):
+        sub.choices[name].add_argument("--by", type=by, metavar="LEVEL:AGENT/MODEL/EFFORT", help="who triaged it: " + BY_FORM)
+        sub.choices[name].add_argument("--second-by", type=by, metavar="LEVEL:AGENT/MODEL/EFFORT", help="who gave the second opinion")
+    cmd("compare", False).add_argument("--days", type=int, default=30)
     cmd("tidy", False)
     c = cmd("other")
     c.add_argument("--label", required=True)
@@ -1554,12 +1649,14 @@ def main(argv=None) -> int:
                                   f"the queue with `other {a.number} --label <invalid, or the label this repository uses>`")
             print(apply(t, a.number, a.severity, a.evidence, place, text_of(a.text_file), a.priority,
                         said(a.user_said), a.needs_person, a.second, a.kind, a.area, a.new_area,
-                        a.second_priority))
+                        a.second_priority, a.first, a.by, a.second_by) + unsigned(a))
         elif a.cmd == "info":
             print(info(t, a.number, text_of(a.text_file), a.outside))
         elif a.cmd == "duplicate":
             print(duplicate(t, a.number, a.of, text_of(a.text_file), a.second_agrees,
-                            text_of(a.adds_file) if a.adds_file else None))
+                            text_of(a.adds_file) if a.adds_file else None, a.by, a.second_by) + unsigned(a))
+        elif a.cmd == "compare":
+            print(compare(t, a.days))
         elif a.cmd == "tidy":
             flow = flow_of(a.root)
             gone = [f"{ref(n)}: a run began it and stopped, back in the queue" for x in both for n in stop(x, dead_only=True)]
