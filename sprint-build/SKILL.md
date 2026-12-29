@@ -57,8 +57,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
    The requirements were settled when it was planned: do not touch `PRD.md` or `tasks.md` here. If the work needs that, it is a question (`stop`).
 4. **Try every criterion** on the running app (`app-verification`), or with its command, and keep the output or the picture. One that
    fails is unfinished work. One only a person can judge is named as such, never claimed.
-5. **Pull request**, with `Closes #N`, one issue only: what a user gets, the plan, each criterion with how it went, what needs an eye. The board:
-   In Review (`scrum/references/flow.md`). After the last push, `app-security`'s read (`change_review.py start`).
+5. **Pull request**, with `Closes #N`, one issue only: what a user gets, the plan, each criterion with how it went, what needs an eye. Then the board:
+   `scrum/scripts/flow.py <root> check --apply` turns `status: in progress`, which `claim` put on, into `status: in review`. After the last push, `app-security`'s read (`change_review.py start`).
 6. **Second agent**: a new one, by `references/review.md`, given the numbers of the issue and the pull request and **not your explanation**. It records
    `review P --sha <commit> --verdict ok|no|rules --text-file F`. After a `no`: correct, push, a new reading. **Two corrections at most**;
    the script says when to stop. After `rules`, `stop N` with the question.

@@ -310,6 +310,9 @@ def review(board: flow.Board, p: int, sha: str, verdict: str, text: str, by: str
     title = {"ok": "Second agent: yes", "no": "Second agent: to correct", "rules": "Second agent: a rule of the product changes"}[verdict]
     say(board, p, {"kind": "review", "sha": pr["head"]["sha"], "verdict": verdict, **({"by": by} if by else {})},
         f"**{title}**\n\n{text.strip()}" + (f"\n\n_{by}_" if by else ""))
+    issue = board.call("GET", f"/issues/{n}")
+    if not pr.get("draft") and board.state(issue) == "in_progress":
+        board.move(issue, "in_review")   # whoever opened it may have forgotten the board
     if verdict == "ok":
         return "ok: `ready` says what is left"
     if verdict == "rules":

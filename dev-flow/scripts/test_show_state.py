@@ -556,6 +556,20 @@ class Security(unittest.TestCase):
             self.assertIsNone(ss.security_line({"phase": "deployed"}, root))
 
 
+class Board(unittest.TestCase):
+    def test_a_project_whose_agents_are_not_told_to_move_the_issues(self) -> None:
+        on = {"tracker": {"provider": "github", "project": {"repo": "o/r"}}}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertIsNone(ss.board_line({}, root))
+            self.assertIsNone(ss.board_line({"tracker": {"provider": "github"}}, root))
+            self.assertIn("flow.py <root> install", ss.board_line(on, root))
+            (root / "AGENTS.md").write_text("# Rules")
+            self.assertIn("flow.py <root> install", ss.board_line(on, root))
+            (root / "AGENTS.md").write_text("<!-- BEGIN:scrum-flow -->")
+            self.assertIsNone(ss.board_line(on, root))
+
+
 class Bugs(unittest.TestCase):
     """The orchestrator names the bug queue, and says whether fixes merge without the user."""
 

@@ -393,6 +393,18 @@ def security_line(meta: dict, root: Path) -> str | None:
             "in a small pull request")
 
 
+def board_line(meta: dict, root: Path) -> str | None:
+    """A project on a tracker whose AGENTS.md does not say who moves the issues: an agent without `scrum` leaves the board still."""
+    tracker = meta.get("tracker")
+    if not isinstance(tracker, dict) or not tracker.get("project"):
+        return None
+    path = root / "AGENTS.md"
+    if path.is_file() and "<!-- BEGIN:scrum-flow -->" in path.read_text(encoding="utf-8", errors="replace"):
+        return None
+    return ("Board: AGENTS.md does not say that whoever does the work moves its issue, so a feature in progress may not show it — "
+            "scrum/scripts/flow.py <root> install, in a small pull request")
+
+
 def levels_line(meta: dict) -> str | None:
     """From `module_added` on, until the user has said which models serve the three levels. Never a block."""
     phase = routing_phase(meta.get("phase"))
@@ -840,6 +852,9 @@ def main() -> int:
         print(note)
         print()
     if (note := test_book_line(meta, root)):
+        print(note)
+        print()
+    if (note := board_line(meta, root)):
         print(note)
         print()
     if (note := security_line(meta, root)):

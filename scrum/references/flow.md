@@ -19,6 +19,9 @@ tracker; each adapter (`linear.md`, `jira.md`, `github.md`) has its own way to m
 | Waiting on something | unchanged, plus the `blocked` label | a comment, `Waits for: …` (§Blocked). The label goes when it arrives |
 | Descoped | Backlog | the reason in a comment (`prd-from-idea/references/scope-check.md`), never deleted |
 
+**The first row holds however the work began**: from the sprint, or because the user asked for a feature in the chat. A label put on together
+with the pull request has told nobody anything (seen 2026-12-29: five seconds after the last code commit).
+
 Three rules keep it safe with other hands on the same board:
 
 - **Read the state, then move.** Someone, or an integration, may have been there first: then there is nothing to do.

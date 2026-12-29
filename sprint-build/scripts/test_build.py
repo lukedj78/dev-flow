@@ -279,6 +279,14 @@ class Finished(Case):
         self.hub.file(build.DOOR, {"mode": "on"})
         self.assertIn("The door judges", self.run_it("ready", 40)[1])
 
+    def test_the_label_follows_the_work(self):
+        self.assertIn("status: in progress", self.labels(2))
+        self.read(40, "no")
+        self.assertIn("status: in review", self.labels(2))
+        self.assertNotIn("status: in progress", self.labels(2))
+        self.run_it("stop", 2, "--waits-for", "x")
+        self.assertEqual({x for x in self.labels(2) if x.startswith("status")}, set())
+
     def test_everything_that_is_missing(self):
         self.read(40, "ok")
         ok = {"name": "ci", "status": "completed", "conclusion": "success"}

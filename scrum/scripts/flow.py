@@ -304,13 +304,17 @@ def close_sprint(board: Board, number: int, to: int | None) -> str:
 def rules(provider: str) -> str:
     name = {"github": "GitHub", "linear": "Linear", "jira": "Jira"}[provider]
     ref = "`Closes #<n>` in the description" if provider == "github" else "the issue's key in the branch name and in the title"
+    shown = {"in_progress": "", "in_review": ""}
+    if provider == "github":
+        shown = {k: f" (the label `{label}`)" for k, (label, _) in LABELS.items()}
     return f"""<!-- BEGIN:scrum-flow -->
 ## Issues on {name}: whoever does the work moves them
 
 The board says what is happening now. Move the issue in the same step as the work, without being asked:
 
-- **Before the first change**: In Progress. Already in progress by someone else: take another.
-- **Pull request opened**: In Review, with {ref}. A part of the work: `Refs` instead.
+- **Before the first change**, a new feature as much as a bug: In Progress{shown["in_progress"]}. It is the first step, not one to
+  catch up on with the pull request: the user looks there to see who is on what. Already in progress by someone else: take another.
+- **Pull request opened**: In Review{shown["in_review"]}, with {ref}. A part of the work: `Refs` instead.
 - **Merged** into the branch the work goes to: Done. Closing words alone do not always do it: check.
 - **Stopped or dropped**: back to Todo, with a comment that says what is left.
 - **Blocked**: the `blocked` label and a comment, `Waits for: <the issue, or the thing and by when>`.
