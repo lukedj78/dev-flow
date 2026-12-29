@@ -154,7 +154,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 179,
+      "skill_md_lines": 180,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -441,16 +441,24 @@
       "description": "Govern third-party source from a shadcn-format registry — `shadcn add @ns/item`, a registry-item URL, `eve add @ns/…` — with an allowlist, a static review of the item and its dependencies, a hashed snapshot installed instead of the live URL, a PreToolUse hook that refuses installs around it, and a `...",
       "skill_file": "registry-intake/SKILL.md",
       "references": [
-        "contracts.md"
+        "contracts.md",
+        "hooks-history.md",
+        "hooks.md",
+        "mcp-servers.md",
+        "sweep.md",
+        "third-party-skills.md",
+        "trust-levels.md",
+        "why.md"
       ],
       "scripts": [
         "meta_io.py",
         "registry_intake.py",
         "skill_scan.py",
         "test_registry_intake.py",
+        "test_skill_layout.py",
         "test_skill_scan.py"
       ],
-      "skill_md_lines": 917,
+      "skill_md_lines": 226,
       "bundle": "dist/registry-intake.skill"
     },
     {
