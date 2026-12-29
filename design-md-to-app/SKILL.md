@@ -192,10 +192,12 @@ first) and `references/fonts.md`.
 Read the relevant mapping reference and follow it:
 
 - Any conversational surface or rendered markdown → `references/chat-and-typeset.md` (shadcn chat components + typeset + streamdown, the standard — never hand-roll chat or render model markdown as plain text).
-- shadcn (its §Focus too: the default ring is rarely the design's) → `references/shadcn-mapping.md`, **starting from §Scaffolding with shadcn**: the monorepo flow
+- shadcn → `references/shadcn-mapping.md`, **starting from §Scaffolding with shadcn**: the monorepo flow
   (`packages/ui`), preset or DESIGN.md-first (mutually exclusive), the style to pick and state **before** writing code
   (it sets density, control heights and the icon library), `add --all` plus `trace code-block`, and the CLI parameters.
-  `--base` is never overridden by the DESIGN.md: if `stack.ui_base` is unset, ask.
+  `--base` is never overridden by the DESIGN.md: if `stack.ui_base` is unset, ask. **After the tokens, align the
+  primitives once, in their own files**, with §Elevation, control heights, dark bands and focus: every control the same
+  height, its text at the DESIGN.md level it should have, a 44px hit area on checkbox and switch too, the design's focus.
 - Base UI → `references/base-ui-mapping.md`
 - MUI → `references/mui-mapping.md`
 - Coss/UI → `references/coss-mapping.md`
@@ -284,7 +286,7 @@ Step 4.5c pins the verbatim-Figma rule for content the **source actually shows**
 - Empty states and loading states on any route.
 - Invented animations / hover effects when DESIGN.md is silent on motion.
 
-Illustrations only when the DESIGN.md admits them: `references/illustrations.md`. The rules are explicitly subordinate to Steps 4.5b and 4.5c — when Figma shows a value, Figma wins. Anti-slop fallbacks fire **only** where the source is silent.
+Illustrations only if the DESIGN.md admits them: `references/illustrations.md`. The rules are explicitly subordinate to Steps 4.5b and 4.5c — when Figma shows a value, Figma wins. Anti-slop fallbacks fire **only** where the source is silent.
 
 When you apply a fallback, log it to `_design-md-mapping.json` under `fallbacks_applied` so the reviewer can audit every opinionated default in one place.
 
@@ -458,7 +460,6 @@ recorded with its quote under `modes_skipped`. When deriving the other mode, sur
 The question to ask, the pairs per family and what to record: `references/fonts.md`.
 
 ## Notes on faithful translation
-
 - **Token references** (`{colors.primary}`) must be resolved to literal values at write time. The theme files should hold concrete values — re-resolving at runtime is out of scope.
 - **Variants** in the `components` block (e.g. `button-primary`, `button-primary-hover`) are sibling keys in the spec, not nested. Group them per component when generating override code.
 - **Missing tokens** are normal. The spec allows omitting sections. Don't fabricate; fall back to library defaults and note it in `_design-md-mapping.json` under `fallbacks`.
@@ -466,7 +467,6 @@ The question to ask, the pairs per family and what to record: `references/fonts.
 - The markdown body is **prose, not config**. It's the source for `STYLE_NOTES.md` and for inferring qualitative rules. Never try to parse it like YAML.
 
 ## Things to avoid
-
 - Don't pick the library for the user without asking.
 - Don't generate a 50-component showcase if the DESIGN.md only defines four — only render what's defined plus the absolute basics needed to verify the theme.
 - Don't run `npx create-next-app` non-interactively without confirming the directory and package manager with the user.
