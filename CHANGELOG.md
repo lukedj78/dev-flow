@@ -14,7 +14,7 @@ What a bump means here:
 - `SKILL.md` goes from 1,416 lines to about 490 and holds the steps. What a step needs is in a reference opened at that
   step, and each component library (shadcn, Base UI, MUI, Coss) has its own file, opened only when it is the one chosen.
   Moved, not rewritten: every line of the old file stands word for word in one of the new ones,
-  except nine lines with a pointer that had to change.
+  except eleven lines, for a pointer or the showcase section count.
 - `scripts/test_skill_layout.py` fails when a reference is missing or no line sends a reader to it.
 
 ### Fixed — skills that contradicted themselves or each other
