@@ -5,6 +5,7 @@
     gate              is this pull request allowed into this base? (CI, required check)
     pre-push          git hook: refuse a push to a long-lived branch
     hook              Claude Code PreToolUse hook: refuse the shortcuts before they run
+    session           Claude Code SessionStart hook: say so when this clone does not have `pre-push` on
     audit             what the gate cannot see: untagged releases, missing back-merges, stale branches
     protect           print the GitHub rulesets; --apply sets the repository settings and creates or updates the
                       rulesets, and can be run again (an agent adds --agent, and only where the project's config
@@ -26,6 +27,7 @@ import argparse
 import base64
 import datetime as dt
 import json
+import os
 import re
 import shlex
 import shutil
@@ -60,7 +62,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 3
+VERSION = 4
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -306,6 +308,31 @@ def pre_push(lines: list[str], cfg: dict) -> list[str]:
         if protected(branch, cfg) and not creating and not (deleting and kind(branch, cfg) == "release"):
             no.append(f"{branch} changes only through a pull request. Push a topic branch instead.")
     return no
+
+
+def hook_off(root: Path) -> str | None:
+    """None when git runs our `pre-push` in this clone, else what to say. It reads the files and starts none of them: a project's own
+    hook can run its whole test suite."""
+    where = root / git("rev-parse", "--git-path", "hooks", cwd=root)   # as git resolves it: core.hooksPath, worktrees
+    ours = re.compile(r"^[^#\n]*gitflow\.py pre-push", re.M)
+
+    def runs(p: Path) -> bool:
+        return p.is_file() and os.access(p, os.X_OK)
+    first = where / "pre-push"
+    # husky points git at `.husky/_`, whose files start the one with the same name a folder above
+    real = where.parent / "pre-push" if where.name == "_" else first
+    if runs(first) and real.is_file() and ours.search(real.read_text(encoding="utf-8", errors="replace")):
+        return None
+    say = "git-flow: the `pre-push` hook is off in this clone, so git does not stop a push to a long-lived branch from here. "
+    if (root / ".husky/pre-push").is_file():
+        return say + "This project uses husky: installing its dependencies turns it on."
+    if not (root / ".githooks/pre-push").is_file():
+        return say + "Its file, .githooks/pre-push, is missing: bring it back from git, or run git-flow's setup again."
+    if not runs(root / ".githooks/pre-push"):
+        return say + "Its file cannot be run: chmod +x .githooks/pre-push, then git config core.hooksPath .githooks"
+    say += "To turn it on: git config core.hooksPath .githooks"
+    others = sorted(p.name for p in where.glob("*") if p.suffix != ".sample" and runs(p)) if where.resolve() != (root / ".githooks").resolve() else []
+    return say + (f". First look at the hooks that would stop running: {', '.join(others)}" if others else "")
 
 
 ENFORCEMENT = re.compile(r"(^|/)(\.github/(git-flow/|workflows/git-flow\.yml|CODEOWNERS)|CODEOWNERS$|"
@@ -1019,11 +1046,15 @@ def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
         notes.append(f"{REVIEW}: from the merge on, `ready` wants the light security review's answer on every pull request. Tell the "
                      "user: it reads the ones that touch access, personal data or payments, in about a minute")
 
-    entries = data.setdefault("hooks", {}).setdefault("PreToolUse", [])
-    if not any("gitflow.py" in h.get("command", "") for e in entries for h in e.get("hooks", [])):
-        entries.append({"matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit", "hooks": [{
-            "type": "command", "command": f'python3 -I "$CLAUDE_PROJECT_DIR/{SCRIPT}" hook', "timeout": 10,
-            "onFailure": "block"}]})
+    added = False
+    for event, matcher, cmd, more in (("PreToolUse", "Bash|Write|Edit|MultiEdit|NotebookEdit", "hook", {"onFailure": "block"}),
+                                      ("SessionStart", "startup|resume|clear", "session", {})):
+        entries = data.setdefault("hooks", {}).setdefault(event, [])
+        if not any("gitflow.py" in h.get("command", "") for e in entries for h in e.get("hooks", [])):
+            entries.append({"matcher": matcher, "hooks": [{
+                "type": "command", "command": f'python3 -I "$CLAUDE_PROJECT_DIR/{SCRIPT}" {cmd}', "timeout": 10, **more}]})
+            added = True
+    if added:
         settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
     husky = (root / ".husky").is_dir()
@@ -1096,7 +1127,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--head", required=True)
     g.add_argument("--head-ref")
     g.add_argument("--same-repo", choices=["true", "false"], default="true")
-    for name in ("pre-push", "hook", "audit"):
+    for name in ("pre-push", "hook", "session", "audit"):
         sub.add_parser(name).add_argument("rest", nargs="*")
     sub.add_parser("enforceable").add_argument("--repo", required=True, help="owner/name")
     g = sub.add_parser("release-page")
@@ -1148,6 +1179,13 @@ def main(argv: list[str] | None = None) -> int:
             if no:
                 print("git-flow: " + " ".join(no), file=sys.stderr)
             return 2 if no else 0
+        if a.cmd == "session":
+            # a job on GitHub has a throwaway clone and nobody to tell
+            off = None if os.environ.get("GITHUB_ACTIONS") == "true" else hook_off(root)
+            if off:
+                print(json.dumps({"systemMessage": off, "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext":
+                      off + "\nTell the user in one line, once."}}))
+            return 0
         if a.cmd == "audit":
             return report(audit(cfg), "releases tagged, back-merges done, no stale branch")
         if a.cmd == "release-page":

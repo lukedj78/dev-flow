@@ -811,7 +811,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (3, "82f455af30d2df9d"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (4, "7c19fd3be48c3766"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
@@ -847,6 +847,69 @@ class Setup(Repo):
             self.g("push", "origin", "main")
         self.assertIn("only through a pull request", str(e.exception))
         self.g("push", "-q", "origin", "HEAD:refs/heads/chore/setup")
+
+    def session(self, **env: str) -> str:
+        r = subprocess.run([sys.executable, "-I", str(self.r / gf.SCRIPT), "session"], input="{}", capture_output=True, text=True,
+                           cwd=self.r, env={**{k: v for k, v in ENV.items() if k != "GITHUB_ACTIONS"}, **env})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if not r.stdout:
+            return ""
+        out = json.loads(r.stdout)
+        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "SessionStart")
+        self.assertIn(out["systemMessage"], out["hookSpecificOutput"]["additionalContext"])
+        return out["systemMessage"]
+
+    def test_a_session_says_when_the_git_hook_is_off(self) -> None:
+        self.run_setup()
+        command = json.loads((self.r / ".claude/settings.json").read_text())["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        self.assertTrue(command.endswith("gitflow.py\" session"))
+        self.assertTrue(self.session().endswith("To turn it on: git config core.hooksPath .githooks"))
+        self.assertEqual(self.session(GITHUB_ACTIONS="true"), "")
+        own = self.r / ".git/hooks/pre-commit"
+        own.parent.mkdir(exist_ok=True)
+        own.write_text("#!/bin/sh\n")
+        own.chmod(0o755)
+        self.assertIn("would stop running: pre-commit", self.session())
+        self.g("config", "core.hooksPath", ".githooks")
+        self.assertEqual(self.session(), "")
+        self.g("add", "-A")
+        self.g("commit", "-q", "-m", "setup")
+        self.g("worktree", "add", "-q", str(self.r.parent / "second"), "-b", "chore/x")
+        self.assertIsNone(gf.hook_off(self.r.parent / "second"))
+        hook = self.r / ".githooks/pre-push"
+        text = hook.read_text()
+        hook.write_text(text.replace("python3", "# python3"))
+        self.assertIn("is off", self.session())
+        hook.write_text(text)
+        hook.chmod(0o644)
+        self.assertIn("chmod +x", self.session())
+        hook.unlink()
+        self.assertIn("is missing", self.session())
+
+    def test_with_husky_both_files_count(self) -> None:
+        (self.r / ".husky").mkdir()
+        self.run_setup()
+        self.assertIn("installing its dependencies", self.session())
+        self.g("config", "core.hooksPath", ".husky/_")
+        self.assertIn("is off", self.session())
+        (self.r / ".husky/_").mkdir()
+        (self.r / ".husky/_/pre-push").write_text('#!/usr/bin/env sh\n. "$(dirname "$0")/h"\n')
+        (self.r / ".husky/_/pre-push").chmod(0o755)
+        self.assertEqual(self.session(), "")
+        (self.r / ".husky/pre-push").write_text("pnpm test\n")
+        self.assertIn("is off", self.session())
+
+    def test_an_older_project_gets_the_notice_and_keeps_its_hooks(self) -> None:
+        self.run_setup()
+        settings = self.r / ".claude/settings.json"
+        data = json.loads(settings.read_text())
+        before = data["hooks"].pop("SessionStart")
+        data["hooks"]["SessionStart"] = [{"hooks": [{"type": "command", "command": "echo mine"}]}]
+        settings.write_text(json.dumps(data))
+        self.run_setup()
+        after = json.loads(settings.read_text())["hooks"]
+        self.assertEqual(after["SessionStart"], data["hooks"]["SessionStart"] + before)
+        self.assertEqual(after["PreToolUse"], data["hooks"]["PreToolUse"])
 
     def test_a_symlink_out_of_the_project_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as out:

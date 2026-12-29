@@ -10,6 +10,7 @@ Only GitHub's rules bind everyone. The local layers save time by refusing early;
 | **Publish** (same workflow, after a merge into `main` or `support/`) | nobody; does the last step | a forgotten tag, a tag on the wrong commit. It refuses what did not come from a release or hotfix pull request |
 | **Agent hook** (`.claude/settings.json`) | Claude Code sessions in the repository | the same things before they run, `--no-verify`, `--admin`, API calls and edits that change the rules |
 | **`pre-push`** | clones that enabled it | pushes to a long-lived branch |
+| **Session notice** (`gitflow.py session`, in `.claude/settings.json`) | nobody; tells the user and the agent | a clone where `pre-push` was never turned on, or was turned off, going unnoticed. Claude Code only, and silent on GitHub Actions. It turns nothing on by itself |
 
 ## Shortcuts considered
 

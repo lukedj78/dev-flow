@@ -107,7 +107,8 @@ applies the settings, which are free, and exits 3 because there are no rulesets 
    and every required check are green on the last commit. Missing, running or skipped is a no, for the user's hurry too. The
    agent hook refuses a merge that does not carry the commit `ready` checked.
 4. Enable the `pre-push` hook in every clone (`git config core.hooksPath .githooks`; husky does it by itself), the
-   user's included: give them the line.
+   user's included: give them the line. A new copy does not have it, and git says nothing: Claude Code says it at the start of
+   each session there (`gitflow.py session`), and other tools do not.
 5. Prove the gate runs: the throwaway pull request of step 7, on its own branch and commit, turns red. Close it.
 6. If the plan changes, run `enforceable` again and finish step 6.
 
@@ -136,7 +137,8 @@ have to remember it: `show_state.py` compares the two copies. Without dev-flow, 
    option: `config.json` keeps every choice already made, and `setup` names the ones that did nothing. Without
    `.workflow/meta.json` it still wants `--user-said` and `--protections`.
 2. **Tell the user what changes for them**, from the new keys `setup` prints and the diff of `AGENTS.md`: `merges` is who merges
-   ordinary work, `publish` is who tags a release. A new `.github/security-review.json` means that from the merge on agents
+   ordinary work, `publish` is who tags a release. A new `SessionStart` line in `.claude/settings.json` only
+   warns, when a copy of the project has the git hook off. A new `.github/security-review.json` means that from the merge on agents
    do not merge without the security review's answer (`app-security`). Run its `change_review.py setup --root <root>` in the same
    pull request: it adds the reader that can only read.
 3. Pull request to `develop`. After the merge run `verify`. A project already protected stays so; a setting that is new here
@@ -273,7 +275,7 @@ for the project, the user changes it through a reviewed pull request to `.github
 
 ## Contract
 
-Writes `.github/git-flow/`, `.github/workflows/git-flow.yml`, a `PreToolUse` hook in `.claude/settings.json`, a
+Writes `.github/git-flow/`, `.github/workflows/git-flow.yml`, a `PreToolUse` and a `SessionStart` hook in `.claude/settings.json`, a
 `pre-push` hook and a block in `AGENTS.md`. Reads `meta.json#stack_config.git_flow`, which only
 `dev-flow/scripts/git_flow.py` writes (`dev-flow/references/contracts.md`). Append a `history` entry with `update_meta.py`. Never changes `phase`. Works
 without `.workflow/`.
