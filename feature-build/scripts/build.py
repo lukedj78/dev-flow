@@ -34,6 +34,7 @@ try:
     import flow
     import meta_io
     from backlog import TOO_BIG, tag
+    from ready import can_write, has_criteria, waits_for
 except ImportError as e:
     sys.exit(f"feature-build works on the board of the `scrum` skill, not installed next to this one ({e})")
 
@@ -43,11 +44,6 @@ DOOR = ".github/door.json"
 AT_ONCE, ROUNDS = 1, 2   # one issue at a time; two corrections after the first reading
 LATE = (1, 2, 3, 5, 9)   # seconds between one look and the next at a list that GitHub updates late
 MARK = re.compile(r"\A<!-- feature-build (\{.*?\}) -->")
-SECTION = r"^#+[ \t]*(?:%s)[^\n]*\n(.*?)(?=^#+[ \t]|\Z)"
-CRITERIA = re.compile(SECTION % "criteri di accettazione|acceptance criteria", re.I | re.M | re.S)
-ACCEPTANCE = re.compile(r"^\s*[-*]\s*(?:acceptance|accettazione):\s*\S", re.I | re.M)
-DEPENDS = re.compile(SECTION % "dipendenze|dependencies", re.I | re.M | re.S)
-BEFORE = re.compile(r"\b(?:prima|before)\s*:(.*?)(?=\b(?:dopo|after)\s*:|\Z)", re.I | re.S)
 BAD = ("failure", "timed_out", "cancelled", "action_required", "stale", "startup_failure")
 
 
@@ -74,23 +70,6 @@ def config(board: flow.Board) -> dict:
     if not isinstance(n, int) or isinstance(n, bool) or n < 1:
         raise Refused(f"{CONFIG}: at_once is a number from 1")
     return {"on": got.get("mode") == "on", "at_once": n}
-
-
-def can_write(board: flow.Board, said: dict) -> bool:
-    """Is this issue or comment by somebody who can write to the repository, or by its own workflow? `flow.ours` is not enough:
-    a member of the organization, or somebody invited only to read, passes it and has no write access."""
-    who = (said.get("user") or {}).get("login") or ""
-    if not flow.ours(said) or who == "github-actions[bot]":
-        return flow.ours(said)
-    known = board.__dict__.setdefault("writers", {})
-    if who not in known:
-        try:
-            known[who] = board.call("GET", f"/collaborators/{who}/permission")["permission"] in ("admin", "write")
-        except RuntimeError as e:
-            if "404" not in str(e):
-                raise   # not known is not a no: the command stops and says so
-            known[who] = False
-    return known[who]
 
 
 def records(board: flow.Board, n: int) -> list[tuple[dict, dict]]:
@@ -136,30 +115,6 @@ def at_work(board: flow.Board, also: dict | None = None) -> list[dict]:
                 seen.setdefault(i["number"], i)
     found = [held(board, i, records(board, n)) for n, i in seen.items()]
     return sorted((c for c in found if c), key=lambda c: c["id"])
-
-
-def has_criteria(body: str) -> bool:
-    m = CRITERIA.search(body)
-    return bool(m and re.search(r"^\s*[-*]\s*(?:\[[ xX]\]\s*)?\S", m.group(1), re.M) or ACCEPTANCE.search(body))
-
-
-def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> list[int]:
-    """The open issues this one comes after: GitHub's own `blocked by`, and what its Dependencies section names, by number or title.
-    By title only one the project wrote: anybody can open an issue with the title of another and hold it."""
-    n, body = issue["number"], (issue.get("body") or "").replace("\r\n", "\n")
-    try:
-        found = {x["number"] for x in board.pages(f"/issues/{n}/dependencies/blocked_by") if x["state"] == "open"}
-    except RuntimeError as e:
-        if "404" not in str(e):
-            raise
-        found = set()   # a GitHub without issue dependencies
-    section = DEPENDS.search(body)
-    before = BEFORE.search(section.group(1)) if section else None
-    if before:
-        text = before.group(1)
-        found |= {int(x) for x in re.findall(r"(?<![\w/])#(\d+)\b", text)} & set(open_ones)
-        found |= {k for k, i in open_ones.items() if len(i["title"]) > 8 and i["title"].lower() in text.lower() and can_write(board, i)}
-    return sorted(found - {n})
 
 
 def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict) -> str | None:

@@ -5,7 +5,7 @@ after puts the wrong work in the sprint. The rule is the user's (2026-12-28): **
 priorities, splits what is too big, and proposes the old ones to take out**.
 
 **When**: once per sprint, in the Sync that plans it, after the last one is closed and before anything is assigned. Not
-at every Sync, and never in the morning run, which only counts.
+at every Sync, and never in the morning run, which only counts, or writes what it would change in the proposal of the next sprint (`planning.md`).
 
 **Read**: GitHub, `scripts/backlog.py <root>` gives all the lists below. Linear and Jira: the query in the adapter's
 §Moving and closing. Read the PRD's current scope and `## Scope changes` too: priorities come from there.

@@ -21,17 +21,19 @@ It **changes the tracker, never the repository**: no commit, no branch, no `meta
 4. **A sprint past its last day**: the report first, then on GitHub `close-sprint --to` the next one **if it already
    exists**. On Jira it is only named: closing cannot be undone. Linear closes its own. The
    sprint's test book is not run here, nor its review and retrospective (`sprint-end.md`): the report says when they still have to be.
-5. The project's page (`project-page.md`), where this agent can publish it.
-6. The report.
+5. **The next sprint**, when `check` says `sprint_to_plan`: write the proposal (`planning.md`) and stop there. The sprint is made after the
+   user's yes, never here: `plan.py apply` refuses.
+6. The project's page (`project-page.md`), where this agent can publish it.
+7. The report.
 
 ## What it leaves for a Sync with the user
 
-New tasks to push, renamed tasks, a new sprint, the backlog, the sprint's review and retrospective, anything that asks: they need `meta.json` or an answer.
+New tasks to push, renamed tasks, the sprint after the user's yes, the changes to the backlog, the sprint's review and retrospective, anything that asks: they need `meta.json` or an answer.
 The report names them.
 
 ## The report
 
-The run's last message, in the project's language, and nothing when nothing happened. First what waits for the user, then what
+The run's last message, in the project's language, and nothing when nothing happened. First what waits for the user, a proposed sprint on top with its link, then what
 changed: at most ten lines, each with the issue's link. Something already in yesterday's report and still waiting is one
 count at the end, not a line again.
 

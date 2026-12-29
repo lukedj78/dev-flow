@@ -130,7 +130,7 @@ the user asks, even when everything is done.
 3. What is still open goes to the next sprint, in the same state. Create that sprint first if it is missing. The same
    issue carried over for the second time is named to the user: too big, blocked, or no longer wanted.
 4. Close it with the tracker's own step. **Jira's close cannot be undone**: do step 3 first and read the sprint again.
-5. Put the backlog in order (`backlog.md`), then plan the next one (`scrum-model.md` §Sprint planning).
+5. Put the backlog in order (`backlog.md`), then propose the next one and plan it after the user's yes (`planning.md`).
 6. The **review** and the **retrospective** (`sprint-end.md`), short, in the same message as the report. The next sprint has
    already started: it waits for no answer.
 
