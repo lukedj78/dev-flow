@@ -1336,7 +1336,7 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
         if not busy(i, now):
             rows["left"].append(("", name_of(t, i) + why + (" — a run began it and stopped" if BUSY in names_of(i) else "")
                                  + f" ({ago(i['created_at'] if i in q['new'] else i['updated_at'])})"))
-    rows["map"] = [] if isinstance(t, Vault) else clusters(t.open_issues() + closed)
+    rows["map"] = [] if isinstance(t, Vault) else clusters([i for i in t.open_issues() + closed if t.severity_of(i) or tag_of(i, "kind")])   # planned work has an area too
     # every issue that waits, for whom, and for how long: what nobody moves has to be seen
     heads = [("confirm", "To confirm: waits for you"), ("busy", "Being examined"), ("doing", "Being fixed"),
              ("paused", "Paused: goes on when a fix ends"), ("decided", f"Decided in the last {hours} hours"),

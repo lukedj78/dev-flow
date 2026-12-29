@@ -20,6 +20,9 @@ date in the PRD. It moves down when its reason is gone. Without such a reason le
 - **Propose it** instead when it touches P1 either way (what the version cannot ship without is the user's), or when a
   person wrote on the issue why it has that priority.
 - Bugs keep what `bug-triage` gave them.
+- **Area and risk**: `no_risk` names the planned work nobody has judged. Write the hints in `tasks.md`, then
+  `github_sync.py <root> --repo O/N --fill-labels` (Linear, Jira: the labels with the tracker's tools). An issue that has its own keeps
+  it: to change one, change the label too. The second agent reads the ones about to be planned (`scrum-model.md` §Risk).
 
 ## 2. Too big
 

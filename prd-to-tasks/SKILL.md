@@ -79,7 +79,9 @@ Use this exact format:
   - Acceptance: <bulleted criteria pulled from PRD>
   - Files likely touched: `<best-guess paths>`
   - Estimated: <2-8h>
-  - Priority: <P1|P2|P3>
+  - Priority: <P1|P2|P3> — <why, in a few words>
+  - Area: <one of meta.json#scrum.areas, or none>
+  - Risk: <low|medium|high> — <the worst it can do if built wrong>
 - [ ] **<Imperative title>** — …
 
 ### US-2: ...
@@ -101,7 +103,8 @@ Rules:
 - One `- [ ]` per concrete task. Sub-bullets under it are details, not separate tasks.
 - The `*(addressed by …)*` annotation marks tasks that are owned by another dev-flow skill — the user (or orchestrator) doesn't have to write code for these, just invoke the right skill. **Always tag scaffolding/setup tasks** with which skill owns them.
 - Order: **Setup first** (foundation), then epics in priority order from the PRD.
-- `Priority:` on every task — **P1** what the first release cannot ship without (Setup and the MVP's must-have stories), **P2** the rest of the MVP, **P3** what can slip past it. `scrum` turns it into the tracker's priority (on GitHub the `priority: Pn` label, the user's rule) and packs the sprints by it.
+- `Priority:` on every task — **P1** what the first release cannot ship without (Setup and the MVP's must-have stories), **P2** the rest of the MVP, **P3** what can slip past it. `scrum` turns it into the tracker's priority (on GitHub the `priority: Pn` label, the user's rule) and packs the sprints by it. The reason is part of it: *P1, nobody can book without it*. When nearly everything is P1 the order says nothing: ask of each one "would the release wait for this alone?".
+- `Area:` and `Risk:` on every task: the part of the app, and what happens if it is built wrong (`scrum/references/scrum-model.md` §Risk says which is which). A task for the whole app, setup for example, has `Area: none`. No list of areas yet: write it in `meta.json#scrum.areas` from the PRD's pages, in English, about ten. These hints are not requirements: changing one does not reopen the issue's text.
 - Don't enumerate `[ ]` checkboxes for sub-bullets — they're details, not actionable items.
 - **The `- [ ] **<Title>** — <body>` format (with the em-dash ` — ` separator) is load-bearing.** `scrum/scripts/task_key.py` parses each task line with `split(" — ")[0]` to derive the title it hashes for dedup (`meta.json#tracker.issue_map`). Do not swap the em-dash for a hyphen, colon, or any other separator — doing so breaks re-run idempotency in `scrum`.
 

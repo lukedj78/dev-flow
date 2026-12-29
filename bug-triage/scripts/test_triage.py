@@ -872,6 +872,7 @@ class Labels(Base):
         for kind, area in (("data", "cart"), ("function", "cart"), ("data", None)):
             self.apply(self.hub.add(labels=["bug"]), "S3", kind=kind, area=area, new_area=True)
         self.hub.issues[1].update(state="closed", closed_at="2026-12-10T00:00:00Z")
+        self.hub.add(labels=["area: cart", "risk: high", "type: page"])   # planned work
         out = tr.report(self.t, now=tr.when(NOW))
         self.assertIn("- kind: data 2 · function 1\n- area: cart 2", out)
 
