@@ -157,6 +157,7 @@ SKILLS=(
   scrum
   bug-triage
   bug-fix
+  sprint-build
   qa-testing
   compliance-audit
   app-security

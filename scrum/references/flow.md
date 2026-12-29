@@ -19,6 +19,9 @@ tracker; each adapter (`linear.md`, `jira.md`, `github.md`) has its own way to m
 | Waiting on something | unchanged, plus the `blocked` label | a comment, `Waits for: …` (§Blocked). The label goes when it arrives |
 | Descoped | Backlog | the reason in a comment (`prd-from-idea/references/scope-check.md`), never deleted |
 
+**The first row holds however the work began**: from the sprint, or because the user asked for a feature in the chat. A label put on together
+with the pull request has told nobody anything (seen 2026-12-29: five seconds after the last code commit).
+
 Three rules keep it safe with other hands on the same board:
 
 - **Read the state, then move.** Someone, or an integration, may have been there first: then there is nothing to do.
@@ -31,7 +34,7 @@ key in the branch (`feature/LUC-12-login`) **and** in the title (`LUC-12 Login`)
 Several issues in one pull request: only as `git-flow` §Several people allows, each with its own `Closes`. A part of the work: `Refs #12`, `Part of LUC-12`. `Closes` works by itself only when the pull request targets the
 default branch, so after a merge look, and close it if it is still open.
 
-Bugs: `bug-fix` makes these moves for the bug it holds.
+Bugs: `bug-fix` makes these moves for the bug it holds, and `sprint-build` for the issue it builds.
 
 ### Ready, and done
 
@@ -63,7 +66,10 @@ that differ with the tracker's tools, by the three rules above. The first time o
 `--apply` and read the list.
 
 `flow.py <root> install` writes the short version of these rules in the project's `AGENTS.md`, so that an agent working
-without this skill follows them too. Setup and Adopt run it; Sync runs it when the block is missing.
+without this skill follows them too. Setup and Adopt run it; Sync runs it when
+`install --check` exits 1, which means the block is missing or older. **The rule is written here and nowhere else**: a project only
+holds the copy, and one that started before a change gets it because `dev-flow/scripts/show_state.py` says so at the start of a session.
+Never edit the block by hand in a project.
 
 ## Blocked
 
