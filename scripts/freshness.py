@@ -77,7 +77,7 @@ EXEMPT = ("CHANGELOG.md", "AUDIT.md", "docs/superpowers/", "evals/compliance/bas
 
 # Reused from lint_skills.py check 21 so one file cannot be fresh for one checker and stale for the other.
 DATED_MARKER_RE = re.compile(
-    r"\b(verified|re-verified|checked|snapshot date|last pass|read|as of)\b:?\s*(?:on\s+)?"
+    r"\b(verified|re-verified|checked|snapshot date|last pass|read|re-swept|re-measured|re-counted|as of)\b:?\s*(?:on\s+)?"
     r"(20\d\d-\d\d(?:-\d\d)?)\b", re.I)
 
 # 🔴 A version in our prose almost never means "use this one".
@@ -98,11 +98,16 @@ PIN_WORDS = re.compile(
     r"|version floor|stay on|locked?)\b", re.I)
 
 
+READING = re.compile(r"\bverified\b[^.;`]{0,40}\bagainst[\s>*`]*$", re.I)
+
+
 def claim_kind(text: str, start: int, end: int, version: str) -> str:
     """`pin` (a version to use) or `reference` (a record, a fact, or somebody else's constraint)."""
     window = text[max(0, start - 90):min(len(text), end + 90)]
     if version.startswith(("^", "~")):
         return "reference"          # a range is a requirement or a floor, not a version we run
+    if READING.search(text[max(0, start - 60):start]):
+        return "reference"          # "re-verified the same day against `ai@7.0.87`": what was read, whatever follows
     if REFERENCE_WORDS.search(window) and not PIN_WORDS.search(window):
         return "reference"
     if PIN_WORDS.search(window):

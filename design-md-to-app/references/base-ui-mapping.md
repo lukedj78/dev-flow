@@ -12,7 +12,7 @@
 Base UI is the unstyled component library from the MUI team (formerly known as Base UI / MUI Base, relaunched as standalone in 2025). It ships **headless, accessible primitives** — you bring the styling, like Radix Primitives, but with a different API and a more focused component set.
 
 **When to pick Base UI over shadcn vs MUI**:
-- vs **shadcn**: similar philosophy (headless, you own the styles), but Base UI is a *real library* (installed as a dep) rather than copy-pasted source. You don't have to maintain CLI updates and `components.json`. Use Base UI when you want headless + library, with a slightly smaller surface (no `Calendar`, no `Drawer` out of the box yet).
+- vs **shadcn**: similar philosophy (headless, you own the styles), but Base UI is a *real library* (installed as a dep) rather than copy-pasted source. You don't have to maintain CLI updates and `components.json`. Use Base UI when you want headless + library, with a slightly smaller surface (no `Calendar` or date picker yet; `Drawer` ships).
 - vs **MUI**: Base UI has the same accessibility quality but **no** built-in look — the entire visual layer is yours. Use Base UI when you like MUI's a11y but want a *distinctive* visual identity that Material Design themes don't reach.
 
 Base UI components are styled either with **Tailwind CSS** (recommended for this skill set, mirrors shadcn approach) or with the styling solution of your choice (CSS Modules, emotion, vanilla).
@@ -106,15 +106,17 @@ Then `font-sans`, `font-display`, `font-mono` Tailwind classes are available. Lo
 Base UI components are split into "parts". A Dialog looks like this:
 
 ```tsx
-import * as Dialog from "@base-ui/react/dialog";
+import { Dialog } from "@base-ui/react/dialog";   // `import * as Dialog` does not type-check: no `Root` on it
 
 export function ConfirmDialog({ open, onClose, children }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={onClose}>
-      <Dialog.Backdrop className="fixed inset-0 bg-black/40 backdrop-blur-sm" />
-      <Dialog.Popup className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-xl">
-        {children}
-      </Dialog.Popup>
+      <Dialog.Portal>{/* required: without it Dialog.Popup throws "<Dialog.Portal> is missing" */}
+        <Dialog.Backdrop className="fixed inset-0 bg-black/40 backdrop-blur-sm" />
+        <Dialog.Popup className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-xl">
+          {children}
+        </Dialog.Popup>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }
@@ -122,14 +124,15 @@ export function ConfirmDialog({ open, onClose, children }: Props) {
 
 The skill should wrap commonly-used composites into `components/ui/*` files (`Button.tsx`, `Dialog.tsx`, `Popover.tsx`, etc.) so the rest of the app imports a single ergonomic primitive — same pattern as shadcn, but composed from Base UI primitives instead of generated source.
 
-## Component coverage (re-read 2026-10-22 against `@base-ui/react@1.9.0`)
+## Component coverage (re-read 2026-12-29 against `@base-ui/react@1.10.0`)
 
 > ⚠️ **The package was renamed.** `@base-ui-components/react` is frozen at `1.0.0-rc.0`
-> (2025-12-04, ~260k downloads a week); the live package is **`@base-ui/react`**, at `1.9.0`
-> (2026-10-09, ~10.8M a week). Anything installing the old name is installing a package that has
+> (2025-12-04, ~260k downloads a week); the live package is **`@base-ui/react`**, at `1.10.0`
+> (2026-12-18). Anything installing the old name is installing a package that has
 > not moved in eleven months. Read from the published tarball, not the docs site.
 >
-> It now exports **78 primitives**. Three things this file used to say are no longer true, and they
+> `1.10.0` adds two **previews**: `ListboxPreview` (`/listbox`) and `PasswordFieldPreview`
+> (`/password-field`). The `Preview` in the name is theirs: expect it to change. Three things this file used to say are no longer true, and they
 > change what to reach for:
 >
 > - **`drawer` ships natively** — so `vaul` is no longer needed for a drawer on a Base UI project;
@@ -143,23 +146,23 @@ Base UI ships these primitives. Map each DESIGN.md component to one:
 | DESIGN.md component | Base UI primitive | Notes |
 |---|---|---|
 | Button | `Button` (`@base-ui/react/button`) | Style with `cva` for variants; a raw `<button>` skips the primitive (golden rule 3) |
-| Toggle | `Switch.Root` / `Toggle.Root` | |
+| Toggle | `Switch.Root` + `Switch.Thumb` / `Toggle` | `Toggle` is a single component, no `.Root` |
 | Checkbox | `Checkbox.Root` | |
-| Radio | `RadioGroup.Root` + `RadioGroup.Item` | |
+| Radio | `RadioGroup` + `Radio.Root` + `Radio.Indicator` | two imports: `/radio-group` and `/radio` |
 | Select | `Select.Root` | |
-| Dialog / Modal | `Dialog.Root` + `Dialog.Backdrop` + `Dialog.Popup` | |
+| Dialog / Modal | `Dialog.Root` + `Dialog.Portal` + `Dialog.Backdrop` + `Dialog.Popup` | `Dialog.Portal` is required |
 | Popover | `Popover.Root` | |
 | Tooltip | `Tooltip.Root` | |
 | Tabs | `Tabs.Root` + `Tabs.List` + `Tabs.Tab` + `Tabs.Panel` | |
-| Accordion | `Accordion.Root` + `Accordion.Item` + `Accordion.Trigger` + `Accordion.Panel` | |
+| Accordion | `Accordion.Root` + `Accordion.Item` + `Accordion.Header` + `Accordion.Trigger` + `Accordion.Panel` | |
 | Slider | `Slider.Root` | |
 | Menu | `Menu.Root` / `ContextMenu.Root` | |
 | Number input | `NumberField.Root` | |
-| Form / field validation | `Form.Root` + `Form.Field` | optional Zod / RHF on top |
+| Form / field validation | `Form` + `Field.Root` + `Field.Label` + `Field.Control` + `Field.Error` | two imports: `/form` and `/field`; optional Zod / RHF on top |
 | Toast | `Toast` — shadcn's **first-party Toast for Base UI** (since 2026-07: actions, status types, promises, stacking, swipe-dismiss). `sonner` still works if you prefer it. | `pnpm dlx shadcn@latest add toast` |
-| Calendar / date picker | (still not in Base UI at `1.9.0`, 2026-10-22 — fall back to `react-day-picker`) | |
-| Toggle group | `ToggleGroup.Root` | |
-| Avatar | (compose with `<img>` + fallback — no primitive) | |
+| Calendar / date picker | (still not in Base UI at `1.10.0`, 2026-12-29 — fall back to `react-day-picker`) | |
+| Toggle group | `ToggleGroup` + `Toggle` | |
+| Avatar | `Avatar.Root` + `Avatar.Image` + `Avatar.Fallback` | |
 
 ## `/showcase` page expectations
 

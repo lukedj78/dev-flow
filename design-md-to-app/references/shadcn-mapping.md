@@ -1,5 +1,11 @@
 # DESIGN.md → shadcn/ui mapping
 
+> **`shadcn` CLI 4.24.1 (checked 2026-12-29 by running it).** `add`'s flags are unchanged, and every claim in
+> this file still holds. Two things are new: `4.24.0` added **`--base ui-sdk`** (shadcn's components on UI SDK
+> primitives, beside `base`, `radix` and `aria`), and `4.24.1` fixes import rewriting when the alias root is not
+> `src/`. **We do not offer the `ui-sdk` base yet**: UI SDK is still a beta (`library-choice.md`), and the
+> contract's `stack.ui_base` accepts only the other three.
+
 > **`shadcn` CLI 4.21.1 → 4.23.0 (2026-10-01 → 10-27): all internal, with one behaviour worth knowing.**
 > Re-checked 2026-11-05 at **4.23.0**: `add`'s flags (`--overwrite`, `--view`, `--diff`, `--dry-run`, `--all`,
 > `--path`, `--cwd`, `--yes`) are byte-for-byte the same count as 4.21.4, and `init`, the registry resolution and
@@ -708,7 +714,7 @@ keeps Tailwind's default line-height while the design system talks to nobody.
 
 > **And there is a second reason, mechanical and worse: `cn()` silently drops one of the two classes.**
 > Verified on 2026-10-09 by running `cn@0.4.0`, after shadcn's own skill flagged it, and **re-run on 2026-11-05 at
-> `cn@0.5.2`** — unchanged, although `cn` was rewritten in between (zero runtime dependencies now, with
+> `cn@0.5.2`** (still the current release on 2026-12-29) — unchanged, although `cn` was rewritten in between (zero runtime dependencies now, with
 > `tailwind-merge` inlined and new `./engine` / `./compiler` entries). The re-run also measured the half that
 > makes this a rule rather than a warning: **the numeric scale is immune in both write orders** —
 > `cn("text-2xl text-muted-foreground")` and `cn("text-muted-foreground text-2xl")` both keep the two classes —

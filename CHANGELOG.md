@@ -14,6 +14,27 @@ What a bump means here:
   - Every outcome of `bug-triage`, `bug-fix`, `release-testing` and the light security review takes `--by level:agent/model/effort`; `triage.py compare` puts triages, second opinions, fixes and readings side by side.
   - `jobs.py show` prints the level of each automatic job, with the model and effort chosen for it.
 
+### Changed — the two reminder issues close by themselves
+
+- The weekly watch on third-party packages and the monthly one on the mobile stack each keep **one** issue: rewritten while there is
+  work, closed when there is none, left alone when the check could not run (`scripts/keep_issue.py`).
+- They ask for less. A page counts as overdue only when a package it names has released since the page was read; a patch is listed
+  apart; an old version named beside the current one is a record. A mobile version already allowed by our range is not a drift.
+
+### Fixed — a re-read of every package behind or overdue (2026-12-29)
+
+- **`vgpu-shaders`** (0.3.1 → 0.7.1): the examples no longer ran. Shaders must be prepared, not strings; Turbopack uses
+  `wgslTurbopackRule()`; `vgpu/scene` has no meshes, materials or lights. The compute test used the mock, which never runs the
+  shader: it now runs in Node, and was run there.
+- **`rn-bootstrap` i18n**: i18next 27 with react-i18next 18, and the plural polyfill imported with `.js`, the only names it exports.
+- **`design-md-to-app` Base UI** (1.10.0): the dialog example did not compile and threw without `Dialog.Portal`; the names of Radio,
+  Toggle, Toggle group and Form corrected; Avatar exists.
+- **`eve-agent`** (1.20 → 1.30): no step limit per turn by default, `experimental.compaction` replaced by `experimental.harness`,
+  `world-postgres` 5.9.0, a new default model. The retention note in `compliance-audit` follows.
+- **`write-tests` state models** (`tla@0.0.35`): an `async` action is now checked as a single step, so a race inside it stays hidden.
+- **`module-add` CMS**: `next-sanity` 13.6 needs Node 22.21. **`module-add auth`**: a client with no PKCE value counts as required.
+- `stack-defaults.md`: Expo 58.1.5 and the versions around it.
+
 ### Changed — `design-md-to-app` is split: steps in the main file, one file per library
 
 - `SKILL.md` goes from 1,416 lines to about 490 and holds the steps. What a step needs is in a reference opened at that

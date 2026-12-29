@@ -129,6 +129,14 @@ class TestClassification(unittest.TestCase):
     def test_the_version_whose_docs_were_read_is_a_reference(self):
         self.assertEqual(self.kind("from `next@16.3.3`'s own shipped docs"), "reference")
 
+    def test_what_a_page_was_verified_against_is_a_reference_even_beside_the_word_pin(self):
+        self.assertEqual(self.kind("re-verified the same day against `ai@7.0.87` (they no longer pin each other)"), "reference")
+        self.assertEqual(self.kind("we pin `ai@7.0.87` here"), "pin")
+
+    def test_the_words_we_date_a_reading_with(self):
+        for words in ("checked", "re-swept", "re-measured", "re-counted"):
+            self.assertEqual(str(fr.newest_date(f"{words} 2026-12-29 against the tarball")), "2026-12-29", words)
+
     def test_a_bugs_upper_bound_is_a_reference(self):
         self.assertEqual(self.kind("Up to `next@16.4.2`, cookies written on an Edge route"), "reference")
 

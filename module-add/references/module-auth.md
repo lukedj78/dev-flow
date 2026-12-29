@@ -393,7 +393,7 @@ because you will never have met them.
 
 better-auth ships this. It is **not** part of the core package.
 
-> **Checked 2026-09-11** against the shipped declarations (`npm pack`, then the `.d.mts`), and the headline fact **re-checked 2026-11-05 at `better-auth@1.7.18`** (was 1.7.7): `npm view @better-auth/oidc-provider` still answers **E404**, so the package named below still does not exist —
+> **Checked 2026-09-11** against the shipped declarations (`npm pack`, then the `.d.mts`), and the headline fact **re-checked 2026-11-05 at `better-auth@1.7.18`** (was 1.7.7) and again **checked 2026-12-29 at `1.7.32`**, where the `mcp()` + `cimd()` block below type-checks: `npm view @better-auth/oidc-provider` still answers **E404**, so the package named below still does not exist —
 > `better-auth@1.7.4`, `@better-auth/oauth-provider@1.7.4`, `@better-auth/mcp@1.7.4`,
 > `@better-auth/cimd` — all MIT.
 
@@ -469,8 +469,9 @@ letting the registration endpoint stand open. MCP 2026-07-28 pins CIMD draft-00 
 
 There is no `requirePKCE: true` on the plugin. `requirePKCE` is a **field on the OAuth
 application record** (the `oauthApplication` schema, `type: "boolean"`, not required), so it is
-set per registered client. Do not go looking for a plugin option that does not exist, and do
-not assume every client that registered has it on.
+set per registered client. Do not go looking for a plugin option that does not exist. A client with
+no value counts as **required** (`client.requirePKCE ?? true`, read at 1.7.32); only an explicit `false`
+turns it off, so audit for that.
 
 ### Guarding the MCP route
 

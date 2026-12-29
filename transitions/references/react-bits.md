@@ -1,7 +1,7 @@
 # React Bits — borrowed motion, and the four things to fix on the way in
 
-[React Bits](https://reactbits.dev) ([DavidHDev/react-bits](https://github.com/DavidHDev/react-bits), 47.5k★,
-read 2026-09-18) is a catalogue of animated React components served as a **shadcn registry**, so it arrives
+[React Bits](https://reactbits.dev) ([DavidHDev/react-bits](https://github.com/DavidHDev/react-bits), 47.5k★ on 2026-09-18,
+registry read 2026-12-29) is a catalogue of animated React components served as a **shadcn registry**, so it arrives
 through `registry-intake` like any other third-party registry. It is a **source of motion**, not a component
 library to adopt: the tier ladder in `SKILL.md` and golden rule 3 both still decide what may land.
 
@@ -9,17 +9,19 @@ library to adopt: the tier ladder in `SKILL.md` and golden rule 3 both still dec
 
 - **Registry:** `https://reactbits.dev/r/registry.json`, `$schema` = `ui.shadcn.com/schema/registry.json`,
   namespace `@react-bits`. Items at `https://reactbits.dev/r/{name}.json`.
-- **808 items = 202 components × 4 variants**, suffixed `JS-CSS`, `JS-TW`, `TS-CSS`, `TS-TW`.
+- **1,370 items** (808 in September): **242 components × 4 variants**, suffixed `JS-CSS`, `JS-TW`, `TS-CSS`,
+  `TS-TW`, plus 402 others such as the new `Sound*` pieces (`-JS` / `-TS`).
   **Always take `TS-TW`** — our projects are TypeScript + Tailwind; a `-CSS` variant brings its own stylesheet
   and a `JS-` one drops the types.
 - **Licence: MIT + Commons Clause** (`LICENSE.md`): use, modify and distribute *"as part of an application,
   website, or product"*, including commercially, *"so long as you do not sell, sublicense, or redistribute the
   components themselves — whether alone, in a bundle, or as a ported version."* So: fine inside a product we
   build. **Not** fine in anything we publish as components — never vendor one into this repo, a public
-  `packages/ui` template, or our own registry.
-- **Runtimes it pulls** (from the registry's own `dependencies`, across all items): `ogl` (188 items),
-  `motion` (152), `gsap` (142), `three` (92), `@hugeicons/*`, `@react-three/fiber`, `postprocessing`,
-  `matter-js`. Licences checked: `ogl` Unlicense, `three` MIT, `matter-js` MIT, **`gsap` is a
+  `packages/ui` template, or our own registry. Since the licence was extended, the same limit covers their
+  **tools and sounds**: an exported sound or texture may ship inside a product, never on its own or in a pack.
+- **Runtimes it pulls** (from the registry's own `dependencies`, across all items): `motion` (160 items),
+  `@hugeicons/*` (148), `gsap` (72), `ogl` (40), `three` (24), `matter-js` (8), **`vgpu` (8)**, `@react-three/*` (4).
+  970 items declare none. Licences checked: `ogl` Unlicense, `three` MIT, `matter-js` MIT, **`gsap` is a
   "Standard 'no charge' license"**, not an OSI licence — read it before a GSAP-based item enters a client project.
 
 ## The `/c/micro` category — 30 micro-interactions
@@ -79,7 +81,7 @@ python3 $S install <root> @react-bits/PeekRating-TS-TW
 Two findings the review raises on this registry, both by design:
 
 - **D7 — the Motion major, now three wide.** Every micro item declares `motion@^12.23.12`; `motion@15` is
-  current (15.0.3 on 2026-12-18, behaviour changes listed in `motion-library.md`'s version note), and **`motion@14.0.0` shipped 2026-10-02** — a major whose entire changelog is the removal of
+  current (15.0.3 on 2026-12-29, behaviour changes listed in `motion-library.md`'s version note), and **`motion@14.0.0` shipped 2026-10-02** — a major whose entire changelog is the removal of
   internal APIs that `13.5.1` had restored for `framer-motion` 13.0–13.4 cross-compatibility, with the internal
   `framer-motion` / `motion-dom` / `motion-utils` dependencies now pinned so the same break can't recur. **No
   public API changed**, which is why this is a safe upgrade and a wider D7 at the same time. Do not
@@ -87,7 +89,7 @@ Two findings the review raises on this registry, both by design:
   `SpringCheck`: it uses `animate`, `useMotionValue`, `useMotionValueEvent` and `useReducedMotion` from
   `motion/react`, all of which exist in 13 — but `[VERIFY]` the imports of whichever item you take, and pin
   nothing to 12.
-- **S6 — very wide lines.** `SwipeToast` carries a single 1070-character Tailwind class list of arbitrary values
+- **S6 — very wide lines.** `SwipeToast` carries a single Tailwind class list of about 1,000 characters of arbitrary values
   (`w-[min(var(--st-w),100%)]`, `text-[13px]`, `data-[inline=false]:bottom-[calc(...)]`…). The design lint counts
   each one, and these files land in `components/<Name>/`, **not** in the exempt `components/ui/` directory — so
   the cap jumps. `registry_intake.py check` refuses a raised cap, which is the point: convert the arbitrary values

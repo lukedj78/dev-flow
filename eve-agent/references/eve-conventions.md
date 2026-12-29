@@ -112,7 +112,9 @@ can require a person only for calls the server itself calls destructive, instead
 hand. It is **absent for authored tools** and for servers that declare none, and eve's own type says the
 quiet part: *hints are only as trustworthy as the server*. Treat a missing or `readOnlyHint: true`
 annotation from a third-party server as unknown, never as safe.
-and returns `"user-approval"` (pause for a person), `"not-applicable"` (continue),
+⚠️ An **agent-wide `approval`** in `agent.ts` also gates `eve__search` and `eve__skill` (1.30.0
+`docs/human-in-the-loop.md`): allow both by `toolName`, or every tool lookup asks a person first.
+A custom policy and returns `"user-approval"` (pause for a person), `"not-applicable"` (continue),
 or `"approved"`/`"denied"` (decide automatically; use `{ type, reason }` to tell the model
 why). Booleans are the legacy predicate shape and still work. Guard `toolInput` — it can be
 undefined:
@@ -361,8 +363,8 @@ bundler does not capture `execute: someFn` and it fails on replay.
   project — what `eve link` sets up), or a direct provider key (`ANTHROPIC_API_KEY`, …) plus the
   matching `@ai-sdk/*` package for direct routing.
 * Prereqs: **Node ≥ 24** and npm. ⚠️ **eve's scaffold default keeps moving** — `zai/glm-5.2` (0.36.0),
-  `openai/gpt-5.6-luna-fast` (0.47.2), `spacexai/grok-4.7` (0.63.0), and **`openai/gpt-6-luna-fast` on
-  1.4.0** (`DEFAULT_AGENT_MODEL_ID`, re-read 2026-11-24), the single constant baked in by `eve init`,
+  `openai/gpt-5.6-luna-fast` (0.47.2), `spacexai/grok-4.7` (0.63.0), `openai/gpt-6-luna-fast` (1.4.0) and
+  **`google/gemini-helium` since 1.21.0** (`DEFAULT_AGENT_MODEL_ID`, read 2026-12-29), the single constant baked in by `eve init`,
   resolved for a config-less agent, and pre-selected in the setup model picker (`--model` overrides it).
   In the dev TUI the default also depends on the connection. That is the point: **this skill pins the
   model explicitly** (`stack_config.default_model`, else `anthropic/claude-sonnet-5.5`) and never relies on

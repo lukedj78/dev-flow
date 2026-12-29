@@ -687,7 +687,7 @@ def check_shared_triggers(root: Path, all_skills: set[str]) -> None:
 # change the exit code, because a fact being old is a reason to re-read it, not proof it is wrong.
 STALE_DAYS = 60
 DATED_MARKER_RE = re.compile(
-    r"\b(verified|re-verified|checked|snapshot date|last pass|read|as of)\b:?\s*(?:on\s+)?"
+    r"\b(verified|re-verified|checked|snapshot date|last pass|read|re-swept|re-measured|re-counted|as of)\b:?\s*(?:on\s+)?"
     r"(20\d\d-\d\d(?:-\d\d)?)\b", re.I)
 # Dated records of what happened, not facts that can go stale.
 # Files whose dates are the RECORD, not a claim needing refresh. A changelog row, a dated spec and a

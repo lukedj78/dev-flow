@@ -16,7 +16,7 @@ CRUD on content for free, RLS protects user data in Postgres, and neither has to
 > `lib/export-changes.json`: **96 exports removed and 584 moved** off the `sanity` root (most to
 > `sanity/structure` or a private-internals subpath), with the fix written next to each name. Everything
 > this module writes — `defineConfig`, `defineType`, `defineField`, `defineArrayMember`, `structureTool`,
-> `defineCliConfig` — is in neither list. `next-sanity@13.5.2` accepts `sanity ^7.0.0-0`. So: the `^6`
+> `defineCliConfig` — is in neither list. `next-sanity@13.6.1` accepts `sanity ^7.0.0-0` (checked 2026-12-29). So: the `^6`
 > pins below stay the tested default; moving to 7 is a deliberate bump that needs Node 22.21 and React
 > 19.3.1 first, then a grep of the Studio's own imports against `export-changes.json`. (Checked 2026-12-18.)
 >

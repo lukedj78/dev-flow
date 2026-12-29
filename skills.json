@@ -1016,7 +1016,7 @@
         "nextjs-wiring.md"
       ],
       "scripts": [],
-      "skill_md_lines": 252,
+      "skill_md_lines": 259,
       "bundle": "dist/vgpu-shaders.skill"
     },
     {

@@ -23,14 +23,15 @@ declarations and emits compact source at build time.
 
 ## ⛔ First: this skill does not document the vgpu API, on purpose
 
-The API is **258 symbols across 20 packages**, and Vercel ships a **first-party skill generated from
-the source docs**, stamped with `vgpuVersion` and a `gitSha` in its own frontmatter. Restating it here
-would duplicate an artefact that regenerates itself, and would be wrong within a release.
+The API moves with every minor, and its documentation **ships inside the package**: `vgpu docs`, run from
+the project, always matches the installed version. Vercel's first-party skill points there too. Restating
+it here would be wrong within a release: between 0.3.1 and 0.7.1 raw WGSL strings, scene meshes, cameras
+and materials all stopped being accepted.
 
 ```bash
-npx skills add vercel-labs/vgpu                      # the generated API skill
+npx skills add vercel-labs/vgpu                      # the first-party skill
 npx -y add-mcp https://vgpu.sh/api/mcp -g            # or the MCP
-npx -y vgpu docs find <query> | grep -i <term> | cat <symbol>
+pnpm exec vgpu docs find <query>                     # or `docs cat <symbol>`, `docs grep -i <term>`
 ```
 
 ⚠️ **Their skill is named `vgpu`; this one is `vgpu-shaders`** precisely so both can be installed.
@@ -82,10 +83,10 @@ Three questions before you write a line of WGSL:
 ## Five uses that are not a hero
 
 The Tier-4 framing above is about *decoration*. These are the ones where vgpu is the tool because of
-what it computes or produces, not because the page needs to look alive. All signatures below are read
-off the generated API docs at **`vgpu@0.3.1`**.
+what it computes or produces, not because the page needs to look alive. All signatures below were
+checked 2026-12-29 against the types and docs of **`vgpu@0.7.1`**.
 
-**1 · Compute — no pixels involved.** `compute(gpu, wgsl, { set, constants, entry })` is a pipeline
+**1 · Compute — no pixels involved.** `compute(gpu, source, { set, constants, entry })` is a pipeline
 with the same reflection and `set()` ownership rules as a draw, then `dispatch(x, y?, z?)`. Storage is
 `storage(gpu, bytes, "read" | "read-write")` with `read(): Promise<ArrayBuffer>` and `write(data)`.
 Two things the raw WebGPU API makes you hand-roll:
@@ -98,7 +99,7 @@ Two things the raw WebGPU API makes you hand-roll:
 ⚠️ **The GPU wins on massively parallel arithmetic and loses on transfer.** Aggregating 200k dashboard
 rows is almost always faster in a Web Worker. The real case is simulation — particles, physics, fields
 — where `pingPongStorage(gpu, n)` + `.swap()` keeps the data resident between frames and it never makes
-the return trip. A complete worked example — WGSL, the loop, the `vgpu/mock` test, and the
+the return trip. A complete worked example — WGSL, the loop, the test in Node, and the
 question of whether it was worth it — is in `references/compute-example.md`.
 
 **2 · `pixelDiff` — visual regression as a utility.** Not graphics: QA.
@@ -123,23 +124,26 @@ Node; `target.read()` hands back pixels. An OG image *per listing*, generated fr
 of three hand-made variants that drift. ⚠️ **vgpu renders the pixels, not the file** — encoding to PNG
 is yours (`sharp`, `pngjs`).
 
-**5 · `vgpu/scene` — a small scene graph.** `perspectiveCamera`, `orbitControls`, `box`/`sphere`/
-`torus`/`icosphere`, `directionalLight`, `lambertMaterial`, `mesh`, `group`. A product configurator or
-a navigable room, which is a different job from an animated background. When that scene needs loaded
+**5 · `vgpu/scene` — transforms, cameras and shapes.** `group` for the hierarchy, `box`/`sphere`/
+`torus`/`icosphere`, `perspective` + `viewMatrices`, `orbitRig`, `instances`. ⚠️ **Since 0.6.0 there are no
+meshes, materials, lights or ready-made orbit controls**: shading, lighting and input are yours to write.
+A navigable room is a different job from an animated background, and now a fair amount of code. When that scene needs loaded
 models, physics, XR or a picker over real parts, it has outgrown `vgpu/scene`: that is `babylon-3d`.
 
-⚠️ **Two honest gaps, both checked 2026-08-26** (<https://vgpu.sh> still answers 200 on 2026-11-05; the gaps themselves were **not** re-tested, because confirming them means running `vgpu docs cat compute` against an installed CLI rather than fetching a URL — so treat both as unverified-since rather than re-confirmed).** The compute API's examples in the generated docs all
-import from **`vgpu/mock`** (the deterministic test entry), not from `vgpu` — good news for testability,
-but `[VERIFY]` the runtime entry with `vgpu docs cat compute` before copying an import. And the landing
-page advertises **MP4 at 60 fps** while the shipped docs contain **zero** occurrences of
-video/mp4/encoder/ffmpeg/webm; the headless example is `examples/by-example-s13-headless`. Treat video
-as "read frames, encode them yourself" until proven otherwise.
+⚠️ **Two things to know before you copy an example** (checked 2026-12-29 on `vgpu@0.7.1`):
+
+- **A shader is a prepared object, not a string.** `effect`, `draw` and `compute` throw
+  `VGPU-SHADER-SOURCE-UNPREPARED` on raw WGSL. Import a `.wgsl` file through the loader, or call
+  `prepareShader(wgsl)` from `@vgpu/wgsl/prepare`.
+- **There is no video export.** The landing page has advertised MP4 at 60 fps; the shipped docs contain no
+  mention of mp4, webm or ffmpeg. Read the frames and encode them yourself.
 
 ## Animating once you're here: `motion/vgpu`, not a hand-rolled loop
 
 **Motion 13.2.0** (2026-09) added `vgpuEffect` — a `motion/vgpu` subpath that binds Motion values
 directly to vgpu subjects: shared uniforms (`"params.time"`), Effect/Draw/Compute bindings, scene
-nodes (`x`/`rotateY`/`scale`), cameras, lights, materials, orbit controls and clear colors. Register
+`group` nodes (`x`/`rotateY`/`scale`) and clear colors. (Its docs also list cameras, lights and materials:
+those objects left vgpu in 0.6.0.) Register
 it once and `animate()` targets a shader or scene node like it would a DOM element:
 
 ```ts
@@ -147,7 +151,7 @@ import { animate } from "motion";
 import { vgpuEffect } from "motion/vgpu";
 
 animate.addEffect(vgpuEffect);      // once, at setup
-animate(cube, { rotateY: 360 }, { type: "spring", stiffness: 60 });   // now drives the scene node
+animate(cube, { rotateY: 360 }, { type: "spring", stiffness: 60 });   // `cube` is a `group()` from vgpu/scene
 ```
 
 **This does not change the Tier 3→4 decision above** — reaching for vgpu is still justified by the
@@ -164,8 +168,8 @@ nicer way to *drive* values, not an opt-out from freezing them.
 
 ## ⚠️ The obligation the library does not give you: reduced motion
 
-**Checked 2026-08-26 across vgpu's getting-started, Next.js and external-ticker guides: they never
-mention `prefers-reduced-motion`.** That is not a criticism of the library — it is a gap you inherit.
+**Checked 2026-12-29 across all the docs `vgpu@0.7.1` ships: they never mention
+`prefers-reduced-motion`.** That is not a criticism of the library — it is a gap you inherit.
 This repo's golden rule (`transitions`) is that *every* transition ships a reduced-motion path, and a
 60fps GPU loop is the most aggressive motion we can ship.
 
@@ -190,15 +194,16 @@ Also clamp the delta — the guide's own example does: `Math.min(0.25, deltaMs /
 
 Full guide: `references/nextjs-wiring.md`. The three that break a build:
 
-- **`.wgsl` needs a loader**, and Turbopack needs `as: "*.js"` or it will not treat the loader output
-  as a module. Top-level `turbopack.rules` requires **Next 15.5+**; we are on 16, so that holds.
+- **`.wgsl` needs a loader**: on Turbopack, `wgslTurbopackRule()` from `@vgpu/wgsl/next`. A hand-written
+  rule can serve shaders from an old cache after an upgrade. Top-level `turbopack.rules` requires
+  **Next 15.5+**; we are on 16, so that holds.
 - **`init()` is browser-only** — the canvas lives in a `"use client"` component and `init()` runs in an
   effect after mount. There is no SSR path; design the server-rendered fallback deliberately.
 - **Bindings live in the entry shader.** An imported `.wgsl` module that declares `@group`/`@binding`
   fails with `VGPU-RESOLVE-MODULE-BINDING`. Modules export structs and functions; nothing else.
 
-You do **not** need the loader at all: `effect(gpu, source)` takes WGSL as a plain string. Reach for it
-only when shaders want their own files with imports between them.
+The loader is now the normal road. `prepareShader(wgsl)` works without it, but ships the WGSL parser to
+the browser and parses on every call: keep it for WGSL built at runtime, and for tests.
 
 ## Testing — the reason this is worth wiring at all
 
@@ -207,8 +212,9 @@ it. This is the strongest argument for choosing it over a hand-rolled canvas eff
 
 - **Deterministic frame, not a loop**: fixed `dpr: 1`, `autoResize: false`, one `frame(gpu, …)`, then
   `target.read()`. Never assert inside `requestAnimationFrame`.
-- **`vgpu/mock`** for deterministic unit tests; **`vgpu/node`** only when Dawn/WebGPU behaviour is
-  itself under test.
+- **`vgpu/mock`** checks the wiring only: **it does not run the shader**, and a buffer it "computed" reads
+  back as zeros (measured). **`vgpu/node`** runs it for real, on a machine with no GPU too after
+  `npx vgpu install-software-renderer`: use it for any assertion on a number or a pixel.
 - **In CI on Linux**, WebGPU needs help: `agent-browser --webgpu --headed` (SwiftShader, no GPU
   required). ⚠️ **headless Chrome captures the canvas as black** — an upstream limitation, so `--headed`
   plus Xvfb is not optional. A green headless test that never rendered is the failure mode here.
@@ -241,12 +247,13 @@ No phase bump — a shader is a capability on an existing page, not a stage.
 
 - `references/nextjs-wiring.md` — loader config, the client component, the error table.
 - `references/compute-example.md` — a complete worked compute shader (simulation with resident data),
-  its `vgpu/mock` unit test, the two guards that stop it desynchronising — **and an honest verdict that
+  its test in Node, the two guards that stop it desynchronising — **and an honest verdict that
   the same feature usually belongs in a Web Worker**.
 - `references/contracts.md` — the `.workflow/` dev-flow contract (vendored).
 
 ## Sources
 
-- <https://vgpu.sh> · <https://github.com/vercel-labs/vgpu> (MIT) — checked **2026-08-26**, `vgpu@0.3.1`.
-- First-party skill: `vercel-labs/vgpu` → `skills/vgpu/SKILL.md`, generated, frontmatter carries
-  `vgpuVersion` + `gitSha`. `[VERIFY]` the API against it, never against this file.
+- <https://vgpu.sh> · <https://github.com/vercel-labs/vgpu> (MIT) — checked **2026-12-29**, `vgpu@0.7.1`.
+- First-party skill: `vercel-labs/vgpu` → `skills/vgpu/SKILL.md`; since then version-neutral, it sends you to
+  the docs inside the installed package. `[VERIFY]` the API there, never against this file.
+- Upgrading: `vgpu docs ls /migrations`. `0.6.0` is the one that breaks code.

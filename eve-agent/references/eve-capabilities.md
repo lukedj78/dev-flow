@@ -254,7 +254,8 @@ It's `chatSdkChannel()` from `eve/channels/chat-sdk`, in a channel file named af
 
 Shape verified against Vercel Labs' [`kody-eve-template`](https://github.com/vercel-labs/kody-eve-template)
 (`agent/channels/resend.ts`, MIT) — an earlier version of this reference guessed it and got four
-things wrong, so copy this, don't improvise:
+things wrong, so copy this, don't improvise (`createResendAdapter` and its options checked 2026-12-29 against
+`@resend/chat-sdk-adapter@0.6.1`, whose peers are `chat` and `@chat-adapter/shared` `^4.15.0`):
 
 ```ts
 // agent/channels/resend.ts — email in and out

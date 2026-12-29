@@ -27,7 +27,7 @@ the more expensive road.
 | Packages | `@formepdf/react`, `@formepdf/core`, `@formepdf/cli` | `takumi-pdf`, `@takumi-rs/core`, `@takumi-rs/helpers` |
 | Engine | WASM | Rust — native bindings *and* WASM |
 | Licence | MIT | MIT OR Apache-2.0 |
-| Version (2026-09-10) | `0.22.0` | `takumi-pdf@0.14.3`, `@takumi-rs/*@2.13.7` |
+| Version (checked 2026-12-29) | `0.34.1` | `takumi-pdf@0.23.3`, `@takumi-rs/*@2.24.2` |
 | Also does | PDF only | OG images — the `@takumi-rs/*` line is an image renderer that gained PDF |
 | Notable | a CLI with **live preview** while you author | native bindings where the platform allows |
 
@@ -62,7 +62,7 @@ npx shadcn@latest add @pdfcn/takumi/text       # Takumi base
 npx shadcn@latest add @pdfcn/forme/invoice-minimal   # a block = a whole template
 ```
 
-The registry holds **101 items** (re-counted 2026-11-05 from `registry.json`): **48 `ui`** — 24
+The registry holds **101 items** (re-counted 2026-12-29 from `registry.json`, unchanged since 2026-11-05): **48 `ui`** — 24
 mirrored across both bases — **40 `block`**, **9 `theme`**, **4 `lib`**. It was 79 on 2026-09-10, and
 the growth is all on the composite side: the component count has not moved, while blocks went 20 → 40.
 Components declare their own dependencies, so adding one pulls the matching renderer and the shared

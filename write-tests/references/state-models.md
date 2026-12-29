@@ -9,8 +9,9 @@ of this text.
 [TLA-ts](https://tla-ts.com) (npm `tla`, **MIT**, by Aiden Bai) transpiles a TypeScript file into
 TLA+ and model checks it: it calls the exported functions **in every order, with every argument it
 can list**, and after each step evaluates the exported checks. A violation comes back as the exact
-sequence of calls that breaks the rule. Read 2026-12-19 at **`tla@0.0.22`** [VERIFY] — a 0.0.x
-release with dev builds published several times a day, so pin the exact version.
+sequence of calls that breaks the rule. Read 2026-12-29 at **`tla@0.0.35`** [VERIFY], both models below
+re-run on it — a 0.0.x release that changes behaviour between patches (0.0.22 → 0.0.35 changed what
+happens to `async` exports and to endless models, see below), so pin the exact version.
 
 ## Why this is a reference and not a skill
 
@@ -40,23 +41,25 @@ and put the world around it in a model file next to it, named `<name>.tla.ts`:
 - **State** is a top-level `let` in the model file. Keep it there, not in the imported file — the
   check is still right, but the trace prints `heap = …` instead of your variable.
 - **Actions** are exported functions that change state. Each gets a **guard** (`if (...) return;`)
-  that bounds it: a model whose state can grow forever is refused.
+  that bounds it: a model whose state can grow forever is refused (exit 75).
 - **Invariants** are exported functions returning `boolean`, true in every state.
 - **Parameters** take their values from the type: a union of literals is exact; `number` means only
   −3…3, `string` only `""`, `"a"`, `"b"`, arrays up to 3 long. There is no flag to widen these —
   write the boundary values you care about as literals (`amount: 0 | 1 | 5000`).
-- **`async` functions are not called.** Split each `await` into its own action
-  (`send` / `serverReceives` / `ack`), which is exactly where the races live.
+- **An `async` function runs as one atomic action** — it used to be skipped. No other action is tried
+  between its awaits, so a race in there **stays hidden and the run passes**. Split each `await` into its
+  own action (`send` / `serverReceives` / `ack`), which is exactly where the races live.
 
 Run one model:
 
 ```bash
-pnpm add -D tla@0.0.22          # exact pin: 0.0.x
+pnpm add -D tla@0.0.35          # exact pin: 0.0.x
 pnpm exec tla lib/billing/apply-event.tla.ts
 ```
 
-Exit status: **0** no violation, **12** an invariant broke, **13** a temporal property broke, **255**
-the file could not be turned into a model. Add `-frame` to print the generated TLA+ and see the set
+Exit status: **0** no violation, **11** deadlock, **12** an invariant broke, **13** a temporal property
+broke, **75** the states never end or no export can be called, **1** a bad command line, **255** the file
+could not be turned into a model. Add `-frame` to print the generated TLA+ and see the set
 each parameter ranges over.
 
 ## Model 1 — Stripe webhook: retries and out-of-order delivery
@@ -105,7 +108,7 @@ export const latestWins = () =>
   !(deliveries[1] > 0 && deliveries[2] > 0) || row.status === "canceled";
 ```
 
-Measured 2026-12-19 on `tla@0.0.22`, Node 22, ≈5 s per run:
+Measured 2026-12-29 on `tla@0.0.35`, Node 22, ≈1 s per run:
 
 - **Without the two guards** (`credits + 10` and `status = ev.status`, unconditionally): exit 12.
   `creditedOnce` breaks at `deliver(0), deliver(0)` — a retried `checkout.session.completed` grants
@@ -174,17 +177,17 @@ export const settledMeansExact = () =>
   outbox.length > 0 || inFlight !== null || server.count === taps;
 ```
 
-Measured 2026-12-19: with a server that applies every request (no `seen` check) the run exits 12 in
-7 steps — `tap, send, serverReceives, responseLost, send, serverReceives` counts one tap twice. With
+Measured 2026-12-19, and the final result again 2026-12-29 on `tla@0.0.35`: with a server that applies
+every request (no `seen` check) the run exits 12 in 7 steps — `tap, send, serverReceives, responseLost, send, serverReceives` counts one tap twice. With
 the idempotency key: no violation, 30 distinct states.
 
 ## Read every run, not only the exit status
 
 A run can pass for reasons that are not "the code is right":
 
-1. **Skipped exports.** An `async` export, an untyped (`any`) parameter, a `string | number` union or
-   more than 1,000,000 argument lists makes TLA-ts print `tla-ts calls no <name>: <reason>` and check
-   the rest — **exit 0**. The states behind a skipped action were never visited.
+1. **Skipped exports.** An untyped (`any`) parameter or more than 1,000,000 argument lists makes TLA-ts
+   print `tla-ts calls no <name>: <reason>` and check the rest — **exit 0**. The states behind a skipped
+   action were never visited. And an `async` export *is* called, but as one step: see above.
 2. **Outside the bounds.** `number` is −3…3. A bug at 5000 stays hidden unless 5000 is a literal.
 3. **A missing rule.** It checks the invariants you export and nothing else; a transfer that never
    credits the receiver passes `noOverdraft`. Before calling a model done, break the code on purpose
@@ -206,12 +209,11 @@ Only once a project has a model. In the workflow `module-add ci` wrote, after `p
 ```
 
 The file list comes from `git ls-files` on purpose: a quoted `"**/*.tla.ts"` glob is expanded by
-`tla` itself and walks every folder, `node_modules` included (measured). `shell: bash` runs with
+`tla` itself and walks every folder, `node_modules` included (measured again at 0.0.35). `shell: bash` runs with
 `-eo pipefail`, which keeps `tla`'s nonzero status through the `tee`. Several files run in one
 command; it exits with the first failure. `-noGenerateSpecTE` stops it
 writing `Program_TTrace_*.tla` next to each failing model — add that pattern to `.gitignore` for local
-runs. Upstream develops on Node 26; on Node 22 it works but spends a few seconds preparing its
-runtime on every run (measured). Keep each model under ~10 s: narrow the types before adding states.
+runs. `-github` prints the failures as GitHub annotations. Keep each model under ~10 s: narrow the types before adding states.
 
 ## Sources
 
