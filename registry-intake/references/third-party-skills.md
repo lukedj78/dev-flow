@@ -48,6 +48,7 @@ python3 $S skill-approve <root> <name> --by <them>      # 6. refused when the fi
 - **Show the user the whole outcome** and wait. `SCAN` and `READ` stop the approval, and only their reason clears one:
   `--accept SCAN="read it: the test quotes the attack"`. Real, long skills often get a `doubt`; that is a question for
   the user, not a refusal.
+- **A blocked skill is recorded too** (step 4): it is not an approval, and the next person sees it was already stopped.
 - **An update is a new skill.** Never `skills update`: fetch the new commit and start from 1. `check` fails while the
   installed files differ from the approved ones, and `skill-approve` refuses them until they are checked.
 - **What leaves the machine**: nothing of the skill goes to a scanner's service. SkillSpector runs here, with no model, no
