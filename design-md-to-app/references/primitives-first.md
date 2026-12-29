@@ -69,7 +69,7 @@ same name. `render={<x/>}` is Base UI's composition prop; on a Radix base it is 
 |---|---|---|
 | A link inside a sentence | `Button variant="link"` (with `size="inline"` where the project defines it) and `render={<Link/>}` | `<a className="underline">` |
 | A link styled as a button | `Button render={<Link href/>}` | `<Link className="h-9 rounded-md bg-primary">` |
-| A download, `tel:`, `mailto:` | `<a className={buttonVariants({ variant })}>` | a raw `<a>` with classes |
+| A download, `tel:`, `mailto:` | `<a className={cn(buttonVariants({ variant }))}>` | a raw `<a>` with classes |
 | An action | `Button` with its variant and size | `<button className=…>` |
 | A clickable row or tile | `Item render={<button/>}` or `render={<Link/>}` (`ItemMedia`, `ItemContent`, `ItemActions`) | `<div onClick>`, `<button className="flex rounded-xl border…">` |
 | A chip / filter pill / segmented control | `ToggleGroup` + `ToggleGroupItem` (single or multiple) | `<button aria-pressed>` |
