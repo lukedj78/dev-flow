@@ -94,7 +94,7 @@ def moved(b: tr.Tracker, n, step: str) -> str:
 
 
 # --- the bug --------------------------------------------------------------------------------------------------
-def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), files: list = (), by: str | None = None) -> dict:
+def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), files: list = (), *, by: str | None = None) -> dict:
     """`files`: the ones the fix will surely change, when they are known already: a clash is found before the bug is taken."""
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
@@ -641,7 +641,7 @@ def main(argv=None) -> int:
         if a.cmd == "next":
             b = bugs()
             guard.no_strangers(b)
-            print(json.dumps(outcome.next_ones(b, a.out, a.root, lambda n: claim(b, n, boards_of(b, meta), a.root, a.by), a.limit, a.urgent)))
+            print(json.dumps(outcome.next_ones(b, a.out, a.root, lambda n: claim(b, n, boards_of(b, meta), a.root, by=a.by), a.limit, a.urgent)))
         elif a.cmd == "propose":
             kept = json.loads((a.out / f"{guard.name(a.bug)}.fix.kept.json").read_text("utf-8"))
             outcome.same(kept, a.bug, a.base, a.branch)
@@ -658,7 +658,7 @@ def main(argv=None) -> int:
                 print(drop(b, kept["n"], f"✗ {note}", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
         elif a.cmd == "claim":
             b = bugs()
-            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.files, a.by), ensure_ascii=False, indent=1))
+            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.files, by=a.by), ensure_ascii=False, indent=1))
         elif a.cmd == "turn":
             b = bugs()
             go, why = turns.turn(b, a.number, boards_of(b, meta), a.root, a.files)
