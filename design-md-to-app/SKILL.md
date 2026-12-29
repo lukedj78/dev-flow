@@ -192,7 +192,7 @@ first) and `references/fonts.md`.
 Read the relevant mapping reference and follow it:
 
 - Any conversational surface or rendered markdown → `references/chat-and-typeset.md` (shadcn chat components + typeset + streamdown, the standard — never hand-roll chat or render model markdown as plain text).
-- shadcn → `references/shadcn-mapping.md`, **starting from §Scaffolding with shadcn**: the monorepo flow
+- shadcn (its §Focus too: the default ring is rarely the design's) → `references/shadcn-mapping.md`, **starting from §Scaffolding with shadcn**: the monorepo flow
   (`packages/ui`), preset or DESIGN.md-first (mutually exclusive), the style to pick and state **before** writing code
   (it sets density, control heights and the icon library), `add --all` plus `trace code-block`, and the CLI parameters.
   `--base` is never overridden by the DESIGN.md: if `stack.ui_base` is unset, ask.
@@ -363,12 +363,12 @@ here in Step 4 the workspace is not installed yet. Skip it when invoked from `mo
 **Not optional and not skippable for time**: without it nobody can see that the tokens landed. The only valid skip is
 theme-only mode.
 
-Read `references/showcase-page.md` and follow it exactly: the site-shell (`<SiteTopNav>` and a footer **decided by the
-DESIGN.md**, never a wordmark by habit; silent → wordmark), then nine sections in this order, each full-width with `border-b`, an Eyebrow and
-a brand-voice h2:
-
-1. Header · 2. Colors · 3. Typography · 4. Buttons · 5. Cards & containers · 6. Inputs & forms · 7. Badges ·
-8. Radius + Spacing · 9. Do's and Don'ts
+Read `references/showcase-page.md` for the site-shell (`<SiteTopNav>` and a footer **decided by the DESIGN.md**, never a
+wordmark by habit; silent → wordmark) and for how each band looks: full-width, `border-b`, an Eyebrow, a brand-voice h2.
+**Which sections, and in what order, is `references/showcase-template.md`:** header · overview · foundations, with measured
+contrast pairs · actions · inputs · navigation · data display · feedback · overlays · conversation · do's and don'ts ·
+recipes and one example screen · footer. **Every installed component appears**, primitives as a variant × state matrix;
+skip a section only when none of its components is installed, and say which.
 
 Samples are real product copy, never "Body 16 / 400". No internal `AppShell`, no generator signature in the client's
 footer, every shell label a message.

@@ -11,7 +11,7 @@ In full-scaffold mode (the default): generate `/showcase` (or `/design-system`).
 
 #### Required structure (in this exact order)
 
-The `/showcase` page is **not a free-form gallery**. It is a fixed sequence of 9 sections. Skipping a section, reordering them, or replacing them with shadcn primitives stripped of context is a contract violation.
+The `/showcase` page is **not a free-form gallery**. It is a fixed sequence of sections, listed in `showcase-template.md`. Skipping a section, reordering them, or replacing them with shadcn primitives stripped of context is a contract violation.
 
 **The structural template is non-negotiable.** Every showcase across every project must use the same skeleton — only the brand-specific contents inside change. See `references/showcase-template.md` for the full HTML pattern (vendored from airbnb-clone, aetherfield, devops-graphite, notarius-crm — four projects that converge on the same shape).
 
@@ -25,7 +25,7 @@ export default function Showcase() {
     <>
       <SiteTopNav />
       <main className="bg-surface text-on-surface">
-        { 9 sections here }
+        { the sections here }
       </main>
       <WordmarkFooter />
     </>
@@ -124,6 +124,9 @@ swatch renders a literal colour. Everything else on the page consumes tokens lik
 3. **Every h2 is 48px in the display font**, with a brand-voice tagline ending in a period. Generic titles like "Colors" or "Typography" go in the Eyebrow above; the h2 is "The palette." or "The voice." or "Quietly opinionated CRM for X."
 
 #### The 9 sections (in order)
+
+> Since 2026-10-09 the list of sections is the wider one in `showcase-template.md`, which covers every installed
+> component. The nine below say how a band of that kind looks; they are not the whole page.
 
 **1. Header — standalone, NOT wrapped in AppShell.**
 Same wrapper, but `py-20` and the h1 is bigger (`72px / 80px / -0.02em / 600`). The Eyebrow says `<PROJECT NAME> design system` (e.g., `Notarius design system`, `Aetherfield design system`). The h1 is a brand-voice tagline ending with a period: `"Quietly opinionated CRM for notary studios."` / `"Aetherfield design tokens."` / `"Production: Healthy"`. Below: 1-paragraph description with `<code>` chips on `.workflow/DESIGN.md` and `design-md-to-app`. Last: a back-link to `/`.
