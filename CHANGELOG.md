@@ -26,6 +26,8 @@ What a bump means here:
 - `feature-build`, after its first real claim (Mini Shop #182): GitHub's list by label came some seconds late, and `claim` took that for another agent,
   left the issue held and sent the builder away. It now waits for the list, reads the issue itself, and says "another agent" only when another one
   holds it. The skill also says who writes the story and the screens of a feature that is not in the plan yet: one pull request before the claim.
+- `app-security`'s `change_review.py finish` takes `--took`, the reader's own time (a 43-second read was recorded as 7 minutes because other work ran
+  beside it), and names the low findings the reader is not sure of, which until now were left out without a word.
 - **A feature shows that somebody is on it from the first change**, as a bug does, also when the user asked for it in the chat. The rule is in
   `scrum`, for every project: `flow.py install` writes it in `AGENTS.md`, `install --check` finds a missing or older copy, and `show_state.py`
   has the agent bring it into a project that had already started.

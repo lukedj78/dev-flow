@@ -353,7 +353,7 @@
         "build.py",
         "test_build.py"
       ],
-      "skill_md_lines": 104,
+      "skill_md_lines": 108,
       "bundle": "dist/feature-build.skill"
     },
     {

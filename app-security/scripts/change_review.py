@@ -613,11 +613,11 @@ def remember(kind: str, seconds: float, code: int, head: str, by: str | None = N
                             **({"by": by} if by else {})}) + "\n")
 
 
-def finish_quick(root: Path, out: Path, state: dict, by: str | None = None) -> int:
+def finish_quick(root: Path, out: Path, state: dict, by: str | None = None, took: float | None = None) -> int:
     replies = {n: out / "replies" / f"{n}.txt" for n in READERS}
     there = {n: p for n, p in replies.items() if p.is_file()}
     said = {n: sorted_out(there[n].read_text(encoding="utf-8", errors="replace") if n in there else "", state["end"]) for n in READERS}
-    seconds = (max(p.stat().st_mtime for p in there.values()) if len(there) == len(READERS) else time.time()) - state["started"]
+    seconds = took or (max(p.stat().st_mtime for p in there.values()) if len(there) == len(READERS) else time.time()) - state["started"]
     doubts = list(dict.fromkeys(d for _, more in said.values() for d in more))
     silent = tuple(n for n, (answer, _) in said.items() if answer == "none")
     if silent and not doubts and not state.get("again"):
@@ -685,7 +685,8 @@ def left_out(out: Path) -> list[str]:
     return [f["path"] for f in sorted(packet_files(out), key=lambda f: -f.get("missing_lines", 0)) if f.get("role") == "review" and f.get("missing_lines")]
 
 
-def finish(root: Path, out: Path, by: str | None = None) -> int:
+def finish(root: Path, out: Path, by: str | None = None, took: float | None = None) -> int:
+    """`took`: the reader's own seconds. Without it, up to when its reply was saved, which is later when other work ran beside it."""
     out = out.resolve()
     if by and not BY.fullmatch(by):
         raise CannotRun(f"--by {by!r} is not level:agent/model/effort, e.g. deep:codex/<model>/medium, with `unknown` for what you "
@@ -698,9 +699,9 @@ def finish(root: Path, out: Path, by: str | None = None) -> int:
         print("the quick read had no doubt: this review is finished")
         return 0
     if state["stage"] == "quick":
-        return finish_quick(root, out, state, by)
+        return finish_quick(root, out, state, by, took)
     reply = out / "replies" / "change.txt"
-    seconds = (reply.stat().st_mtime if reply.is_file() else time.time()) - state["started"]
+    seconds = took or (reply.stat().st_mtime if reply.is_file() else time.time()) - state["started"]
     reply.parent.mkdir(parents=True, exist_ok=True)
     reply.touch()   # an empty answer makes the gate say that the review did not run
     verdict, check = out / "replies" / "verify.txt", out / "packets" / "verify.md"
@@ -726,11 +727,13 @@ def finish(root: Path, out: Path, by: str | None = None) -> int:
           "for a public pull request: nothing yet. Even \"it found something\" tells a stranger where to look")
     print(f"details, private: {out / 'report.md'}")
     try:
-        found = json.loads((out / "result.json").read_text(encoding="utf-8")).get("findings", []) if code != 2 else []
+        result = json.loads((out / "result.json").read_text(encoding="utf-8")) if code != 2 else {}
     except (OSError, ValueError):
-        found = []
-    for key, f in keyed(found):
-        print(f"  {f['severity']:<8} {key}  {f['file']}:{f['line']}  {f['title']}")
+        result = {}
+    # the gate keeps a low one that the reader is not sure of out of the report: said here, or nobody would know of it
+    sure, unsure = result.get("findings") or [], result.get("hidden") or []
+    for k, (key, f) in enumerate(keyed([*sure, *unsure])):
+        print(f"  {f['severity']:<8} {key}  {f['file']}:{f['line']}  {f['title']}" + (" (the reader is not sure; not in the report)" if k >= len(sure) else ""))
     missing = left_out(out) if code != 2 else []
     if unopened:
         print(f"NOT judged: {', '.join(unopened[:5])}{f' and {len(unopened) - 5} more' if len(unopened) > 5 else ''}: files that the review does not open. "
@@ -771,6 +774,7 @@ def main(argv=None) -> int:
     s.add_argument("--repo", help="owner/name: with --pr, writes the outcome on the pull request, where `ready` reads it")
     f = sub.add_parser("finish")
     f.add_argument("--by", metavar="LEVEL:AGENT/MODEL/EFFORT", help="which level, agent, model and effort read it")
+    f.add_argument("--took", type=float, metavar="SECONDS", help="how long the reader worked, when the tool says it (the longer one, of two)")
     y, c = sub.add_parser("accept"), sub.add_parser("check")
     for x in (y, c):
         x.add_argument("--repo", required=True)
@@ -784,7 +788,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "finish":
-            return finish(a.root, a.out, a.by)
+            return finish(a.root, a.out, a.by, a.took)
         if a.cmd == "start":
             return start(a.root, a.base, a.head, a.out, a.night, a.pr, a.files, a.because, a.repo)
         if a.cmd == "accept":
