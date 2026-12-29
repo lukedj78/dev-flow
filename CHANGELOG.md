@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — `registry-intake` is split: rules in the main file, one document per surface
+
+- `SKILL.md` goes from 917 lines to about 220. Skills, MCP servers, hooks, `sweep` and trust levels have a reference each;
+  the record of past reviews is `references/hooks-history.md`, read before changing the script. Moved, not rewritten:
+  every line of the old file stands word for word in one of the new ones, except the count of tests, which was out of date, and
+  six with a pointer or a note that had to change.
+- `scripts/test_skill_layout.py` fails when a reference is missing or no line sends a reader to it.
+
 ### Fixed — small holes left by the second trial round
 
 - **`fix.py pause --branch none`** was refused as soon as a fix had named the files it was going to change. It now looks at the checkout: refused
