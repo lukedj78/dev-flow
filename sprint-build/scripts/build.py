@@ -74,11 +74,12 @@ def config(board: flow.Board) -> dict:
     return {"on": got.get("mode") == "on", "at_once": n}
 
 
-def can_write(board: flow.Board, comment: dict) -> bool:
-    """A member of the organization, or somebody invited only to read, is `ours` on GitHub and still cannot write to the repository."""
-    who = (comment.get("user") or {}).get("login") or ""
-    if not flow.ours(comment) or who == "github-actions[bot]":
-        return flow.ours(comment)
+def can_write(board: flow.Board, said: dict) -> bool:
+    """Is this issue or comment by somebody who can write to the repository, or by its own workflow? `flow.ours` is not enough:
+    a member of the organization, or somebody invited only to read, passes it and has no write access."""
+    who = (said.get("user") or {}).get("login") or ""
+    if not flow.ours(said) or who == "github-actions[bot]":
+        return flow.ours(said)
     known = board.__dict__.setdefault("writers", {})
     if who not in known:
         try:
@@ -154,7 +155,7 @@ def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> lis
     if before:
         text = before.group(1)
         found |= {int(x) for x in re.findall(r"(?<![\w/])#(\d+)\b", text)} & set(open_ones)
-        found |= {k for k, i in open_ones.items() if flow.ours(i) and len(i["title"]) > 8 and i["title"].lower() in text.lower()}
+        found |= {k for k, i in open_ones.items() if len(i["title"]) > 8 and i["title"].lower() in text.lower() and can_write(board, i)}
     return sorted(found - {n})
 
 
@@ -169,8 +170,8 @@ def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict) -> str 
         return "a bug: `bug-fix` takes it"
     if str((scrum.get("states") or {}).get("blocked_label") or "blocked").lower() in names:
         return "blocked: its last `Waits for:` comment says by what"
-    if not flow.ours(issue):
-        return "written by somebody outside the project: a person takes it into the plan first"
+    if not can_write(board, issue):
+        return "written by somebody who cannot write to the repository: a person takes it into the plan first"
     parts = issue.get("sub_issues_summary") or {}
     if parts.get("total"):
         return "split: its parts are the work"
@@ -273,12 +274,12 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
 
 
 def brief(board: flow.Board, issue: dict, branch: str | None) -> dict:
-    """What the builder works from: the issue, and the comments of people who work on the project. Nobody else's words."""
+    """What the builder works from: the issue, and the comments of who can write to the repository. Nobody else's words."""
     comments = [c for c in board.pages(f"/issues/{issue['number']}/comments")]
-    ours = [c for c in comments if flow.ours(c) and not MARK.match(c.get("body") or "")]
+    ours = [c for c in comments if can_write(board, c) and not MARK.match(c.get("body") or "")]
     return {"issue": issue["number"], "title": issue["title"], "risk": (tag(issue, "risk") or "").lower() or None,
             "body": issue.get("body") or "", "comments": [{"by": c["user"]["login"], "text": c["body"]} for c in ours],
-            "left_out": sum(not flow.ours(c) for c in comments), "go_on_from_branch": branch}
+            "left_out": sum(not can_write(board, c) for c in comments), "go_on_from_branch": branch}
 
 
 def give_back(board: flow.Board, n: int, kind: str, text: str, branch: str | None) -> None:

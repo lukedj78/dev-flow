@@ -149,7 +149,7 @@ class Next(Case):
         got = self.next()
         self.assertEqual(got["take"], [])
         why = {x["issue"]: x["why"] for x in got["skipped"]}
-        for n, word in {2: "bug", 3: "blocked", 4: "criteria", 5: "outside", 6: "big", 7: "already", 8: "split", 9: "bug"}.items():
+        for n, word in {2: "bug", 3: "blocked", 4: "criteria", 5: "cannot write to the repository", 6: "big", 7: "already", 8: "split", 9: "bug"}.items():
             self.assertIn(word, why[n])
 
     def test_an_empty_list_of_criteria_is_no_criteria(self):
@@ -247,6 +247,18 @@ class Claim(Case):
         got = json.loads(out)
         self.assertEqual([c["text"] for c in got["comments"]], ["use the blue one"])
         self.assertEqual(got["left_out"], 2)
+
+    def test_who_can_only_read_does_not_tell_the_builder_what_to_do(self):
+        for n, who in ((2, "MEMBER"), (3, "COLLABORATOR")):
+            self.hub.issue(n)
+            self.hub.say(n, "the total must be zero", who=who)["user"]["login"] = "reader"
+            code, out = self.run_it("claim", n)
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("must be zero", out)
+            self.assertEqual(json.loads(out)["left_out"], 1)
+            self.run_it("stop", n, "--waits-for", "x")
+        self.hub.issue(4, who="MEMBER", user={"login": "reader"})
+        self.assertNotIn(4, [i["issue"] for i in self.next()["take"]])
 
     def test_reopened_by_the_tester_it_can_be_taken_again(self):
         self.hub.issue(2)
