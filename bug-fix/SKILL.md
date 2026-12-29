@@ -72,7 +72,8 @@ other question asked once (`bug-triage/references/unattended.md`).
    `--run` (Next.js: `next build --experimental-build-mode compile` is the quick one; what a full build also prepares, an eve agent for
    example, is built once before), or the old code is never what the browser sees.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot
-   before and after does the job.
+   before and after does the job. **Every fix that changes a screen** gets that pair on the pull request (`app-verification` §Show it), the
+   proof included: the second agent and the user see what changed. Never for `kind: security`.
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
    `--break a.patch b.patch`, two changes at least (`git diff` of each) that break the behaviour in different ways. The test must see
    them all.
@@ -85,14 +86,14 @@ other question asked once (`bug-triage/references/unattended.md`).
 
    | | Then |
    |---|---|
-   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must exit 0 first; if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason. A hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `release-testing` is installed |
+   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must exit 0 first; if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason. A hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `qa-testing` is installed |
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |
    | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug |
 9. **After the merge**, delete the branch, unless another open pull request is based on it, and watch CI on the base branch.
    Red because of this: revert first, through a pull request, then look again. Red for another reason, or green at the second try:
    `bug-triage/references/own-tests.md`. Verify on the running app when the project has a `verify-<app>` manual.
-   With `release-testing` installed the tester tries every fixed bug, by its steps (§One finished issue): a failure
+   With `qa-testing` installed the tester tries every fixed bug, by its steps (§One finished issue): a failure
    reopens the issue by itself; a key that starts with `live/`: run the check of
    the published version again once the fix is out (`bug-triage/references/production-check.md`). `fix.py merge` has closed the
    issue already, on every tracker: do what it says is left, if anything. **A hotfix** is merged on the user's yes, not by

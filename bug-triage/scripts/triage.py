@@ -98,6 +98,7 @@ TWINS = 5  # how many numbers back a report opened at the same time can be
 SAME_BUG_DAYS = 30  # closed longer ago than this, or before the last release: a new issue that cites it
 KEY = re.compile(r"\A<!-- bug-report (\S+) -->")
 MARK = re.compile(r"\A<!-- bug-triage (\{.*?\}) -->")
+SHOTS = re.compile(r"\A<!-- dev-flow:screenshots [0-9a-f]+ -->")  # app-verification/scripts/attach.py
 # an address that can be somebody's: the domains reserved for examples (RFC 2606) belong to nobody
 EMAIL = re.compile(r"[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.(?:example|test|invalid))(?![\w-]|\.\w))"
                    r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.I)
@@ -228,7 +229,9 @@ class Tracker:
                 and "duplicate" in names_of(i)]
 
     def comments(self, n: int) -> list:
-        return self.pages(f"issues/{n}/comments")
+        """Not our own pictures: a screenshot added after a question is nobody's answer to it."""
+        return [c for c in self.pages(f"issues/{n}/comments")
+                if not (SHOTS.match(c["body"] or "") and c.get("author_association") in TRUSTED)]
 
     def private(self) -> bool:
         return self.api("GET", f"repos/{self.repo}")["private"]
@@ -1151,7 +1154,7 @@ def came_back(t: Tracker, i: dict, now: datetime | None = None) -> str | None:
 def reopen(t: Tracker, n, text: str, now: datetime | None = None, **trace) -> str:
     """The fix is merged and the bug is still there. The first time it goes back to the agents that fix, with the severity it
     had. The second time to the triage: two fixes that did not work mean that nobody has understood it. `trace` is
-    what the tester measured (release-testing/scripts/rounds.py)."""
+    what the tester measured (qa-testing/scripts/rounds.py)."""
     i = t.any_issue(n)
     if i["state"] == "open":
         raise Refused(f"{ref(n)} is open already")

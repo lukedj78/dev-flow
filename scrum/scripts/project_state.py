@@ -164,7 +164,7 @@ def checks(root: Path, version: dict, rows: list[dict], repo: str | None, call=N
         unread = [x for x in lines if "not checked" in x.lower()]
         n = len(lines) - len(unread)
         out["bugs"] = {"ok": False if n else None if unread else True, "n": n}
-    got = run("release-testing", "book.py", "ready", version["name"], "--root", str(root), "--json")
+    got = run("qa-testing", "book.py", "ready", version["name"], "--root", str(root), "--json")
     if got and got[0] in (0, 1):
         try:
             said = json.loads(got[1])

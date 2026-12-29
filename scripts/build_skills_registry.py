@@ -58,7 +58,7 @@ TAXONOMY: dict[str, tuple[str, str]] = {
     "project-infra-setup":          ("core", "operative"),
     "bug-triage":                   ("core", "operative"),
     "bug-fix":                      ("core", "operative"),
-    "release-testing":              ("core", "operative"),
+    "qa-testing":              ("core", "operative"),
     "scrum":                        ("core", "operative"),
     "compliance-audit":             ("core", "operative"),
     "app-security":                 ("core", "operative"),

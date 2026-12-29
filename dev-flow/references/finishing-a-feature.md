@@ -20,13 +20,16 @@ Go through them **one at a time** and, for each, do one of exactly two things:
 - **say it needs a human eye**, and why. A criterion like *"il cambio lingua funziona"* or *"la pagina
   è leggibile da telefono"* is not something to claim. Name it and leave it open.
 
+**A criterion you see on a screen gets its picture on the pull request**: before and after for a change, the result for something new
+(`app-verification` §Show it). It helps whoever looks, and is not the output of a command.
+
 Then say which of the two each criterion was. **A criterion in the second group drops the work to
 level 3 or worse** (`contracts.md`, "Intervention levels") — not as a punishment, but because nobody
 else can check it.
 
 **A criterion that fails is unfinished work, not a bug**: the pull request goes back to draft and the issue to in progress,
 with a comment saying what was seen, and nothing separate is opened. An issue with no criteria was never ready to start: write them first. After the
-merge an independent tester tries them again (`release-testing` §One finished issue) and reopens the same issue if one fails; anything else
+merge an independent tester tries them again (`qa-testing` §One finished issue) and reopens the same issue if one fails; anything else
 that turns up after the issue is closed is a bug (`bug-triage`).
 
 Never write "lo sviluppo è finito" without that list. The sentence is worth exactly as much as the
@@ -107,7 +110,7 @@ section warns about.
 
 **Its issue is Done on the tracker**, today and not at the next sprint: `scrum/references/flow.md`.
 
-**Then the tester tries it**, another agent, on a build that has it: `release-testing` §One finished issue, where installed. You
+**Then the tester tries it**, another agent, on a build that has it: `qa-testing` §One finished issue, where installed. You
 go on with the next one. If it comes back reopened, that is the next one.
 
 `set-phase feature_complete` when the planned work is done — then `app-verification`, the five gates,

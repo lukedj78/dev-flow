@@ -2,7 +2,7 @@
 
 A few plain tests against the published address. **No agent runs while everything works**, so it spends no plan: an issue
 is opened when a test fails twice in a row, the triage of the same night decides, and an S1 or S2 becomes a hotfix.
-It is not the tester's night run (`release-testing`), which tries what is *not* published yet.
+It is not the tester's night run (`qa-testing`), which tries what is *not* published yet.
 
 Off unless the user wants it. On a prototype say so and recommend leaving it off.
 

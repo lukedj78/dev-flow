@@ -157,7 +157,7 @@ SKILLS=(
   scrum
   bug-triage
   bug-fix
-  release-testing
+  qa-testing
   compliance-audit
   app-security
   app-verification
@@ -321,6 +321,7 @@ done
 # compete with its successor for the same triggers, so it is moved to the backup like any replaced version.
 RETIRED=(
   "linear-scrum:scrum"
+  "release-testing:qa-testing"
 )
 for pair in "${RETIRED[@]}"; do
   old="${pair%%:*}"; new="${pair#*:}"

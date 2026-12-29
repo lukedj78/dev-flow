@@ -186,7 +186,7 @@ def full_done(t, commit: str, cases: int, failed: int, started: int, now: dateti
     else:
         bug = t.ensure(t.bug_label(), "d73a4a")
         n = t.create("Full test runs: the log", TRACE, "One comment for each run of the whole application between two releases, "
-                     "written by the tester (`release-testing`). Nothing to do here: keep it closed.", bug)
+                     "written by the tester (`qa-testing`). Nothing to do here: keep it closed.", bug)
         t.drop(n, t.any_issue(n), [bug])
         t.close(n, "not_planned")
     t.say(n, {"kind": "full", "said": said, "commit": commit}, f"{said}, on {commit[:9]}")

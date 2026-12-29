@@ -19,9 +19,9 @@
       "prd-to-tasks",
       "product-to-agent-skill",
       "project-infra-setup",
+      "qa-testing",
       "registry-intake",
       "release-intelligence",
-      "release-testing",
       "scrum",
       "spec-review",
       "wireframe-canvas"
@@ -122,14 +122,16 @@
         "stack-recipes.md"
       ],
       "scripts": [
+        "attach.py",
         "meta_io.py",
         "render_probe.mjs",
         "surfaces.py",
+        "test_attach.py",
         "test_render_probe.py",
         "test_verify_map.py",
         "verify_map.py"
       ],
-      "skill_md_lines": 200,
+      "skill_md_lines": 225,
       "bundle": "dist/app-verification.skill"
     },
     {
@@ -154,7 +156,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 192,
+      "skill_md_lines": 193,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -438,6 +440,26 @@
       "bundle": "dist/project-infra-setup.skill"
     },
     {
+      "name": "qa-testing",
+      "family": "core",
+      "role": "operative",
+      "description": "Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails is reopened), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It fol...",
+      "skill_file": "qa-testing/SKILL.md",
+      "references": [
+        "cases.md",
+        "tester.md",
+        "unattended.md"
+      ],
+      "scripts": [
+        "book.py",
+        "rounds.py",
+        "test_book.py",
+        "test_rounds.py"
+      ],
+      "skill_md_lines": 198,
+      "bundle": "dist/qa-testing.skill"
+    },
+    {
       "name": "registry-intake",
       "family": "core",
       "role": "operative",
@@ -495,26 +517,6 @@
       ],
       "skill_md_lines": 217,
       "bundle": "dist/release-intelligence.skill"
-    },
-    {
-      "name": "release-testing",
-      "family": "core",
-      "role": "operative",
-      "description": "Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails is reopened), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It fol...",
-      "skill_file": "release-testing/SKILL.md",
-      "references": [
-        "cases.md",
-        "tester.md",
-        "unattended.md"
-      ],
-      "scripts": [
-        "book.py",
-        "rounds.py",
-        "test_book.py",
-        "test_rounds.py"
-      ],
-      "skill_md_lines": 198,
-      "bundle": "dist/release-testing.skill"
     },
     {
       "name": "scrum",

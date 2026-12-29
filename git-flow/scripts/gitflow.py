@@ -62,7 +62,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 4
+VERSION = 5
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -139,6 +139,10 @@ def kind(branch: str, cfg: dict) -> str:
         if branch.startswith(k + "/"):
             return k
     return "topic" if branch.startswith(tuple(cfg["topic_prefixes"])) else "unknown"
+
+
+# the pictures shown on issues and pull requests (app-verification/scripts/attach.py): never merged, never stale
+SCREENSHOTS = "claude/screenshots"
 
 
 def protected(branch: str, cfg: dict) -> bool:
@@ -290,7 +294,7 @@ def audit(cfg: dict, cwd: Path | None = None, now: float | None = None) -> list[
                    "open pull request is based on it (git push origin --delete <branch>)")
     for b, when in sorted(branches.items()):
         days = int((now - when) // 86400)
-        if b != "HEAD" and b not in done and not protected(b, cfg) and days > cfg["stale_days"]:
+        if b not in ("HEAD", SCREENSHOTS) and b not in done and not protected(b, cfg) and days > cfg["stale_days"]:
             out.append(f"{b}: no commit for {days} days — merge it, split it or delete it")
     return out
 

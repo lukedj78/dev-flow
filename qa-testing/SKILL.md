@@ -1,10 +1,10 @@
 ---
-name: release-testing
+name: qa-testing
 description: >-
   Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails is reopened), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It follows a written test book (cases with steps and expected result) that starts from the acceptance criteria and grows with every feature, then explores freely. What fails goes to `bug-triage`; a failed must-pass case keeps the version from being ready. Any coding agent, any tracker, web and mobile. Triggers: "test book", "piano di test", "casi di test", "fai provare l'app", "collauda la release", "prova solo il carrello", "agente tester", "QA", "test plan", "test the release", "exploratory testing". Not for: automated tests in the code (`write-tests`, `rn-write-tests`), how to launch and drive the app (`app-verification`), severity (`bug-triage`), fixes (`bug-fix`), diffs (`spec-review`), publishing (`git-flow`).
 ---
 
-# release-testing — the test book, and the agent that carries it out
+# qa-testing — the test book, and the agent that carries it out
 
 Automated tests check what the developer thought of. This skill adds what a QA person does: decide in writing what has
 to be verified, use the app to verify it, and report what is broken.
@@ -71,7 +71,7 @@ No sprints here? One book per release is enough. How to write a case: `reference
 ## One finished issue — layer 1, small on purpose
 
 ```bash
-rounds="python3 <skills>/release-testing/scripts/rounds.py"
+rounds="python3 <skills>/qa-testing/scripts/rounds.py"
 $rounds waiting --repo O/N --since <the sprint's first day>     # finished, and not tried since
 $rounds tried 31 --repo O/N --works --commit <sha> --started <second> --text-file seen.md      # or --fails, --nothing-to-see
 $rounds times --repo O/N --since <the sprint's first day>
@@ -104,7 +104,7 @@ the user, in the chat, with the issues filed and the minutes it took.
 ## Draft — before the code
 
 ```bash
-python3 <skills>/release-testing/scripts/book.py new sprint-7      # also writes product.md, the first time
+python3 <skills>/qa-testing/scripts/book.py new sprint-7      # also writes product.md, the first time
 ```
 
 1. **From the requirements, never from the code**: the issues' acceptance criteria, the PRD stories, the screens and their

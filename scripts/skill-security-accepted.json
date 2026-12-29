@@ -99,7 +99,7 @@
   "release-intelligence": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
-  "release-testing": {
+  "qa-testing": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "rn-add-screen": {
@@ -484,7 +484,7 @@
    "PE3 references/provider-launchdarkly.md 982e0539921a",
    "YR1 references/contracts.md abfe1531487c"
   ],
-  "release-testing": [
+  "qa-testing": [
    "AR2 references/tester.md 3e75d06edbaf"
   ],
   "rn-add-screen": [

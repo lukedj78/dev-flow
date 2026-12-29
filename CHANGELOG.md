@@ -9,9 +9,23 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed
+
+- **`release-testing` is now `qa-testing`.** The old name said "only at the end, before a release", while the skill tries every finished
+  task, the sprint and the whole application. Same rules, same scripts, same `docs/test-book/`. `install.sh` moves an installed copy of the old
+  name to the backup. A scheduled night job that names the old skill has to be written again (`bug-triage/scripts/jobs.py`).
+
+### Added — screenshots on GitHub
+
+- **A bug that can be seen, a changed screen and a new feature show their picture on the issue or the pull request** (`app-verification`
+  `scripts/attach.py`, used by `qa-testing`, `bug-triage`, `bug-fix` and the end of a feature), before and after side by side. GitHub's own upload
+  wants a person signed in, so the files go on a branch of their own, `claude/screenshots`, which also works from the cloud. Refused: what is
+  not a picture, a security issue on public code, pictures nobody looked at. `git-flow` never calls that branch stale, and the triage
+  does not take a picture for an answer.
+
 ### Fixed — found by the tester's second full round
 
-- **Coming back to a tab is not judged with Playwright's browser** (`release-testing`, `app-verification`): it keeps every page visible, and the
+- **Coming back to a tab is not judged with Playwright's browser** (`qa-testing`, `app-verification`): it keeps every page visible, and the
   tester filed a stale header that nobody would ever see. It is tried again in a real window before it is filed.
 - **What worked once can be sent back later** (`rounds.py tried`): a failure on a newer build was refused, because the issue "was tried
   already". A failure is now always taken, and the same outcome is refused only on the same commit.
@@ -22,7 +36,7 @@ What a bump means here:
 ### Added
 - **Planned work says which part of the app it touches and what it can break** (`scrum`, `prd-to-tasks`). `area:`, until now only on bugs, comes from the same list; `risk:` is low, medium or high, the counterpart of a bug's severity, given by one agent and read again by a second for each sprint, the higher one standing. A priority carries its reason. `github_sync.py` makes the labels from the task's hints, refuses an area out of the list, names a task with no risk instead of guessing, and `--fill-labels` puts them on open issues made before. No merge rule reads the risk yet. `bug-triage`'s report still counts bugs only.
 - **Three levels of work instead of model names.** The skills say `light`, `standard` or `deep` (`dev-flow/references/levels.md`); each project says once which model and effort serve each, for every coding agent it uses, and who gives the second opinions (`dev-flow/scripts/levels.py`, `meta.json#stack_config.work_levels`). With no answer nothing changes and nothing is blocked. The reference says how Claude Code, Codex, Copilot, Cursor, Gemini and OpenCode are told, and what happens where one cannot be.
-  - Every outcome of `bug-triage`, `bug-fix`, `release-testing` and the light security review takes `--by level:agent/model/effort`; `triage.py compare` puts triages, second opinions, fixes and readings side by side.
+  - Every outcome of `bug-triage`, `bug-fix`, `qa-testing` and the light security review takes `--by level:agent/model/effort`; `triage.py compare` puts triages, second opinions, fixes and readings side by side.
   - `jobs.py show` prints the level of each automatic job, with the model and effort chosen for it.
 - **`git-flow` says when the git hook is off.** The `pre-push` hook has to be turned on in every copy of a project, and nothing told anyone when it was not: it was off in the copy of the first real project. `gitflow.py session`, a `SessionStart` hook that `setup` adds, tells the user and the agent with the line that turns it on. It names the hooks that line would switch off, follows husky and worktrees, and changes nothing. Version 4 of the installed copy: older projects are offered the update.
 
@@ -181,7 +195,7 @@ What a bump means here:
   - **A requirement that changes reaches its issue.** `scripts/changed.py` compares `tasks.md` with what each issue was told (new `tracker.task_revs`): a comment with the text before and after, and the description corrected only where the old words still stand exactly. What a person wrote, changed or ticked stays. A cut task leaves its sprint with the reason; a renamed one keeps its issue, and `github_sync.py` no longer creates a second.
   - **Blocked issues are read again at every Sync**, against a reason in a form that can be checked (`Waits for: #15`). On GitHub the label goes by itself when everything it waits for is done; a dropped dependency or a day that has passed is named.
   - **The backlog is put in order before every sprint** (`references/backlog.md`, `scripts/backlog.py` on GitHub): priorities, issues too big split into parts, old ones proposed for removal. Removing is always the user's.
-  - **An issue is ready when it has acceptance criteria**: planning takes no other. Each criterion is tried on the running app before the merge; one that fails sends the issue back to In Progress and opens no bug. Each sprint gets a test book from them, where `release-testing` is installed.
+  - **An issue is ready when it has acceptance criteria**: planning takes no other. Each criterion is tried on the running app before the merge; one that fails sends the issue back to In Progress and opens no bug. Each sprint gets a test book from them, where `qa-testing` is installed.
   - **It can run every morning** (`references/unattended.md`), inside the one question on automatic jobs, never without the user's yes in that project. It changes the tracker and never the repository.
   - `linear_setup.py` also adds the *In Review* status a Linear team lacks. On Jira the column stays one action for the user, and the reference says why: no public API adds it.
   - **Not tried yet** on a real tracker, beyond reading this repository's issues on GitHub.
@@ -201,7 +215,7 @@ What a bump means here:
   - `bug-triage`: an S1 or S2 is not put later by one agent alone (`apply --second-priority`); severity for a wrong amount, for one broken feature and for what will certainly break later; the second agent is asked for a duplicate without being told which; what a duplicate adds reaches the original (`--adds-file`); a reporter who does not read the tracker is asked through the user (`info --outside`); addresses at `example.com` are allowed.
 
 ### Added
-- **`release-testing` works in layers, like an onion.** One big round per sprint and per release found everything late. Now the tester starts from the smallest layer that covers the change, and widens to the next one when something serious turns up.
+- **`qa-testing` works in layers, like an onion.** One big round per sprint and per release found everything late. Now the tester starts from the smallest layer that covers the change, and widens to the next one when something serious turns up.
   - **Every finished task and every fixed bug** is tried again by the independent tester, on its acceptance criteria only, about ten minutes, while the work goes on. What fails **reopens that same issue** with what was seen, on GitHub, Jira and Linear; no second issue. Nothing waits for it, and `rounds.py times` says how long it takes, in the sprint's report.
   - **One area or one feature, on request**: `book.py list product --area cart` or `--of US-4`, always with the critical paths that go through it. New optional line `Area:` on a case, with the project's own areas; the results already recorded stay valid.
   - **The whole application every two weeks when no release came out**, on top of every release. A line of `product.md` changes the number or turns it off; the night run does it by itself where the user said yes to it.
@@ -209,9 +223,9 @@ What a bump means here:
 - **One page to follow each project** (`scrum/scripts/project_page.py`, `scrum/references/project-page.md`): whether it is on time, with the numbers behind the answer; the roadmap by sprint, feature and issue, with the versions as marks; what is in progress, blocked or waiting for the user; open bugs and whether the next version is ready; burndown, velocity, reviews and retrospectives. Made again at every Sync from the tracker, its history and the project's documents, never edited by hand; what cannot be read is said, not guessed, and a security problem never shows its details. One HTML file: an agent that can publish updates the same private page each time, any other gives the file. New: the versions are written under `## Versions` in `.workflow/sprints.md`. **Tried** on a real GitHub project, not yet on Linear or Jira.
 - **A fix that does not work reopens its issue.** The issue closed with the merge, and a tester that saw the bug still there could only open a second one, which looked new. `triage.py reopen N`, or the same report with the same key, now brings it back to the agents that fix, on GitHub, Jira and Linear, and it stops the release again. The second time it goes back to the triage. After a release, or 30 days, it is a new issue that cites the old one; the check of the published version never reopens, because the fix may not be out yet.
 - **The project's own tests, red after a merge, reach the triage: one issue per cause, never one per test.** On a pull request a red unit or end-to-end test stops the merge; on `develop` nobody did anything about it. `bug-triage/scripts/own_tests.py run` tries the last commit of `develop`, tries again when something fails, and gathers what is red by error, *every time* or *now and then*; the agent finds the causes, and `file` opens one issue for each with all its tests, or adds them to the open one. A test an open issue names is never filed twice. An unstable test gets its own issue with a low priority. Red because of the last merge: fixed or reverted at once, with no issue. `references/own-tests.md`.
-  - The night run of `release-testing` starts with them, before the agent uses the app. `git-flow` and `bug-fix` say what to do when `develop` turns red after a merge.
+  - The night run of `qa-testing` starts with them, before the agent uses the app. `git-flow` and `bug-fix` say what to do when `develop` turns red after a merge.
   - `fix.py prove` accepts a test that was already red, untouched: it refused the best proof there is, because the branch had not changed it.
-- **`release-testing` — a test book for every sprint and every release, carried out by an agent that did not write the code.** An issue's acceptance criteria before it is closed (what fails goes back to work, no bug), a sprint's cases plus the critical paths, the whole application again at every release; a hotfix is tried too, with its own case and the critical paths, before it goes to `main`. The book is drafted from the requirements when the sprint is planned, grows with every feature, and is brought up to date before it is run; then the tester explores freely and files what it finds through `bug-triage`, without a severity.
+- **`qa-testing` — a test book for every sprint and every release, carried out by an agent that did not write the code.** An issue's acceptance criteria before it is closed (what fails goes back to work, no bug), a sprint's cases plus the critical paths, the whole application again at every release; a hotfix is tried too, with its own case and the critical paths, before it goes to `main`. The book is drafted from the requirements when the sprint is planned, grows with every feature, and is brought up to date before it is run; then the tester explores freely and files what it finds through `bug-triage`, without a severity.
   - **`book.py ready` holds the answer in code**: a case never run, blocked, changed after it was run, or run on older code is not a pass; a case that fails and then passes on the same code stays failed; a line of the version with no case and no reason is refused, and so is a PRD story no book mentions.
   - **A skill of its own**: `app-verification` says how to drive the app and is not a gate, `write-tests` writes code, `bug-triage` starts from a bug. None of them decides what a version must be tried for.
   - `git-flow`'s readiness list reads it: a failed must-pass case, or no book, means the version is not proposed. `show_state.py` names a project with no test book from `tasks_split` on.
@@ -251,7 +265,7 @@ What a bump means here:
   - **Written down for later**: an issue opened by an error tracker, and how long each run takes.
 - **The morning check of the board and the night test of the app join the question on automatic bugs.** One question, one yes, up to four jobs: the test two hours before the triage, the fixes one hour after, the board five. The last two are offered only where they fit and their skill is installed. `jobs.py decide --answer yes --jobs triage,fix,board,test`; an answer older than a job is not a yes for it, and `status` says so once.
   - On GitHub Actions neither can push. A script makes the board's plain moves, so a quiet morning starts no agent, and a day with nothing merged is not tested again.
-  - **Not tried yet**: a real run of either; `scrum`'s and `release-testing`'s own rules for the night arrive with their pull requests.
+  - **Not tried yet**: a real run of either; `scrum`'s and `qa-testing`'s own rules for the night arrive with their pull requests.
   - `triage.py move ABC-12 --to in_review` moves an issue on Jira or Linear from a script, forward only, with the same key as the triage.
 - **Bugs on Jira and Linear follow the same rules, in the same code, merges included.** `triage.py` and `fix.py` read `meta.json#tracker.provider`: a fix whose bug is `ABC-12` is proved, read by the second agent, judged by the same gate and merged alone, and the issue moves on the board as the work goes. Before, those two trackers were followed by hand and nothing merged without the user.
   - `bug-triage/scripts/trackers.py` gives both trackers GitHub's shape. It needs a key in the environment (`LINEAR_API_KEY`, or `JIRA_EMAIL` and `JIRA_API_TOKEN`), sent only to the tracker. Without it, the way by hand stays, and nothing merges alone.
