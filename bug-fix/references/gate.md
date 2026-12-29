@@ -1,7 +1,8 @@
 # The gate
 
 `fix.py gate P` only reads. Every rule looks at the commit that would be merged; `merge` passes that commit to GitHub,
-which refuses if someone pushed meanwhile.
+which refuses if someone pushed meanwhile. It exits 0 only for `merge`, 3 for the others, and lists what
+comes after too: a missing review is named even while something is still to fix.
 
 | Check | Fails to |
 |---|---|
@@ -10,6 +11,7 @@ which refuses if someone pushed meanwhile.
 | Same repository, not a fork | `user` |
 | Files that judge the pull request: `.github/`, `.claude/`, git hooks, `CODEOWNERS` | `user` |
 | What the change does (below) | `user` |
+| Without `--user-here`: at most 40 lines of logic, nothing about data, access or payments, no text from outside on the issue (`unattended.md` §With the user away) | `user` |
 | No test file removed, shortened, skipped or marked `only` | `user` |
 | Lines of logic, added plus removed, within `max_logic_lines` | `user` |
 | With `--private sec:N`: the user said publish; the public text does not say that it is a security fix. Bug, proof and review are read on the private issue | `user`; `fix` |

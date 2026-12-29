@@ -1195,6 +1195,7 @@ def ready(t: Tracker) -> list:
         out.append({"number": i["number"], "title": "a security report, private" if isinstance(t, Vault) else i["title"],
                     **({"private": True, "link": t.link(i["number"])} if isinstance(t, Vault) else {}), "severity": s,
                     "priority": t.priority_of(i) or mine[1]["priority"],
+                    **({} if mine[1].get("digest") else {"unread": True}),   # not read apart: `fix.py claim` refuses it with the user away
                     "evidence": mine[1].get("evidence"), "where": mine[1].get("where"),
                     "fixed_in_develop": bool(mine[1].get("fixed_in")), "fixed_by": mine[1].get("fixed_by"),
                     "answer": mine[1].get("answer"), "kind": tag_of(i, "kind"),
@@ -1623,7 +1624,7 @@ def main(argv=None) -> int:
                 print(json.dumps(rows, ensure_ascii=False, indent=1))
             for x in [] if a.json else rows:
                 print(f"{x['severity']} · {x['priority']}\t{ref(x['number'])}\t{x['where']}"
-                      f"{', fixed in develop' if x['fixed_in_develop'] else ''}{', paused' if x.get('paused') else ''}"
+                      f"{', fixed in develop' if x['fixed_in_develop'] else ''}{', paused' if x.get('paused') else ''}{', unread' if x.get('unread') else ''}"
                       + ("" if titles_hidden() else f"\t{x['title']}"))
         elif a.cmd == "sources":
             print("\n".join(f"{p}\t{decides}" for p, decides in documents(a.root))
