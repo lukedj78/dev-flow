@@ -197,15 +197,16 @@ def checks(repo: str, pr: dict, cfg: dict) -> tuple[list[str], list[str]]:
     return red, running
 
 
-def judge(repo: str, n: int, cfg: dict, replay: bool = False) -> dict:
-    """What the door knows before anybody reads the change. `next`: skip, wait, fix, user, read."""
+def judge(repo: str, n: int, cfg: dict, replay: bool = False, watch: bool = False) -> dict:
+    """What the door knows before anybody reads the change. `next`: skip, wait, fix, user, read.
+    `watch`: also what somebody merged meanwhile. While the door is off the agents go on merging, and are faster."""
     pr = gh(f"repos/{repo}/pulls/{n}")
     out = {"pr": n, "sha": pr["head"]["sha"], "title": pr["title"], "why": [], "weight": None, "user": []}
     if pr["base"]["ref"] != cfg["develop"]:
         return {**out, "next": "skip", "why": [f"it goes to {pr['base']['ref']}: a release is the user's"]}
     if gf.kind(pr["head"]["ref"], cfg) != "topic":
         return {**out, "next": "skip", "why": [f"{pr['head']['ref']} is not ordinary work"]}
-    if not replay and (pr["state"] != "open" or pr.get("draft")):
+    if not replay and (pr["state"] != "open" and not (watch and pr.get("merged_at")) or pr.get("draft")):
         return {**out, "next": "skip", "why": ["it is closed, or a draft"]}
     files, asked = gf.changed(repo, {"number": n, **pr}), requests(repo, pr)
     labels = {x["name"].lower() for i in [pr, *asked] for x in i["labels"]}
@@ -268,16 +269,18 @@ def packets(repo: str, out: Path, cfg: dict, sha: str | None, morning: bool) -> 
     out.mkdir(parents=True, exist_ok=True)
     own = file_at(repo, CONFIG, cfg["develop"])
     rows, language = [], {"it": "Italian"}.get(own.get("language"), "English")
-    for pr in pages(f"repos/{repo}/pulls?state=open&base={cfg['develop']}"):
+    watch = own.get("mode") != "on"
+    # by its commit: with the door off, the pull request may be merged already
+    for pr in pages(f"repos/{repo}/commits/{sha}/pulls") if sha else pages(f"repos/{repo}/pulls?state=open&base={cfg['develop']}"):
         if sha and pr["head"]["sha"] != sha:
             continue
-        j = judge(repo, pr["number"], cfg)
+        j = judge(repo, pr["number"], cfg, watch=watch)
         kept = tried(repo, pr["number"])[1]
         back = set(kept.get("back", []))
         if j["next"] in ("skip", "wait") or j["sha"] in back:
             continue
-        # what needs the user is prepared in the morning run: nothing rings at night
-        if j["next"] != "fix" and not morning and (j["user"] or j["weight"] == "high" and own.get("high") != "alone"):
+        # what needs the user is prepared in the morning run: nothing rings at night. In `watch` nobody is asked anything
+        if j["next"] != "fix" and not morning and not watch and (j["user"] or j["weight"] == "high" and own.get("high") != "alone"):
             continue
         readers = j.get("readers", []) if len(back) < TRIES else []
         for role in readers:
@@ -335,7 +338,7 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
     own = file_at(repo, CONFIG, cfg["develop"])
     if user_ok and not button(repo):
         raise gf.CannotCheck(f"the environment `{NAME}` names nobody who approves: nobody said yes")
-    j = judge(repo, n, cfg)
+    j = judge(repo, n, cfg, watch=own.get("mode") != "on")
     if j["sha"] != sha:
         return "wait", f"#{n} has a new commit since it was read: it starts again"
     mine, kept = tried(repo, n)

@@ -177,6 +177,17 @@ class Packets(Door):
         self.assertEqual(len(self.rows(Hub([changed("lib/checkout.ts")], high="alone"))), 1)
         self.assertEqual(self.rows(Hub([changed("package.json")], high="alone")), [])
 
+    def test_in_watch_it_reads_what_was_merged_meanwhile_and_only_there(self):
+        for mode, want in (("watch", 1), ("on", 0)):
+            hub = Hub([changed("lib/checkout.ts")], mode=mode)
+            hub.pr.update(state="closed", merged_at="2026-01-01T00:00:00Z")
+            self.assertEqual(len(self.rows(hub)), want)
+            hub.pr["merged_at"] = None
+            self.assertEqual(self.rows(hub), [])
+            hub.pr["merged_at"] = "2026-01-01T00:00:00Z"
+            self.decide(hub, {"harm": OK, "request": OK})
+            self.assertEqual(hub.merged(), [])
+
     def test_a_refused_commit_is_not_read_again(self):
         hub = Hub()
         self.decide(hub, {"harm": NO})

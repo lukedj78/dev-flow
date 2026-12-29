@@ -23,7 +23,7 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
    `after_merge`: GitHub starts no workflow for a merge made by a workflow.
 4. For the user's ok: *Settings, Environments*, `door`, *Required reviewers*. On a private repository GitHub asks for a paid plan. With no
    person named there the door refuses the ok instead of taking it for given.
-5. Some days in `watch`. Then `"mode": "on"`, and `door` (source: GitHub Actions) among the required checks of the integration branch.
+5. Some days in `watch`: agents go on merging after `ready`, and the door reads those changes too, also after the merge. Then `"mode": "on"`, and `door` (source: GitHub Actions) among the required checks of the integration branch.
 
 ## What it does not do
 
