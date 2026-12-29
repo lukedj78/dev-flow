@@ -34,6 +34,17 @@ time; then `--at-once 3`. More at once is faster and uses the same tokens in les
 **No job starts it yet.** On, it works in a session the user opened, issue after issue. By itself at night it is not ready:
 `references/unattended.md`.
 
+## A feature that is not in the plan yet
+
+The user asks for something with no issue, or whose issue says no more than its name. First it is written, then it is built, in two pull requests:
+
+1. **The story**: `prd-from-idea`'s scope check, then `PRD.md` and `tasks.md` with its acceptance criteria; the questions only the user can answer, now.
+2. **The screens**, when it has any: `wireframe-canvas`, on the desktop and on a phone, shown to the user and approved.
+3. **The issue**: `scrum` (Sync), with criteria, estimate, risk and priority. Which sprint it enters is the user's choice.
+4. **One pull request with all of it**, the requirements and the PNGs of the screens, and no code. The user merges it: these are product rules.
+
+Only after that merge, `claim N --user-asked "<their words>"`. The branch of the code starts there, so it finds the story and the screens.
+
 ## The loop
 
 `build.py <root> next` gives the issues in order, and for each one left out the reason. Nothing to take: say why, and end.
@@ -59,9 +70,13 @@ With several agents, one session hands out the numbers, each agent in its own wo
    fails is unfinished work. One only a person can judge is named as such, never claimed.
 5. **Pull request**, with `Closes #N`, one issue only: what a user gets, the plan, each criterion with how it went, what needs an eye. Then the board:
    `scrum/scripts/flow.py <root> check --apply` turns `status: in progress`, which `claim` put on, into `status: in review`. After the last push, `app-security`'s read (`change_review.py start`).
-6. **Second agent**: a new one, by `references/review.md`, given the numbers of the issue and the pull request and **not your explanation**. It records
+6. **Second agent**: a new one, by `references/review.md`, given the numbers of the issue and the pull request and **not your explanation**. Prepare its place first:
+   its own worktree at the last commit, with the packages installed, its own database and its own port, started once. Browser tests whose port is fixed
+   in the project run one set at a time: wait for yours to end, or CI's. It records
    `review P --sha <commit> --verdict ok|no|rules --text-file F`. After a `no`: correct, push, a new reading. **Two corrections at most**;
    the script says when to stop. After `rules`, `stop N` with the question.
+   **What it found and did not block is yours to file**: a fault that was there before goes to `bug-triage`; an improvement is a line under *Left out* in the
+   pull request, where the user decides whether it becomes an issue. Do not push for it: a new commit needs a new reading.
 7. **`ready P`**: refuses, with the reasons, until the checks are green and the last commit was read. Then it says who merges. The door: go on with
    other work. The user: the link, and one line on what it does.
 8. **After the merge**, and not before when it runs one at a time, take the next. The branch goes, the issue is Done, the tester tries it

@@ -58,11 +58,11 @@ class Fixture(unittest.TestCase):
             code = cr.main([*args, "--root", str(self.root)])
         return code, text.getvalue()
 
-    def answers(self, code: int, findings=()):
+    def answers(self, code: int, findings=(), hidden=()):
         """Cloudflare's scripts: the packet is built, the gate gives `code`."""
         def node(script, *args):
             if script.name == "gate.cjs":
-                Path(args[args.index("--json") + 1]).write_text(json.dumps({"findings": list(findings)}), encoding="utf-8")
+                Path(args[args.index("--json") + 1]).write_text(json.dumps({"findings": list(findings), "hidden": list(hidden)}), encoding="utf-8")
                 return subprocess.CompletedProcess([], code, "", "")
             if script.name == "build-packet.cjs":   # like the real one, it does not open copied code and lock files
                 Path(args[args.index("--meta") + 1]).write_text(json.dumps({"files": [
@@ -441,6 +441,24 @@ class Review(Fixture):
         self.git("commit", "-q", "--allow-empty", "-m", "x")
         with self.answers(0):
             self.assertIn("from the last 1 here", self.run_it("start", "--base", "main", "--because", "x", "--out", str(self.out))[1])
+
+    def test_a_low_finding_the_gate_leaves_out_is_named(self):
+        self.commit({"lib/session.ts": "x"})
+        maybe = {"severity": "low", "file": "lib/session.ts", "line": 1, "cwe": "CWE-400", "title": "No limit on tries"}
+        with self.answers(0, hidden=[maybe]):
+            self.run_it("start", "--base", "main", "--because", "x", "--out", str(self.out))
+            (self.out / "replies/change.txt").write_text("{}")
+            code, text = self.run_it("finish", "--out", str(self.out))
+        self.assertEqual(code, 0)
+        self.assertRegex(text, r"low .*No limit on tries \(the reader is not sure")
+
+    def test_the_readers_own_time_when_the_tool_says_it(self):
+        self.commit({"lib/session.ts": "x"})
+        with self.answers(0):
+            self.run_it("start", "--base", "main", "--because", "x", "--out", str(self.out))
+            (self.out / "replies/change.txt").write_text("{}")
+            self.assertIn("(431 s)", self.run_it("finish", "--out", str(self.out), "--took", "431.4")[1])
+        self.assertIn('"seconds": 431', (cr.CACHE / "security-reviews.jsonl").read_text())
 
     def test_what_did_not_fit_is_said_next_to_a_finding_too(self):
         self.commit({"lib/session.ts": "x"})
