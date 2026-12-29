@@ -11,6 +11,7 @@ import json
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 import guard
@@ -36,6 +37,8 @@ AGENTS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)\.md$|(^|/)\.(cursorrules
                     r"(^|/)(agents?|prompts?)/(.+/)?[^/]+\.(md|mdx|txt)$|(^|/)([\w-]*[._-])?(instructions?|prompts?|system)\.(md|mdx|txt)$", re.I)
 ADDRESS = (r"(?:['\"`]\s*|url\(\s*|=)(?:https?:[\\/]*|[\\/](?:\\[tnr]|\s)*[\\/]+)(?!(?:localhost|127\.0\.0\.1|(?:www\.)?w3\.org|schema\.org)(?::(?:\d+|\$\{\w+\}))?"
            r"(?:[/?#'\"`\s)>]|$))[\w$\[]")
+HOST = (r"['\"`](?:(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|ai|xyz|info|site|online|cloud|sh|ru|cn|top|link|live|page|run|test|example|invalid)|"
+        r"\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:/[^'\"`\s]*)?['\"`]")
 DOES = {
     "deletes or empties data": re.compile(
         r"\bDROP\s+(TABLE|DATABASE|SCHEMA|COLUMN)\b|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bFLUSH(ALL|DB)\b|\.(deleteMany|destroyAll|dropDatabase|dropTable|truncate)\(|"
@@ -54,11 +57,11 @@ DOES = {
         r"\b(fetch|axios(\.\w+)?|got|ky|request|urlopen)\(\s*(?!\)|['\"`]/(?:[\w$?#\[.-]|['\"`]))|\brequests\.(get|post|put|patch|request)\(|\bhttps?\.(request|get)\(|\bnew\s+(WebSocket|EventSource|XMLHttpRequest)\b|"
         r"\bsendBeacon\(|\bnet\.(connect|createConnection)\(|\bdns\.(lookup|resolve)|\b(curl|wget|ncat|scp|rsync)\s|\b(sendMail|send_mail|sendEmail)\(|nodemailer|\bresend\b|"
         r"\b(window|globalThis|self|global)\s*(\?\.)?\s*\[|['\"`]https?(:/?)?['\"`]|['\"`]://|\.emails\.send\(|smtp|=\s*((globalThis|window|self)\s*\.\s*)?fetch\b(?!\()|\b(import|from)\s+(urllib|httpx?|requests|socket|aiohttp|smtplib|ftplib)\b|"
-        r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?(https?|http2|net|tls|dgram|dns|undici|axios|got|ky|node-fetch|cross-fetch|superagent|ws)(/[\w-]+)?['\"`]|" + ADDRESS, re.I),
+        r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?(https?|http2|net|tls|dgram|dns|undici|axios|got|ky|node-fetch|cross-fetch|superagent|ws)(/[\w-]+)?['\"`]|" + HOST + "|" + ADDRESS, re.I),
     "writes a secret where others can read it": re.compile(
         r"\b(console|log|logger)\.\w+\([^\n]*(secret|passw|token|api_?key|credential|cookie|authorization)|\bprint\([^\n]*(secret|passw|api_?key|credential)", re.I),
     "runs commands, or code made from text": re.compile(
-        r"child_process|['\"`](node:)?(vm|worker_threads|cluster|module)['\"`]|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.(system|popen|exec\w*|spawn\w*|posix_spawn\w*)\(|(?<![.\w])exec\(|\b__import__\(|\bimportlib\b|\bfrom\s+os\s+import\b|\bimport\s[^\n]*\b(os|sys|builtins|shutil)\s+as\b|\bpty\b|\bsubprocess\b|\beval\(|\bnew\s+Function\(|\bvm\.\w+\(|\batob\(|"
+        r"child_process|['\"`](node:)?(vm|worker_threads|cluster|module)['\"`]|\b(execSync|execFile(Sync)?|spawn(Sync)?|fork)\(|\bos\.(system|popen|exec\w*|spawn\w*|posix_spawn\w*)\(|(?<![.\w])exec\(|\b__import__\(|\bimportlib\b|\bfrom\s+os\s+import\b|\bimport\s[^\n]*\b(os|sys|builtins|shutil)\s+as\b|\bpty\b|\bsubprocess\b|\beval\b\s*[()\],;]|(?<![.\w])exec\s*[()\],;]|(?-i:\bFunction\b)\s*[()\],;.\[]|\.constructor\s*(?:\(|\.constructor|\[)|\bbuiltins\b|\bgetattr\(\s*(?:os|sys|shutil|builtins)\b|(?<![.\w])compile\(|\bvm\.\w+\(|\batob\(|"
         r"['\"]base64['\"]|\bfromCharCode\(|\bimport\(\s*(?!['\"])|\brequire\(\s*(?!['\"])", re.I),
     "takes into the app code that is kept with the tests": re.compile(
         r"(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`][^'\"`\n]*(?:(?:^|/)(?:__tests__|tests?|e2e|spec|evals)/|[._-](?:test|spec|eval)(?:\.\w+)?(?:[?#][^'\"`\n]*)?['\"`])|"
@@ -71,9 +74,34 @@ IN_TESTS = ("sends something out, or calls a new address", "runs commands, or co
 MADE_UP = re.compile(r"//([\w-]+\.)*(example\.(com|org|net)|[\w-]+\.(test|example|invalid))(?=[:/?#'\"`\s)]|$)", re.I)   # an address that a test may use, and the app has no use for
 ODD = re.compile("[\x00-\x08\x0b-\x1f\x7f\x85\u2028\u2029]")   # what some programs take for the end of a line and others do not
 ACTIVE = r"<(script|iframe|img|object|embed|form|link|meta|svg|style|video|audio)\b|!\[[^\]]*\]\(\s*<?(https?:|//)|\bjavascript:"   # in a page of text
-CALL = re.compile(r"(?<=[\w\])])(?:\s|/\*.*?\*/)*(?:\?\.)?(?:\s|/\*.*?\*/)*\(")   # `fetch (x)` and `fetch?.(x)` are calls too
-CALL_PY = re.compile(r"(?<=[\w\])])(?<!\bimport)(?:[^\S\n]|\\\n)+\(")
+CALL = re.compile(r"(?<=[\w\])])\s?(?:\?\.\s?)?\(")   # `fetch (x)` and `fetch?.(x)` are calls too
+CALL_PY = re.compile(r"(?<=[\w\])])(?<!\bimport) ?\(")
+
+
+def without_notes(text: str) -> str:
+    """By hand and not with a pattern: a text full of openings and no end would keep a pattern busy for hours."""
+    out, at = [], 0
+    while (start := text.find("/*", at)) >= 0 and (end := text.find("*/", start + 2)) >= 0:
+        out.append(text[at:start])
+        at = end + 2
+    return " ".join([*out, text[at:]])
+
+
+def plainly(text: str, python: bool) -> str:
+    """The same lines with calls written the usual way. More than one copy: a mark inside a string can look like a note."""
+    def calls(x: str) -> str:
+        x = re.sub(r"\s+", lambda m: "\n" if "\n" in m.group() else " ", x.replace("\\\n", " "))
+        return (CALL_PY if python else CALL).sub("(", x)
+    return "\n".join([text, calls(text), *([] if python else [calls(without_notes(text))])])
+
+
+ESCAPED = re.compile(r"\\u(?:00|\{0*)(?:4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])|(?:\\(?:x|u00)[2-7][0-9a-f]){3}|\*/[ \n?.]*\(", re.I)   # nobody writes a plain letter so, or a note before a parenthesis
+COOKIE = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*(?!utf-?8)[-\w.]+", re.I | re.M)
+ROUTED = re.compile(r"(^|/)(app|pages|routes|api)/", re.I)   # there the framework serves a file whatever its name says
 LONG_LINE = 2_000   # nobody reads it, so nobody can have checked it
+
+
+PLACE = re.compile(r"\bprocess\.env\.(?!\w*(?:KEY|CERT|AUTH|COOKIE|SESSION|TOKEN|SECRET|PASS|PWD|PRIVATE|CREDENTIAL))(?:E2E|TEST)_(?:[A-Z0-9_]*_)?(?:FILE|PATH|DIR|PORT)\b(?!\s*\[)")   # in a test, where its own files are. Not `DATABASE_FILE`: that one is the app's
 
 
 def danger(files: list) -> list:
@@ -94,7 +122,7 @@ def danger(files: list) -> list:
             lines = [x[1:].removesuffix("\r") for x in (patch or "").split("\n") if x.startswith("+")]
             if any(len(x) > 2 * LONG_LINE or guard.HIDDEN.search(x) or ODD.search(x) for x in lines):
                 out.setdefault("holds a file whose lines cannot be read", []).append(name)
-            if re.search(ACTIVE if name.lower().endswith(".md") else ADDRESS, "\n".join(lines), re.I):
+            if re.search(ACTIVE if name.lower().endswith(".md") else r"https?:[\\/]|" + ADDRESS, "\n".join(lines), re.I):
                 out.setdefault("sends something out, or calls a new address", []).append(name)
             continue
         old = f.get("previous_filename") or ""
@@ -110,11 +138,46 @@ def danger(files: list) -> list:
         text = "\n".join(added)
         if TEST.search(name):
             text = MADE_UP.sub("//localhost", text)
-        text = f"{text}\n{(CALL_PY if name.lower().endswith('.py') else CALL).sub('(', text)}"
+        if (read := unicodedata.normalize("NFKC", text)) != text:   # a language reads the second, a browser takes an address from the first
+            text = f"{text}\n{read}"
+        if ESCAPED.search(re.sub(r"\s+", " ", text)) or name.lower().endswith(".py") and COOKIE.search(text):
+            out.setdefault("hides what it says behind codes", []).append(name)
+        text = plainly(PLACE.sub("process.env.CI", text) if TEST.search(name) and not ROUTED.search(name) else text, name.lower().endswith(".py"))
         for what, pattern in DOES.items():
-            if (what in IN_TESTS if TEST_FILE.search(name) else not (TEST.search(name) and "with the tests" in what)) and pattern.search(text):
+            if (what in IN_TESTS if TEST_FILE.search(name) and not ROUTED.search(name) else not (TEST.search(name) and "with the tests" in what)) and pattern.search(text):
                 out.setdefault(what, []).append(name)
     return [f"it {what}: {', '.join(sorted(set(names))[:4])}" for what, names in out.items()]
+
+
+# --- with the user away: what waits for them -------------------------------------------------------------------
+SMALL = 40   # lines of logic an agent may merge while the user is away
+# by the words of the code, in the two languages it is written in here. Too many on purpose: what is taken for delicate only waits
+TOUCHES = {
+    "data": re.compile(r"(?<![a-z])(db|sql|orm)(?![a-z])|(?-i:Db\b|DB)|database|sqlite|postgres|mysql|mongo|prisma|drizzle|supabase|redis|migrat|schema|quer(?:y|ies)|"
+                       r"\.(?:select|insert|update|upsert|delete|destroy|where|values|find(?:Many|First|Unique|One|All)|execute)\(|\bselect\b.*\bfrom\b|storage|"
+                       r"e-?mail|phone_?number|\.phone(?![a-z])|birth|iban|fiscal|personal|export(?:data|csv|all)|telefono|nascita|indirizz|cliente|customer|receipt|ricevut", re.I),
+    "access": re.compile(r"auth|session|passkey|passw|log-?_?in(?![a-z])|sign-?_?(?:in|up|out)(?![a-z])|permission|permess|(?<![a-z])roles?(?![a-z]|=[\"'{])|owner|proprietari|"
+                         r"user-?_?\.?ids?(?![a-z])|(?<![a-z])users?(?![a-z])|utent|viewer|token|secret|cookie|csrf|cors(?![a-z])|admin|middleware|(?<![a-z])proxy|access_?(?:token|level|list|control|right)|accesso|"
+                         r"allow_?list|allowed|forbid|headers?\(|jwt|captcha|(?<![a-z])rate-?_?limit|webhook", re.I),
+    "payments": re.compile(r"(?<![a-z])pa(?:y|id)(?![a-z]*load)|(?<=[a-z])(?-i:Pay|Paid)|pagament|price|pricing|prezz|total|amount|import[io](?![a-z])|(?<![a-z])cents?(?![a-z])|(?-i:Cents?\b)|discount|scont|coupon|"
+                           r"checkout|invoice|fattur|refund|rimbors|(?<![a-z])orders?(?![a-z])|(?-i:Orders?(?![a-z]))|ordin[ei](?![a-z])|stock|cart(?![a-z])|carrell|currency|(?<![a-z])(?:tax|vat|iva)(?![a-z])|shipping|"
+                           r"spedizion|billing|subscri|abbonament|stripe|paypal|licen[sc]e|quantit", re.I),
+}
+
+
+def touches(files: list) -> dict:
+    """{what: files}: data, access or payments, by the names of the files and by the lines around the change, comments included: what
+    looks like one can be code. Words of a page do not count."""
+    out: dict = {}
+    for f in files:
+        name = f["filename"]
+        if TEST_FILE.search(name) and not ROUTED.search(name) or WORDS.search(name) or name.lower().endswith((".css", ".scss")):
+            continue
+        seen = "\n".join([name, f.get("previous_filename") or "", f.get("patch") or ""])
+        for what, pattern in TOUCHES.items():
+            if pattern.search(seen):
+                out.setdefault(what, []).append(name)
+    return out
 
 
 # --- before the agent: one packet for each bug -----------------------------------------------------------------
