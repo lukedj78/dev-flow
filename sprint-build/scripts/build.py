@@ -74,12 +74,28 @@ def config(board: flow.Board) -> dict:
     return {"on": got.get("mode") == "on", "at_once": n}
 
 
+def can_write(board: flow.Board, comment: dict) -> bool:
+    """A member of the organization, or somebody invited only to read, is `ours` on GitHub and still cannot write to the repository."""
+    who = (comment.get("user") or {}).get("login") or ""
+    if not flow.ours(comment) or who == "github-actions[bot]":
+        return flow.ours(comment)
+    known = board.__dict__.setdefault("writers", {})
+    if who not in known:
+        try:
+            known[who] = board.call("GET", f"/collaborators/{who}/permission")["permission"] in ("admin", "write")
+        except RuntimeError as e:
+            if "404" not in str(e):
+                raise   # not known is not a no: the command stops and says so
+            known[who] = False
+    return known[who]
+
+
 def records(board: flow.Board, n: int) -> list[tuple[dict, dict]]:
     """(comment, what it records), oldest first."""
     out = []
     for c in board.pages(f"/issues/{n}/comments"):
         m = MARK.match(c.get("body") or "")
-        if m and flow.ours(c):
+        if m and can_write(board, c):
             try:
                 out.append((c, json.loads(m.group(1))))
             except ValueError:
@@ -124,7 +140,8 @@ def has_criteria(body: str) -> bool:
 
 
 def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> list[int]:
-    """The open issues this one comes after: GitHub's own `blocked by`, and what its Dependencies section names, by number or title."""
+    """The open issues this one comes after: GitHub's own `blocked by`, and what its Dependencies section names, by number or title.
+    By title only one the project wrote: anybody can open an issue with the title of another and hold it."""
     n, body = issue["number"], (issue.get("body") or "").replace("\r\n", "\n")
     try:
         found = {x["number"] for x in board.pages(f"/issues/{n}/dependencies/blocked_by") if x["state"] == "open"}
@@ -137,7 +154,7 @@ def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> lis
     if before:
         text = before.group(1)
         found |= {int(x) for x in re.findall(r"(?<![\w/])#(\d+)\b", text)} & set(open_ones)
-        found |= {k for k, i in open_ones.items() if len(i["title"]) > 8 and i["title"].lower() in text.lower()}
+        found |= {k for k, i in open_ones.items() if flow.ours(i) and len(i["title"]) > 8 and i["title"].lower() in text.lower()}
     return sorted(found - {n})
 
 

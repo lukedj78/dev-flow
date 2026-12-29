@@ -56,6 +56,8 @@ class Hub:
             if url[10:] not in self.files:
                 raise RuntimeError("HTTP 404")
             return self.files[url[10:]]
+        if m := re.fullmatch(r"/collaborators/(.+)/permission", url):
+            return {"permission": {"luca": "admin", "reader": "read"}.get(m.group(1), "none")}
         if url == "/milestones":
             return self.sprints
         if url == "/labels":
@@ -162,6 +164,13 @@ class Next(Case):
         got = self.next()
         self.assertEqual([x["issue"] for x in got["take"]], [2])
         self.assertEqual({x["why"] for x in got["skipped"]}, {"comes after #2"})
+
+    def test_a_stranger_cannot_hold_an_issue_with_a_title(self):
+        self.hub.issue(2, body=BODY % "the login page")
+        self.hub.issue(7, title="The login page", sprint=None, who="NONE")
+        self.assertIn(2, [i["issue"] for i in self.next()["take"]])
+        self.hub.issues[7]["author_association"] = "OWNER"
+        self.assertNotIn(2, [i["issue"] for i in self.next()["take"]])
 
     def test_another_sprint_is_not_this_one(self):
         self.hub.issue(2, sprint=2)
@@ -317,6 +326,14 @@ class Finished(Case):
         mark = json.dumps({"kind": "review", "sha": "a" * 40, "verdict": "ok"})
         self.hub.say(40, f"<!-- sprint-build {mark} -->", who="NONE")
         self.assertEqual(self.run_it("ready", 40)[0], 3)
+
+    def test_a_member_who_can_only_read_does_not_give_the_verdict(self):
+        mark = json.dumps({"kind": "review", "sha": "a" * 40, "verdict": "ok"})
+        c = self.hub.say(40, f"<!-- sprint-build {mark} -->", who="MEMBER")
+        board = build.flow.Board("o/r", self.hub)
+        for login, counts in (("reader", 0), ("luca", 1)):
+            c["user"]["login"] = login
+            self.assertEqual(len([s for _, s in build.records(board, 40) if s.get("kind") == "review"]), counts, login)
 
     def test_one_issue_for_each_pull_request(self):
         self.hub.pulls[40]["body"] = "Closes #2, #3"
