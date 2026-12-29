@@ -159,6 +159,65 @@ class Turns:
         with self.assertRaisesRegex(tr.Refused, "finish those first"):   # two that nobody reviews are enough
             self.claim(c)
 
+    def test_the_files_of_a_finished_fix_stop_nobody(self):
+        self.slots(3)
+        a, b = self.bug("P1"), self.bug("P3")
+        self.claim(a)
+        self.claim(b)
+        self.turn(a, "lib/cart.ts")
+        self.assertFalse(self.turn(b, "lib/cart.ts")[0])
+        turns.closing(self.t, a)
+        go, why = self.turn(b, "lib/cart.ts")
+        self.assertTrue(go)
+        self.assertIn("waits for its review", why)
+        turns.closing(self.t, a, done=False)   # the review refused it
+        self.assertFalse(self.turn(b, "lib/cart.ts")[0])
+
+    def test_asked_to_pause_for_a_fix_that_is_finished_since(self):
+        self.slots(3)
+        a, b = self.bug("P1"), self.bug("P3")
+        self.claim(a)
+        self.claim(b)
+        self.turn(b, "c.ts")
+        self.turn(a, "c.ts")
+        self.assertTrue(self.has(b, tr.PAUSED))
+        turns.closing(self.t, a)
+        self.assertTrue(self.turn(b)[0])
+        self.assertFalse(self.has(b, tr.PAUSED))
+
+    def test_new_files_make_a_finished_fix_work_again(self):
+        self.slots(3)
+        a, b = self.bug("P1"), self.bug("P3")
+        self.claim(a)
+        self.claim(b)
+        turns.closing(self.t, a)
+        self.assertIn("`prove` again", self.turn(a, "d.ts")[1])
+        self.assertFalse(self.turn(b, "d.ts")[0])
+
+    def test_every_conflict_is_told_not_only_the_last(self):
+        self.slots(3)
+        a, b, c = self.bug("P2"), self.bug("P2"), self.bug("P3")
+        for n in (a, b, c):
+            self.claim(n)
+        self.turn(a, "x.ts")
+        turns.closing(self.t, a)
+        self.turn(c, "y.ts")
+        go, why = self.turn(b, "x.ts", "y.ts")
+        self.assertTrue(go)
+        self.assertIn("waits for its review", why)
+        self.assertIn("asked to pause", why)
+
+    def test_a_paused_fix_starts_again_when_only_a_finished_one_has_its_file(self):
+        self.slots(3)
+        a, b = self.bug("P1"), self.bug("P3")
+        self.claim(a)
+        self.turn(a, "c.ts")
+        row = {"number": b, "files": ["c.ts"], "priority": "P3", "severity": "S4", "where": None}
+        with self.assertRaisesRegex(tr.Refused, "still is"):
+            turns.room(row, [self.t], self.root)
+        turns.closing(self.t, a)
+        self.assertEqual(turns.room(row, [self.t], self.root), "")
+
     def test_a_claim_says_what_comes_first(self):
         self.slots(3)
         low, high = self.bug("P3"), self.bug("P1")

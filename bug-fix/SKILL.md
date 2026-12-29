@@ -67,7 +67,8 @@ other question asked once (`bug-triage/references/unattended.md`).
    --pr P --repo O/N`. It puts the old code back under the new test, wants red **with those words**, restores, and records the
    failure on that commit. `--run` is the test alone, without types and build: they break first when a signature changes.
    Every file in `--tests` must be run by `--run`, otherwise its test proves nothing. A browser test that needs a build has the build inside
-   `--run` (Next.js: `next build --experimental-build-mode compile` is the quick one), or the old code is never what the browser sees.
+   `--run` (Next.js: `next build --experimental-build-mode compile` is the quick one; what a full build also prepares, an eve agent for
+   example, is built once before), or the old code is never what the browser sees.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot
    before and after does the job.
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
@@ -101,7 +102,8 @@ The pull request says, in the project's language: what users saw, the cause sent
 
 ## When a more urgent bug arrives
 
-Three fixes at once, or `at_once` in `.github/bug-fix.json`. One that is proved and only waits for its review or its merge leaves its place. **Only the priority decides who goes first and who stops**; the
+Three fixes at once, or `at_once` in `.github/bug-fix.json`. One that is proved and only waits for its review or its merge leaves its place, and its files stop nobody: whoever
+merges second brings the base in and proves again. **Only the priority decides who goes first and who stops**; the
 severity breaks a tie, then the older bug.
 
 | The bug | With every place taken |
@@ -119,7 +121,7 @@ A P1 stops nobody while there is a free place: it only has to be claimed too. **
 read. An agent that can only answer with its last message keeps its claim and ends there; whoever started it decides.
 **Whoever hands out the work starts the P0 first**, and the others only once it is claimed.
 
-After `prove` a fix is finished, not paused: stopping there costs more than ending. A fix is paused for an urgent bug once; after that it
+After `prove` a fix is finished, not paused, unless its review refuses it or it takes new files: stopping there costs more than ending. A fix is paused for an urgent bug once; after that it
 goes to the end. `references/unattended.md` §Several agents has the rest.
 
 ## A security fix
