@@ -1,0 +1,38 @@
+# The door — a program merges, not the agent that wrote the code
+
+`scripts/door.py`, optional, one integration branch per project. Without it the agent merges after `ready` (`SKILL.md` §Who merges), and what
+holds it is a rule it follows. With it the merge needs a check, `door`, that a GitHub Actions workflow gives after reading the change again.
+
+| Weight | Read from | Goes in |
+|---|---|---|
+| low | nothing below | the project's checks, one reader who looks for harm |
+| medium | more than 40 lines of logic; words of data, access or payments around the change; `risk: medium`, S3 | and a second reader who compares it with the request |
+| high | files of money, access or data; a removed test; more than 400 lines; `risk: high`, S1, S2 | the same two at the deep level, then the user's ok (`"high": "alone"`: without it) |
+| the user's, whatever the weight | data deleted, the database's shape, the checks and the agents' instructions (`PRD.md` is one), what is installed or run, a fork, a reader who says "a rule changes" | the user's ok, asked in the morning run |
+
+- A label raises the weight and never lowers it. A reader gets the request, the lines and the whole files, never the author's description.
+- A reader's "no" goes back to the author. After two refused commits it stops for a person. A missing answer is not a yes, nor a try.
+- What needs the user is never asked at night: the runs started by a pull request do not prepare it.
+
+## Turn it on
+
+1. `door.py replay --repo O/N --last 60`: what it would have done. Show the user how many would have asked them, and why.
+2. The user makes the readers' key (`claude setup-token`) and saves it as a repository secret. You never see it.
+3. `door.py workflow … --after ci --after git-flow` into `.github/workflows/door.yml`, and `.github/door.json` with `"mode": "watch"`. It is a
+   change to the checks: the user merges it. If the project's checks run on push, add `workflow_dispatch` to them and name them in
+   `after_merge`: GitHub starts no workflow for a merge made by a workflow.
+4. For the user's ok: *Settings, Environments*, `door`, *Required reviewers*. On a private repository GitHub asks for a paid plan. With no
+   person named there the door refuses the ok instead of taking it for given.
+5. Some days in `watch`. Then `"mode": "on"`, and `door` (source: GitHub Actions) among the required checks of the integration branch.
+
+## What it does not do
+
+- **It does not use the app.** A page that looks wrong goes in if the code reads right: the project's own browser tests and `qa-testing` see that.
+- **An agent with the owner's account can still take the wall down**: it can edit the rulesets, press the environment's button, write the issue it is
+  judged against. What closes this is an account or a token for the agents without those rights.
+- A workflow added on a branch could write a check with the same name. The door never lets such a change in by itself, but whether GitHub
+  takes that check for the required one was not tried.
+- Readers are the same model as the author. Fresh eyes, not different ones.
+
+Verified: the decisions on made-up answers of GitHub (`test_door.py`), the weight on a real project's merged pull requests, the readers on four
+changes. Not verified: the workflow on GitHub Actions, the button, the required check.
