@@ -114,8 +114,8 @@ severity breaks a tie, then the older bug.
 | P2, P3 | waits for a place |
 
 Nobody can interrupt an agent from outside, so it asks: `fix.py turn N` after each commit and before each step, never in the middle of a change. Exit 0:
-go on. Exit 3: stop, it says why. **Commit and push whichever way you stop**, also when you keep the claim: work that is only on this machine is lost with it. Then `fix.py pause N --branch <branch> --text-file <notes>`: what was found, what
-is done, the next step. Nothing written yet: `--branch none`, from the checkout of the fix. A security fix is not pushed: its branch stays on this machine. When it says that an urgent bug waits and
+go on. Exit 3: stop, it says why. **Commit and push whichever way you stop**, also when you keep the claim, except a security fix (`sec:N`), which stays on this machine. Then `fix.py pause N --branch <branch> --text-file <notes>`: what was found, what
+is done, the next step. Nothing written yet: `--branch none`, from the checkout of the fix. When it says that an urgent bug waits and
 nobody has it: start another agent on it if you can; if another session hands out the work, tell it and wait; alone, `claim` it and then `pause` yours, in this order: the other
 fixes stop looking for somebody who makes room.
 A P1 stops nobody while there is a free place: it only has to be claimed too. **Never put `turn` and the next step in one command**: its answer has to be
@@ -162,8 +162,8 @@ for the user, with your notes.
 
 **There is no defect**: the steps, tried on the running app, show the right thing, and the code agrees. Not a `drop`, which would send another agent
 after nothing. A second agent, without your answer, tries the same steps; it finds nothing either: `triage.py other N --label <invalid, or this
-repository's word> --second-agrees --judged --text-file F`, with what both tried and on which commit. S1, S2 and security: only with the user's
-words (`--user-said`); nobody there, `drop N --ask`. Already fixed by another change is not this: `bug-triage/references/two-versions.md`.
+repository's word> --second-agrees --judged --text-file F`, with what both tried and on which commit. S1, S2, security and a bug
+the user decided on: only with their words (`--user-said`). Nobody there, whatever the severity: `drop N --ask`; their yes then goes to the same `other`. Already fixed by another change is not this: `bug-triage/references/two-versions.md`.
 
 Two honest attempts at the cause, then `fix.py drop N` with what you tried and what you ruled out. The bug returns to
 the lane for **one more agent**, which starts from those notes. If that one fails too, `drop --ask "<question>"` takes it

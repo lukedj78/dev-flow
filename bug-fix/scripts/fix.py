@@ -155,7 +155,7 @@ def answer(t: tr.Tracker, n) -> str:
         got.append(f"the user said, and it is a rule: {x['said']}" if x["said"] else "the user took what was proposed, without words of their own")
     if asked and (waits or not told):
         got += [f"asked: {asked}", "no answer yet" if waits else "the user took what was proposed, without words of their own"]
-    return "\n".join(got) or f"no answer recorded on {tr.ref(n)}: if the user decided something elsewhere, write it with `confirm --user-said` first"
+    return "\n".join(got) or f"no answer recorded on {tr.ref(n)}: if you were told of one, ask whoever started you to record it"
 
 
 def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:

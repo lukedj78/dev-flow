@@ -22,7 +22,7 @@ files, written in the project's language; one that holds an email address is ref
 | The hotfix is published | `shipped N --commit <its merge commit>` closes the issue |
 | A question | `answer N --text-file F --source .workflow/PRD.md:41 [--user-said "…"]` (or `--source "#12" --quote "…"`), or `answer N --ask "…"` |
 | A request | `other N --label enhancement`, a label the repository already has |
-| A judged bug that turns out to be no defect | `other N --label invalid --second-agrees --judged --text-file F`; S1, S2 and security also want `--user-said "…"` |
+| A judged bug that turns out to be no defect | `other N --label invalid --second-agrees --judged --text-file F`; S1, S2, security and a bug the user decided on also want `--user-said "…"` |
 | Security | `file --security …`, and `hold N` when it is already on a public issue: `references/security.md` |
 | The person's answer | `confirm N --user-said "…" [--severity S2] [--priority P1]`, or `confirm N --on-github` |
 | The agents' lane | `ready [--json]` |
