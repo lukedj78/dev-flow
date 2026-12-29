@@ -23,7 +23,7 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -39,6 +39,8 @@ TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 WORK_BASES = {"main", "master", "develop"}
 WAITS = re.compile(r"^\W*(?:waits for|aspetta)[\s*_]*:[\s*_]*(.+)$", re.I | re.M)
 DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+PLAN_LABEL, PLAN_AHEAD = "sprint plan", 2   # the proposal is written two days before the last one
+PLAN_MARK = re.compile(r"\A<!-- sprint-plan (\{.*?\}) -->")
 PR_PAGES = 3   # the 300 pull requests updated last
 BLOCK = re.compile(r"<!-- BEGIN:scrum-flow -->.*?<!-- END:scrum-flow -->\n?", re.S)
 
@@ -164,6 +166,51 @@ def due_sprints(board: Board, today: str) -> list[dict]:
             for m in board.pages("/milestones?state=open") if m.get("due_on") and m["due_on"][:10] < today]
 
 
+def can_write(board: Board, said: dict) -> bool:
+    """Is this issue or comment by somebody who can write to the repository, or by its own workflow? `ours` is not enough:
+    a member of the organization, or somebody invited only to read, passes it and has no write access."""
+    who = (said.get("user") or {}).get("login") or ""
+    if not ours(said) or who == "github-actions[bot]":
+        return ours(said)
+    known = board.__dict__.setdefault("writers", {})
+    if who not in known:
+        try:
+            known[who] = board.call("GET", f"/collaborators/{who}/permission")["permission"] in ("admin", "write")
+        except RuntimeError as e:
+            if "404" not in str(e):
+                raise   # not known is not a no: the command stops and says so
+            known[who] = False
+    return known[who]
+
+
+def plans(board: Board) -> list[dict]:
+    """The proposals of a sprint, open and closed, by somebody who can write to the repository: plan.py's issues, with the sprint each comes after."""
+    out = []
+    for i in board.pages(f"/issues?state=all&labels={PLAN_LABEL.replace(' ', '%20')}"):
+        m = PLAN_MARK.match(i.get("body") or "")
+        if m and not i.get("pull_request") and can_write(board, i):
+            try:
+                out.append({"number": i["number"], "state": i["state"], "after": json.loads(m.group(1)).get("after")})
+            except (ValueError, AttributeError):
+                continue
+    return out
+
+
+def last_sprint(board: Board) -> dict | None:
+    """The one that ends last. A proposal is for the sprint after it."""
+    return max((m for m in board.pages("/milestones?state=all") if m.get("due_on")), key=lambda m: m["due_on"], default=None)
+
+
+def to_plan(board: Board, today: str) -> dict | None:
+    """The sprint about to end, or ended, with no next one and no proposal yet. One proposal for each: a refused one is an answer."""
+    last = last_sprint(board)
+    if not last or (date.fromisoformat(last["due_on"][:10]) - date.fromisoformat(today)).days > PLAN_AHEAD:
+        return None
+    if any(p.get("after") == last["number"] for p in plans(board)):
+        return None
+    return {"after": last["title"], "ends": last["due_on"][:10]}
+
+
 def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: str, label: str = "blocked",
           found: dict | None = None) -> dict:
     default = board.call("GET", "")["default_branch"]
@@ -205,9 +252,10 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
     out = {"applied": apply, "moves": moves, "look_at": look, "in_progress_without_a_pull_request": stalled,
            "blocked": recheck(board, label, apply, today),
            "requirements_to_tell": untold(board, found) if found else [],
-           "sprints_past_their_end": due_sprints(board, today)}
+           "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today),
+           "proposals_waiting": [f"#{p['number']}" for p in plans(board) if p["state"] == "open"]}
     out["needs_an_agent"] = bool(look or out["blocked"]["to_judge"] or out["requirements_to_tell"]
-                                 or out["sprints_past_their_end"] or not apply and (moves or out["blocked"]["unblocked"]))
+                                 or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or out["blocked"]["unblocked"]))
     return out
 
 

@@ -64,12 +64,24 @@ class Hub:
                 return None
             return [{"name": x} for x in self.labels]
         if path == "/milestones":
-            return [m for m in self.milestones.values() if m["state"] == "open"]
+            if method == "POST":
+                n = max(self.milestones, default=0) + 1
+                self.milestones[n] = {"number": n, "state": "open", "open_issues": 0, **body}
+                return self.milestones[n]
+            return [m for m in self.milestones.values() if m["state"] == "open" or q.get("state") == "all"]
+        if m := re.fullmatch(r"/collaborators/(.+)/permission", path):
+            return {"permission": "read" if m[1] == "reader" else "write"}
+        if path == "/issues/events":
+            return []
         if m := re.fullmatch(r"/milestones/(\d+)", path):
             self.milestones[int(m[1])].update(body or {})
             return self.milestones[int(m[1])]
         if path == "/issues":
-            return [i for i in self.issues.values() if i["state"] == "open"
+            if method == "POST":
+                n = max(self.issues, default=0) + 1
+                self.issue(n, *body["labels"], title=body["title"], body=body["body"], author_association="OWNER", user={"login": "x"}, created_at="2026-01-02T00:00:00Z")
+                return self.issues[n]
+            return [i for i in self.issues.values() if (i["state"] == "open" or q.get("state") == "all")
                     and ("labels" not in q or q["labels"] in self.names(i["number"]))
                     and ("milestone" not in q or i["milestone"] == int(q["milestone"]))]
         n, rest = re.fullmatch(r"/issues/(\d+)(.*)", path).groups()

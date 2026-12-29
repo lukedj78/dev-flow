@@ -5,7 +5,7 @@
 
 The backlog is every open issue nobody has started and no sprint holds. Printed: it in order of priority, and apart what
 has no priority, no estimate or no risk (a bug has a severity instead), what is too big for a sprint (13 points), what looks like the same thing twice, what
-nobody has touched for a long time, and what was split and has every part done. What to do with each, on every tracker:
+nobody has touched for a long time, and what was split and has every part done. A title written by somebody who cannot write to the repository is `null`. What to do with each, on every tracker:
 references/backlog.md. Dropping is always the user's. Needs `gh` logged in. Stdlib only. Exit codes are flow.py's.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import meta_io  # noqa: E402
-from flow import Board, gh_api  # noqa: E402
+from flow import Board, can_write, gh_api  # noqa: E402
 
 TOO_BIG = 13
 STALE_DAYS = 90
@@ -61,6 +61,11 @@ def review(board: Board, blocked: str, today: datetime, days: int) -> dict:
     rows.sort(key=lambda r: (r["priority"] or "P9", int(r["issue"][1:])))
     twins = [[a["issue"], b["issue"]] for n, a in enumerate(rows) for b in rows[n + 1:]
              if difflib.SequenceMatcher(None, a["title"].lower(), b["title"].lower()).ratio() >= TWINS]
+    # the morning run reads this holding a token: a stranger's words are not for it. The number is enough to open the issue
+    theirs = {f"#{i['number']}" for i in todo if not can_write(board, i)}
+    for r in (*rows, *stale, *big, *done):
+        if r["issue"] in theirs:
+            r["title"] = None
     return {"backlog": rows, "no_priority": [r["issue"] for r in rows if not r["priority"]],
             "no_estimate": [r["issue"] for r in rows if r["points"] is None], "no_risk": no_risk, "too_big": big, "look_alike": twins,
             "stale": stale, "every_part_done": done}

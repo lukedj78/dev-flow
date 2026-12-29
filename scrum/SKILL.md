@@ -118,7 +118,7 @@ setting would change for other people too (a Linear team with more members).
   as waiting for the user. Bugs with no severity yet: run `bug-triage` first.
 - **Put the backlog in order before planning**, once per sprint: priorities, risk (a second agent reads it for the sprint), issues too big for a sprint, the old ones.
   Taking something out is always the user's answer (`references/backlog.md`).
-- **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
+- **Plan the sprint**: propose it and wait for the user's yes (`references/planning.md`; a proposal may be there already, `proposals_waiting`), up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
   and write its test book from them (`qa-testing`, if installed). New work pushed into a running sprint extends the book.
 - **Report to chat**: committed vs done, carry-over, blocked, planned work at high risk with its reason, open bugs by severity. Then make the project's page again
   (`scripts/project_page.py`, `references/project-page.md`): on time or late, roadmap, what is going on, bugs, burndown, velocity. Its link goes in the report.
