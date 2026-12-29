@@ -162,6 +162,17 @@ class Flow(unittest.TestCase):
                         pr(12, "Closes #3"), pr(13, "Closes #3", state="open")]
         self.assertEqual([(m["issue"], m["to"]) for m in self.check()["moves"]], [("#3", "in_review")])
 
+    def test_the_label_left_on_an_issue_github_closed_itself_comes_off(self) -> None:
+        self.hub.issue(1, "status: in review", "area: catalog", state="closed", reason="completed")
+        self.hub.prs = [pr(10, "Closes #1")]
+        got = self.check()
+        self.assertEqual((got["labels_off"], got["moves"], got["needs_an_agent"]), (["#1"], [], True))
+        self.assertEqual(self.hub.writes, [])
+        got = self.check("--apply")
+        self.assertEqual((got["labels_off"], got["needs_an_agent"]), (["#1"], False))
+        self.assertEqual((self.hub.names(1), self.hub.issues[1]["state"]), ({"area: catalog"}, "closed"))
+        self.assertEqual(self.check("--apply")["labels_off"], [])
+
     def test_a_reopened_issue_is_never_closed_again(self) -> None:
         self.hub.issue(1, reason="reopened")
         self.hub.prs = [pr(10, "Closes #1")]

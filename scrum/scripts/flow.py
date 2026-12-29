@@ -219,7 +219,7 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
     if provider != "github":
         return {"apply_with_the_tracker_tools": True, "needs_an_agent": True,
                 "expected": [{"issue": k, **v} for k, v in sorted(want.items())]}
-    moves, look = [], []
+    moves, look, tidied = [], [], []
     for key, e in sorted(want.items(), key=lambda kv: int(kv[0])):
         try:
             issue = board.call("GET", f"/issues/{key}")
@@ -228,7 +228,14 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
                 continue   # a number typed wrong, or a deleted issue
             raise
         now = board.state(issue)
-        if issue.get("pull_request") or now == e["state"]:
+        if issue.get("pull_request"):
+            continue
+        if now == e["state"]:
+            # GitHub closes the issue with the merge and leaves the label: reopened one day, it would look under way
+            if now == "done" and any(x["name"].lower() in {l for l, _ in LABELS.values()} for x in issue["labels"]):
+                if apply:
+                    board.move(issue, "done")
+                tidied.append(f"#{key}")
             continue
         row = {"issue": f"#{key}", "from": now, "to": e["state"], "pr": e["pr"]}
         if now == "done":
@@ -249,13 +256,13 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
             for i in board.pages(f"/issues?state=open&labels={l.replace(' ', '%20')}")}
     stalled = [{"issue": f"#{n}", "since": i["updated_at"][:10]} for n, i in sorted(held.items())
                if str(n) not in want and not i.get("pull_request")]
-    out = {"applied": apply, "moves": moves, "look_at": look, "in_progress_without_a_pull_request": stalled,
+    out = {"applied": apply, "moves": moves, "labels_off": tidied, "look_at": look, "in_progress_without_a_pull_request": stalled,
            "blocked": recheck(board, label, apply, today),
            "requirements_to_tell": untold(board, found) if found else [],
            "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today),
            "proposals_waiting": [f"#{p['number']}" for p in plans(board) if p["state"] == "open"]}
     out["needs_an_agent"] = bool(look or out["blocked"]["to_judge"] or out["requirements_to_tell"]
-                                 or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or out["blocked"]["unblocked"]))
+                                 or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or tidied or out["blocked"]["unblocked"]))
     return out
 
 
