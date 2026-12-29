@@ -216,7 +216,7 @@ The registry's `Icon` draws any icon of `stack.icon_library`, with no name list 
 
 So a page never imports the library's own React wrapper (`@hugeicons/react`, a raw `<HugeiconsIcon>`), and never
 keeps a list of "extra" names or a gap component for icons the kit's names lack: it imports the icon and passes it.
-A lint can allow the library's icon data package and refuse its wrapper. Icônes (SKILL.md) is only for an icon the
+A lint can allow the library's icon data package and refuse its wrapper. Icônes (`missing-icon.md`) is only for an icon the
 library itself does not have.
 
 ## Two settings the registry and the project disagree on

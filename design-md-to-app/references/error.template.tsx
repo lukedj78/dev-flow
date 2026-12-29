@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 // Locale-aware Link (references/i18n-next-intl.md). Without i18n routing, `import Link from "next/link"`.
 import { Link } from "@/i18n/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /**
  * Root error boundary for the App Router. Triggered by any uncaught error in
@@ -52,7 +53,7 @@ export default function GlobalError({
           <Button size="lg" onClick={reset}>
             {t("retry")}
           </Button>
-          <Link href="/" className={buttonVariants({ variant: "outline", size: "lg" })}>
+          <Link href="/" className={cn(buttonVariants({ variant: "outline", size: "lg" }))}>
             {t("home")}
           </Link>
         </div>

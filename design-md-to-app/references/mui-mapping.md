@@ -54,7 +54,7 @@ The theme goes in `lib/theme.ts`. It must be `"use client"` when imported by a s
 MUI gives you `palette.mode` plus `useColorScheme()` (CssVarsProvider) to support both modes. Always wire both:
 
 1. Build the canonical theme from the DESIGN.md (most often `mode: "dark"`).
-2. Build a light counterpart by inverting the L channel in surface families and keeping brand colors stable (see SKILL.md §Dark + light for the derivation rule).
+2. Build a light counterpart by inverting the L channel in surface families and keeping brand colors stable (see `dark-and-light.md` for the derivation rule).
 3. Use `extendTheme` from `@mui/material/styles` so the consumer can pick:
 
 ```ts
@@ -318,3 +318,13 @@ Mark it `"use client"` if it uses any state for hover demos; otherwise it can st
 - Type-check passes (`tsc --noEmit`) — palette/theme augmentations are a common source of TS errors here.
 - A spot check of 3 colors, 2 typography levels, and the primary button hover matches the DESIGN.md visually.
 - `STYLE_NOTES.md` is present.
+
+## What the workflow of `SKILL.md` needs on MUI
+
+Primitives first (Step 4.3):
+
+The same logic applies to MUI: prefer `Drawer`, `AppBar`, `Modal`, `Autocomplete`, `DatePicker`, `Tabs`, `Snackbar`, `Table`, etc. over `<div>` constructions.
+
+When the DESIGN.md declares a single mode:
+
+- MUI → use `createTheme` with a single `palette.mode`, not `extendTheme` with both schemes. Skip `<CssVarsProvider>` in favor of plain `<ThemeProvider>`.

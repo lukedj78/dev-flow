@@ -334,7 +334,7 @@ shadcn's full registry schema is at https://ui.shadcn.com/schema/registry.json. 
 
 | DESIGN.md frontmatter | registry.json target |
 |---|---|
-| `colors.<name>: "#hex"` | `cssVars.light.<name>: "<H S% L%>"` (HSL channels, no `hsl()` wrapper — that's how shadcn cssVars work) and an inverted derivation for `cssVars.dark.<name>` (see SKILL.md "Dark + light" section) |
+| `colors.<name>: "#hex"` | `cssVars.light.<name>: "<H S% L%>"` (HSL channels, no `hsl()` wrapper — that's how shadcn cssVars work) and an inverted derivation for `cssVars.dark.<name>` (see `dark-and-light.md`) |
 | `typography.<level>.fontFamily: "Inter"` | `cssVars.theme.font-<level>: "var(--font-<level>)"` plus a `tailwind.config.theme.extend.fontFamily.<level>` entry |
 | `typography.<level>.fontSize` etc. | applied later in the per-component `cva` step or in `globals.css` extra rules — registry.json's primary job is the color/font-family/radius layer |
 | `rounded.<level>: "<dim>"` | `cssVars.theme.radius` (use the `md` value as canonical) plus `tailwind.config.theme.extend.borderRadius` derivations |
@@ -949,7 +949,8 @@ featured pricing card, a product mockup band, with no duplicated styles and no s
 
 ### Focus: match the treatment, do not default to the ring
 
-Two shapes, and the DESIGN.md names one:
+Two shapes. The DESIGN.md names one; **when it says nothing about focus, take the solid outline**: the default ring at
+50% is about 2:1 on a light page, under the 3:1 a focus mark needs, and on a filled button it is all that shows.
 
 - **Ring with alpha** ("3px coral at 15%") → replace `ring-ring/50` with the documented alpha on the
   field components: `input`, `textarea`, `input-group`, `select`, `native-select`, `combobox`,
@@ -1077,8 +1078,35 @@ Keep it visual, no business logic. This is the verification surface.
 - **If the DESIGN.md bans blur**, remove the `backdrop-blur` the overlays ship with (dialog, alert-dialog,
   sheet, drawer); otherwise leave it.
 - **Links styled as buttons:** `<Button nativeButton={false} render={<Link/>}>` gives the anchor
-  `role="button"`. Navigation stays a link: `<Link className={buttonVariants({ variant })}>`.
+  `role="button"`. Navigation stays a link: `<Link className={cn(buttonVariants({ variant }))}>`, **with `cn`**: `cva` only
+  joins the classes, so without it the base `border-transparent` can beat the variant's border and an outline link has none.
 - **Biome** must exclude `src/components/ui`, the shadcn-added lib/hooks files, `scripts/guard`,
   `eslint.design-system.mjs`, `.claude`, `.workflow` and `registry-lock.json`: `biome check --write` on the
   guard copies breaks `setup_design_lint.py --check` (it compares them byte for byte). The `lint` script runs
   `biome check --error-on-warnings && eslint src --max-warnings 0` — Biome has no `--max-warnings`.
+
+## Scaffolding with shadcn — what Steps 2 and 4 of `SKILL.md` need
+
+### The follow-up question: which primitive base
+
+**If they pick shadcn, ask the follow-up: which primitive base — Base UI, Radix, or React Aria?** (`shadcn create --base base|radix|aria`). shadcn CLI v4 builds on any of them, with the same component API and blocks across variants. **Default Base UI** (shadcn's default for new projects since 2026-07; full component + block coverage, MUI-team a11y). Pick **Radix** (the long-standing base, still fully supported) or **React Aria** (`--base aria`, Adobe's a11y-first primitives, first-class since 2026-07) explicitly. Record as `stack.ui_base`. This is distinct from picking standalone Base UI (`stack.ui = "base-ui"`, no shadcn CLI) — see `references/library-choice.md`. **Hybrid asking** (per dev-flow): also ask `icon_library` (lucide default), and `rtl` only when the project is multilingual/RTL. **Don't** ask base color / theme — the DESIGN.md tokens own the visual layer; `css_variables` stays `true`.
+
+### Monorepo, preset or DESIGN.md-first, and the parameters
+
+- **Monorepo first:** if `meta.json#stack.framework == "monorepo"` and the monorepo is web-centric (no NativeWind/mobile side — e.g. web-only or web + agent), follow this file's **"Monorepo (shared `packages/ui`)"** section: scaffold with `shadcn init --monorepo` so primitives land in a shared `packages/ui` (`@workspace/ui`), NOT in `apps/web/components/ui/`. The single-app flow below (and `--no-monorepo`) is for non-monorepo projects (or the web+mobile case where components stay app-local). **Two visual-config paths — they are mutually exclusive:**
+  - **A) Preset path** (when `stack.shadcn_preset` is set): the preset owns the visual layer. Scaffold with `pnpm dlx shadcn@latest init --preset ${stack.shadcn_preset} --template ${framework} --base ${stack.ui_base ?? "base"} --yes`, then `pnpm dlx shadcn@latest add --all --yes`. **Skip `build_registry.py` / the `registry.json` token install** — the preset already encodes colors/theme/fonts/icons/radius. (Helpers: `preset decode` to inspect, `preset url`/`preset open` to view in browser.)
+  - **Pick a style first, in both paths — it is the layer the tokens cannot reach.** `references/shadcn-styles.md` has the eight (`vega`, `nova`, `maia`, `lyra`, `mira`, `luma`, `rhea`, `sera`) with what each one *actually* sets, read from the CLI's own bundle: the icon library, the body font and the heading font. CSS variables carry colour, radius, shadows and type; **the style carries control padding, density, how rounded and how raised**, baked into the component source — so the wrong one means fighting `button.tsx` for the rest of the project. Read the DESIGN.md's radius scale, control heights, shadow treatment and density, match the character column, and **state the choice and the reason in one line** before writing code. ⚠️ **The style sets the icon library**: `maia` and `mira` are `hugeicons`, **`lyra` is `phosphor`** — which `icon_library`'s enum does not name — so record what `info --json` reports in `stack.icon_library` rather than assuming `lucide`.
+  - **B) DESIGN.md-first path** (default, no preset): the recommended **token-first install via `registry.json`** (see the dedicated section in this file). Three steps: scaffold framework → emit `registry.json` from DESIGN.md tokens (use `scripts/build_registry.py`) → run `pnpm dlx shadcn@latest init ./registry.json --yes` followed by `pnpm dlx shadcn@latest add --all --yes`. **`add --all` stays** — every primitive lands in `components/ui/*` and gets customized in the next step per the DESIGN.md `components` block (`cva` edits).
+  - ⚠️ **Top up `add --all`.** It installs what the shadcn search index lists, and shadcn has shipped components that are **installable by name but absent from the index**. The agent-UI work later assumes `trace` and `code-block` exist (`code-block` pulls `use-highlighted-code` as a registry dependency), so run the line below too; it is a no-op when they are already there:
+
+    ```bash
+    pnpm dlx shadcn@latest add trace code-block --yes
+    ```
+
+    They only resolve under a **new style namespace** (`base-*`, `radix-*`, `aria-*`); on `new-york`/`new-york-v4` the registry answers 404 and the command cannot work — see `references/shadcn-styles.md`. When a future release adds more unindexed items, this list grows: the check is `curl -s -o /dev/null -w '%{http_code}' https://ui.shadcn.com/r/styles/<style>/<name>.json` against the project's own style.
+  - **Pass the create parameters from `meta.json#stack`** (shadcn CLI v4): `--base ${stack.ui_base ?? "base"}` (Base UI / Radix / React Aria primitives), `--base-color ${stack.base_color ?? "neutral"}`, `${stack.css_variables === false ? "--no-css-variables" : "--css-variables"}`, and `--rtl` when `stack.rtl`. The DESIGN.md tokens (via `registry.json`) override base color / theme / fonts, so those flags are only the starting scaffold. **`--base` is NOT overridden by DESIGN.md** — it picks the primitive engine, so honor `stack.ui_base` exactly. If `stack.ui_base` is unset, ask before scaffolding (don't silently pick a base on a fresh project).
+  - Every shadcn block/component exists in both Radix and Base UI variants; once `--base` is set, `shadcn add` pulls the matching variant automatically.
+
+### Single-mode opt-out
+
+- shadcn → write tokens under `:root` only. **Delete the `.dark` block** the `init` command wrote, and remove the `prefers-color-scheme` media query if any. Don't write a `<ThemeProvider>` toggle.

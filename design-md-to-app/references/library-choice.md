@@ -157,6 +157,18 @@ Then accept whatever the user picks without arguing.
 - **Server Components everywhere**: shadcn integrates more naturally with React Server Components since most of its primitives are stateless. MUI works but needs the `AppRouterCacheProvider` setup and most components effectively become client. If the user is building a content-heavy site (docs, marketing) where SSR/RSC is critical, lean shadcn.
 - **No Tailwind, refuses to add it**: shadcn is off the table. MUI it is.
 
+## The short heuristics (asked in Step 2 of `SKILL.md`)
+
+Not recorded yet: ask the user once, **shadcn/ui, Base UI, MUI, or Coss/UI?**, with a recommendation based on this file. Common heuristics:
+
+- Highly custom visual identity (glassmorphism, brutalist, editorial, distinctive shapes) + user wants to edit source → **shadcn**.
+- Same custom-Tailwind philosophy as shadcn but the user prefers a library they can `pnpm update` (no CLI / `components.json` overhead) → **Base UI**.
+- Material-leaning, dashboard, enterprise CRUD, lots of data tables / dialogs out of the box → **MUI**.
+- Tailwind already in use, or the user wants utility-first → **shadcn** or **Base UI** (toss-up; Base UI for less source-maintenance, shadcn for max control).
+- Heavy Material Icons / Material Design heritage → **MUI**.
+- Best accessibility track record without Material visuals → **Base UI** (same MUI team, headless).
+- Wants the **Cal.com design system** / an AI-first, MCP-friendly copy-paste kit on Base UI, and Tailwind v4 is acceptable → **Coss/UI** (`stack.ui = "coss"`).
+
 ---
 
 # Per-task picks — a different axis from the one above

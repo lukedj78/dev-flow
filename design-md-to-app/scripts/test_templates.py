@@ -15,6 +15,8 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[1]
 REFS = SKILL / "references"
+# Where SKILL.md's prescriptions for the shell, the showcase and the layouts live since the split of 2026-12-28.
+INSTRUCTIONS = ("references/showcase-page.md", "references/mobile-first.md")
 SHELL = ("site-top-nav.template.tsx", "wordmark-footer.template.tsx")
 
 ARBITRARY_TEXT = re.compile(r"\btext-\[\d")
@@ -93,7 +95,7 @@ class Helper(unittest.TestCase):
 
 class Instructions(unittest.TestCase):
     def setUp(self) -> None:
-        self.text = (SKILL / "SKILL.md").read_text()
+        self.text = "\n".join((SKILL / f).read_text() for f in ("SKILL.md", *INSTRUCTIONS))
 
     def test_no_off_scale_literal_outside_the_showcase_spec(self) -> None:
         for literal in ("text-[40px]", "text-[64px]", "text-[Xpx]", "project name in `text-[14px]",
