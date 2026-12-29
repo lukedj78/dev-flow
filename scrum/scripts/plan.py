@@ -90,13 +90,16 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
         points = sprint_history.points_of([x["name"] for x in i["labels"]])
         return (points if points is not None else 1) if by_points else 1   # a bug has no estimate
 
+    def title(i: dict) -> str:   # a stranger's words do not enter a text that agents read as the project's: the number is enough
+        return " " + i["title"] if ready.can_write(board, i) else ""
+
     def take(i: dict, why: tuple, counts: bool = True) -> None:
         nonlocal used
         used += weight(i) if counts else 0
-        taken[i["number"]] = {"issue": i["number"], "title": i["title"], "points": weight(i) if counts else 0, "why": why}
+        taken[i["number"]] = {"issue": i["number"], "title": title(i), "points": weight(i) if counts else 0, "why": why}
 
     def leave(i: dict, *why) -> None:
-        out.append({"issue": i["number"], "title": i["title"], "why": why})
+        out.append({"issue": i["number"], "title": title(i), "why": why})
 
     for i in open_ones.values():
         parts = (i.get("sub_issues_summary") or {}).get("total")
@@ -177,11 +180,11 @@ def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | 
     end = start + timedelta(days=7 * weeks - 1)
     name = f"Sprint {number}" + (f" — {goal.strip()}" if goal else "")
     t, o = TEXT[lang], OUT[lang]
-    line = lambda r, text: f"- #{r['issue']} {r['title']}: {text}"  # noqa: E731
+    line = lambda r, text: f"- #{r['issue']}{r['title']}: {text}"  # noqa: E731
     say = lambda r: t[r["why"][0]].format(*r["why"][1:]) + (f", {r['points']:g} {t['points']}" if r["points"] and by_points else "")  # noqa: E731
     body = "\n".join([t["intro"].format(goal=name, start=start, end=end, n=len(rows), sum=f"{sum(r['points'] for r in rows):g}",
                                          unit=t["points" if by_points else "issues"], target=f"{target:g}", source=t[source[0]].format(*source[1:])),
-                      "", f"## {t['in']}", "", *(f"{k}. #{r['issue']} {r['title']}: {say(r)}" for k, r in enumerate(rows, 1)),
+                      "", f"## {t['in']}", "", *(f"{k}. #{r['issue']}{r['title']}: {say(r)}" for k, r in enumerate(rows, 1)),
                       *(["", f"## {t['out']}", "", *(line(r, o[r["why"][0]].format(*r["why"][1:])) for r in out)] if out else []),
                       *(["", f"## {t['notes']}", "", notes.strip()] if notes.strip() else []), "", t["ask"]])
     state = {"after": last["number"] if last else None, "name": name, "due": end.isoformat(), "issues": [r["issue"] for r in rows]}
