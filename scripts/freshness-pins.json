@@ -10,5 +10,9 @@
   },
   "_lifted": {
     "eve": "Lifted 2026-11-18 at 1.0.1. The pin existed only because npm `latest` pointed at 1.0.0-rc.5; 1.0.0 shipped 2026-11-15. Measured before lifting: 4 of 39 cited doc paths dead (three `overview`->`index` renames), all 32 imported subpaths intact, 37 of 38 named identifiers still declared \u2014 and the 38th, `parseInputResponses`, never existed in either version, which the measurement found rather than the move causing it. Runtime behaviour was not measured and cannot be, from a package. Kept here so the weekly pass does not re-propose a pin somebody deliberately removed."
+  },
+  "not_npm": {
+    "@acme/crm": "an invented name in an example (eve-agent/references/eve-capabilities.md)",
+    "fastapi": "the Python framework, on PyPI; the npm package with that name is somebody else's"
   }
 }

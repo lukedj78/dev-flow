@@ -2,7 +2,8 @@ name: stack-defaults-watch
 
 # The RN/Expo version pins in */references/stack-defaults.md age between releases, and the only thing that
 # re-checked them was someone remembering to run the script. Once a month this runs it in dry-run, writes
-# the drift report to the run summary, and keeps ONE open issue up to date with it (never one per month).
+# the drift report to the run summary, and keeps ONE open issue up to date with it (never one per month):
+# rewritten at each pass, closed when nothing drifts. A version the table's range already lets in is not drift.
 # It changes no file: applying a bump, and above all a major one, stays a human decision.
 
 on:
@@ -25,26 +26,19 @@ jobs:
           python-version: "3.12"
 
       - name: Refresh dry-run
-        id: refresh
         run: |
-          python3 scripts/refresh_stack_defaults.py | tee report.txt
+          python3 scripts/refresh_stack_defaults.py --state-file state.txt | tee report.txt
           {
             echo '```'
             cat report.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          if grep -q "package(s) drifted" report.txt; then echo "drift=1" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Keep one issue up to date with the drift
-        if: steps.refresh.outputs.drift == '1'
+      - name: Keep one issue up to date, and close it when nothing drifts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          title="Stack defaults drift (refresh_stack_defaults.py dry-run)"
-          body="$(printf 'Monthly dry-run, %s. Nothing was changed. Apply with %s after reading the report; a major bump (Expo SDK, React Native) is a discussion first.\n\n```\n%s\n```' "$(date -u +%F)" '`python3 scripts/refresh_stack_defaults.py --apply`' "$(cat report.txt)")"
-          number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --body "$body"
-          else
-            gh issue create --title "$title" --body "$body"
-          fi
+          printf 'Monthly dry-run, %s. Nothing was changed. Apply with %s after reading the report; a major bump (Expo SDK, React Native) is a discussion first. This text is rewritten at every pass, and the issue closes by itself when nothing is left.\n\n```\n%s\n```\n' \
+            "$(date -u +%F)" '`python3 scripts/refresh_stack_defaults.py --apply`' "$(cat report.txt)" > body.md
+          python3 scripts/keep_issue.py --title "Stack defaults drift (refresh_stack_defaults.py dry-run)" \
+            --state "$(cat state.txt)" --body-file body.md
