@@ -19,7 +19,7 @@ OLD = "2026-01-10T00:00:00Z"
 class Backlog(unittest.TestCase):
     def test_what_needs_a_decision_is_named_and_nothing_is_written(self) -> None:
         hub = Hub()
-        hub.issue(1, "priority: P2", "estimate: 3")
+        hub.issue(1, "priority: P2", "estimate: 3", "risk: high", "area: cart")
         hub.issue(2, "priority: P1", "estimate: 13")
         hub.issue(3, title="Export to CSV", updated_at=OLD)
         hub.issue(4, "priority: P3", title="Export to a CSV")
@@ -36,6 +36,11 @@ class Backlog(unittest.TestCase):
         self.assertEqual([r["issue"] for r in got["every_part_done"]], ["#7"])
         self.assertIn(["#4", "#3"], got["look_alike"])
         self.assertEqual(got["no_estimate"], ["#4", "#3"])
+        self.assertNotIn("#1", got["no_risk"])
+        self.assertNotIn("#11", got["no_risk"])   # a bug has a severity
+        self.assertIn("#2", got["no_risk"])
+        first = next(r for r in got["backlog"] if r["issue"] == "#1")
+        self.assertEqual((first["area"], first["risk"]), ("cart", "high"))
         self.assertEqual(hub.writes, [])
 
 

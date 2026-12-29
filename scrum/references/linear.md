@@ -104,6 +104,8 @@ The autonomous server loop (Linear → Claude Code → PR) uses a **Linear API k
 
 ## Priority and severity
 
+Planned work gets the labels `area: …` and `risk: …` from the task's hints (`scrum-model.md` §Risk); the reasons go in the description.
+
 Linear's priority is native (`save_issue` `priority`: 0 none, 1 urgent, 2 high, 3 medium, 4 low — the API's scale;
 check it on the first real run, the MCP docs do not list parameters). A bug carries the severity label
 (`scrum.severity_labels`) **and** a priority: S1 → 1, S2 → 2, S3 → 3, S4 → 4 (set by `bug-triage`).

@@ -76,7 +76,7 @@ setting would change for other people too (a Linear team with more members).
    lists in `meta.json#scrum`, in English: `epic_labels` from the headings of `tasks.md`, `areas` from the pages of the
    PRD (about ten, each with a few words on what it holds). A project already set up without `areas` gets it now.
 4. Push `tasks.md` → issues, one per open task: estimate from the `Estimated:` hint (Fibonacci), priority from the
-   `Priority:` hint, labels. GitHub: `scripts/github_sync.py <root> --repo O/N` (it migrates an older map first and
+   `Priority:` hint, area and risk from theirs (`scrum-model.md` §Risk), labels. GitHub: `scripts/github_sync.py <root> --repo O/N` (it migrates an older map first and
    names the tasks with no priority). Linear and Jira: the reference's tools, then `meta_tracker.py <meta>
    record-issues --mapping '{"<task_key>": "<KEY>"}'`. **Then pack the sprints** (`scrum-model.md`: by priority band
    and capacity, spare capacity kept at the end of a release) and assign each issue to its sprint — on GitHub
@@ -116,11 +116,11 @@ setting would change for other people too (a Linear team with more members).
 - **Place the triaged bugs** (read the severity, never set it): S1/S2 into the current sprint, outside the velocity
   target; S3 raised at the next sprint planning; S4 in the backlog. One that still has `triage: to confirm` is reported
   as waiting for the user. Bugs with no severity yet: run `bug-triage` first.
-- **Put the backlog in order before planning**, once per sprint: priorities, issues too big for a sprint, the old ones.
+- **Put the backlog in order before planning**, once per sprint: priorities, risk (a second agent reads it for the sprint), issues too big for a sprint, the old ones.
   Taking something out is always the user's answer (`references/backlog.md`).
 - **Plan the sprint** up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
   and write its test book from them (`release-testing`, if installed). New work pushed into a running sprint extends the book.
-- **Report to chat**: committed vs done, carry-over, blocked, open bugs by severity. Then make the project's page again
+- **Report to chat**: committed vs done, carry-over, blocked, planned work at high risk with its reason, open bugs by severity. Then make the project's page again
   (`scripts/project_page.py`, `references/project-page.md`): on time or late, roadmap, what is going on, bugs, burndown, velocity. Its link goes in the report.
   With git-flow, when the last issue planned for a version is done: `git-flow/references/release-readiness.md`.
 - An issue created mid-sprint that matches no PRD story is a **scope change**: it passes

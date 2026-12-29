@@ -403,7 +403,7 @@
         "contracts.md"
       ],
       "scripts": [],
-      "skill_md_lines": 137,
+      "skill_md_lines": 140,
       "bundle": "dist/prd-to-tasks.skill"
     },
     {

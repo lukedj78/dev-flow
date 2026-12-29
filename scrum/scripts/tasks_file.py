@@ -2,8 +2,8 @@
 """tasks_file.py — what `.workflow/tasks.md` says of each task, and what changed since its issue was told. A library:
 changed.py, flow.py, github_sync.py and meta_tracker.py read tasks through it.
 
-A task's **revision** is a digest of its text without the title, the `Estimated:` and `Priority:` hints and the
-checkbox, which belong to the tracker once the issue exists. `meta.json#tracker.task_revs` holds, by task_key, the
+A task's **revision** is a digest of its text without the title, the `Estimated:`, `Priority:`, `Area:` and
+`Risk:` hints and the checkbox, which belong to the tracker once the issue exists. `meta.json#tracker.task_revs` holds, by task_key, the
 revision the issue was last told; a cut task's revision is the word `cut`. Stdlib only.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from task_key import task_key  # noqa: E402
 TASKS = ".workflow/tasks.md"
 SKIP = ("Non-goals", "Open questions")
 TASK = re.compile(r"^- \[[ xX]\] \*\*(.+?)\*\*(?: — |\s*)(.*)$")
-HINT = re.compile(r"^\s*- (?:Estimated|Priority):", re.I)
+HINT = re.compile(r"^\s*- (?:Estimated|Priority|Area|Risk):", re.I)
 CUT = re.compile(r"\s*\bcut\b\s*(.*)$", re.I)
 VERSIONS = 200   # how far back in the history of tasks.md an old text is looked for
 ALIKE = 0.6      # two titles closer than this may be one task renamed

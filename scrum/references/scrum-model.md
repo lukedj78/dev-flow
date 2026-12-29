@@ -50,7 +50,8 @@ means something else there, rename the old labels (the issues keep them) instead
 | `priority:` | how soon | `scrum`, `bug-triage` |
 | `severity:` | how broken a bug is | `bug-triage` |
 | `kind:` | what sort of bug | `bug-triage` |
-| `area:` | the part of the app a bug is in. Never a sprint, an epic or a team | `bug-triage` |
+| `area:` | the part of the app, for planned work and bugs alike. Never a sprint, an epic or a team | `scrum`, `bug-triage` |
+| `risk:` | what planned work can break if it is built wrong: `low`, `medium`, `high`. Never on a bug | `scrum` |
 | `triage:`, `fix:` | where a bug is on its way | `bug-triage`, `bug-fix` |
 
 The prefixes are dev-flow's and never change from a project to another. The values of `epic:` and `area:` are the project's, as
@@ -66,6 +67,28 @@ fixed lists in `meta.json#scrum` (`epic_labels`, `areas`): agents pick from them
 - **Severity** (S1–S4, `scrum.severity_labels`) is for bugs only, set by the `bug-triage` skill with the
   priority. S1/S2 enter the current sprint outside the velocity target.
 - The velocity report lists open bugs by severity.
+- **A priority has its reason**, in the task's `Priority:` line and so in the issue: `P1 — nobody can book without it`.
+
+## Risk
+
+A bug has a severity: how broken it is. Work not built yet is not broken, so it has a **risk**: the worst that happens if it is
+built wrong. Not how hard it is (that is the estimate) nor how soon it is needed (that is the priority).
+
+| Risk | When it is built wrong |
+|---|---|
+| **high** | somebody pays a wrong amount, sees or does what they should not, or loses data; or it cannot be taken back: a message sent to customers, a migration, a public API |
+| **medium** | an important feature stops or gives a wrong answer, and going back to the version before repairs it |
+| **low** | it looks or reads badly, or few people notice |
+
+1. **One agent proposes** area, priority and risk for each task, each with its reason, when `tasks.md` is written. In a project older
+   than this, or for a task with none, at the next sprint planning (`backlog.md`).
+2. **A second agent**, new, reads the tasks about to enter the sprint in one go, **without the first one's risks**, and gives its own. The
+   higher one stands. All of them, not only the high ones: the mistake that costs is a dangerous task called low.
+   No second agent here: say so, and between two levels take the higher.
+3. The user is asked nothing. They see the high ones, with the reason, in the sprint's report, and can change any of them.
+
+A risk changes when the work does: a page that starts to take money is judged again. **It is information, not yet a gate**: what
+`git-flow` asks before a merge does not read this label.
 
 ## A single small feature
 

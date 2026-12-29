@@ -46,7 +46,7 @@ every label name, whatever the language of the issues: `area: cart`, not `area: 
 place to look. About ten are enough. A bug that hits the whole app, or several parts at once, has none: that is a
 right answer, not a missing one.
 
-**`area:` is only this**, a part of the app. A sprint's group of work is `epic:` (`scrum`). Where a project's `area:` labels are the
+**`area:` is only this**, a part of the app. Planned work carries it too, from the same list (`scrum`), so one filter shows features and bugs together; the report counts the bugs only. A sprint's group of work is `epic:` (`scrum`). Where a project's `area:` labels are the
 epics of `tasks.md`, `--area` is refused and `report` says so: rename those first, in the tracker, so the issues keep them. A project
 that gives `area:` some other meaning (a team, a side of the code): same thing, propose the rename to the user before the first `--area`.
 

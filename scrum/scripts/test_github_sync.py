@@ -46,6 +46,8 @@ name = path.partition("?")[0].rsplit("/", 1)[1]
 if method == "GET":
     if name == "milestones" and os.environ.get("FAKE_GH_MILESTONES_FAIL"):
         sys.stderr.write("HTTP 500\n"); sys.exit(1)
+    if name.isdigit() and "/issues/" in path:
+        print(os.environ["FAKE_GH_ISSUE"]); sys.exit()
     if "&labels=" in path:
         print(json.dumps([{"number": 7}, {"number": 8}, {"number": 9, "pull_request": {}}])); sys.exit()
     all_ = [{"name": n} for n in json.loads(os.environ.get("FAKE_GH_LABELS", "[]"))] if name == "labels" else \
@@ -265,6 +267,62 @@ class Sync(unittest.TestCase):
         text = out.getvalue()
         self.assertIn("Logout", text[text.index("priority"):])   # no Priority: hint → named as defaulted to P2
         self.assertIn("Old login", text)
+
+    def judged_tasks(self, area: str = "sign-in — the login page", risk: str = "high — decides who gets in") -> None:
+        (self.root / ".workflow/tasks.md").write_text(TASKS.replace(
+            "  - Priority: P1", f"  - Priority: P1 — nobody can buy without it\n  - Area: {area}\n  - Risk: {risk}"), encoding="utf-8")
+        meta_io.write_json(self.root / ".workflow/meta.json",
+                           {"tracker": {"provider": "github"}, "scrum": {"areas": {"sign-in": "getting in"}}})
+
+    def test_area_and_risk_become_labels_and_a_missing_risk_is_named_not_guessed(self) -> None:
+        self.judged_tasks()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(self.run_sync(), 0)
+        login, logout = self.made("issues")
+        self.assertLessEqual({"area: sign-in", "risk: high", "priority: P1"}, set(login["labels"]))
+        self.assertIn("nobody can buy without it", login["body"])
+        self.assertFalse([x for x in logout["labels"] if x.startswith(("risk", "area"))])
+        self.assertIn("Logout", out.getvalue()[out.getvalue().index("`Risk:`"):])
+
+    def test_an_area_out_of_the_list_or_an_unknown_risk_stops_before_anything(self) -> None:
+        for bad in ({"area": "login"}, {"risk": "huge"}):
+            self.judged_tasks(**bad)
+            with redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(self.run_sync(), 2)
+            self.assertIn(next(iter(bad.values())), err.getvalue())
+        self.assertEqual(self.writes(), [])
+
+    def test_the_whole_app_has_no_area(self) -> None:
+        self.judged_tasks(area="none")
+        self.assertEqual(self.run_sync(), 0)
+        self.assertFalse([x for x in self.made("issues")[0]["labels"] if x.startswith("area")])
+
+    def test_fill_labels_adds_what_is_missing_and_keeps_what_is_there(self) -> None:
+        self.run_sync()
+        meta = meta_io.read_meta(self.root / ".workflow/meta.json")
+        self.judged_tasks()
+        meta["scrum"] = {"areas": {"sign-in": "getting in"}}
+        meta_io.write_json(self.root / ".workflow/meta.json", meta)
+        for labels, state, want in ((["risk: low"], "open", ["area: sign-in"]), ([], "closed", None),
+                                    ([], "open", ["area: sign-in", "risk: high"])):
+            os.environ["FAKE_GH_ISSUE"] = json.dumps({"number": 100, "state": state, "labels": [{"name": x} for x in labels]})
+            try:
+                before = len(self.writes())
+                self.assertEqual(self.run_sync("--fill-labels", "--dry-run"), 0)
+                self.assertEqual(len(self.writes()), before)
+                self.assertEqual(self.run_sync("--fill-labels"), 0)
+            finally:
+                os.environ.pop("FAKE_GH_ISSUE")
+            put = [b["labels"] for _, p, b in self.writes()[before:] if p.endswith("/issues/100/labels")]
+            self.assertEqual(put, [want] if want else [])
+        self.assertEqual(len(self.made("issues")), 2)
+
+    def test_judging_a_task_does_not_look_like_a_changed_requirement(self) -> None:
+        before = gs.tasks_file.read(self.root)
+        self.judged_tasks()
+        self.assertEqual({k: t["rev"] for k, t in before.items()},
+                         {k: t["rev"] for k, t in gs.tasks_file.read(self.root).items()})
 
     def test_a_failed_milestone_listing_stops_before_anything(self) -> None:
         os.environ["FAKE_GH_MILESTONES_FAIL"] = "1"

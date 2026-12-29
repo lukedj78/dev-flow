@@ -3,12 +3,15 @@
 
     github_sync.py <project-root> --repo OWNER/NAME [--milestone "Sprint 1 — <goal>"] [--footer TEXT] [--dry-run]
     github_sync.py <project-root> --repo OWNER/NAME --rename-labels [--epic "Comprare=buying"]... [--dry-run]
+    github_sync.py <project-root> --repo OWNER/NAME --fill-labels [--dry-run]
 
 On GitHub a sprint is one milestone named by its goal, and every issue carries `priority: Pn` (the user's rule,
 2026-10-14), plus `estimate: N` (Fibonacci, from the task's `Estimated:` hint) and the `epic:` / `type:` labels.
 Label names are English in every project (`references/scrum-model.md`): an epic whose heading is in another language is
-named once with `--epic`, kept in meta.json#scrum.epic_labels. `area:` belongs to the bugs (the part of the app); this
-script used it for epics, and `--rename-labels` renames those labels in place, so every issue keeps its own.
+named once with `--epic`, kept in meta.json#scrum.epic_labels. `area:` is the part of the app, for tasks and bugs alike
+(the task's `Area:` hint, one of meta.json#scrum.areas); this script used it for epics, and `--rename-labels` renames those
+labels in place, so every issue keeps its own. `risk:` (low, medium, high) comes from the `Risk:` hint and is never guessed.
+`--fill-labels` puts the area and the risk on the open issues created before; one that has its own keeps it.
 The repository's existing labels are reused, compared without case; only missing ones are created. Each issue is
 written into meta.json#tracker.issue_map (keyed by task_key) as soon as it exists, so a run that stops halfway resumes
 without duplicates. `--dry-run` only reads (the label and milestone lists). Bodies are the skeleton the agent then
@@ -34,6 +37,7 @@ TYPES = {"page": ("type: page", "0075ca"), "agent": ("type: agent", "4a3fc9"), "
          "spike": ("type: spike", "fef2c0"), "setup": ("type: setup", "6e7781")}
 OLD_TYPES = {"tipo: pagina": "page", "tipo: agente": "agent", "tipo: backend": "backend", "tipo: spike": "spike",
              "tipo: setup": "setup"}
+RISKS = {"low": "c2e0c6", "medium": "fbca04", "high": "b60205"}
 SKIP = ("Non-goals", "Open questions")
 FIBONACCI = ((2, 1), (4, 2), (8, 3), (24, 5), (40, 8))
 HOURS = {"h": 1, "d": 8, "w": 40}
@@ -141,6 +145,53 @@ def _hint(t, name):
     return m.group(1).strip() if m else None
 
 
+def judged(t, areas):
+    """The task's `Area:` and `Risk:` hints as labels with their colours, and what is wrong with them. The words after a dash
+    are the reason, for people. A whole-app task has no area. `areas`: the project's fixed list."""
+    out, wrong = [], []
+    area, risk = (re.split(r"\s+[—–-]\s+", _hint(t, x) or "")[0].strip(" `").lower() for x in ("Area", "Risk"))
+    area = re.sub(r"\s+", "-", area)
+    if area and area != "none":
+        if area in areas:
+            out.append((f"area: {area}", "bfdadc"))
+        else:
+            wrong.append(f"{t['title']}: no area {area!r} in meta.json#scrum.areas ({', '.join(areas) or 'no list yet: write it first'})")
+    if risk in RISKS:
+        out.append((f"risk: {risk}", RISKS[risk]))
+    elif risk:
+        wrong.append(f"{t['title']}: risk {risk!r} is not low, medium or high")
+    return out, wrong
+
+
+def fill(repo, tasks, issue_map, areas, existing, dry_run):
+    """The area and the risk on open issues that lack them. A label already there was somebody's decision: it stays."""
+    done = 0
+    for t in tasks:
+        n = str(issue_map.get(task_key(t["line"]), "")).lstrip("#")
+        want = judged(t, areas)[0]
+        if not n or not want:
+            continue
+        try:
+            issue = api("GET", f"repos/{repo}/issues/{n}")
+            have = {x["name"].split(":")[0].strip().lower() for x in issue["labels"]}
+            add = [(name, color) for name, color in want if name.split(":")[0] not in have]
+            if issue["state"] != "open" or not add:
+                continue
+            if not dry_run:
+                for name, color in add:
+                    if name not in existing:
+                        api("POST", f"repos/{repo}/labels", {"name": name, "color": color})
+                        existing[name] = name
+                api("POST", f"repos/{repo}/issues/{n}/labels", {"labels": [existing[name] for name, _ in add]})
+        except Failed as e:
+            print(f"FAILED at #{n}: {e}\nRun again to go on: what is done stays.")
+            return 1
+        done += 1
+        print(f"#{n} {t['title']}: " + ", ".join(name for name, _ in add))
+    print(f"{done} issue(s) " + ("to label" if dry_run else "labelled"))
+    return 0
+
+
 class Failed(Exception):
     """GitHub said no: its own words."""
 
@@ -201,6 +252,8 @@ def main(argv=None):
                     help="the English name of an epic's label; recorded, so it is said once. Repeatable")
     ap.add_argument("--rename-labels", action="store_true",
                     help="only rename the labels older versions made (area: <epic>, tipo: …); no issue is created")
+    ap.add_argument("--fill-labels", action="store_true",
+                    help="only put the missing area and risk on the open issues that exist; no issue is created")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
 
@@ -238,6 +291,11 @@ def main(argv=None):
         return 2
     tasks = [t for t in every if not t["done"]]
     todo = [t for t in tasks if task_key(t["line"]) not in issue_map]
+    areas = list((meta.get("scrum") or {}).get("areas") or {})
+    wrong = [w for x in (tasks if a.fill_labels else todo) for w in judged(x, areas)[1]]
+    if wrong and not a.rename_labels:
+        print("refused, fix tasks.md first:\n  " + "\n  ".join(wrong), file=sys.stderr)
+        return 2
     # an issue whose task line is gone and a new line that looks like it: one task renamed, not a second issue
     seen = tasks_file.changes(a.root, t)
     renamed = {x["to"]: x for x in seen["renamed"] + seen["maybe"] if x["to"] not in a.new}
@@ -254,10 +312,13 @@ def main(argv=None):
         print("could not list labels:", e)
         return 1
 
+    if a.fill_labels:
+        return fill(a.repo, tasks, issue_map, areas, existing, a.dry_run)
+
     old = old_labels(existing, headings, english)
     if old and not a.rename_labels:
-        print("⚠ " + ", ".join(old) + ": labels an older version of this script made. `area:` now means the part of the app a "
-              "bug is in. Run again with --rename-labels first: the issues keep them", file=sys.stderr)
+        print("⚠ " + ", ".join(old) + ": labels an older version of this script made. `area:` now means a part of the "
+              "app. Run again with --rename-labels first: the issues keep them", file=sys.stderr)
         if not a.dry_run:
             return 2
     labelled = {x["epic"] for x in todo}
@@ -288,7 +349,7 @@ def main(argv=None):
 
     wanted: dict = {}
     plans = []
-    defaulted = []
+    defaulted, unjudged = [], []
     for t in todo:
         names = [label(*epic_label(headings, t["epic"], english), wanted), label(*type_of(t), wanted)]
         pts = points(_hint(t, "Estimated") or "")
@@ -298,6 +359,10 @@ def main(argv=None):
             defaulted.append(t["title"])
         prio = (_hint(t, "Priority") or "P2").split()[0].upper()
         names.append(label(f"priority: {prio if re.fullmatch(r'P[0-3]', prio) else 'P2'}", "d93f0b", wanted))
+        extra = judged(t, areas)[0]
+        names += [label(name, color, wanted) for name, color in extra]
+        if not any(name.startswith("risk") for name, _ in extra):
+            unjudged.append(t["title"])
         plans.append((t, names))
 
     milestone = None
@@ -318,6 +383,9 @@ def main(argv=None):
     if defaulted:
         print(f"⚠ {len(defaulted)} task(s) have no `Priority:` hint and get priority: P2 — set the bands (P1–P3) "
               "in tasks.md or on the issues: " + ", ".join(defaulted[:10]) + (" …" if len(defaulted) > 10 else ""))
+    if unjudged:
+        print(f"⚠ {len(unjudged)} task(s) have no `Risk:` hint and get no risk label: judge them (scrum-model.md §Risk), then "
+              "--fill-labels: " + ", ".join(unjudged[:10]) + (" …" if len(unjudged) > 10 else ""))
     unmatched = (meta.get("tracker") or {}).get("unmatched") or {}
     if unmatched:
         print(f"⚠ {len(unmatched)} issue(s) whose title is no longer in tasks.md (tracker.unmatched) — an edited title "

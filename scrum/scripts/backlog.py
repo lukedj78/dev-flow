@@ -4,7 +4,7 @@
     backlog.py <root> [--repo OWNER/NAME] [--stale-days 90]
 
 The backlog is every open issue nobody has started and no sprint holds. Printed: it in order of priority, and apart what
-has no priority or no estimate, what is too big for a sprint (13 points), what looks like the same thing twice, what
+has no priority, no estimate or no risk (a bug has a severity instead), what is too big for a sprint (13 points), what looks like the same thing twice, what
 nobody has touched for a long time, and what was split and has every part done. What to do with each, on every tracker:
 references/backlog.md. Dropping is always the user's. Needs `gh` logged in. Stdlib only. Exit codes are flow.py's.
 """
@@ -37,11 +37,12 @@ def tag(issue: dict, name: str) -> str | None:
 def review(board: Board, blocked: str, today: datetime, days: int) -> dict:
     todo = [i for i in board.pages("/issues?state=open") if not i.get("pull_request") and board.state(i) == "todo"]
     before = (today - timedelta(days=days)).strftime("%Y-%m-%d")
-    rows, stale, big, done = [], [], [], []
+    rows, stale, big, done, no_risk = [], [], [], [], []
     for i in todo:
         points, parts = tag(i, "estimate"), i.get("sub_issues_summary") or {}
         row = {"issue": f"#{i['number']}", "title": i["title"], "priority": tag(i, "priority"),
-               "points": int(points) if points and points.isdigit() else None}
+               "points": int(points) if points and points.isdigit() else None,
+               "area": (tag(i, "area") or "").lower() or None, "risk": (tag(i, "risk") or "").lower() or None}
         if parts.get("total"):
             if parts["completed"] == parts["total"]:
                 done.append(row)
@@ -51,6 +52,8 @@ def review(board: Board, blocked: str, today: datetime, days: int) -> dict:
         if i.get("milestone"):
             continue
         rows.append(row)
+        if not row["risk"] and not tag(i, "severity"):
+            no_risk.append(row["issue"])
         if i["updated_at"][:10] < before and row["priority"] not in ("P0", "P1") \
                 and tag(i, "severity") not in ("S1", "S2") \
                 and blocked.lower() not in {x["name"].lower() for x in i["labels"]}:
@@ -59,7 +62,7 @@ def review(board: Board, blocked: str, today: datetime, days: int) -> dict:
     twins = [[a["issue"], b["issue"]] for n, a in enumerate(rows) for b in rows[n + 1:]
              if difflib.SequenceMatcher(None, a["title"].lower(), b["title"].lower()).ratio() >= TWINS]
     return {"backlog": rows, "no_priority": [r["issue"] for r in rows if not r["priority"]],
-            "no_estimate": [r["issue"] for r in rows if r["points"] is None], "too_big": big, "look_alike": twins,
+            "no_estimate": [r["issue"] for r in rows if r["points"] is None], "no_risk": no_risk, "too_big": big, "look_alike": twins,
             "stale": stale, "every_part_done": done}
 
 
