@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """fix.py — what a bug fix must show before an agent may merge it, held by code.
 
-    fix.py claim   N  --repo O/N                          take a bug from the agents' lane; prints its decision. Refused: no place
+    fix.py claim   N  --repo O/N [--files F [F …]]        take a bug from the agents' lane; prints its decision. Refused: no place, or F is taken
+    fix.py answer  N  --repo O/N                          what the user decided for this bug, and nothing of what the triage thinks
     fix.py turn    N  --repo O/N [--files F [F …]]        between two steps: go on, or exit 3 and why to stop. F: what the fix changes
     fix.py pause   N  --repo O/N --branch B --text-file F  make room: the branch stays, the bug goes back to the lane
     fix.py prove   --base origin/develop --tests T [T …] --run "pnpm vitest run T" --shows "<the wrong value>" [--pr P --repo O/N]
@@ -93,7 +94,8 @@ def moved(b: tr.Tracker, n, step: str) -> str:
 
 
 # --- the bug --------------------------------------------------------------------------------------------------
-def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), by: str | None = None) -> dict:
+def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), files: list = (), by: str | None = None) -> dict:
+    """`files`: the ones the fix will surely change, when they are known already: a clash is found before the bug is taken."""
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
         raise Refused(f"{tr.ref(n)} is not in the agents' lane: not triaged, waiting for a person, or already taken")
@@ -101,7 +103,8 @@ def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("
         raise Refused(f"{tr.ref(n)} is a hole users have, and the code is public now: its branch would show it. Tell the user, and "
                       "move it first (bug-triage/references/security.md)")
     guard.fresh(t, n)   # the text the triage read, not one written later
-    made = turns.room(row, boards or [t], root)
+    made = turns.room(row, boards or [t], root, set(files))
+    row["files"] = sorted({*(row.get("files") or []), *files})
     turns.take(t, n, row.get("files") or [], by)
     t.add(n, [t.ensure(DOING, "1d76db")])
     t.drop(n, t.any_issue(n), [tr.PAUSED])
@@ -116,6 +119,43 @@ def boards_of(t: tr.Tracker, meta: dict) -> list:
     except (Refused, RuntimeError):
         other = None
     return [x for x in (t, other) if x]
+
+
+def written(root: Path, named: bool) -> str:
+    """What this checkout holds that a pause without a branch would lose sight of; empty when there is nothing. Any file counts, not only
+    the ones the fix named: the test is written before they are. `named`: the fix did name some, so there may be work somewhere else."""
+    def ask(*args: str) -> str:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+        return r.stdout.strip() if not r.returncode else ""
+    branch, flow = ask("branch", "--show-current"), tr.flow_of(root) or {}
+    shared = {"main", "master", *flow.values(), ask("rev-parse", "--abbrev-ref", "origin/HEAD").replace("origin/", "", 1)}
+    if not branch or branch in shared:
+        return (f"{root.resolve()} is on {branch or 'no branch'}, which is not the branch of a fix: run it from there, --root <the fix's checkout>. "
+                "No branch yet: make it (`git switch -c fix/N-slug`), then pause") if named else ""
+    if ask("rev-parse", "--verify", f"origin/{branch}"):
+        return f"{branch} is on GitHub already: name it"
+    bases = [f"refs/remotes/origin/{x}" for x in sorted(shared) if x and ask("rev-parse", "--verify", f"refs/remotes/origin/{x}")]
+    found = ask("status", "--porcelain") or ask("log", "--oneline", "HEAD", "--not", *(bases or ["--remotes"]), "--remotes=origin/release/*") or "\n".join(
+        x for x in ask("stash", "list").splitlines() if f" {branch}: " in x)
+    return f"{branch} holds work ({'; '.join(found.splitlines()[:3])}): commit, push and name it, or the work is lost" if found else ""
+
+
+def answer(t: tr.Tracker, n) -> str:
+    """The user's rules for this bug, from our own record: not the cause the triage has in mind, not what a stranger wrote as if it were an answer."""
+    i, mine = t.any_issue(n), t.own_comment(n, kind="severity")
+    if not mine:
+        return f"{tr.ref(n)} was never triaged"
+    state, waits = mine[1], tr.CONFIRM in tr.names_of(i)
+    asked, told = state.get("decide"), state.get("answers")
+    if told is None:   # written before each question was kept with its answer
+        told = [{"asked": None if waits else asked, "said": state["answer"]}] if state.get("answer") else []
+    got = []
+    for x in told:
+        got += [f"asked: {x['asked']}"] if x["asked"] else []
+        got.append(f"the user said, and it is a rule: {x['said']}" if x["said"] else "the user took what was proposed, without words of their own")
+    if asked and (waits or not told):
+        got += [f"asked: {asked}", "no answer yet" if waits else "the user took what was proposed, without words of their own"]
+    return "\n".join(got) or "the user was not asked"
 
 
 def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
@@ -140,10 +180,14 @@ def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
 
 
 # --- the proof ------------------------------------------------------------------------------------------------
-def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), times: int = 1) -> dict:
+def prove(base: str, tests: list, run: str | list, shows: list, breaks: list = (), times: int = 1) -> dict:
     """Run the tests on the fix, then on the same tree with everything but the tests put back as it was. The failure must say
     one of `shows`, and the green run must not: a red for another reason proves nothing.
-    `breaks` are patches, for a branch with no code to take out: each one breaks the behaviour, and the test must see it."""
+    `breaks` are patches, for a branch with no code to take out: each one breaks the behaviour, and the test must see it.
+    `run` may be several commands (a unit test and one in the browser): each has to pass with the fix and fail without it."""
+    runs = [run] if isinstance(run, str) else list(run)
+    if len(set(runs)) < len(runs):
+        raise Refused("the same --run twice")
     if git("status", "--porcelain", "--untracked-files=no").strip():
         raise Refused("commit first: the proof swaps files in place and puts back what is committed")
     if not any(x.strip() for x in shows) or not all(x.strip() for x in shows):
@@ -177,14 +221,18 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
     if len({x.read_text(encoding="utf-8") for x in patches}) < len(patches):
         raise Refused("the same break twice")
 
-    def go() -> tuple[int, str]:
+    def go(run: str) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as fresh:   # two versions of a file in one second: Python would run the first again
             r = subprocess.run(run, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                errors="replace", env={**os.environ, "PYTHONPYCACHEPREFIX": fresh})
         return r.returncode, COLOR.sub("", r.stdout)
 
     def red(what: str) -> tuple[int, str]:
-        code, out = go()
+        got = [red_one(x, f"{what} ({x})" if len(runs) > 1 else what) for x in runs]
+        return got[0][0], "\n\n".join(f"$ {public([x])}\n{out}" if len(runs) > 1 else out for x, (_, out) in zip(runs, got))
+
+    def red_one(run: str, what: str) -> tuple[int, str]:
+        code, out = go(run)
         if not code:
             raise Refused(f"the test passes {what} too: it does not show this bug" + ("" if breaks else
                           ". If the branch has no code to take out, --break a.patch b.patch"))
@@ -202,11 +250,11 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
             raise Refused(f"{at.strip()[:200]!r} says that the test never ran: --shows is the wrong value")
         return code, excerpt(out, at)
 
-    for n in range(1, times + 1):
-        green, out = go()
+    for n, run in ((n, x) for n in range(1, times + 1) for x in runs):
+        green, out = go(run)
         if green:
             again = f", {n - 1} times yes and then no: it is not stable" if n > 1 else ""
-            raise Refused(f"the test does not pass with the fix (exit {green}{again}):\n{out[-1500:]}")
+            raise Refused(f"the test does not pass with the fix{f' ({run})' if len(runs) > 1 else ''} (exit {green}{again}):\n{out[-1500:]}")
         if said := next((x for x in shows if x in out), None):
             raise Refused(f"{said!r} is there when the test passes too: --shows is what only the failure says")
     if git("status", "--porcelain", "--untracked-files=no").strip():
@@ -260,10 +308,11 @@ def excerpt(out: str, said: str) -> str:
     return public(lines[max(at - 4, 0):at + 11])
 
 
-def proof_text(run: str, got: dict, out: str) -> str:
+def proof_text(run: str | list, got: dict, out: str) -> str:
     """What the second agent reads: the failure itself, not only that there was one."""
     how = f"{got['breaks']} breaks on purpose: ✗ each time" if got.get("breaks") else "✗ → ✓"
-    return f"`{run}`: {how} ({', '.join(got['tests'])})" + (f" · ✓ × {got['times']}" if got.get("times") else "") + f"\n\n```\n{out}\n```"
+    run = " · ".join(f"`{x}`" for x in ([run] if isinstance(run, str) else run))
+    return f"{run}: {how} ({', '.join(got['tests'])})" + (f" · ✓ × {got['times']}" if got.get("times") else "") + f"\n\n```\n{out}\n```"
 
 
 # --- the pull request -----------------------------------------------------------------------------------------
@@ -523,7 +572,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = {}
-    for name in ("claim", "turn", "pause", "drop", "review", "publish", "gate", "merge"):
+    for name in ("claim", "turn", "pause", "drop", "review", "publish", "gate", "merge", "answer"):
         c[name] = sub.add_parser(name)
         c[name].add_argument("number", type=int if name in ("gate", "merge") else tr.issue_id)
         c[name].add_argument("--repo", required=True)
@@ -533,6 +582,7 @@ def main(argv=None) -> int:
         c[name].add_argument("--by", type=tr.by, metavar="LEVEL:AGENT/MODEL/EFFORT", help=f"{who}: {tr.BY_FORM}")
     c["publish"].add_argument("--user-said", required=True)
     c["turn"].add_argument("--files", nargs="+", default=[])
+    c["claim"].add_argument("--files", nargs="+", default=[], help="the ones it will surely change, when they are known: refused if another fix is on them")
     c["pause"].add_argument("--branch", required=True)
     c["pause"].add_argument("--text-file", required=True, help="what was found, what is done, what comes next")
     c["drop"].add_argument("--text-file", required=True)
@@ -555,7 +605,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("prove")
     s.add_argument("--base", required=True)
     s.add_argument("--tests", nargs="+", required=True)
-    s.add_argument("--run", required=True)
+    s.add_argument("--run", action="append", required=True, help="again for a second command: each one must fail without the fix")
     s.add_argument("--shows", action="append", required=True, metavar="TEXT",
                    help="what the test says when the bug is there, and never when it passes; more than one with --break")
     s.add_argument("--break", dest="breaks", nargs="+", default=[], metavar="PATCH",
@@ -608,7 +658,7 @@ def main(argv=None) -> int:
                 print(drop(b, kept["n"], f"✗ {note}", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
         elif a.cmd == "claim":
             b = bugs()
-            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.by), ensure_ascii=False, indent=1))
+            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.files, a.by), ensure_ascii=False, indent=1))
         elif a.cmd == "turn":
             b = bugs()
             go, why = turns.turn(b, a.number, boards_of(b, meta), a.root, a.files)
@@ -616,8 +666,10 @@ def main(argv=None) -> int:
             return 0 if go else 3
         elif a.cmd == "pause":
             b = bugs()
-            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch)
-            print(f"{tr.ref(a.number)} paused, back in the lane with its branch" + moved(b, a.number, "todo"))
+            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch, lambda named: written(a.root, named))
+            print(f"{tr.ref(a.number)} paused, back in the lane with its {'notes' if a.branch == 'none' else 'branch'}" + moved(b, a.number, "todo"))
+        elif a.cmd == "answer":
+            print(answer(bugs(), a.number))
         elif a.cmd == "drop":
             print(drop(bugs(), a.number, tr.text_of(a.text_file), a.ask))
         elif a.cmd == "prove":

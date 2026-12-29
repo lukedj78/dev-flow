@@ -462,6 +462,13 @@ class File(Base):
                 tr.other(self.t, n, "invalid", "nothing here")
             self.assertEqual(self.hub.issues[n]["state"], "open")
 
+    def test_a_request_is_not_closed_as_nothing(self):
+        self.hub.labels.append("enhancement")
+        n = self.hub.add(labels=("bug",))
+        with self.assertRaisesRegex(tr.Refused, "a request"):
+            tr.other(self.t, n, "enhancement", "nice idea")
+        self.assertEqual(self.hub.issues[n]["state"], "open")
+
     def test_a_closing_the_tracker_refuses_leaves_the_issue_as_it_was(self):
         self.hub.labels.append("invalid")
         tr.file(self.t, "The typo is back", "b", "typo")

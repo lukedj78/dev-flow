@@ -49,7 +49,7 @@ class Turns:
         return n
 
     def claim(self, n, by=None):
-        return fix.claim(self.t, n, [self.t], self.root, by)
+        return fix.claim(self.t, n, [self.t], self.root, by=by)
 
     def test_who_fixes_it_is_on_the_claim(self):
         n = self.bug("P2")
@@ -213,7 +213,7 @@ class Turns:
         self.claim(a)
         self.turn(a, "c.ts")
         row = {"number": b, "files": ["c.ts"], "priority": "P3", "severity": "S4", "where": None}
-        with self.assertRaisesRegex(tr.Refused, "still is"):
+        with self.assertRaisesRegex(tr.Refused, "needs it too"):
             turns.room(row, [self.t], self.root)
         turns.closing(self.t, a)
         self.assertEqual(turns.room(row, [self.t], self.root), "")
@@ -265,9 +265,29 @@ class Turns:
         self.assertIsNone(next(r for r in tr.ready(self.t) if r["number"] == n)["branch"])
         self.claim(n)
         self.turn(n, "lib/cart.ts")
-        with self.assertRaisesRegex(tr.Refused, "or a branch"):
-            turns.pause(self.t, n, "x", "none")
+        with self.assertRaisesRegex(tr.Refused, "holds work"):
+            turns.pause(self.t, n, "x", "none", lambda named: "fix/1 holds work" if named else "")
+        turns.pause(self.t, n, "only named, never touched", "none")
+        self.claim(n)
         self.pause(n)
+        self.claim(n)
+        with self.assertRaisesRegex(tr.Refused, "a branch already"):   # there is work on it from before
+            turns.pause(self.t, n, "x", "none")
+
+    def test_a_clash_on_a_file_shows_before_the_bug_is_taken(self):
+        self.slots(3)
+        a, b = self.bug("P2"), self.bug("P3")
+        self.claim(a)
+        self.turn(a, "cart.ts")
+        with self.assertRaisesRegex(tr.Refused, "needs it too"):
+            fix.claim(self.t, b, [self.t], self.root, ["cart.ts"])
+        self.assertFalse(self.has(b, tr.DOING))
+        fix.claim(self.t, b, [self.t], self.root, ["other.ts"])
+        self.assertFalse(self.turn(b, "cart.ts")[0])
+        top = self.bug("P1")   # the same rule as `turn`: the later one makes room, not the urgent one
+        self.assertEqual(fix.claim(self.t, top, [self.t], self.root, ["cart.ts"])["files"], ["cart.ts"])
+        self.assertTrue(self.turn(top, "cart.ts")[0])
+        self.assertTrue(self.has(a, tr.PAUSED))
 
     def test_almost_done_is_finished(self):
         low, top = self.bug("P3"), self.bug("P1")
@@ -287,7 +307,7 @@ class Turns:
         self.assertFalse(go)
         self.assertIn("cart.ts", why)
         self.pause(b)
-        with self.assertRaisesRegex(tr.Refused, "still is"):
+        with self.assertRaisesRegex(tr.Refused, "needs it too"):
             self.claim(b)
         fix.drop(self.t, a, "tried")
         self.claim(b)

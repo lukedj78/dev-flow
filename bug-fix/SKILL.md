@@ -30,8 +30,9 @@ other question asked once (`bug-triage/references/unattended.md`).
 
 ## The loop
 
-1. **Claim.** `bug-triage/scripts/triage.py ready --repo O/N`, take the first, `fix.py claim N --by <level>:<agent>/<model>/<effort>`. An S1 or S2, a security hole or a
-   delicate file is **deep** work: hand it to an agent at that level when you run lower (`dev-flow/references/levels.md`). Refused because someone has it, or its text changed after the triage: take the next. **Because every place is taken**: the next P2 or P3 gets the same answer, so
+1. **Claim.** `bug-triage/scripts/triage.py ready --repo O/N`, take the first, `fix.py claim N --by <level>:<agent>/<model>/<effort>` (`--files` with the ones it will surely change, when the triage found them: a clash with another fix shows before you take it). An S1 or S2, a security hole or a
+   delicate file is **deep** work: hand it to an agent at that level when you run lower (`dev-flow/references/levels.md`). Refused because someone has it,
+   or its text changed after the triage: take the next. **Because every place is taken**: the next P2 or P3 gets the same answer, so
    finish what is only missing its review or its merge. `paused: true`: go on from its `branch` and from the notes on the issue. **From here
    on `fix.py turn N` between one step and the next** (§When a more urgent bug arrives). A bug that was **reopened** had a fix that does
    not work: read that pull request and the comment first, and say in step 4 why it was not enough. If it carries an `answer`, the user has already decided the behaviour: follow it to the letter.
@@ -66,7 +67,8 @@ other question asked once (`bug-triage/references/unattended.md`).
    `fix.py prove --base origin/<base> --tests <file> --run "<command>" --shows "<what the test says when the bug is there>"
    --pr P --repo O/N`. It puts the old code back under the new test, wants red **with those words**, restores, and records the
    failure on that commit. `--run` is the test alone, without types and build: they break first when a signature changes.
-   Every file in `--tests` must be run by `--run`, otherwise its test proves nothing. A browser test that needs a build has the build inside
+   Every file in `--tests` must be run by `--run`, otherwise its test proves nothing. A unit test and one in the browser: `--run` twice, and `--shows`
+   for each. Both must fail without the fix (with `--break`, on every break); joined with `&&`, the second would never run on the old code. A browser test that needs a build has the build inside
    `--run` (Next.js: `next build --experimental-build-mode compile` is the quick one; what a full build also prepares, an eve agent for
    example, is built once before), or the old code is never what the browser sees.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot
@@ -114,7 +116,7 @@ severity breaks a tie, then the older bug.
 
 Nobody can interrupt an agent from outside, so it asks: `fix.py turn N` after each commit and before each step, never in the middle of a change. Exit 0:
 go on. Exit 3: stop, it says why. Commit, push, then `fix.py pause N --branch <branch> --text-file <notes>`: what was found, what
-is done, the next step. Nothing written yet: `--branch none`. A security fix is not pushed: its branch stays on this machine. When it says that an urgent bug waits and
+is done, the next step. Nothing written yet: `--branch none`, from the checkout of the fix. A security fix is not pushed: its branch stays on this machine. When it says that an urgent bug waits and
 nobody has it: start another agent on it if you can; if another session hands out the work, tell it and wait; alone, `claim` it and then `pause` yours, in this order: the other
 fixes stop looking for somebody who makes room.
 A P1 stops nobody while there is a free place: it only has to be claimed too. **Never put `turn` and the next step in one command**: its answer has to be

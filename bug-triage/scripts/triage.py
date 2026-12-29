@@ -848,6 +848,12 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
         "\nnow the light review of `app-security`, once, on the files this hole goes through" if look else "")
 
 
+def answered(state: dict, words: str | None) -> list:
+    """Every question with its answer: a second one must not take the place of the first. No words: they took what was proposed."""
+    before = state.get("answers") or ([{"asked": None, "said": state["answer"]}] if state.get("answer") else [])
+    return [*before, {"asked": state.get("decide"), "said": words}]
+
+
 def confirm(t: Tracker, n: int, severity: str | None = None, priority: str | None = None,
             on_github: bool = False, words: str | None = None) -> str:
     i = t.issue(n)
@@ -868,8 +874,10 @@ def confirm(t: Tracker, n: int, severity: str | None = None, priority: str | Non
         if EMAIL.search(words):
             raise Refused("the answer holds an email address: write it without")
         before = mine[0]["body"].split("\n", 1)[1] if state else ""
-        t.say(n, {**state, "kind": "severity", "severity": s, "priority": p, "answer": words},
+        t.say(n, {**state, "kind": "severity", "severity": s, "priority": p, "answer": words, "answers": answered(state, words)},
               f"{before}\n\n**→** {words}")
+    elif on_github and state.get("decide"):
+        t.say(n, {**state, "answers": answered(state, None)}, mine[0]["body"].split("\n", 1)[1])
     t.ensure(t.severity_label(s), COLORS[s])
     t.add(n, [t.bug_label(), t.severity_label(s), t.ensure(t.priority_label(p), "d93f0b")])
     old = [t.severity_label(x) for x in PRIORITY if x != s] + [t.priority_label(x) for x in PRIORITY.values() if x != p]
@@ -1026,6 +1034,8 @@ def other(t: Tracker, n: int, label: str, nothing: str | None = None) -> str:
     if label.lower() == t.bug_label().lower() or label.lower() in (CONFIRM, INFO):
         raise Refused(f"{label!r} would keep it in the triage")
     if nothing:
+        if re.search(r"(^|[\s:/])(enhancement|feature( request)?|idea|richiesta)$", label.lower()):
+            raise Refused(f"a request is not nothing: without --second-agrees it stays open as {label!r}, for whoever decides what to build")
         if t.severity_of(i) or names_of(i) & {CONFIRM, ASIDE, DOING} or label.lower() == t.question_label().lower():
             raise Refused(f"{ref(n)} was judged, waits for a person, is being fixed or is a question: this way closes only a report nobody judged")
         t.close(n, "not_planned")   # first: refused by the tracker, the issue has to stay in the queue as it is

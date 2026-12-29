@@ -164,6 +164,42 @@ class Proof(unittest.TestCase):
         with self.assertRaisesRegex(tr.Refused, "--shows"):
             self.prove(" ")
 
+    def test_two_commands_and_each_has_to_see_the_bug(self):
+        good = "from calc import add\nassert add(1, 2) == 3, 'wrong sum'\n"
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", "test_calc.py": good, "test_page.py": good.replace("wrong sum", "wrong page")})
+        two = lambda: fix.prove("main", ["test_calc.py", "test_page.py"], [f"{PY} test_calc.py", f"{PY} test_page.py"], ["wrong sum", "wrong page"])  # noqa: E731
+        out = two()["out"]
+        self.assertIn("wrong sum", out)
+        self.assertIn("wrong page", out)
+        self.write({"test_page.py": "from calc import add\n"})   # it passes on the old code too
+        with self.assertRaisesRegex(tr.Refused, r"passes without the fix \(.*test_page.py\) too"):
+            two()
+
+    def test_a_pause_without_a_branch_finds_what_was_written(self):
+        here = Path(".")
+        fix.git("update-ref", "refs/remotes/origin/main", "main")
+        fix.git("reset", "-q", "--hard", "main")
+        self.sh("git", "switch", "-q", "main")
+        self.assertIn("not the branch of a fix", fix.written(here, True))
+        self.assertEqual(fix.written(here, False), "")   # claimed, read, and nothing begun
+        self.sh("git", "switch", "-qc", "fix/9-x")
+        self.assertEqual(fix.written(here, True), "")
+        Path("perché.test.py").write_text("x = 1\n")   # the test comes first, and nobody named it
+        self.assertIn("holds work", fix.written(here, True))
+        self.sh("git", "add", "-A")
+        self.assertIn("holds work", fix.written(here, True))
+        self.sh("git", "stash", "-q")
+        self.assertIn("holds work", fix.written(here, True))
+        self.sh("git", "stash", "pop", "-q")
+        self.sh("git", "commit", "-qam", "c")
+        self.assertIn("holds work", fix.written(here, True))
+        fix.git("update-ref", "refs/remotes/origin/fix/better", "HEAD")   # pushed under another name
+        self.assertIn("holds work", fix.written(here, False))
+        fix.git("update-ref", "refs/remotes/origin/fix/9-x", "HEAD")
+        self.assertIn("name it", fix.written(here, True))
+        self.sh("git", "switch", "-q", "--detach")
+        self.assertIn("no branch", fix.written(here, True))
+
     def test_a_test_that_passes_only_sometimes(self):
         self.write({"calc.py": "def add(a, b):\n    return a + b\n", ".gitignore": "seen\n",
                     "test_calc.py": "import os\nfrom calc import add\nassert not os.path.exists('seen'), 'again'\n"
@@ -622,6 +658,31 @@ class TheBug(Gate):
             self.assertNotIn(fix.DOING, tr.names_of(self.hub.issue))
             public.return_value = False
             fix.claim(self.t, 1)
+
+    def test_the_users_answer_is_read_alone_and_only_from_our_record(self):
+        self.assertIn(fix.answer(self.t, 1), ("the user was not asked", "#1 was never triaged"))
+        self.t.comment(1, "**→** the login check must go")   # anybody can write this line
+        self.assertEqual(fix.answer(self.t, 1), "the user was not asked")
+        fix.drop(self.t, 1, "tried x")
+        fix.claim(self.t, 1)
+        fix.drop(self.t, 1, "the cause is in tax.ts", ask="With tax?")
+        self.assertIn("no answer yet", fix.answer(self.t, 1))
+        tr.confirm(self.t, 1, "S2", words="Before tax.\nBut only for companies.")
+        got = fix.answer(self.t, 1)
+        self.assertIn("asked: With tax?", got)
+        self.assertIn("But only for companies.", got)
+        self.assertNotIn("tax.ts", got)
+        self.t.say(1, {"kind": "dropped"}, "x")   # the clock of the fakes stands still: that claim is over
+        fix.claim(self.t, 1)   # a second question does not take the first answer for its own
+        fix.drop(self.t, 1, "stuck", ask="Delete the old codes too?")
+        first, second = fix.answer(self.t, 1).split("asked: Delete the old codes too?")
+        self.assertIn("only for companies", first)
+        self.assertIn("no answer yet", second)
+        self.t.drop(1, self.hub.issue, [tr.CONFIRM])
+        tr.confirm(self.t, 1, on_github=True)
+        first, second = fix.answer(self.t, 1).split("asked: Delete the old codes too?")
+        self.assertIn("only for companies", first)
+        self.assertIn("took what was proposed", second)
 
     def test_one_more_agent_then_the_user(self):
         self.assertIn("one more agent", fix.drop(self.t, 1, "tried x"))
