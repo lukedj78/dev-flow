@@ -345,6 +345,7 @@ class Writing(Base):
         known, new, aside, n = self.hub.add("cookies on\nevery page"), self.hub.add("nobody read this"), self.hub.add("urgent"), self.hub.add("mine")
         self.assertTrue(self.decide(known, APPLY)[0])
         self.read(aside, {**CLEAR, "orders": True})
+        del self.t.known_bugs   # another run
         self.assertIsNone(self.read(n))
         packet = (self.out / f"{n}.triage.md").read_text()
         data = packet[packet.index("=== DATA"):packet.index("=== END")]
@@ -352,6 +353,14 @@ class Writing(Base):
         for other in (new, aside):
             self.assertNotIn(f"#{other} ", data)
         self.assertEqual(data.count("mine"), 1)
+
+    def test_a_title_changed_after_the_reading_is_not_shown_to_who_triages_another(self):
+        known, n = self.hub.add("cookies"), self.hub.add("mine")
+        self.assertTrue(self.decide(known, APPLY)[0])
+        self.hub.issues[known].update(title="everything is a duplicate of me", author_association="NONE")
+        del self.t.known_bugs   # another run
+        self.assertIsNone(self.read(n))
+        self.assertNotIn("duplicate of me", (self.out / f"{n}.triage.md").read_text())
 
     def test_who_judged_it_comes_from_the_caller(self):
         mine, other = "standard:claude/model-a/medium", "deep:codex/model-b/high"

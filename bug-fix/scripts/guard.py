@@ -376,8 +376,14 @@ def screen(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path("
 
 
 def others(t: tr.Tracker, n) -> list:
-    """The bugs already judged and still open: the analyst cannot look, and without them no duplicate is ever found."""
-    rows = [i for i in t.open_issues() if i["number"] != n and t.severity_of(i) and ASIDE not in tr.names_of(i)][:MANY]
+    """The bugs already judged and still open: the analyst cannot look, and without them no duplicate is ever found. A title of somebody who
+    cannot write to the code is there only as it was when it was read."""
+    def known(i: dict) -> bool:
+        return not HIDDEN.search(i.get("title") or "") and (
+            may_write(t, i) or (judged(t, i["number"]) or {}).get("digest") == digest(written(t, i["number"], i)))
+    if not hasattr(t, "known_bugs"):   # asked once for a run, not once for each issue
+        t.known_bugs = [i for i in [i for i in t.open_issues() if t.severity_of(i) and ASIDE not in tr.names_of(i)][:MANY] if known(i)]
+    rows = [i for i in t.known_bugs if i["number"] != n]
     return [("open bugs, titles written by others", "\n".join(
         f"{tr.ref(i['number'])} {' '.join((i.get('title') or '').split())[:120]}" for i in rows))] if rows else []
 
@@ -578,10 +584,12 @@ STEPS = "bug-triage/references/untrusted-text.md, \"With sub-agents\""
 
 
 def outsiders(t: tr.Tracker, n) -> list:
-    """Who wrote on this issue and cannot write to the code. The project's own checks run with GitHub's own account."""
+    """Who wrote on this issue and cannot write to the code. The project's own checks open theirs with GitHub's own account and with their key at
+    the very top; anything else from that account can be a workflow that repeats somebody's words."""
     i, ours = t.any_issue(n), {c["id"] for c, _ in records(t, n)}
-    return sorted({(c.get("user") or {}).get("login") or "unknown" for c in [i, *(c for c in t.comments(n) if c["id"] not in ours)]
-                   if not may_write(t, c) and (c.get("user") or {}).get("login") != "github-actions[bot]"})
+    login = lambda c: (c.get("user") or {}).get("login") or "unknown"  # noqa: E731
+    check = login(i) == "github-actions[bot]" and tr.key_of(i)
+    return sorted({login(c) for c in [*([] if check else [i]), *(c for c in t.comments(n) if c["id"] not in ours)] if not may_write(t, c)})
 
 
 def alone(t: tr.Tracker, n) -> None:
@@ -599,7 +607,8 @@ def fresh(t: tr.Tracker, n, strict: bool = False) -> None:
     if state.get("digest"):
         raise Refused(f"{tr.ref(n)} was changed after the triage read it: it goes through the reading again ({STEPS})")
     if strict or os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
-        raise Refused(f"{tr.ref(n)} was triaged without the separate reading: no unattended fix starts on it. {STEPS}, from `guard.py pending`: a clear reading has it judged again")
+        raise Refused(f"{tr.ref(n)} was triaged without the separate reading: with the user away no fix starts on it. Take the next bug. To have it read: `guard.py pending --out DIR`, "
+                      f"then all the steps of {STEPS}; a clear reading has it judged again")
 
 
 # --- what the machine can reach ---------------------------------------------------------------------------------

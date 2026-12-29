@@ -430,7 +430,7 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
         elif not mine:
             fix.append(f"{tr.ref(bugs[0])} was never triaged (`bug-triage`)")
 
-    logic, code, weak, delicate, changed = 0, False, [], [], t.pages(f"pulls/{n}/files")
+    logic, code, weak, delicate, served, changed = 0, False, [], [], 0, t.pages(f"pulls/{n}/files")
     for f in changed:
         name, patch = f["filename"], f.get("patch") or ""
         added = [x[1:] for x in patch.splitlines() if x.startswith("+")]
@@ -444,6 +444,8 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
         if TEST.search(name):
             if f["status"] == "removed" or f["deletions"] > f["additions"] or any(SKIPS.search(x) for x in added):
                 weak.append(name)
+            if outcome.ROUTED.search(name):   # called a test, and the framework may serve it
+                served += f["additions"] + f["deletions"]
             continue
         g = hit(name, [*DELICATE, *cfg.get("delicate", [])]) or (old and hit(old, DELICATE))
         if g:
@@ -457,8 +459,8 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     if logic > top:
         user.append(f"{logic} lines of logic, over the {top} this project lets an agent merge")
     if away and not allowed:
-        if top >= logic > outcome.SMALL:
-            user.append(f"{logic} lines of logic: with the user away the limit is {outcome.SMALL}")
+        if logic + served > outcome.SMALL:
+            user.append(f"{logic + served} lines of logic: with the user away the limit is {outcome.SMALL}")
         near = outcome.touches(changed)
         for name in delicate:
             near.setdefault("delicate files", []).append(name)

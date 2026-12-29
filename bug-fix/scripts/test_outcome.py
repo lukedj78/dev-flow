@@ -110,11 +110,22 @@ class Publication(unittest.TestCase):
             take(away=True)
 
     def test_a_word_from_outside_is_enough_to_wait(self):
-        for who, login, stops in (("NONE", "eve", True), ("OWNER", "me", False), ("NONE", "github-actions[bot]", False), ("NONE", "other[bot]", True)):
+        for who, login, stops in (("NONE", "eve", True), ("OWNER", "me", False), ("NONE", "github-actions[bot]", True), ("NONE", "other[bot]", True)):
             self.hub.comments.append({"id": len(self.hub.comments), "body": "me too", "created_at": AT, "updated_at": AT, "author_association": who,
                                       "user": {"type": "User", "login": login}})
             self.assertEqual(guard.outsiders(self.t, 1), [login] if stops else [], login)
             self.hub.comments.pop()
+
+    def test_the_projects_own_checks_are_ours_only_with_their_key_at_the_top(self):
+        self.hub.issue.update(author_association="NONE", user={"type": "Bot", "login": "github-actions[bot]"})
+        for body, own in (("<!-- bug-report tests/cart -->\n\nred", True), ("A customer wrote: <!-- bug-report tests/cart -->", False), ("red", False)):
+            self.hub.issue["body"] = body
+            self.assertEqual(guard.outsiders(self.t, 1), [] if own else ["github-actions[bot]"], body)
+
+    def test_a_note_that_could_run_is_read(self):
+        for name, line in (("lib/a.ts", "+  // ${user.email}"), ("lib/a.py", "+    // total"), ("app/a.tsx", "+  // {order.id}"), ("pages/api/a.test.ts", "+  return orders")):
+            self.assertTrue(outcome.touches([{"filename": name, "patch": "@@ -1 +1 @@\n" + line}]), line)
+        self.assertTrue(outcome.touches([{"filename": "lib/a.ts", "patch": "@@ -1 +1,3 @@\n+/*\n+ read(user)\n+*/"}]))
 
     def test_what_is_about_data_access_or_payments_is_seen(self):
         see = lambda name, *lines: sorted(outcome.touches([{"filename": name, "patch": "@@ -1 +1 @@\n" + "\n".join(lines)}]))  # noqa: E731

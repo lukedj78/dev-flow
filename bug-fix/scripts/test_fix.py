@@ -415,6 +415,8 @@ class Gate(unittest.TestCase):
             with self.assertRaises(tr.Refused):
                 fix.merge(self.t, 9, away=True)
             self.assertEqual(self.gate_here(), "merge")   # with the user there the second agent is enough
+        self.hub.files[0] = self.hub.f("pages/api/menu.test.ts", 60, 0, patch="+ export default menu")   # a route, whatever its name says
+        self.assertIn("60 lines of logic", "\n".join(away()[1]))
         self.hub.files[0] = self.hub.f("components/menu.tsx", 5, 2, patch="+ <nav>")
         self.hub.issue["author_association"] = "NONE"
         self.assertIn("cannot write to the code", "\n".join(away()[1]))

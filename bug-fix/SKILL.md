@@ -169,7 +169,8 @@ to the user with the one question that would unblock it. Never merge a workaroun
 
 They asked for the fixes and left, or the run started by itself. **Without `--user-here`, `claim`, `gate` and `merge` take them for away**; say it only when
 the user is in this conversation now, answering. Away, you still fix and prove everything in the lane, and merge only what is small (40 lines of logic) and far from
-data, access and payments. The rest stays open, complete and green, and waits. A report that somebody from outside wrote on is not started.
+data, access and payments. The rest stays open, complete and green, and waits. A report that somebody from outside wrote on is not started, nor one that
+`ready` marks `unread`: take the next.
 `references/unattended.md` §With the user away.
 
 **In a run that starts by itself** there is one place only: where the agent that fixes holds no token, which today is GitHub Actions. `fix.py next` writes a packet for each bug, the agent leaves a
