@@ -24,6 +24,7 @@ import base64
 import json
 import re
 import sys
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,6 +41,7 @@ Refused = flow.Refused
 CONFIG = ".github/feature-build.json"
 DOOR = ".github/door.json"
 AT_ONCE, ROUNDS = 1, 2   # one issue at a time; two corrections after the first reading
+LATE = (1, 2, 3, 5, 9)   # seconds between one look and the next at a list that GitHub updates late
 MARK = re.compile(r"\A<!-- feature-build (\{.*?\}) -->")
 SECTION = r"^#+[ \t]*(?:%s)[^\n]*\n(.*?)(?=^#+[ \t]|\Z)"
 CRITERIA = re.compile(SECTION % "criteri di accettazione|acceptance criteria", re.I | re.M | re.S)
@@ -125,12 +127,13 @@ def held(board: flow.Board, issue: dict, said: list) -> dict | None:
     return claim
 
 
-def at_work(board: flow.Board) -> list[dict]:
-    seen: dict[int, dict] = {}
+def at_work(board: flow.Board, also: dict | None = None) -> list[dict]:
+    """The claims that hold a place, oldest first. `also`: an issue just read by itself, which GitHub's list may not show yet."""
+    seen: dict[int, dict] = {also["number"]: also} if also else {}
     for label, _ in flow.LABELS.values():
         for i in board.pages(f"/issues?state=open&labels={label.replace(' ', '%20')}"):
             if not i.get("pull_request"):
-                seen[i["number"]] = i
+                seen.setdefault(i["number"], i)
     found = [held(board, i, records(board, n)) for n, i in seen.items()]
     return sorted((c for c in found if c), key=lambda c: c["id"])
 
@@ -232,6 +235,18 @@ def clash(files: set, working: list[dict], n: int) -> str | None:
     return None
 
 
+def settled(board: flow.Board, n: int) -> tuple[list[dict], dict | None]:
+    """(every claim that holds a place, the one on this issue), read when GitHub shows what was just written. Its list by label comes
+    some seconds late (seen 2026-12-29), and a second agent's claim would be as late: so wait for this one to be in the list."""
+    for pause in (*LATE, None):
+        listed = at_work(board)
+        if pause is None or any(c["issue"] == n for c in listed):
+            break
+        time.sleep(pause)
+    after = at_work(board, board.call("GET", f"/issues/{n}"))
+    return after, next((c for c in after if c["issue"] == n), None)
+
+
 def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: str | None, asked: str | None, today: str) -> dict:
     cfg = config(board)
     if not cfg["on"] and not (asked or "").strip():
@@ -262,10 +277,12 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
                    **({"by": by} if by else {}),
                    **({"asked": asked.strip()} if asked else {})}, "Being built by an agent." + (f"\n\n_{by}_" if by else ""))
     # two agents may have asked together: the comments written first keep the places
-    after = at_work(board)
+    after, mine = settled(board, n)
     first = [c["token"] for c in after[:cfg["at_once"]]]
-    mine = next((c for c in after if c["issue"] == n), None)
-    if not mine or mine["token"] != token:
+    if not mine:
+        give_back(board, n, "dropped", "The claim could not be read back.", branch)
+        raise Refused(f"GitHub does not show the claim on #{n}, so it was given back: claim it again in a minute")
+    if mine["token"] != token:
         raise Refused(f"another agent took #{n} a moment before: take the next one")
     if token not in first:
         give_back(board, n, "dropped", "Another build took the last place a moment before.", branch)

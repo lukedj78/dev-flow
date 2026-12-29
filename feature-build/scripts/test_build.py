@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build  # noqa: E402
@@ -24,6 +25,7 @@ class Hub:
         self.sprints = [{"number": 1, "title": "Sprint 1 — Shop", "state": "open", "due_on": "2999-01-10T00:00:00Z"},
                         {"number": 2, "title": "Sprint 2 — More", "state": "open", "due_on": "2999-01-24T00:00:00Z"}]
         self.clock, self.before_comment = 100, None
+        self.late = 0   # how many times more the list by label leaves out what was just labelled
 
     def issue(self, n, title=None, labels=("priority: P2",), body=BODY % "nessuna", sprint=1, who="OWNER", **more):
         self.issues[n] = {"number": n, "title": title or f"Task number {n}", "labels": [{"name": x} for x in labels], "body": body,
@@ -71,6 +73,9 @@ class Hub:
         if url == "/issues":
             want = re.search(r"labels=([^&]+)", path)
             label = want and want.group(1).replace("%20", " ")
+            if label == "status: in progress" and self.late and any(self.said.values()):
+                self.late -= 1
+                return []
             return [i for i in self.issues.values() if i["state"] == "open"
                     and (not label or label in [x["name"] for x in i["labels"]])]
         m = re.fullmatch(r"/issues/(\d+)(/.*)?", url)
@@ -224,6 +229,35 @@ class Claim(Case):
         code, out = self.run_it("claim", 2)
         self.assertEqual((code, "another agent" in out), (3, True))
         self.assertIn("status: in progress", self.labels(2))
+
+    def test_github_shows_the_label_late(self):
+        for late, looks in ((3, 3), (99, len(build.LATE))):   # it arrives, or it never does: the issue itself is read
+            self.hub.issue(2)
+            self.hub.said, self.hub.late = {}, late
+            with mock.patch.object(build.time, "sleep") as sleep:
+                code, out = self.run_it("claim", 2)
+            self.assertEqual((code, sleep.call_count), (0, looks), out)
+            self.assertEqual(json.loads(out)["issue"], 2)
+
+    def test_a_late_list_does_not_give_the_last_place_twice(self):
+        self.hub.issue(2)
+        self.hub.issue(3)
+
+        def other():
+            self.hub.issues[3]["labels"].append({"name": "status: in progress"})
+            self.hub.say(3, '<!-- feature-build {"kind": "claim", "token": "other", "after": 0} -->\nx')
+        self.hub.before_comment, self.hub.late = other, 2
+        with mock.patch.object(build.time, "sleep"):
+            self.assertEqual(self.run_it("claim", 2)[0], 3)
+        self.assertNotIn("status: in progress", self.labels(2))
+
+    def test_a_claim_that_cannot_be_read_back_leaves_nothing_held(self):
+        self.hub.issue(2)
+        with mock.patch.object(build, "settled", return_value=([], None)):
+            code, out = self.run_it("claim", 2)
+        self.assertEqual((code, "another agent" in out), (3, False), out)
+        self.assertNotIn("status: in progress", self.labels(2))
+        self.assertEqual(self.run_it("claim", 2)[0], 0)
 
     def test_two_agents_for_the_last_place(self):
         self.hub.issue(2)

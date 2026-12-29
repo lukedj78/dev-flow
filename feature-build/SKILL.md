@@ -34,6 +34,17 @@ time; then `--at-once 3`. More at once is faster and uses the same tokens in les
 **No job starts it yet.** On, it works in a session the user opened, issue after issue. By itself at night it is not ready:
 `references/unattended.md`.
 
+## A feature that is not in the plan yet
+
+The user asks for something with no issue, or whose issue says no more than its name. First it is written, then it is built, in two pull requests:
+
+1. **The story**: `prd-from-idea`'s scope check, then `PRD.md` and `tasks.md` with its acceptance criteria; the questions only the user can answer, now.
+2. **The screens**, when it has any: `wireframe-canvas`, on the desktop and on a phone, shown to the user and approved.
+3. **The issue**: `scrum` (Sync), with criteria, estimate, risk and priority. Which sprint it enters is the user's choice.
+4. **One pull request with all of it**, the requirements and the PNGs of the screens, and no code. The user merges it: these are product rules.
+
+Only after that merge, `claim N --user-asked "<their words>"`. The branch of the code starts there, so it finds the story and the screens.
+
 ## The loop
 
 `build.py <root> next` gives the issues in order, and for each one left out the reason. Nothing to take: say why, and end.
