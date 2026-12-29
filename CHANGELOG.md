@@ -17,6 +17,19 @@ What a bump means here:
   six with a pointer or a note that had to change.
 - `scripts/test_skill_layout.py` fails when a reference is missing or no line sends a reader to it.
 
+### Fixed — small holes left by the second trial round
+
+- **`fix.py pause --branch none`** was refused as soon as a fix had named the files it was going to change. It now looks at the checkout: refused
+  only when that holds work, is not on a branch of its own, or the branch is on GitHub already.
+- **`fix.py claim --files`**: a clash with another fix on the same file shows before the bug is taken, not after. Only the one
+  that comes later waits.
+- **`fix.py prove --run` can be given twice**, for a unit test and one in the browser. Each must fail without the fix: joined in one command, the
+  second never ran on the old code and nobody noticed.
+- The second agent can read the user's answer without the triage's idea of the cause, which is in the same comment (`fix.py
+  answer`): it reads our own record, so that a line written by a stranger is not taken for a rule,
+  and every question is kept with its own answer.
+- `triage.py other --second-agrees` refuses to close a request for something new.
+
 ### Fixed — found by the evening of the second trial round
 
 - **A finished fix stops nobody** (`bug-fix/scripts/turns.py`): one that is proved and only waits for its review no longer pauses
