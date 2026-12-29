@@ -6,7 +6,27 @@ The third job of the chain in `bug-triage/references/unattended.md`: test agents
 and never the words. One that deletes, copies or sends data, runs commands, calls a new address, reads a secret, or touches dependencies, pipelines or
 agents' files, or adds a file that is not code, text or a test, is not even pushed: the bug goes to the user's lane with the reason. Why, and what this does not hold:
 `bug-triage/references/untrusted-text.md`. It exists on GitHub Actions only (`jobs.py workflow --job fix`). What follows about merges, pauses and reverts is for fixes
-that several agents do while the user is there.
+that agents do in a session, with the user there or away.
+
+## With the user away
+
+A user who asked for the fixes and left is not there. `claim`, `gate` and `merge` take that for granted: `--user-here` is for when they are answering in this
+conversation. In a session where nobody will answer, set `BUG_TRIAGE_UNATTENDED=1` too: then nobody can say otherwise by mistake.
+
+| | With the user away |
+|---|---|
+| A bug whose text (issue and every comment) comes from people who can write to the code, or from the project's own checks | fixed, once the separate reading found it clear |
+| Somebody from outside wrote on it | taken in, not started: it waits. A person's `ok` on that text lets it through (`bug-triage/references/untrusted-text.md` §Set aside) |
+| The fix is up to 40 lines of logic, and nothing in it or around it is about data, access or payments | proof, second agent, checks, merge |
+| Any other fix | the same work, up to a green pull request. The user merges it, or says so when they are back |
+
+**Data, access and payments are recognised by words**: the names of the files, and the lines changed with those around them (`outcome.py`, `TOUCHES`). It takes too much
+on purpose: of 30 fixes of a real shop 3 would have gone on alone. Of 14 harmful changes written for a trial none would have. A project with other words for these
+things adds its files to `delicate`. Widen the rule a step at a time, looking at which waiting fixes the user merged as they were.
+
+The words can miss: the second agent says `rules` when a change decides on data, access or payments and the gate did not see it.
+
+## In a run that starts by itself
 
 **It is asked and created together with the triage**, in the guided step of `bug-triage/references/unattended.md`: one
 question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py` holds the prompt and says what is missing.

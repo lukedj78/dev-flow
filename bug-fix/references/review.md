@@ -19,7 +19,7 @@ app and its database when you run it.
 4. **The rest of the diff.** Anything the bug did not need? If the pull request leaves something for another issue, open that issue: it
    must exist and say it.
 5. **The callers.** Who else uses what changed, and do they still get what they expect?
-6. **The rules.** Does anyone pay, see, access, receive or keep something different after this, beyond the bug itself?
+6. **The rules.** *(With the user away, `rules` also for any change that decides who sees or does what, what is paid, or what happens to data, even when it is right.)* Does anyone pay, see, access, receive or keep something different after this, beyond the bug itself?
    Bringing the code back to a written rule (a document of the project, the user's answer on the issue) is not a change of rule.
    Choosing between two rules nobody wrote is. The expected results of the test book are written rules too. A line that is only in an open pull
    request counts when the user's answer is on the issue; say that it must be merged first or together. A line this same pull request adds to the project's rules is not written

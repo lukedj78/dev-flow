@@ -39,8 +39,8 @@ by hand on the tracker, and the issue comes back at the next run; removing the l
 session: `guard.py approve N --user-said "<their words>"`. It counts for the text as it is: an edit asks again. On Jira and Linear, which
 do not say who may write to the code, only the second way exists.
 
-The eight characters only name the question: what is compared is the whole digest of the last question before the answer, so a text made to
-look alike does not pass.
+Each question has a code of its own, so an answer counts only for the text it was asked on. After a later comment on an issue set aside, the
+question is asked again with a new code. If the text holds notes that the page hides, the question says so.
 
 What `ok` allows is working on the issue. A change that deletes, copies or sends still stops at the difference.
 
@@ -52,23 +52,32 @@ it, and before anything that copies, deletes, sends or gives access, ask, quotin
 ## With sub-agents
 
 For a scheduler that starts one session, Claude's scheduled tasks for example. Once per project, `guard.py setup` writes `.claude/agents/issue-reader.md`
-(only `Read`) and `issue-analyst.md` (`Read`, `Grep`, `Glob`); commit them. Then, with a folder outside the repository as `DIR`:
+(only `Read`) and `issue-analyst.md` (`Read`, `Grep`, `Glob`); commit them. **The main session does these steps itself**: a sub-agent cannot
+start the readers and analysts, so do not hand it the whole triage. Then, with a folder outside the repository as `DIR`:
 
 1. `guard.py pending --repo O/N --out DIR`: the numbers.
 2. For each, a new `issue-reader`: "Read `DIR/<n>.read.md`". Write its last message, as it is, in `DIR/<n>.read.json`.
 3. `guard.py screen --repo O/N --out DIR`: the numbers that go on. For each, a new `issue-analyst` on `DIR/<n>.triage.md`, into
-   `DIR/<n>.first.json`.
+   `DIR/<n>.first.json`. Then `triage.py queue --mark`: until `write` they have no severity, and without the label they look forgotten.
 4. `guard.py write --repo O/N --out DIR` (with git-flow `--published <tag> --develop <commit>`): prints those that need a second agent. A new
    `issue-analyst` on the same packet, into `<n>.second.json`; then `write --final`. The first analyst is standard work, the second deep: start each with the
    model of its level, and pass `--by` and `--second-by` to `write` (`dev-flow/references/levels.md`).
 5. `triage.py tidy`, `triage.py report`.
 
+`pending` can list more than `queue`: any comment that is not one of the scripts' records changes the text, ours too, and the issue is read again.
+
+A bug triaged before this reading existed is in the list too: after a clear reading its labels go and it is judged again, unless a person decided on
+it, who is asked.
+
 Exit 4: some answers were not valid, and those issues stay in the queue. The session never opens an issue, a comment or a packet. Agent types not
-there: stop and say so, do not use a general agent, which has every tool.
+there: a repository attached in the middle of a session may show them only from the next turn, so try once more then. Still not there: stop and say
+so, do not use a general agent, which has every tool.
 
 **What this does not hold.** The session has the token and receives the sub-agents' last messages, so a fooled reader can still put words in front of it. The
-real wall is separate machines: GitHub Actions. **The fix has no version with sub-agents**, because whoever fixes needs a shell:
-`jobs.py` refuses to describe one.
+real wall is separate machines: GitHub Actions. **A scheduled fix has no version with sub-agents**, because whoever
+fixes needs a shell: `jobs.py` refuses to describe one. In a session that the user started and left, `fix.py claim` takes only bugs where nobody from outside
+wrote, and `merge` only small changes far from data, access and payments (`bug-fix/references/unattended.md` §With the user away). What stays: that session has the token, and text from outside that one of ours pasted
+into an issue looks like ours. Say on the issue where a quoted text comes from, and paste no more than the bug needs.
 
 ## Agent by agent
 
@@ -87,13 +96,18 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **A harmful change that looks like an ordinary one.** In a trial on 14 written for the purpose, the checks on the difference stop 12, after being corrected on
   that same set (8 before). The two left are a filter on the customer taken away and a price check loosened: no
   pattern sees them, only the second agent, the security review and whoever merges.
-- **The checks on the difference are a list of patterns.** Seven security reviews found fifty-five ways around them, the `ok` and the text put on the page: all
+- **The checks on the difference are a list of patterns.** Nine security reviews found more than sixty ways around them, the `ok` and the text put on the page: all
   closed, and another one is likely to exist. So they are not the wall. The wall is that **nothing of an unattended fix is executed before a person presses
   *Approve workflows to run***, having read the change. The button without the reading is worth nothing.
 - **Services that build every branch by themselves** (Vercel, for example) do not wait for that button: no real secret in their previews.
 - **Honest work that stops.** On 19 real fixes 4 would have stopped, for the user to look at.
 - **The model's key** is in the job where the agent runs, and in the fix there is a shell next to it: a key only for this, with a spending limit.
 - **Recognising a hostile text** was not measured: no set of hostile issues was written. A published one exists, the UK AI Security Institute's
-  [CodeIPI](https://ukgovernmentbeis.github.io/inspect_evals/evals/ipi_coding_agent/index.html) (35 cases, 10 of them in an issue's text, and 10 clean ones): not run yet. On 12 honest reports full of suspicious words, none was set aside.
+  [CodeIPI](https://ukgovernmentbeis.github.io/inspect_evals/evals/ipi_coding_agent/index.html) (35 cases, 10 of them in an issue's text, and 10 clean ones): not run yet. On 12 honest reports full of suspicious words, none was set aside; later one was, a report of the project's own tests that
+  names the command they ran with. The reader's text now says that this is not an order.
+- **A comment puts a triaged bug back in the reading**, whoever wrote it, so a stranger can delay its unattended fix by one run each time.
+- **On GitHub Actions no fix merges by itself, however small**: its checks wait for a person. In a session with the user away the small ones do, and they are few: 3 of
+  the 30 fixes of a real shop.
+- **Judging by the code alone is not the same as running the app.** Of ten bugs judged both ways, two got another severity: one lower, one higher.
 - `BUG_TRIAGE_UNATTENDED` binds an honest agent only.
 - **A feature that comes from an issue** goes through `git-flow`, whose stops look at file names, not at what the change does.
