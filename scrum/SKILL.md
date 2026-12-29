@@ -120,7 +120,8 @@ setting would change for other people too (a Linear team with more members).
   Taking something out is always the user's answer (`references/backlog.md`).
 - **Plan the sprint**: propose it and wait for the user's yes (`references/planning.md`; a proposal may be there already, `proposals_waiting`), up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
   and write its test book from them (`qa-testing`, if installed). New work pushed into a running sprint extends the book.
-- **Report to chat**: committed vs done, carry-over, blocked, planned work at high risk with its reason, open bugs by severity. Then make the project's page again
+- **Say where the issues in review stand**: the ones in `status_to_write` (`flow.md` §Where it stands).
+- **Report to chat**: first what `needs_decision` names, then committed vs done, carry-over, blocked, planned work at high risk with its reason, open bugs by severity. Then make the project's page again
   (`scripts/project_page.py`, `references/project-page.md`): on time or late, roadmap, what is going on, bugs, burndown, velocity. Its link goes in the report.
   With git-flow, when the last issue planned for a version is done: `git-flow/references/release-readiness.md`.
 - An issue created mid-sprint that matches no PRD story is a **scope change**: it passes

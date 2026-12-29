@@ -16,6 +16,7 @@ tracker; each adapter (`linear.md`, `jira.md`, `github.md`) has its own way to m
 | Done, and the tester finds a criterion that fails | Todo, reopened | `qa-testing` §One finished issue does it, with what was seen in a comment. The first to take back. No bug is opened |
 | Merged, but it was a part (`Refs`) | stays In Progress | |
 | Pull request closed unmerged, or work dropped | Todo | a comment: what was tried, what is left |
+| A person has to choose, the merge included | unchanged, plus the `needs decision` label | the question, in the status comment (§Where it stands) |
 | Waiting on something | unchanged, plus the `blocked` label | a comment, `Waits for: …` (§Blocked). The label goes when it arrives |
 | Descoped | Backlog | the reason in a comment (`prd-from-idea/references/scope-check.md`), never deleted |
 
@@ -35,6 +36,25 @@ Several issues in one pull request: only as `git-flow` §Several people allows, 
 default branch, so after a merge look, and close it if it is still open.
 
 Bugs: `bug-fix` makes these moves for the bug it holds, and `feature-build` for the issue it builds.
+
+### Where it stands
+
+*In review* alone does not say whether the pull request waits for a check, a correction or a person (the user, 2026-12-30). Two things say it:
+
+- **One comment, always the same, rewritten at each step**: the state and the pull request, what is missing, what has to be decided. Never a
+  new one: whoever opens the issue finds one that is true. In the project's language, one line each, for a person who does not read code.
+- **The label `needs decision`**, only while a person has to choose: a question, a merge that is theirs. Whoever acts on the answer takes it off.
+  It is not `blocked`, which waits for a thing; a question that also stops the work has both, and both go with the answer.
+  A bug not started yet says it with `triage: to confirm`.
+
+GitHub: `flow.py <root> say 12 --pr 40 --missing "the check on the phone"`, or `--decision "Merge #40?"`: without `--decision` the label goes.
+Say it when the pull request opens, after each push, after a review, and when only a person is left. `feature-build` does it by itself, but for
+that last one. `check` names in `status_to_write` the issues whose comment is older than the last push, and in `needs_decision`
+what waits for a person: the first lines of a report. `check --apply` closes the comment and takes the label off when the work is merged or dropped.
+Of a security problem say only the state. Linear and Jira: the same comment, edited with their tools, and the same label; on a bug the label
+alone, because the triage there would take the comment for new text.
+
+No state for each step (*being read*, *being corrected*): they would be too many, and late.
 
 ### Ready, and done
 

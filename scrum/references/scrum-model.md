@@ -54,6 +54,7 @@ means something else there, rename the old labels (the issues keep them) instead
 | `kind:` | what sort of bug | `bug-triage` |
 | `area:` | the part of the app, for planned work and bugs alike. Never a sprint, an epic or a team | `scrum`, `bug-triage` |
 | `risk:` | what planned work can break if it is built wrong: `low`, `medium`, `high`. Never on a bug | `scrum` |
+| `needs decision`, no prefix, like `blocked` | a person has to choose; the question is in the status comment (`flow.md` §Where it stands) | whoever does the work |
 | `triage:`, `fix:` | where a bug is on its way | `bug-triage`, `bug-fix` |
 
 The prefixes are dev-flow's and never change from a project to another. The values of `epic:` and `area:` are the project's, as

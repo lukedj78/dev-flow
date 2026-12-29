@@ -68,6 +68,9 @@ class Hub:
             return {"check_runs": self.runs}
         if url.endswith("/status"):
             return {"statuses": self.statuses}
+        if m := re.fullmatch(r"/issues/comments/(\d+)", url):
+            next(c for x in self.said.values() for c in x if c["id"] == int(m.group(1)))["body"] = body["body"]
+            return None
         if m := re.fullmatch(r"/pulls/(\d+)", url):
             return self.pulls[int(m.group(1))]
         if url == "/issues":
@@ -359,6 +362,26 @@ class Finished(Case):
             change()
             code, out = self.run_it("ready", 40)
             self.assertEqual((code, word in out), (3, True), out)
+
+    def test_the_issue_says_where_it_stands(self):
+        def status():
+            got = [c["body"] for c in self.hub.said[2] if build.flow.STATUS.match(c["body"])]
+            self.assertEqual(len(got), 1)
+            return got[0]
+        self.assertIn("**Missing:** the pull request", status())
+        self.read(40, "no")
+        self.assertIn("**In review** · #40\n\n**Missing:** the corrections", status())
+        self.read(40, "ok")
+        self.assertIn("**Missing:** the merge", status())
+        self.run_it("stop", 2, "--waits-for", "which colour?")
+        self.assertIn("**To do** · #40\n\n**To decide:** which colour?", status())
+        self.assertIn("needs decision", self.labels(2))
+        self.hub.issues[2]["labels"] = [{"name": "needs decision"}]
+        self.assertIn("waits for a decision", self.next()["skipped"][0]["why"])
+        self.hub.issues[2]["labels"] = []
+        code, out = self.run_it("claim", 2)
+        self.assertEqual((code, "dev-flow:status" in out), (0, False), out)
+        self.assertNotIn("which colour?", status())
 
     def test_two_corrections_then_the_user(self):
         self.assertIn("1 of 2", self.read(40, "no")[1])
