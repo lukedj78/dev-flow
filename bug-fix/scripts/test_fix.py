@@ -526,6 +526,25 @@ class AnotherTracker(unittest.TestCase):
         self.assertIn("ABC-1 has to be moved to done by hand: Jira answered 503", said)
 
 
+class Refused(unittest.TestCase):
+    """The verdict of the second agent says whether the fix is finished or work again."""
+
+    def closing_after(self, verdict, proof):
+        pull = mock.Mock(sha="abc1234", **{"mark.return_value": proof, "bugs.return_value": [1]})
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(fix, "Pull", return_value=pull), \
+                mock.patch.object(fix, "moved", return_value=""), mock.patch.object(fix.turns, "closing") as closing, \
+                contextlib.redirect_stdout(io.StringIO()):
+            Path(d, "why.md").write_text("read")
+            self.assertEqual(fix.main(["review", "9", "--repo", "o/r", "--sha", "abc1234", "--verdict", verdict,
+                                       "--text-file", str(Path(d, "why.md"))]), 0)
+        return closing.call_args.kwargs["done"]
+
+    def test_a_refusal_makes_it_work_again_and_a_yes_on_the_proved_commit_takes_it_back(self):
+        self.assertFalse(self.closing_after("no", {"sha": "abc1234"}))
+        self.assertTrue(self.closing_after("ok", {"sha": "abc1234"}))
+        self.assertFalse(self.closing_after("ok", None))
+
+
 class Private(unittest.TestCase):
     """A security fix: proved and read before anyone sees it, let out on the user's yes, silent about what it is."""
 

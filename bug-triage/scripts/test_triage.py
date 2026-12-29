@@ -90,7 +90,7 @@ class Hub:
         n = int(m.group(1))
         if m.group(2) is None:
             if method == "PATCH":
-                self.issues[n] = {**self.issues[n], **body, "closed_at": NOW}
+                self.issues[n] = {**self.issues[n], **body, "closed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
             return self.issues[n]
         if m.group(2) == "comments":
             return self.comments[n] if method == "GET" else self.comment(n, body["body"])
@@ -392,6 +392,36 @@ class File(Base):
         self.assertEqual((self.queued()["new"], self.hub.names(1)), ([], {"question"}))
         typed = self.hub.add(type={"name": "Bug"})
         self.assertIn("change it", tr.other(self.t, typed, "question"))
+
+    def test_a_report_with_nothing_wrong_behind_it_does_not_stay_open(self):
+        self.hub.labels.append("invalid")
+        tr.file(self.t, "The typo is back", "b", "typo")
+        tr.other(self.t, 1, "invalid")   # one agent alone closes nothing
+        self.assertEqual(self.hub.issues[1]["state"], "open")
+        tr.file(self.t, "The other typo is back", "b", "typo-2")
+        self.assertIn("closed", tr.other(self.t, 2, "invalid", "the word is right in both versions"))
+        self.assertEqual((self.hub.issues[2]["state"], self.hub.issues[2]["state_reason"]), ("closed", "not_planned"))
+        self.assertIn("two agents agree", tr.report(self.t, 24))
+        self.hub.issues[2].update(state="open", state_reason="reopened")   # the reporter says we were wrong
+        self.assertIn(2, self.queued()["new"])
+
+    def test_what_was_judged_is_not_closed_as_nothing(self):
+        self.hub.labels.append("invalid")
+        for have in ("severity: S1", tr.CONFIRM, tr.ASIDE, tr.DOING):
+            n = self.hub.add(labels=("bug", have))
+            with self.assertRaisesRegex(tr.Refused, "nobody judged"):
+                tr.other(self.t, n, "invalid", "nothing here")
+            self.assertEqual(self.hub.issues[n]["state"], "open")
+
+    def test_a_closing_the_tracker_refuses_leaves_the_issue_as_it_was(self):
+        self.hub.labels.append("invalid")
+        tr.file(self.t, "The typo is back", "b", "typo")
+        with mock.patch.object(self.t, "close", side_effect=tr.Refused("no way to a closed status")), self.assertRaises(tr.Refused):
+            tr.other(self.t, 1, "invalid", "nothing here")
+        self.assertIn(1, self.queued()["new"])
+
+    def test_closing_as_nothing_wants_both_the_second_agent_and_the_reason(self):
+        self.assertEqual(tr.main(["other", "1", "--repo", "o/r", "--label", "invalid", "--second-agrees"]), 2)
 
     def test_a_hole_on_private_code_is_a_normal_issue(self):
         self.hub.private = True
