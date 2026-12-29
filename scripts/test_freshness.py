@@ -288,6 +288,14 @@ class TestReport(unittest.TestCase):
         self.assertEqual([f["package"] for f in self.kinds(report, "patch")], ["zod"])
         self.assertEqual([f["package"] for f in self.kinds(report, "behind")], ["young"])
 
+    def test_an_older_version_beside_the_current_one_is_a_record(self):
+        self.npm["zod"] = {"version": "4.24.1", "created": "2015-01-01"}
+        for body, kind in (("Pinned at `zod@4.19.0`, re-checked in `4.24.0`. Verified 2026-11-16.", "reference"),
+                           ("Pinned at `zod@4.19.0`. Verified 2026-11-16, not 14.24.1 nor 4.24.1-beta.", "behind"),
+                           ("Pinned at `zod@4.19.0`. Verified 2026-11-16.", "behind")):
+            self.write("a/SKILL.md", body)
+            self.assertEqual([f["kind"] for f in fr.run(today=TODAY)["findings"]], [kind], body)
+
     def test_what_the_job_should_do_with_its_issue(self):
         self.write("a/SKILL.md", 'Verified 2026-11-16. Pinned at `zod@4.1.0`.\n')
         self.npm["zod"] = {"version": "4.1.3", "created": "2015-01-01"}

@@ -226,7 +226,8 @@ def inventory(files: list[str]) -> tuple[dict, dict]:
                 found.add(name)
         if not found:
             continue
-        per_file[rel] = {"date": newest_date(text), "pins": pins}
+        per_file[rel] = {"date": newest_date(text), "pins": pins,
+                         "current": lambda v, text=text: names_current(text, v)}
         for name in found:
             packages.setdefault(name, set()).add(rel)
     return packages, per_file
@@ -299,6 +300,15 @@ def only_a_patch(ours: str, npm: str) -> bool:
     return bool(a and b and a.groups() == b.groups())
 
 
+def names_current(text: str, npm: str) -> bool:
+    """Does the file already name the version npm has now (its minor, from 1.0 on)? Then the older one beside it is the
+    record of an earlier reading: "confirmed at `4.19.0`, re-checked in `4.24.1`". Eleven of the 24 "behind" of
+    2026-12-28 were that, and bumping one falsifies it."""
+    stable = re.fullmatch(r"([1-9]\d*\.\d+)\.\d+", npm)
+    want = re.escape(stable.group(1)) + r"\.\d+" if stable else re.escape(npm)
+    return bool(re.search(rf"(?<![\w.]){want}(?![\w-]|\.\d)", text))
+
+
 def run(offline: bool = False, only: str | None = None, today: dt.date | None = None) -> dict:
     today = today or dt.date.today()
     files = tracked_markdown()
@@ -353,7 +363,8 @@ def run(offline: bool = False, only: str | None = None, today: dt.date | None = 
                     findings.append({"kind": "expired", "file": rel, "package": name,
                                      "ours": info_pin, "npm": c["version"], "detail": pin["why"]})
                 continue                      # an honoured pin is a decision, not a finding
-            kind = "reference" if not claim_is_pin else "patch" if only_a_patch(info_pin, c["version"]) else "behind"
+            kind = ("reference" if not claim_is_pin else "patch" if only_a_patch(info_pin, c["version"])
+                    else "reference" if info["current"](c["version"]) else "behind")
             findings.append({"kind": kind,
                              "file": rel, "package": name,
                              "ours": info_pin, "npm": c["version"]})
