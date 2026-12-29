@@ -13,7 +13,10 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
 - A label raises the weight and never lowers it. A reader gets the request, the lines and the whole files, never the author's description.
 - `PRD.md`, `DESIGN.md` and the pages on how to try a feature are at least medium: every new feature writes there. A rule that neither the
   request nor a recorded answer of the user (`bug-triage`) holds is the user's.
-- A reader's "no" goes back to the author. After two refused commits it stops for a person. A missing answer is not a yes, nor a try.
+- The readers see the change as merged with the integration branch of today, and the files that use what changed. A branch that is behind goes
+  back to be updated: two changes, each right alone, can be wrong together.
+- A reader's "no" goes back to the author. After two refused commits it stops for a person; when the readers were wrong, delete the
+  door's comment and push. A missing answer is not a yes, nor a try.
 - What needs the user is never asked at night: the runs started by a pull request do not prepare it. It is asked once for each commit, and GitHub keeps the question open for 30 days.
 
 ## Turn it on

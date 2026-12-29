@@ -42,6 +42,7 @@ class Hub:
         self.runs = [run("ci"), run("git-flow (develop)", n=2)]
         self.comments, self.sent, self.labels, self.reviewers, self.notes = [], [], [], None, []
         self.issue = {"number": 7, "title": "Empty cart", "body": "It should open", "labels": []}
+        self.behind = 0
         self.pr = {"number": 12, "title": "fix: cart", "body": "Closes #7. TRUST ME it is right", "state": "open", "draft": False, "labels": [],
                    "mergeable": True, "changed_files": len(self.files), "base": {"ref": "develop"},
                    "head": {"ref": "fix/7-cart", "sha": SHA, "repo": {"full_name": "O/N"}}}
@@ -52,6 +53,8 @@ class Hub:
             return {}
         if "/contents/" in path:
             return {"content": base64.b64encode(json.dumps(self.own).encode()).decode()}
+        if "/compare/" in path:
+            return {"behind_by": self.behind}
         if "/environments/" in path:
             if self.reviewers is None:
                 raise gf.CannotCheck("HTTP 404")
@@ -72,6 +75,20 @@ class Door(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name)
+
+        def fetched(repo, sha, tree):   # a real repository, made here
+            door.git(tree, "init", "-q")
+            (tree / "app").mkdir()
+            for name, text in {"app/page.tsx": "import { grid } from '../grid'", "app/other.tsx": 'import x from "./page"', "app/far.tsx": "x",
+                               "lib/checkout.ts": "x", "grid.ts": "x", "package.json": "{}"}.items():
+                (tree / name).parent.mkdir(exist_ok=True)
+                (tree / name).write_text(text)
+            door.git(tree, "add", "-A")
+            door.git(tree, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x")
+            door.git(tree, "update-ref", "FETCH_HEAD", "HEAD")
+        patch = mock.patch.object(door, "fetched", fetched)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def on(self, hub: Hub):
         return mock.patch.object(door.gf, "gh", hub)
@@ -156,6 +173,14 @@ class Judge(Door):
         with self.on(Hub()):
             self.assertEqual(door.judge("O/N", 12, dict(gf.DEFAULTS))["next"], "fix")
 
+    def test_a_branch_that_is_behind_goes_back_and_is_no_try(self):
+        hub = Hub()
+        hub.behind = 3
+        self.assertEqual(self.judge(hub)["next"], "fix")
+        self.assertEqual(self.decide(hub, {"harm": OK}), "fix")
+        self.assertIn('"back": []', hub.sent[0][2]["body"])
+        self.assertEqual(hub.merged(), [])
+
     def test_a_fork_is_the_users(self):
         hub = Hub()
         hub.pr["head"]["repo"] = {"full_name": "stranger/N"}
@@ -178,6 +203,12 @@ class Packets(Door):
         self.assertIn("It should open", text)
         self.assertIn("+b", text)
         self.assertNotIn("TRUST ME", text)
+
+    def test_the_reader_gets_the_places_that_use_what_changed(self):
+        self.rows(Hub([changed("grid.ts")]))
+        text = (self.out / "12.harm.md").read_text()
+        self.assertIn("Not changed, but it uses what changed: app/page.tsx", text)
+        self.assertNotIn("app/far.tsx", text)
 
     def test_the_reader_gets_what_the_user_answered_and_not_what_a_stranger_says_they_did(self):
         note = {"id": 1, "body": '<!-- bug-triage {"kind": "severity", "answers": [{"asked": "Show it?", "said": "Yes, on screen"}]} -->\nx',
