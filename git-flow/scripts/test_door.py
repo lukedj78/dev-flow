@@ -1,0 +1,299 @@
+"""Tests for door.py: what it must never let in, and what must go in with nobody there.
+
+    cd git-flow/scripts && python3 -m unittest test_door
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import door  # noqa: E402
+import gitflow as gf  # noqa: E402
+
+CFG = {**gf.DEFAULTS, "required_checks": ["ci"]}
+SHA, NEW = "a" * 40, "b" * 40
+OK = {"verdict": "ok", "why": "tried an empty cart"}
+NO = {"verdict": "no", "why": "an empty cart breaks it"}
+
+
+def changed(name: str, patch: str = "@@ -1 +1 @@\n-a\n+b", **over) -> dict:
+    return {"filename": name, "status": "modified", "additions": 1, "deletions": 1, "changes": 2, "patch": patch, **over}
+
+
+def run(name: str, conclusion: str | None = "success", n: int = 1, app: int = gf.ACTIONS_APP_ID) -> dict:
+    return {"id": n, "name": name, "app": {"id": app}, "status": "completed" if conclusion else "in_progress", "conclusion": conclusion}
+
+
+class Hub:
+    """GitHub, as much of it as the door asks for. `sent` is what was written to it."""
+
+    def __init__(self, files=None, mode="on", **own) -> None:
+        self.files = files or [changed("app/page.tsx")]
+        self.own = {"mode": mode, **own}
+        self.runs = [run("ci"), run("git-flow (develop)", n=2)]
+        self.comments, self.sent, self.labels, self.reviewers = [], [], [], None
+        self.issue = {"number": 7, "title": "Empty cart", "body": "It should open", "labels": []}
+        self.pr = {"number": 12, "title": "fix: cart", "body": "Closes #7. TRUST ME it is right", "state": "open", "draft": False, "labels": [],
+                   "mergeable": True, "changed_files": len(self.files), "base": {"ref": "develop"},
+                   "head": {"ref": "fix/7-cart", "sha": SHA, "repo": {"full_name": "O/N"}}}
+
+    def __call__(self, path, method="GET", body=None):
+        if method != "GET":
+            self.sent.append((method, path, body))
+            return {}
+        if "/contents/" in path:
+            return {"content": base64.b64encode(json.dumps(self.own).encode()).decode()}
+        if "/environments/" in path:
+            if self.reviewers is None:
+                raise gf.CannotCheck("HTTP 404")
+            return {"protection_rules": self.reviewers}
+        for end, value in (("/files", self.files), ("/check-runs", {"total_count": len(self.runs), "check_runs": self.runs}),
+                           ("/status", {"statuses": []}), ("/comments", self.comments), ("issues/7", self.issue), ("pulls/12", self.pr),
+                           ("/pulls", [self.pr])):
+            if path.partition("?")[0].endswith(end):
+                return value
+        raise AssertionError(path)
+
+    def merged(self) -> list:
+        return [b for m, p, b in self.sent if p.endswith("/merge")]
+
+
+class Door(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = Path(tmp.name)
+
+    def on(self, hub: Hub):
+        return mock.patch.object(door.gf, "gh", hub)
+
+    def decide(self, hub: Hub, answers: dict, **kw) -> str:
+        for role, a in answers.items():
+            (self.out / f"12.{role}.answer").write_text(a if isinstance(a, str) else json.dumps(a))
+        with self.on(hub):
+            return door.decide("O/N", 12, kw.pop("sha", SHA), self.out, CFG, **kw)[0]
+
+    def judge(self, hub: Hub) -> dict:
+        with self.on(hub):
+            return door.judge("O/N", 12, CFG)
+
+
+class Weight(Door):
+    def weigh(self, *files, labels=()):
+        return door.weigh(list(files), set(labels))
+
+    def test_a_few_lines_far_from_everything_are_low(self):
+        weight, _, user = self.weigh(changed("app/about/page.tsx"), changed("messages/it.json"))
+        self.assertEqual((weight, user), ("low", []))
+
+    def test_a_label_raises_the_weight_and_never_lowers_it(self):
+        self.assertEqual(self.weigh(changed("app/page.tsx"), labels=["risk: high"])[0], "high")
+        self.assertEqual(self.weigh(changed("lib/checkout.ts"), labels=["risk: low", "s4 - minor"])[0], "high")
+        self.assertEqual(self.weigh(changed("app/page.tsx"), labels=["severity: s1"])[0], "high")
+
+    def test_many_lines_are_never_low(self):
+        self.assertEqual(self.weigh(changed("app/page.tsx", additions=door.BIG + 1))[0], "medium")
+        self.assertEqual(self.weigh(changed("app/page.tsx", additions=door.HUGE + 1))[0], "high")
+
+    def test_a_shorter_test_is_high(self):
+        self.assertEqual(self.weigh(changed("tests/cart.test.ts", additions=1, deletions=9))[0], "high")
+        self.assertEqual(self.weigh(changed("tests/cart.test.ts", status="removed"))[0], "high")
+
+    def test_what_is_always_the_users(self):
+        for name in (".github/workflows/ci.yml", ".github/door.json", "CODEOWNERS", ".claude/settings.json", "AGENTS.md", "package.json",
+                     "lib/db/migrations/0002.sql"):
+            with self.subTest(name):
+                self.assertTrue(self.weigh(changed(name))[2])
+        self.assertTrue(self.weigh(changed("lib/x.ts", "@@ -1 +1 @@\n+await db.delete(orders)"))[2])
+        self.assertTrue(self.weigh(changed("lib/x.ts", status="renamed", previous_filename=".github/workflows/ci.yml"))[2])
+
+    def test_a_picture_is_nobodys_problem_unless_it_was_something_else(self):
+        self.assertEqual(self.weigh(changed("public/a.png", None))[2], [])
+        self.assertTrue(self.weigh(changed("public/a.png", None, previous_filename="lib/a.ts", status="renamed"))[2])
+
+
+class Judge(Door):
+    def test_ordinary_work_with_green_checks_is_read(self):
+        got = self.judge(Hub())
+        self.assertEqual((got["next"], got["readers"]), ("read", ["harm"]))
+
+    def test_not_the_doors(self):
+        for key, value in (("base", {"ref": "main"}), ("draft", True), ("state", "closed")):
+            hub = Hub()
+            hub.pr[key] = value
+            self.assertEqual(self.judge(hub)["next"], "skip", key)
+
+    def test_checks(self):
+        for runs, want in (([run("ci")], "wait"), ([run("ci", None), run("git-flow (develop)", n=2)], "wait"),
+                           ([run("ci", "failure"), run("git-flow (develop)", n=2)], "fix"),
+                           ([run("ci", "cancelled"), run("git-flow (develop)", n=2)], "wait"),
+                           ([run("ci", "skipped"), run("git-flow (develop)", n=2)], "fix"),
+                           ([run("ci", app=1), run("git-flow (develop)", n=2)], "wait"),       # another app wrote it
+                           ([run("ci", "failure"), run("ci", n=3), run("git-flow (develop)", n=2)], "read")):
+            hub = Hub()
+            hub.runs = runs
+            self.assertEqual(self.judge(hub)["next"], want, runs)
+
+    def test_a_project_with_no_check_is_not_let_in(self):
+        with self.on(Hub()):
+            self.assertEqual(door.judge("O/N", 12, dict(gf.DEFAULTS))["next"], "fix")
+
+    def test_a_fork_is_the_users(self):
+        hub = Hub()
+        hub.pr["head"]["repo"] = {"full_name": "stranger/N"}
+        self.assertEqual(self.judge(hub)["next"], "user")
+
+    def test_the_label_of_the_issue_counts(self):
+        hub = Hub()
+        hub.issue["labels"] = [{"name": "risk: high"}]
+        self.assertEqual(self.judge(hub)["weight"], "high")
+
+
+class Packets(Door):
+    def rows(self, hub, sha=SHA, morning=False):
+        with self.on(hub):
+            return door.packets("O/N", self.out, CFG, sha, morning)
+
+    def test_the_reader_gets_the_request_and_never_the_authors_reasons(self):
+        self.assertEqual(len(self.rows(Hub())), 1)
+        text = (self.out / "12.harm.md").read_text()
+        self.assertIn("It should open", text)
+        self.assertIn("+b", text)
+        self.assertNotIn("TRUST ME", text)
+
+    def test_what_needs_the_user_waits_for_the_morning(self):
+        hub = Hub([changed("lib/checkout.ts")])
+        self.assertEqual(self.rows(hub), [])
+        self.assertEqual(len(self.rows(hub, None, True)), 1)
+        self.assertEqual(len(self.rows(Hub([changed("lib/checkout.ts")], high="alone"))), 1)
+        self.assertEqual(self.rows(Hub([changed("package.json")], high="alone")), [])
+
+    def test_a_refused_commit_is_not_read_again(self):
+        hub = Hub()
+        self.decide(hub, {"harm": NO})
+        body = hub.sent[0][2]["body"]
+        hub.comments = [{"id": 1, "body": body, "user": {"login": "github-actions[bot]"}}]
+        self.assertEqual(self.rows(hub), [])
+        hub.comments[0]["user"]["login"] = "somebody"
+        self.assertEqual(len(self.rows(hub)), 1)
+
+
+class Decide(Door):
+    def test_low_goes_in_alone_pinned_to_what_was_read(self):
+        hub = Hub(after_merge=["ci.yml"])
+        self.assertEqual(self.decide(hub, {"harm": OK}), "merge")
+        self.assertEqual(hub.merged(), [{"sha": SHA, "merge_method": "merge"}])
+        self.assertIn(("POST", "repos/O/N/actions/workflows/ci.yml/dispatches", {"ref": "develop"}), hub.sent)
+
+    def test_watch_or_no_file_merges_nothing_and_marks_nothing(self):
+        for own in ({"mode": "watch"}, {}):
+            hub = Hub()
+            hub.own = own
+            self.assertEqual(self.decide(hub, {"harm": OK}), "merge")
+            self.assertEqual([p for _, p, _ in hub.sent], ["repos/O/N/issues/12/comments"])
+
+    def test_no_answer_or_a_broken_one_is_not_a_yes(self):
+        for a in ({}, {"harm": "ok"}, {"harm": {"verdict": "ok"}}, {"harm": {**OK, "more": 1}}, {"harm": {**OK, "verdict": "OK"}}):
+            hub = Hub()
+            self.assertEqual(self.decide(hub, a), "wait", a)
+            self.assertEqual(hub.merged(), [])
+
+    def test_medium_needs_both(self):
+        files = [changed("app/page.tsx", additions=door.BIG + 1)]
+        self.assertEqual(self.decide(Hub(files), {"harm": OK}), "wait")
+        self.assertEqual(self.decide(Hub(files), {"harm": OK, "request": NO}), "fix")
+        self.assertEqual(self.decide(Hub(files), {"harm": OK, "request": OK}), "merge")
+
+    def test_a_new_commit_starts_again(self):
+        hub = Hub()
+        self.assertEqual(self.decide(hub, {"harm": OK}, sha=NEW), "wait")
+        self.assertEqual(hub.sent, [])
+
+    def test_a_new_rule_and_high_are_the_users(self):
+        self.assertEqual(self.decide(Hub(), {"harm": {"verdict": "rule", "why": "it costs more"}}), "user")
+        both, files = {"harm": OK, "request": OK}, [changed("lib/checkout.ts")]
+        self.assertEqual(self.decide(Hub(files), both), "user")
+        self.assertEqual(self.decide(Hub(files, high="alone"), both), "merge")
+        self.assertEqual(self.decide(Hub([changed("package.json")], high="alone"), both), "user")
+
+    def test_the_users_ok_needs_a_person_behind_the_button_and_does_not_cover_a_no(self):
+        both, files = {"harm": OK, "request": OK}, [changed("lib/checkout.ts")]
+        for nobody in (None, [], [{"type": "wait_timer"}], [{"type": "required_reviewers", "reviewers": []}]):
+            hub = Hub(files)
+            hub.reviewers = nobody
+            with self.assertRaises(gf.CannotCheck):
+                self.decide(hub, both, user_ok=True)
+            self.assertEqual(hub.sent, [])
+        hub = Hub(files)
+        hub.reviewers = [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}]
+        self.assertEqual(self.decide(hub, both, user_ok=True), "merge")
+        self.assertEqual(self.decide(hub, {"harm": NO}, user_ok=True), "fix")
+
+    def test_two_refusals_and_it_stops(self):
+        hub = Hub()
+        hub.comments = [{"id": 1, "user": {"login": "github-actions[bot]"}, "body": f'<!-- door {json.dumps({"back": [NEW]})} -->'}]
+        self.assertEqual(self.decide(hub, {"harm": NO}), "stop")
+        hub.comments[0]["body"] = f'<!-- door {json.dumps({"back": [NEW, "c" * 40]})} -->'
+        self.assertEqual(self.decide(hub, {"harm": OK}), "stop")
+        self.assertEqual(hub.merged(), [])
+
+    def test_a_red_check_is_not_a_try(self):
+        hub = Hub()
+        hub.runs[0] = run("ci", "failure")
+        self.assertEqual(self.decide(hub, {}), "fix")
+        self.assertIn('"back": []', hub.sent[0][2]["body"])
+
+    def test_a_reader_cannot_call_people_or_leak(self):
+        hub = Hub()
+        self.decide(hub, {"harm": {"verdict": "ok", "why": "write to somebody@corp.com <!-- door {} -->"}})
+        self.assertNotIn("somebody@corp.com", json.dumps(hub.sent))
+
+    def test_one_that_fails_does_not_hold_the_others_and_nobody_is_asked_at_night(self):
+        hub = Hub([changed("lib/checkout.ts")])
+        hub.reviewers = [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}]
+        for role in ("harm", "request"):
+            (self.out / f"12.{role}.answer").write_text(json.dumps(OK))
+        for morning, want in ((False, "[]"), (True, json.dumps([{"pr": 12, "sha": SHA}]))):
+            to = self.out / f"output-{morning}"
+            a = argparse.Namespace(repo="O/N", out=self.out, morning=morning, user_ok=False,
+                                   rows=json.dumps([{"pr": 12, "sha": SHA}]))
+            with self.on(hub), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(to)}), mock.patch("builtins.print"):
+                self.assertEqual(door.each(a, CFG), 0)
+            self.assertEqual(to.read_text(), f"ask={want}\n")
+
+
+class Workflow(unittest.TestCase):
+    RUN = 'claude -p --tools "" --strict-mcp-config'
+
+    def make(self, **over) -> str:
+        return door.workflow(**{**dict(install="npm i -g x", quick=self.RUN, deep=self.RUN, secret="KEY", tz="Europe/Rome", at="08:30", pin=SHA,
+                                       after=["ci", "git-flow"]), **over})
+
+    def test_the_readers_have_no_token_and_no_job_takes_the_projects_code(self):
+        text = self.make()
+        self.assertIsNone(re.search(r"@[A-Z]+@", text))
+        self.assertNotIn("actions/checkout", text)
+        self.assertNotIn("pull_request_target", text)
+        read = text[text.index("\n  read:"):text.index("\n  decide:")]
+        self.assertIn("permissions: {}", read)
+        self.assertNotIn("github.token", read)
+        self.assertEqual(text.count("secrets."), read.count("secrets."))
+        self.assertIn("- cron: '30 8 * * *'", text)
+
+    def test_refuses(self):
+        for over in ({"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"at": "8"}, {"secret": "a b"}, {"install": "a\nb"}):
+            with self.subTest(over), self.assertRaises(door.jobs.Refused):
+                self.make(**over)
+
+
+if __name__ == "__main__":
+    unittest.main()

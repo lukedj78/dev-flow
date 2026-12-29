@@ -208,6 +208,8 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
   can still press it, and the red or missing `security-review` on the page is all that tells them.
 - `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate.
 - A project that wants a yes for each merge: `"merges": "user"` in `config.json`.
+- A project that wants a program to merge instead of the agent that wrote the code: `references/door.md`. Where `.github/door.json` says
+  `"mode": "on"`, never merge into `develop` yourself.
 
 ### After the merge, look at `develop`
 

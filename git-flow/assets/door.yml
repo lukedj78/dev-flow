@@ -1,0 +1,130 @@
+# Written by `door.py workflow` (dev-flow, git-flow). It merges into the integration branch instead of the agent that wrote the code.
+# It runs from the default branch: a pull request cannot change it, and no job here runs the pull request's code.
+name: door
+on:
+  workflow_run:
+    workflows: @AFTER@
+    types: [completed]
+  schedule:
+    - cron: '@CRON@'
+      timezone: @TZ@
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: door-${{ github.event.workflow_run.head_sha || 'morning' }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      checks: read
+      statuses: read
+    outputs:
+      rows: ${{ steps.do.outputs.rows }}
+      reads: ${{ steps.do.outputs.reads }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ONLY: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - &flow
+        run: |
+          git init -q "$RUNNER_TEMP/dev-flow" && cd "$RUNNER_TEMP/dev-flow"
+          git fetch -q --depth 1 @SOURCE@ @PIN@ && git checkout -q FETCH_HEAD
+      - id: do
+        run: |
+          if [ -n "$ONLY" ]; then set -- --sha "$ONLY"; else set -- --morning; fi
+          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" packets --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" "$@" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packets
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: ignore
+          retention-days: 1
+  # a fresh session for each reading: no token, no code of the project, no tools, only the packet on its standard input
+  read:
+    needs: [prepare]
+    if: needs.prepare.outputs.reads != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        row: ${{ fromJSON(needs.prepare.outputs.reads) }}
+    env:
+      PR: ${{ matrix.row.pr }}
+      ROLE: ${{ matrix.row.role }}
+      LEVEL: ${{ matrix.row.level }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packets
+          path: ${{ runner.temp }}/out
+      - run: @INSTALL@
+      - env:
+          @SECRET@: ${{ secrets.@SECRET@ }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/empty" "$RUNNER_TEMP/answer" && cd "$RUNNER_TEMP/empty"
+          in="$RUNNER_TEMP/out/$PR.$ROLE.md"; to="$RUNNER_TEMP/answer/$PR.$ROLE.answer"
+          if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to"; else @QUICK@ < "$in" > "$to"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: answer-${{ matrix.row.pr }}-${{ matrix.row.role }}
+          path: ${{ runner.temp }}/answer/
+          retention-days: 7
+  decide:
+    needs: [prepare, read]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.rows != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: &rights
+      actions: write
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: write
+      statuses: read
+    outputs:
+      ask: ${{ steps.do.outputs.ask }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ROWS: ${{ needs.prepare.outputs.rows }}
+      MORNING: ${{ github.event_name != 'workflow_run' && '--morning' || '' }}
+    steps:
+      - *flow
+      - &answers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: answer-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/out
+      - id: do
+        run: |
+          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" decide --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --rows "$ROWS" $MORNING >> "$GITHUB_STEP_SUMMARY"
+  # GitHub stops here and asks the person named on the environment `door`, one pull request at a time
+  user:
+    name: "ok for #${{ matrix.row.pr }}"
+    needs: [prepare, decide]
+    if: ${{ !cancelled() && needs.decide.outputs.ask != '' && needs.decide.outputs.ask != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: door
+    permissions: *rights
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        row: ${{ fromJSON(needs.decide.outputs.ask) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ROWS: ${{ format('[{0}]', toJSON(matrix.row)) }}
+    steps:
+      - *flow
+      - *answers
+      - run: |
+          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" decide --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --rows "$ROWS" --user-ok >> "$GITHUB_STEP_SUMMARY"

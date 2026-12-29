@@ -365,6 +365,7 @@
       "description": "Give a project that needs it the git-flow branching model, and make it hold: `main` is production, work lands on `develop` through pull requests, `release/X.Y.Z` and `hotfix/X.Y.Z` are the only way into `main`, fixes move between lines with cherry-pick. Built on Vincent Driessen's original post and ...",
       "skill_file": "git-flow/SKILL.md",
       "references": [
+        "door.md",
         "enforcement.md",
         "everyday-git.md",
         "model.md",
@@ -372,10 +373,12 @@
         "runbooks.md"
       ],
       "scripts": [
+        "door.py",
         "gitflow.py",
+        "test_door.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 281,
+      "skill_md_lines": 283,
       "bundle": "dist/git-flow.skill"
     },
     {
