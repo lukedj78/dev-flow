@@ -18,6 +18,7 @@
     triage.py duplicate N --of M --repo O/N --text-file F [--second-agrees [--adds-file F]]
     triage.py tidy    --repo O/N                         close what nobody answered in 20 days
     triage.py other   N --repo O/N --label enhancement   not a bug: an existing label takes it out of the queue
+                                        [--second-agrees --text-file F]: nothing to do at all, it is closed too
     triage.py answer  N --repo O/N --text-file F --source .workflow/PRD.md:41 [--user-said "…"]
                       or --source "#12" --quote "words of its acceptance criteria"
                                                          a question: answered with the line that says so, and closed
@@ -995,12 +996,21 @@ def blockers(t: Tracker) -> list:
     return out + [f"not triaged — {name_of(t, i)}" for k in ("new", "answered") for i in q[k]]
 
 
-def other(t: Tracker, n: int, label: str) -> str:
+def other(t: Tracker, n: int, label: str, nothing: str | None = None) -> str:
+    """`nothing`: why there is nothing to do at all, once two agents have found so. Then the issue is closed: open, it would wait for nobody."""
     i = t.issue(n)
     if label.lower() not in t.labels:
         raise Refused(f"no label {label!r} here; the repository has: {', '.join(sorted(t.labels.values()))}")
     if label.lower() == t.bug_label().lower() or label.lower() in (CONFIRM, INFO):
         raise Refused(f"{label!r} would keep it in the triage")
+    if nothing:
+        if t.severity_of(i) or names_of(i) & {CONFIRM, ASIDE, DOING} or label.lower() == t.question_label().lower():
+            raise Refused(f"{ref(n)} was judged, waits for a person, is being fixed or is a question: this way closes only a report nobody judged")
+        t.close(n, "not_planned")   # first: refused by the tracker, the issue has to stay in the queue as it is
+        t.say(n, {"kind": "nothing", "label": label}, nothing)
+        t.add(n, [t.labels[label.lower()], t.labels.get(t.bug_label().lower()) or t.ensure(t.bug_label(), "d73a4a")])   # reopened, it is new again
+        t.drop(n, i, [BUSY, QUEUED, INFO])
+        return f"{ref(n)} closed: {label}"
     t.add(n, [t.labels[label.lower()]])
     t.drop(n, i, [t.bug_label(), BUSY, QUEUED, INFO])   # with it the issue would stay in the queue, and stop a release as never triaged
     typed = ((i.get("type") or {}).get("name") or "").lower() == "bug"
@@ -1240,6 +1250,8 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
             rows["closed"].append(("", f"{name_of(t, i)} — {why}"))
         elif mine and mine[1].get("kind") == "answer":
             rows["closed"].append(("", f"{name_of(t, i)} — answered from {mine[1]['source']}"))
+        elif mine and mine[1].get("kind") == "nothing":
+            rows["closed"].append(("", f"{name_of(t, i)} — nothing to fix, two agents agree"))
     q = queue(t)
     left = [i for k in q for i in q[k]]
     rows["busy"] = [("", f"{name_of(t, i)} ({ago(i['updated_at'])})") for i in left if busy(i, now)]
@@ -1389,7 +1401,10 @@ def main(argv=None) -> int:
     c.add_argument("--second-agrees", action="store_true", help="a second agent, on its own, found the same cause")
     c.add_argument("--adds-file", help="what this report has and the original lacks: another way in, a version, a step")
     cmd("tidy", False)
-    cmd("other").add_argument("--label", required=True)
+    c = cmd("other")
+    c.add_argument("--label", required=True)
+    c.add_argument("--second-agrees", action="store_true", help="there is nothing to do, and a second agent, on its own, says so too: close it")
+    c.add_argument("--text-file", help="with --second-agrees: why there is nothing to do")
     cmd("hold")
     c = cmd("answer")
     c.add_argument("--text-file")
@@ -1541,7 +1556,9 @@ def main(argv=None) -> int:
             gone += [f"{ref(n)} closed: no answer in {STALE_DAYS} days" for x in both for n in tidy(x)]
             print("\n".join(gone + [r for x in both for r in sweep(x, flow["main"] if flow else None)]) or "nothing to close")
         elif a.cmd == "other":
-            print(other(t, a.number, a.label))
+            if a.second_agrees != bool(a.text_file):
+                raise Refused("to close it: --second-agrees, and --text-file with the reason")
+            print(other(t, a.number, a.label, text_of(a.text_file) if a.second_agrees else None))
         elif a.cmd == "answer":
             print(answer(t, a.number, text_of(a.text_file) if a.text_file else None, a.source, a.root, a.ask, said(a.user_said),
                          a.quote))
