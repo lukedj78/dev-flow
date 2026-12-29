@@ -85,7 +85,7 @@ class Door(unittest.TestCase):
                 (tree / name).write_text(text)
             door.git(tree, "add", "-A")
             door.git(tree, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x")
-            door.git(tree, "update-ref", "FETCH_HEAD", "HEAD")
+            door.git(tree, "fetch", "-q", ".", "HEAD")
         patch = mock.patch.object(door, "fetched", fetched)
         patch.start()
         self.addCleanup(patch.stop)
