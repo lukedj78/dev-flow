@@ -154,7 +154,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 180,
+      "skill_md_lines": 181,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -190,7 +190,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 246,
+      "skill_md_lines": 247,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -250,6 +250,7 @@
         "eu-data-sovereignty.md",
         "external-skills.md",
         "finishing-a-feature.md",
+        "levels.md",
         "merge-conflicts.md",
         "policies.md",
         "resources.md",
@@ -276,6 +277,7 @@
         "init_workflow.py",
         "inventory.py",
         "inventory_gate.py",
+        "levels.py",
         "meta_io.py",
         "phases.py",
         "primitives_guard_gate.py",
@@ -295,6 +297,7 @@
         "test_git_flow_gate.py",
         "test_history.py",
         "test_inventory.py",
+        "test_levels.py",
         "test_meta_digest.py",
         "test_meta_io.py",
         "test_meta_validation.py",
@@ -312,7 +315,7 @@
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 345,
+      "skill_md_lines": 346,
       "bundle": "dist/dev-flow.skill"
     },
     {

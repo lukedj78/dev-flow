@@ -62,6 +62,7 @@ book.py result 1.2.0 pay-declined-card pass --observed "message shown, cart stil
 | `fail` | it did not. Do it once more to have exact steps. **It passes the second time? Still a `fail`**: it is intermittent, and the issue says so. File it, then record it with `--issue` |
 | `blocked` | it could not be tried: no test card, a page before it is broken. Say why. It is not a pass |
 
+- Add `--by standard:<agent>/<model>/<effort>`, what you are, `unknown` for what you cannot tell (`dev-flow/references/levels.md`).
 - Testing a preview: add `--commit <the commit it was built from>`.
 - **Unclear expected result**, or two lines of the book that disagree: `blocked`, with the question. Never choose the
   reading that passes, and never correct the book.

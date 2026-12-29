@@ -59,7 +59,8 @@ For a scheduler that starts one session, Claude's scheduled tasks for example. O
 3. `guard.py screen --repo O/N --out DIR`: the numbers that go on. For each, a new `issue-analyst` on `DIR/<n>.triage.md`, into
    `DIR/<n>.first.json`.
 4. `guard.py write --repo O/N --out DIR` (with git-flow `--published <tag> --develop <commit>`): prints those that need a second agent. A new
-   `issue-analyst` on the same packet, into `<n>.second.json`; then `write --final`.
+   `issue-analyst` on the same packet, into `<n>.second.json`; then `write --final`. The first analyst is standard work, the second deep: start each with the
+   model of its level, and pass `--by` and `--second-by` to `write` (`dev-flow/references/levels.md`).
 5. `triage.py tidy`, `triage.py report`.
 
 Exit 4: some answers were not valid, and those issues stay in the queue. The session never opens an issue, a comment or a packet. Agent types not

@@ -1,13 +1,14 @@
 """Tests for triage.py against an in-memory GitHub: the rules that must hold when nobody is watching."""
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 from urllib.parse import unquote
@@ -118,6 +119,54 @@ class Base(unittest.TestCase):
 
     def queued(self):
         return {k: [i["number"] for i in v] for k, v in tr.queue(self.t).items()}
+
+
+class WhoDidIt(unittest.TestCase):
+    MINE, OTHER = "standard:claude/model-a/medium", "deep:codex/model-b/high,tokens=40000"
+
+    def setUp(self):
+        self.hub = Hub()
+        self.t = tr.Tracker("o/r", api=self.hub)
+        self.now = tr.when(NOW) + timedelta(hours=1)
+
+    def test_a_form_nobody_can_read_back_is_refused(self):
+        for good in (self.MINE, self.OTHER, "light:opencode/vendor/model-x/low", "deep:cursor/unknown/unknown", "deep:x/m[effort=high]/high"):
+            self.assertEqual(tr.by(good), good)
+        self.assertEqual(tr.BY.fullmatch("light:opencode/vendor/model-x/low").groups()[2:4], ("vendor/model-x", "low"))
+        for bad in ("claude/opus/high", "high:claude/opus/high", "deep:claude", "deep:claude/a b/high", "deep:claude/x/high -->", ""):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                tr.by(bad)
+
+    def test_first_only_when_the_second_was_worse(self):
+        n = self.hub.add()
+        for first, second in (("S3", None), ("S2", "S2")):
+            with self.assertRaisesRegex(tr.Refused, "--first"):
+                tr.apply(self.t, n, "S2", "code", "unreleased", "why", second=second, needs_person="x?", first=first)
+
+    def test_said_on_the_issue_and_counted(self):
+        n, bare = self.hub.add(), self.hub.add()
+        tr.apply(self.t, n, "S2", "code", "unreleased", "why", second="S2", first="S3", by=self.MINE, second_by=self.OTHER)
+        tr.apply(self.t, bare, "S3", "code", "unreleased", "why")
+        text = self.hub.comments[n][0]["body"]
+        self.assertIn(f"_{self.MINE} · second agent {self.OTHER}_", text)
+        self.assertNotIn("_", self.hub.comments[bare][0]["body"].split("-->")[1])
+        self.hub.comment(n, '<!-- bug-triage {"kind": "claim", "by": "deep:claude/model-c/high"} -->\nx')
+        self.hub.comment(n, '<!-- bug-triage {"kind": "reopened"} -->\nx')
+        with mock.patch.object(tr, "readings", return_value=[{"kind": "review", "verdict": "no", "by": self.OTHER}, {"verdict": "ok", "by": self.OTHER}]):
+            out = tr.compare(self.t, now=self.now)
+        for row in ("triage\tstandard\tclaude/model-a/medium\t1\t1 made worse by the second agent",
+                    "triage\tnot recorded\t-\t1\t-",
+                    "second opinion\tdeep\tcodex/model-b/high\t1\t1 found worse than the first, 40000 tokens each (1 of 1 said it)",
+                    "fix\tdeep\tclaude/model-c/high\t1\t1 reopened",
+                    "reading of a fix\tdeep\tcodex/model-b/high\t2\t1 sent back, 40000 tokens each (2 of 2 said it)"):
+            self.assertIn(row, out.split("\n"))
+
+    def test_readings_only_from_who_can_write(self):
+        mark = '<!-- bug-fix {"kind": "review", "verdict": "%s"} -->'
+        said = [{"body": mark % v, "author_association": who, "created_at": NOW} for v, who in (("ok", "OWNER"), ("no", "NONE"))]
+        pulls = [{"number": 1, "updated_at": NOW, "head": {"ref": "fix/1-x"}}, {"number": 2, "updated_at": NOW, "head": {"ref": "feat/x"}}]
+        self.t.api = lambda m, path, body=None: pulls if "/pulls?" in path else said if "/issues/1/" in path else self.fail(path)
+        self.assertEqual([x["verdict"] for x in tr.readings(self.t, "2000-01-01T00:00:00Z")], ["ok"])
 
 
 class Documents(unittest.TestCase):

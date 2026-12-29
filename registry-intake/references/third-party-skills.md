@@ -39,7 +39,7 @@ npx skills add <folder> --copy                          # 5. the USER runs this,
 python3 $S skill-approve <root> <name> --by <them>      # 6. refused when the files are not the ones checked
 ```
 
-- **The reader (step 3) is a separate agent with no tools**, at the lightest work level that reads well. It gets the
+- **The reader (step 3) is a separate agent with no tools**, at the light work level (`dev-flow/references/levels.md`). It gets the
   printed text and nothing else. Any coding agent can do it. The one doing the work must not read the skill in its place:
   it has tools, and the text is written to be obeyed. When the harness cannot start an agent without tools, tell the user,
   who can paste the text into a plain chat. Without an answer the skill stays at `READ`.

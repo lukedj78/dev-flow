@@ -59,7 +59,8 @@ question that holds everything, in the user's language, with the numbers of this
   plan's limits ([Anthropic's help page](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan),
   read 2026-12-28); with an API key in the environment the same command spends money. Other agents: their own terms.
 - **Effort `medium`** unless the user wants more depth: every figure above is for it, and `high`, the default of
-  Cloudflare's scripts, costs more. Pass it explicitly.
+  Cloudflare's scripts, costs more. Pass it explicitly. This is the one place where the project's effort for deep work does not
+  decide: the model comes from there (`dev-flow/references/levels.md`), the effort from this question.
 - **Offer, do not add**: a second pass on the most open units (about a third more reviewers), or a threat model
   file first. For a project where a hole would be serious, say that one run finds about half of what several find.
 - Without the packages step, the audit says that dependencies were not checked. The scan of this skill covers known

@@ -309,6 +309,16 @@ class Writing(Base):
                 self.decide(n, bad)
             self.assertEqual(self.hub.names(n), set())
 
+    def test_who_judged_it_comes_from_the_caller(self):
+        mine, other = "standard:claude/model-a/medium", "deep:codex/model-b/high"
+        n = self.hub.add()
+        self.decide(n, {**APPLY, "severity": "S3", "priority": "P2"}, {**APPLY, "severity": "S2", "priority": "P1"}, by=mine, second_by=other)
+        state = self.t.own_comment(n, kind="severity")[1]
+        self.assertEqual((state["by"], state["second_by"], state["first"], state["severity"]), (mine, other, "S3", "S2"))
+        n = self.hub.add()
+        self.decide(n, {**APPLY, "severity": "S3", "priority": "P2"}, by=mine, second_by=other)
+        self.assertNotIn("second_by", self.t.own_comment(n, kind="severity")[1])   # there was none
+
     def test_serious_and_duplicate_need_a_second_agent_and_the_worse_stands(self):
         n, of = self.hub.add(), self.hub.add()
         self.assertEqual(self.decide(n, {**APPLY, "severity": "S1", "priority": "P0"})[0], False)
