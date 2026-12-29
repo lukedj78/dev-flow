@@ -25,7 +25,7 @@ question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py
   agents, on different machines, with the bugs on GitHub, Jira or Linear.
   - *The same bug*: `claim` leaves a comment, and of two that arrive together the first comment wins. The other is refused.
   - *The same files*: `turn --files` compares them. The one with the lower priority pauses, and cannot be claimed again while the
-    other is on those files. A P0 or a hotfix is never held: whoever merges second brings the other's change in.
+    other is on those files. A proved fix, waiting for its review or its merge, holds nobody; a refused review makes it work again. A P0 or a hotfix is never held: whoever merges second brings the other's change in.
   - *A low priority does not wait for ever*: a fix is paused once, and a bug goes up one priority in the queue for each
     week it waits, as far as just behind the P1s. The label does not change, and it makes nobody pause.
   - A paused bug has `fix: paused`, is in the report with how long it has been there, and comes back through `ready` with its branch.

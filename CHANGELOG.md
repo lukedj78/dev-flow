@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — found by the evening of the second trial round
+
+- **A finished fix stops nobody** (`bug-fix/scripts/turns.py`): one that is proved and only waits for its review no longer pauses
+  another that touches the same file. The other goes on, and whoever merges second brings the base in. A refused review, or new
+  files, make it work again: before, it counted as finished for ever.
+- **A report with nothing wrong behind it can be closed** (`triage.py other --second-agrees --text-file`): it stayed open with a
+  label, waiting for nobody. Two agents have to agree, the reason is written on the issue, and the report lists it.
+
 ### Fixed — skills that contradicted themselves or each other
 
 - **`state-discipline`**: the ban on bare `useEffect` was a sentence no project enforced, and its own example broke it. The skill now brings the lint rule (`assets/eslint-no-bare-effect.mjs`), proposes it once per project, and names the one exception: a subscription that follows a changing value, with its reason on the line.
