@@ -93,7 +93,8 @@ def moved(b: tr.Tracker, n, step: str) -> str:
 
 
 # --- the bug --------------------------------------------------------------------------------------------------
-def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path(".")) -> dict:
+def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), files: list = ()) -> dict:
+    """`files`: the ones the fix will surely change, when they are known already: a clash is found before the bug is taken."""
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
         raise Refused(f"{tr.ref(n)} is not in the agents' lane: not triaged, waiting for a person, or already taken")
@@ -101,6 +102,8 @@ def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("
         raise Refused(f"{tr.ref(n)} is a hole users have, and the code is public now: its branch would show it. Tell the user, and "
                       "move it first (bug-triage/references/security.md)")
     guard.fresh(t, n)   # the text the triage read, not one written later
+    if files:
+        row["files"] = sorted({*(row.get("files") or []), *files})
     made = turns.room(row, boards or [t], root)
     turns.take(t, n, row.get("files") or [])
     t.add(n, [t.ensure(DOING, "1d76db")])
@@ -116,6 +119,20 @@ def boards_of(t: tr.Tracker, meta: dict) -> list:
     except (Refused, RuntimeError):
         other = None
     return [x for x in (t, other) if x]
+
+
+def written(root: Path, files: set) -> list:
+    """Which of `files` this checkout changed, committed or not. `turn --files` names them before anybody touches them."""
+    def ask(*args: str) -> str:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+        if r.returncode:
+            raise Refused(f"cannot tell whether something was written ({r.stderr.strip()[:200]}): run it from the checkout of the fix")
+        return r.stdout
+    flow = tr.flow_of(root)
+    base = f"origin/{flow['develop']}" if flow else "origin/HEAD"
+    top = ask("rev-parse", "--show-toplevel").strip()
+    got = ask("-C", top, "diff", "--no-renames", "--name-only", ask("merge-base", base, "HEAD").strip()).splitlines()   # with what is not committed
+    return sorted(files & {*got, *ask("-C", top, "ls-files", "--others", "--exclude-standard").splitlines()})
 
 
 def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
@@ -140,10 +157,12 @@ def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
 
 
 # --- the proof ------------------------------------------------------------------------------------------------
-def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), times: int = 1) -> dict:
+def prove(base: str, tests: list, run: str | list, shows: list, breaks: list = (), times: int = 1) -> dict:
     """Run the tests on the fix, then on the same tree with everything but the tests put back as it was. The failure must say
     one of `shows`, and the green run must not: a red for another reason proves nothing.
-    `breaks` are patches, for a branch with no code to take out: each one breaks the behaviour, and the test must see it."""
+    `breaks` are patches, for a branch with no code to take out: each one breaks the behaviour, and the test must see it.
+    `run` may be several commands (a unit test and one in the browser): each has to pass with the fix and fail without it."""
+    runs = [run] if isinstance(run, str) else list(run)
     if git("status", "--porcelain", "--untracked-files=no").strip():
         raise Refused("commit first: the proof swaps files in place and puts back what is committed")
     if not any(x.strip() for x in shows) or not all(x.strip() for x in shows):
@@ -177,14 +196,18 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
     if len({x.read_text(encoding="utf-8") for x in patches}) < len(patches):
         raise Refused("the same break twice")
 
-    def go() -> tuple[int, str]:
+    def go(run: str) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as fresh:   # two versions of a file in one second: Python would run the first again
             r = subprocess.run(run, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                errors="replace", env={**os.environ, "PYTHONPYCACHEPREFIX": fresh})
         return r.returncode, COLOR.sub("", r.stdout)
 
     def red(what: str) -> tuple[int, str]:
-        code, out = go()
+        got = [red_one(x, f"{what} ({x})" if len(runs) > 1 else what) for x in runs]
+        return got[0][0], "\n\n".join(f"$ {public([x])}\n{out}" if len(runs) > 1 else out for x, (_, out) in zip(runs, got))
+
+    def red_one(run: str, what: str) -> tuple[int, str]:
+        code, out = go(run)
         if not code:
             raise Refused(f"the test passes {what} too: it does not show this bug" + ("" if breaks else
                           ". If the branch has no code to take out, --break a.patch b.patch"))
@@ -202,11 +225,11 @@ def prove(base: str, tests: list, run: str, shows: list, breaks: list = (), time
             raise Refused(f"{at.strip()[:200]!r} says that the test never ran: --shows is the wrong value")
         return code, excerpt(out, at)
 
-    for n in range(1, times + 1):
-        green, out = go()
+    for n, run in ((n, x) for n in range(1, times + 1) for x in runs):
+        green, out = go(run)
         if green:
             again = f", {n - 1} times yes and then no: it is not stable" if n > 1 else ""
-            raise Refused(f"the test does not pass with the fix (exit {green}{again}):\n{out[-1500:]}")
+            raise Refused(f"the test does not pass with the fix{f' ({run})' if len(runs) > 1 else ''} (exit {green}{again}):\n{out[-1500:]}")
         if said := next((x for x in shows if x in out), None):
             raise Refused(f"{said!r} is there when the test passes too: --shows is what only the failure says")
     if git("status", "--porcelain", "--untracked-files=no").strip():
@@ -260,10 +283,11 @@ def excerpt(out: str, said: str) -> str:
     return public(lines[max(at - 4, 0):at + 11])
 
 
-def proof_text(run: str, got: dict, out: str) -> str:
+def proof_text(run: str | list, got: dict, out: str) -> str:
     """What the second agent reads: the failure itself, not only that there was one."""
     how = f"{got['breaks']} breaks on purpose: ✗ each time" if got.get("breaks") else "✗ → ✓"
-    return f"`{run}`: {how} ({', '.join(got['tests'])})" + (f" · ✓ × {got['times']}" if got.get("times") else "") + f"\n\n```\n{out}\n```"
+    run = " · ".join(f"`{x}`" for x in ([run] if isinstance(run, str) else run))
+    return f"{run}: {how} ({', '.join(got['tests'])})" + (f" · ✓ × {got['times']}" if got.get("times") else "") + f"\n\n```\n{out}\n```"
 
 
 # --- the pull request -----------------------------------------------------------------------------------------
@@ -531,6 +555,7 @@ def main(argv=None) -> int:
             c[name].add_argument("--private", type=tr.issue_id, metavar="sec:N", help="the security bug it fixes")
     c["publish"].add_argument("--user-said", required=True)
     c["turn"].add_argument("--files", nargs="+", default=[])
+    c["claim"].add_argument("--files", nargs="+", default=[], help="the ones it will surely change, when they are known: refused if another fix is on them")
     c["pause"].add_argument("--branch", required=True)
     c["pause"].add_argument("--text-file", required=True, help="what was found, what is done, what comes next")
     c["drop"].add_argument("--text-file", required=True)
@@ -552,7 +577,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("prove")
     s.add_argument("--base", required=True)
     s.add_argument("--tests", nargs="+", required=True)
-    s.add_argument("--run", required=True)
+    s.add_argument("--run", action="append", required=True, help="again for a second command: each one must fail without the fix")
     s.add_argument("--shows", action="append", required=True, metavar="TEXT",
                    help="what the test says when the bug is there, and never when it passes; more than one with --break")
     s.add_argument("--break", dest="breaks", nargs="+", default=[], metavar="PATCH",
@@ -605,7 +630,7 @@ def main(argv=None) -> int:
                 print(drop(b, kept["n"], f"✗ {note}", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
         elif a.cmd == "claim":
             b = bugs()
-            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root), ensure_ascii=False, indent=1))
+            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.files), ensure_ascii=False, indent=1))
         elif a.cmd == "turn":
             b = bugs()
             go, why = turns.turn(b, a.number, boards_of(b, meta), a.root, a.files)
@@ -613,7 +638,7 @@ def main(argv=None) -> int:
             return 0 if go else 3
         elif a.cmd == "pause":
             b = bugs()
-            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch)
+            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch, lambda files: written(a.root, files))
             print(f"{tr.ref(a.number)} paused, back in the lane with its branch" + moved(b, a.number, "todo"))
         elif a.cmd == "drop":
             print(drop(bugs(), a.number, tr.text_of(a.text_file), a.ask))

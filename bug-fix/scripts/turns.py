@@ -91,8 +91,8 @@ def room(row: dict, boards: list, root: Path) -> str:
             if w.closing:
                 continue
             if both := w.files & set(row["files"]):
-                raise tr.Refused(f"{tr.ref(row['number'])} was paused because {tr.ref(w.n)} is changing {', '.join(sorted(both))}, "
-                                 "and it still is: take the next one")
+                raise tr.Refused(f"{tr.ref(w.n)} is changing {', '.join(sorted(both))}, and {tr.ref(row['number'])} needs it too: "
+                                 "it waits, take the next one")
     busy = [w for w in working if not w.asked]
     limit = slots(root)
     if urgent:
@@ -193,14 +193,17 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
     return True, "go on" + note
 
 
-def pause(t: tr.Tracker, n, text: str, branch: str) -> None:
-    """What the next agent needs: where the work is and where it stopped."""
+def pause(t: tr.Tracker, n, text: str, branch: str, written=sorted) -> None:
+    """What the next agent needs: where the work is and where it stopped. `written`: of the files it named, those it did change."""
     i = t.issue(n)
     if tr.DOING not in tr.names_of(i):
         raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`")
     if branch == "none":   # nothing was written yet: the notes are all there is
-        if Work(t, i).files or any(s.get("kind") == "paused" and s.get("branch") for _, s in t.own_comments(n)):
-            raise tr.Refused("this fix has files or a branch already: name the branch, or the work is lost")
+        files = Work(t, i).files
+        if any(s.get("kind") == "paused" and s.get("branch") for _, s in t.own_comments(n)):
+            raise tr.Refused("this fix has a branch already: name it, or the work is lost")
+        if files and (files := written(files)):
+            raise tr.Refused(f"this fix changed {', '.join(sorted(files))} already: name the branch, or the work is lost")
     elif not tr.is_private(n):   # the branch of a security fix stays on this machine
         from urllib.parse import quote
         try:

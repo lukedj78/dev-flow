@@ -164,6 +164,31 @@ class Proof(unittest.TestCase):
         with self.assertRaisesRegex(tr.Refused, "--shows"):
             self.prove(" ")
 
+    def test_two_commands_and_each_has_to_see_the_bug(self):
+        good = "from calc import add\nassert add(1, 2) == 3, 'wrong sum'\n"
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n", "test_calc.py": good, "test_page.py": good.replace("wrong sum", "wrong page")})
+        two = lambda: fix.prove("main", ["test_calc.py", "test_page.py"], [f"{PY} test_calc.py", f"{PY} test_page.py"], ["wrong sum", "wrong page"])  # noqa: E731
+        out = two()["out"]
+        self.assertIn("wrong sum", out)
+        self.assertIn("wrong page", out)
+        self.write({"test_page.py": "from calc import add\n"})   # it passes on the old code too
+        with self.assertRaisesRegex(tr.Refused, r"passes without the fix \(.*test_page.py\) too"):
+            two()
+
+    def test_what_was_written_and_what_was_only_named(self):
+        self.write({"calc.py": "def add(a, b):\n    return a + b\n"})
+        fix.git("update-ref", "refs/remotes/origin/develop", "main")
+        flow = Path(".github/git-flow/config.json")
+        flow.parent.mkdir(parents=True)
+        flow.write_text("{}")
+        named = {"calc.py", "new.py", "old.py"}
+        self.assertEqual(fix.written(Path("."), named), ["calc.py"])
+        Path("new.py").write_text("x = 1\n")
+        self.assertEqual(fix.written(Path("."), named), ["calc.py", "new.py"])
+        fix.git("update-ref", "-d", "refs/remotes/origin/develop")
+        with self.assertRaisesRegex(tr.Refused, "cannot tell"):
+            fix.written(Path("."), named)
+
     def test_a_test_that_passes_only_sometimes(self):
         self.write({"calc.py": "def add(a, b):\n    return a + b\n", ".gitignore": "seen\n",
                     "test_calc.py": "import os\nfrom calc import add\nassert not os.path.exists('seen'), 'again'\n"

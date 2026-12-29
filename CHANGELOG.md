@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — small holes left by the second trial round
+
+- **`fix.py pause --branch none`** was refused as soon as a fix had named the files it was going to change. It now looks at the checkout: refused
+  only when one of them did change.
+- **`fix.py claim --files`**: a clash with another fix on the same file shows before the bug is taken, not after.
+- **`fix.py prove --run` can be given twice**, for a unit test and one in the browser. Each must fail without the fix: joined in one command, the
+  second never ran on the old code and nobody noticed.
+- The second agent can read the user's answer without the triage's idea of the cause, which is in the same comment (`review.md`).
+- `triage.py other --second-agrees` refuses to close a request for something new.
+
 ### Fixed — found by the evening of the second trial round
 
 - **A finished fix stops nobody** (`bug-fix/scripts/turns.py`): one that is proved and only waits for its review no longer pauses

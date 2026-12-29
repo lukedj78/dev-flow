@@ -1004,6 +1004,8 @@ def other(t: Tracker, n: int, label: str, nothing: str | None = None) -> str:
     if label.lower() == t.bug_label().lower() or label.lower() in (CONFIRM, INFO):
         raise Refused(f"{label!r} would keep it in the triage")
     if nothing:
+        if label.lower() in ("enhancement", "feature", "feature request"):
+            raise Refused(f"a request is not nothing: without --second-agrees it stays open as {label!r}, for whoever decides what to build")
         if t.severity_of(i) or names_of(i) & {CONFIRM, ASIDE, DOING} or label.lower() == t.question_label().lower():
             raise Refused(f"{ref(n)} was judged, waits for a person, is being fixed or is a question: this way closes only a report nobody judged")
         t.close(n, "not_planned")   # first: refused by the tracker, the issue has to stay in the queue as it is
