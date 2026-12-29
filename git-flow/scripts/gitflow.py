@@ -141,6 +141,10 @@ def kind(branch: str, cfg: dict) -> str:
     return "topic" if branch.startswith(tuple(cfg["topic_prefixes"])) else "unknown"
 
 
+# the pictures shown on issues and pull requests (app-verification/scripts/attach.py): never merged, never stale
+SCREENSHOTS = "claude/screenshots"
+
+
 def protected(branch: str, cfg: dict) -> bool:
     return kind(branch, cfg) in ("main", "develop", "release", "support")
 
@@ -290,7 +294,7 @@ def audit(cfg: dict, cwd: Path | None = None, now: float | None = None) -> list[
                    "open pull request is based on it (git push origin --delete <branch>)")
     for b, when in sorted(branches.items()):
         days = int((now - when) // 86400)
-        if b != "HEAD" and b not in done and not protected(b, cfg) and days > cfg["stale_days"]:
+        if b not in ("HEAD", SCREENSHOTS) and b not in done and not protected(b, cfg) and days > cfg["stale_days"]:
             out.append(f"{b}: no commit for {days} days — merge it, split it or delete it")
     return out
 

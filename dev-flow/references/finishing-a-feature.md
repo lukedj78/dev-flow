@@ -20,6 +20,9 @@ Go through them **one at a time** and, for each, do one of exactly two things:
 - **say it needs a human eye**, and why. A criterion like *"il cambio lingua funziona"* or *"la pagina
   è leggibile da telefono"* is not something to claim. Name it and leave it open.
 
+**A criterion you see on a screen gets its picture on the pull request**: before and after for a change, the result for something new
+(`app-verification` §Show it). It helps whoever looks, and is not the output of a command.
+
 Then say which of the two each criterion was. **A criterion in the second group drops the work to
 level 3 or worse** (`contracts.md`, "Intervention levels") — not as a punishment, but because nobody
 else can check it.

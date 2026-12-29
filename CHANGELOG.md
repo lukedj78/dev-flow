@@ -15,6 +15,14 @@ What a bump means here:
   task, the sprint and the whole application. Same rules, same scripts, same `docs/test-book/`. `install.sh` moves an installed copy of the old
   name to the backup. A scheduled night job that names the old skill has to be written again (`bug-triage/scripts/jobs.py`).
 
+### Added — screenshots on GitHub
+
+- **A bug that can be seen, a changed screen and a new feature show their picture on the issue or the pull request** (`app-verification`
+  `scripts/attach.py`, used by `qa-testing`, `bug-triage`, `bug-fix` and the end of a feature), before and after side by side. GitHub's own upload
+  wants a person signed in, so the files go on a branch of their own, `claude/screenshots`, which also works from the cloud. Refused: what is
+  not a picture, a security issue on public code, pictures nobody looked at. `git-flow` never calls that branch stale, and the triage
+  does not take a picture for an answer.
+
 ### Fixed — found by the tester's second full round
 
 - **Coming back to a tab is not judged with Playwright's browser** (`qa-testing`, `app-verification`): it keeps every page visible, and the

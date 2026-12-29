@@ -289,6 +289,14 @@ class TheRule(Base):
         self.hub.comment(n, "Safari")
         self.assertEqual(self.queued()["answered"], [n])
 
+    def test_our_own_screenshot_is_not_an_answer(self):
+        shot = "<!-- dev-flow:screenshots 0a1b --> picture"
+        for who, answered in (("OWNER", False), ("NONE", True)):
+            n = self.hub.add(labels=["bug"])
+            tr.info(self.t, n, "Which browser?")
+            self.hub.comment(n, shot, who=who)
+            self.assertEqual(n in self.queued()["answered"], answered)
+
     def test_tidy_closes_only_what_nobody_answered(self):
         old, answered, fresh = (self.hub.add(labels=["bug"]) for _ in range(3))
         for n in (old, answered, fresh):

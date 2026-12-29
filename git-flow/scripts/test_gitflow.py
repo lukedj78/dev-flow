@@ -214,6 +214,10 @@ class Shortcuts(Repo):
             self.assertIn(word, text)
 
 
+    def test_the_branch_of_the_screenshots_is_never_stale(self) -> None:
+        self.branch(gf.SCREENSHOTS, "develop", "p.png")
+        self.assertNotIn(gf.SCREENSHOTS, " ".join(gf.audit(CFG, self.r, now=4102444800.0)))
+
     def test_audit_sees_a_direct_push_to_develop_after_the_setup(self) -> None:
         self.branch("chore/git-flow", "develop")
         (self.r / gf.CONFIG).parent.mkdir(parents=True)

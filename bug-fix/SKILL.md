@@ -72,7 +72,8 @@ other question asked once (`bug-triage/references/unattended.md`).
    `--run` (Next.js: `next build --experimental-build-mode compile` is the quick one; what a full build also prepares, an eve agent for
    example, is built once before), or the old code is never what the browser sees.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot
-   before and after does the job.
+   before and after does the job. **Every fix that changes a screen** gets that pair on the pull request (`app-verification` §Show it), the
+   proof included: the second agent and the user see what changed. Never for `kind: security`.
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
    `--break a.patch b.patch`, two changes at least (`git diff` of each) that break the behaviour in different ways. The test must see
    them all.

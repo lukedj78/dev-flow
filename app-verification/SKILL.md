@@ -152,13 +152,38 @@ The manual's Evidence section names it for the routes a feature touches (`refere
 `design-md-to-app` runs it at its 375 px verification. The idea comes from taste-skill v2's inspector
 (Leonxlnx/taste-skill, MIT); the code and the rules are ours.
 
+## Show it — a picture on the issue or the pull request
+
+Whoever decides from GitHub sees words and a diff, not the screen. So, when a screen is involved:
+
+| | Pictures |
+|---|---|
+| A bug that can be seen | what is wrong, on its issue, right after filing it |
+| A fix or a change to a screen | `before` and `after`, same page, width and data, on the pull request |
+| A new feature | the result, on the pull request: desktop and phone when both matter |
+
+```bash
+python3 <skills>/app-verification/scripts/attach.py 31 --repo O/N --only-test-data \
+    --shot "before=.verification/evidence/<ts>/cart-before.png" --shot "after=.verification/evidence/<ts>/cart-after.png"
+```
+
+- **Look at each picture before you send it.** `--only-test-data` says that no real person's data, key or token is in it. On a public
+  repository everyone sees it.
+- **Nothing to see, no picture**: a change in the logic is shown by its test. Never a security hole: the script refuses an issue
+  labelled so on public code, and a pull request that fixes one carries no such label, so that one is yours to remember.
+- **A picture shows, it does not prove.** The words stay: what was done, what was expected, what was seen. Whoever checks tries the app again.
+- The files go on the branch `claude/screenshots`, never merged and with nothing of the code in it. It tells Vercel not to build it; a
+  project with a Root Directory does not read that file, and may show a failed preview for this branch: turn it off in the project's Git settings.
+- Exit 3: this environment cannot push or comment. Say in words what the picture shows, and go on. Linear and Jira: attach the file with
+  the tracker's own tool, or in words.
+
 ## Rules
 
 - **Never drive or stop an instance you did not start.** Record the PID and the port at launch; stop those. Never by
   process name. If the user's dev server is already on the port, launch on another one or ask.
 - **Never weaken a journey to make it pass.** A missing precondition is a failure, and its reason goes in the
   feature's Gotchas.
-- **Never commit in the project.** Create and maintain leave their files in the working tree; the user sees them in
+- **Never commit in the project**, except the pictures of §Show it, on their own branch. Create and maintain leave their files in the working tree; the user sees them in
   the diff and decides.
 - **Credentials never in chat or in the manual.** Test accounts come from the project's seed or example files, and the
   manual names the file, not the password.
