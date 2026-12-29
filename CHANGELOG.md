@@ -104,8 +104,14 @@ What a bump means here:
   - `fix.py gate` sends to the user a change that deletes, copies or sends data, reads or logs a secret, calls a new address, or touches dependencies or agents' instructions, whatever the issue said.
   - The code of an unattended fix is not executed before a person who can write presses *Approve workflows to run*: the pull request is opened with GitHub's own token.
   - Unattended runs stop when the environment reaches a live database or payment key.
-  - **Behaviour that changes:** a fix with nobody there ends at a pull request and never merges, and runs only on GitHub Actions, where the agent has no token. The unattended triage judges by reading the code and no longer reproduces. Workflows made before are to be generated again (`--read` is new).
+  - An issue set aside loses its queue label too, and a report that names the test command it ran with is no longer taken for an order.
+  - Who triages an issue now sees the bugs already open, by number and title, so a duplicate can be found.
+  - In test files, the path of a test's own file (`E2E_…_FILE`, `TEST_…_DIR`) and a helper that is only called `request` no longer send the change to the user.
+  - **With the user away, agents merge only small fixes far from data, access and payments**; the others wait, ready and green, and a report that somebody outside wrote on is not started. `fix.py claim`, `gate` and `merge` take the user for away unless told `--user-here`.
+  - `fix.py gate` answers `review`, not `fix`, when only the security review is missing, names what comes after, and exits 0 only for `merge`.
+  - **Behaviour that changes:** a fix that starts by itself ends at a pull request and never merges, and runs only on GitHub Actions, where the agent has no token. The unattended triage judges by reading the code and no longer reproduces. Workflows made before are to be generated again (`--read` is new).
   - What stays open, agent by agent, and the trial's numbers: `bug-triage/references/untrusted-text.md`. **The generated workflows have not run on GitHub yet.**
+  - Closed after the last two reviews: code hidden behind escapes or indirect calls, a host name without `https:`, an app file named like a test, a line that kept the check busy for hours, a secret of the project's `.env` in a comment. The `ok` code is now new for each question: an `ok` asked for before this change still counts.
 
 ### Added
 - **No open issue is left without an outcome at the end of a triage, and a script says so.** `triage.py check` lists every one that is, with what is missing. `queue --mark` puts `triage: queued` on what waits: in the trial nineteen issues sat without a label and looked forgotten.

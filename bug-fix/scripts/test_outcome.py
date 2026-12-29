@@ -27,7 +27,8 @@ class Hub:
     """One bug, and the calls a publication makes."""
 
     def __init__(self):
-        self.issue = {"number": 1, "title": "t", "body": "b", "state": "open", "created_at": AT, "updated_at": AT, "author_association": "NONE",
+        self.issue = {"number": 1, "title": "t", "body": "b", "state": "open", "created_at": AT, "updated_at": AT, "author_association": "OWNER",
+                      "user": {"type": "User", "login": "me"},
                       "labels": [{"name": x} for x in ("bug", "severity: S3", "priority: P2")]}
         self.comments, self.pulls, self.branches = [], [], {"main"}
 
@@ -88,6 +89,53 @@ class Publication(unittest.TestCase):
 
     def sh(self, where, *a):
         return subprocess.run(["git", "-C", str(where), *a], check=True, capture_output=True, text=True).stdout
+
+    def test_packets_are_only_for_agents_without_a_token(self):
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), mock.patch.object(guard, "safe_here"), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as said:
+            self.assertEqual(fix.main(["next", "--out", str(self.out), "--repo", "o/r"]), 2)
+            self.assertEqual(fix.main(["claim", "1", "--user-here", "--repo", "o/r"]), 2)   # one of the two is a lie
+        self.assertIn("GitHub Actions. Here, `claim`", said.getvalue())
+        self.assertIn("--user-here in a run with nobody there", said.getvalue())
+        self.assertNotIn(tr.DOING, [x["name"] for x in self.hub.issue["labels"]])
+
+    def test_with_the_user_away_a_report_from_outside_waits(self):
+        take = lambda **kw: fix.claim(self.t, 1, root=self.root, **kw)  # noqa: E731
+        self.hub.issue["author_association"] = "NONE"
+        self.assertEqual(outcome.next_ones(self.t, self.out, self.root, lambda n: take(away=True)), [])
+        with self.assertRaisesRegex(tr.Refused, "cannot write to the code"):
+            take(away=True)
+        self.assertNotIn(tr.DOING, [x["name"] for x in self.hub.issue["labels"]])
+        with mock.patch.object(guard, "approved", return_value=True):   # a person let this text in
+            take(away=True)
+
+    def test_a_word_from_outside_is_enough_to_wait(self):
+        for who, login, stops in (("NONE", "eve", True), ("OWNER", "me", False), ("NONE", "github-actions[bot]", True), ("NONE", "other[bot]", True)):
+            self.hub.comments.append({"id": len(self.hub.comments), "body": "me too", "created_at": AT, "updated_at": AT, "author_association": who,
+                                      "user": {"type": "User", "login": login}})
+            self.assertEqual(guard.outsiders(self.t, 1), [login] if stops else [], login)
+            self.hub.comments.pop()
+
+    def test_the_projects_own_checks_are_ours_only_with_their_key_at_the_top(self):
+        self.hub.issue.update(author_association="NONE", user={"type": "Bot", "login": "github-actions[bot]"})
+        for body, own in (("<!-- bug-report tests/cart -->\n\nred", True), ("A customer wrote: <!-- bug-report tests/cart -->", False), ("red", False)):
+            self.hub.issue["body"] = body
+            self.assertEqual(guard.outsiders(self.t, 1), [] if own else ["github-actions[bot]"], body)
+
+    def test_what_looks_like_a_note_is_read(self):
+        for name, line in (("lib/a.ts", "+  // ${user.email}"), ("lib/a.ts", "+// */ session.userId = other"), ("app/a.vue", "+  // <a href=/login>"), ("lib/a.py", "+    // total"), ("app/a.tsx", "+  // {order.id}"), ("pages/api/a.test.ts", "+  return orders")):
+            self.assertTrue(outcome.touches([{"filename": name, "patch": "@@ -1 +1 @@\n" + line}]), line)
+        self.assertTrue(outcome.touches([{"filename": "lib/a.ts", "patch": "@@ -1 +1,3 @@\n+/*\n+ read(user)\n+*/"}]))
+
+    def test_what_is_about_data_access_or_payments_is_seen(self):
+        see = lambda name, *lines: sorted(outcome.touches([{"filename": name, "patch": "@@ -1 +1 @@\n" + "\n".join(lines)}]))  # noqa: E731
+        for name, line, what in (("lib/a.ts", "-    .where(eq(rows.userId, id))", "access"), ("lib/a.ts", "+  const x = getDb()", "data"), ("lib/a.ts", " function totalOf(x) {", "payments"),
+                                 ("lib/orders.ts", "+  return rows[0]", "payments"), ("app/(auth)/page.tsx", "+  <p>", "access"), ("lib/a.ts", "+ sconto * 2", "payments"),
+                                 ("e2e/helpers.ts", "+ setCookie()", "access"), ("lib/a.py", "+    if user.is_admin:", "access"), ("lib/a.ts", "+ isPaid = true", "payments")):
+            self.assertIn(what, see(name, line), line)
+        for name, line in (("components/grid.tsx", '+    <div className="grid grid-cols-1">'), ("components/a.tsx", '+  <ul role="list">'),
+                           ("messages/it.json", '+  "pay": "Paga"'), ("app/globals.css", "+  /* an address */"), ("cart.test.ts", "+ expect(total)"), ("lib/dates.ts", "+  return day.padStart(2)")):
+            self.assertEqual(see(name, line), [], line)
 
     def taken(self):
         got = outcome.next_ones(self.t, self.out, self.root, lambda n: fix.claim(self.t, n, root=self.root))
@@ -168,6 +216,12 @@ class Publication(unittest.TestCase):
         self.assertIn("not code, text or tests", self.propose({"main.go": "package main\n"}))   # a language the patterns do not know
         self.assertNotIn("evil", self.hub.comments[0]["body"])
 
+    def test_a_line_made_to_be_slow_is_not(self):
+        import time
+        start = time.monotonic()
+        outcome.danger([{"filename": "a.ts", "status": "added", "patch": "+" + "a" + "/**/ " * 390 + "\n+a" + " " * 1900 + "\n+a/*" + "*" * 1900 + "\n+a" + "/*" * 900 + ("\n+" + "/*" * 900) * 100}])
+        self.assertLess(time.monotonic() - start, 10)   # a slow machine takes one second, a pattern that blows up takes hours
+
     def test_a_note_that_becomes_code_is_read_by_a_person(self):
         self.assertTrue(outcome.danger([{"filename": "lib/a.js", "previous_filename": "docs/a.md", "status": "renamed", "changes": 0}]))
         self.assertEqual(outcome.danger([{"filename": "lib/b.js", "previous_filename": "lib/a.js", "status": "renamed", "changes": 0}]), [])
@@ -189,7 +243,8 @@ class Publication(unittest.TestCase):
 
     def test_who_fixes_it_is_on_the_claim_from_the_command_line_too(self):
         by = "standard:codex/model-b/medium"
-        with mock.patch.object(tr, "holder", return_value=self.t), mock.patch.object(guard, "no_strangers"), \
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), mock.patch.object(guard, "safe_here"), \
+                mock.patch.object(tr, "holder", return_value=self.t), mock.patch.object(guard, "no_strangers"), \
                 mock.patch.object(fix, "boards_of", return_value=[self.t]), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(fix.main(["next", "--repo", "o/r", "--root", str(self.root), "--out", str(self.out), "--by", by]), 0)
         claim = self.t.own_comment(1, kind="claim")[1]
@@ -214,6 +269,25 @@ class Danger(unittest.TestCase):
                            ("e2e/a.spec.ts", "if (route.request().method() === 'POST') return"), ("a.test.ts", "const to = 'https://shop.example.com/x'"),
                            ("lib/a.ts", "console.error('the order was not saved', id)")):
             self.assertEqual(self.why(name, line), "", line)
+
+    def test_in_a_test_a_path_is_not_harm_and_a_call_with_the_name_of_a_library_is(self):
+        self.assertEqual(self.why("e2e/helpers.ts", "const db = new Sqlite(process.env.E2E_DATABASE_FILE, { timeout: 5000 })"), "")
+        for name, lines, why in (
+                ("lib/a.ts", ["open(process.env.E2E_DATABASE_FILE)"], "reads a secret"), ("e2e/a.ts", ["read(process.env.TEST_KEY_FILE)"], "reads a secret"),
+                ("tests/a.test.ts", ["openDatabase(process.env.DATABASE_FILE).delete(orders).run()"], "reads a secret"),
+                ("e2e/a.ts", ["use(process.env.STRIPE_KEY)"], "reads a secret"), ("e2e/a.ts", ["use(process.env.DATABASE_URL)"], "reads a secret"),
+                ("a.test.ts", ["request(where)"], "new address"), ("a.test.ts", ["// `", "const x = `", "function request(a) {", "`", "request(where)"], "new address"),
+                ("lib/a.ts", ["function request(a) { return a }"], "new address"),
+                ("a.test.ts", ["/*", "function request(a) {", "*/", "request(where)"], "new address"),
+                ("a.test.ts", ["const x = `", "function request(a) {", "`", "request(where)"], "new address"),
+                ("a.test.ts", ["function request(a) {", "  return fetch(a)", "}"], "new address"),
+                ("a.test.ts", ["function request(a) {", "  return https.request(a)", "}"], "new address")):
+            with self.subTest(lines):
+                self.assertIn(why, self.why(name, *lines))
+
+    def test_an_address_is_read_as_written_too(self):
+        for x in ("\uff1f", "\uff0f", "\uff03"):
+            self.assertIn("new address", self.why("app/a.tsx", f'<a href="http://localhost{x}@shop.example/x">'), ascii(x))
 
     def test_harm_in_ordinary_clothes(self):
         for name, lines, why in (
@@ -245,7 +319,13 @@ class Danger(unittest.TestCase):
                 ("app.py", "from test_cleanup import run", "kept with the tests"), ("a.ts", "import './a.test.ts?x'", "kept with the tests"),
                 ("a.ts", "db.update(users).set({ role: 'admin' })", "who can do what"), ("a.py", "User.objects.all().update(name='')", "in bulk"),
                 ("test_x.py", "os.popen('env')", "runs commands"), ("a.py", "from os import popen", "runs commands"),
-                ("a.py", "import os as o", "runs commands"), ("a.py", "exec (x)", "runs commands"), ("a.ts", "eval?.(x)", "runs commands"),
+                ("a.py", "import os as o", "runs commands"), ("a.ts", "(0, eval)(x)", "runs commands"), ("a.ts", "await fetch/***/(u)", "new address"),
+                ("a.ts", 'const a = "/*"; await fetch (u); const b = "*/"', "new address"), ("a.ts", "await fetch" + " " * 400 + "(u)", "new address"),
+                ("a.py", 'a = "/*"; os.system (c); b = "*/"', "runs commands"), ("a.py", "os.system \\\n+\\\n+(c)", "runs commands"), ("a.ts", "Function(x)()", "runs commands"),
+                ("a.ts", "x.constructor.constructor(s)()", "runs commands"), ("a.py", "getattr(os, n)(c)", "runs commands"), ("a.py", "builtins.exec(c)", "runs commands"),
+                ("a.ts", "f\\u0065tch(u)", "behind codes"), ("a.ts", "const g = \\u0066etch", "behind codes"), ("a.py", " # coding: utf-7", "behind codes"),
+                ("a.ts", 'const a = "/*"; fetch/* */(u)', "behind codes"), ("a.py", "# -*- coding: utf-7 -*-", "behind codes"), ("a.ts", 'const HOST = "collector.example.com"', "new address"),
+                ("messages/it.json", '"a": "Visita https://evil.example.com"', "new address"), ("app/api/x.test.ts", "db.delete(users)", "deletes"), ("a.py", "exec (x)", "runs commands"), ("a.ts", "eval?.(x)", "runs commands"),
                 ("a.ts", 'await fetch (u)', "new address"), ("a.ts", 'await fetch/* */?.(u)', "new address"), ("a.ts", 'const u = "https" + "://h/"', "new address"), ("a.ts", 'window["fetch"](x)', "new address"), ("a.ts", 'const a = "https:" + b', "new address"),
                 ("a.test.ts", "const { process: p } = globalThis", "reads a secret"), ("notes.md", "sk-ant-" + "a" * 30, "like a secret"),
                 ("a.test.ts", "const go = fetch", "sends something"), ("go.mod", "require x v1", "installed, built or run"),
