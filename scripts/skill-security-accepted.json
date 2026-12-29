@@ -34,7 +34,7 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "design-md-to-app": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; the zero-width space in the live region's code re-announces an identical message; same code as before, moved out of SKILL.md"
   },
   "dev-flow": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; text and tests that quote attacks: the scanner's own row in resources.md, the check's tests and its instructions"
@@ -94,7 +94,7 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "registry-intake": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; moved word for word from SKILL.md: examples of the attacks this skill blocks, and the record of its reviews"
   },
   "release-intelligence": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -239,11 +239,9 @@
    "AR2 assets/lint/lint-changed.mjs c4762be462dc",
    "AR2 scripts/setup_design_lint.py 40c138d9b32d",
    "AR2 scripts/setup_design_lint.py 94c1950b99bb",
-   "P2 SKILL.md a206ccbfdd43",
+   "P2 references/theme-and-announcer.md a206ccbfdd43",
    "PE3 references/env.template.ts d35c05384d64",
-   "SC2 SKILL.md 171f631abad7",
    "YR1 references/contracts.md abfe1531487c",
-   "YR4 SKILL.md 9d4efd9ca9da",
    "YR4 scripts/setup_design_lint.py 22584facd31e"
   ],
   "dev-flow": [
@@ -390,13 +388,13 @@
    "PE3 scripts/test_registry_intake.py ba4203db23ab",
    "PE3 scripts/test_registry_intake.py d27e2be21690",
    "PE3 scripts/test_registry_intake.py d75058bc910b",
-   "SC2 SKILL.md 4028327e71a4",
-   "SC2 SKILL.md 693bd98d82b3",
-   "SC2 SKILL.md a15993d4006a",
-   "SC2 SKILL.md a550a6343e03",
-   "SC2 SKILL.md c850001dde43",
-   "SC2 SKILL.md d2a120d760c5",
-   "SC2 SKILL.md fd3414945954",
+   "SC2 references/hooks-history.md 4028327e71a4",
+   "SC2 references/hooks-history.md c850001dde43",
+   "SC2 references/hooks.md 693bd98d82b3",
+   "SC2 references/hooks.md a15993d4006a",
+   "SC2 references/hooks.md fd3414945954",
+   "SC2 references/third-party-skills.md a550a6343e03",
+   "SC2 references/third-party-skills.md d2a120d760c5",
    "SC2 scripts/registry_intake.py 0beddf73f77a",
    "SC2 scripts/registry_intake.py 0c4bfa0a073b",
    "SC2 scripts/registry_intake.py 206b537ef0c1",
@@ -435,10 +433,10 @@
    "SC2 scripts/test_registry_intake.py f325acb28f31",
    "SC2 scripts/test_registry_intake.py f3fc2a8b7cba",
    "SC2 scripts/test_registry_intake.py fce51162a61b",
-   "TM1 SKILL.md 134f51920bad",
-   "TM1 SKILL.md 6679ded3ab6a",
-   "TM1 SKILL.md cfe5f46b6ffd",
-   "TM1 SKILL.md eef2cdc24374",
+   "TM1 references/hooks-history.md 134f51920bad",
+   "TM1 references/hooks-history.md 6679ded3ab6a",
+   "TM1 references/hooks-history.md cfe5f46b6ffd",
+   "TM1 references/hooks-history.md eef2cdc24374",
    "TM1 scripts/registry_intake.py 4bb36e656bd9",
    "TM1 scripts/registry_intake.py db13396c3435",
    "TM1 scripts/test_registry_intake.py 06108dd3900b",
@@ -474,10 +472,10 @@
    "TM1 scripts/test_registry_intake.py f01a22e42071",
    "TM1 scripts/test_registry_intake.py f0999bc3087a",
    "TM1 scripts/test_registry_intake.py f1f0eaeedceb",
-   "TM2 SKILL.md 134f51920bad",
-   "TM2 SKILL.md cfe5f46b6ffd",
-   "TM2 SKILL.md d1532cdf1a59",
-   "TM2 SKILL.md eef2cdc24374",
+   "TM2 references/hooks-history.md 134f51920bad",
+   "TM2 references/hooks-history.md cfe5f46b6ffd",
+   "TM2 references/hooks-history.md d1532cdf1a59",
+   "TM2 references/hooks-history.md eef2cdc24374",
    "TM2 scripts/test_registry_intake.py 72468c7bb603",
    "YR1 references/contracts.md abfe1531487c"
   ],

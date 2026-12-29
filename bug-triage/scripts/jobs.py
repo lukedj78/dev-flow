@@ -44,6 +44,8 @@ ALWAYS = ("triage", "fix")
 AFTER = {"security": -3, "test": -2, "live": -1, "triage": 0, "fix": 1, "board": 5}
 WHAT = {"triage": "the automatic triage", "fix": "the automatic fixes", "board": "the morning check of the board",
         "test": "the night test of the app", "security": "the nightly security review", "live": "the check of the published version"}
+# what each run is, never which model: dev-flow/references/levels.md. A run starts a deeper agent for what needs one
+LEVEL = {"triage": "standard", "fix": "standard", "board": "light", "test": "standard", "security": "deep"}
 DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 SOURCE = "https://github.com/lukedj78/dev-flow"
 PROMPTS = {
@@ -138,6 +140,16 @@ def times(r: dict, job: str) -> str:
     if any(int(a) > int(b) for a, b in re.findall(r"(\d)-(\d)", numbers)):
         raise Refused(f"--when {job}={own!r}: the week starts on Sunday in cron, so write sat,sun rather than sat-sun")
     return f"{int(got.group(2))} {','.join(str(int(x[:2])) for x in hours.split(','))} * * {numbers}"
+
+
+def served(root: Path, job: str, where: str) -> dict:
+    """The level of the job, with the model and effort this project wants for it when it has chosen them."""
+    got = (meta(root).get("stack_config") or {}).get("work_levels") or {}
+    agents = got.get("agents") or {}
+    # on GitHub Actions the place does not say which agent runs: only when the project uses a single one
+    agent = where if where in agents else next(iter(agents)) if where == "github-actions" and len(agents) == 1 else None
+    row = (agents.get(agent) or {}).get(LEVEL[job]) or {}
+    return {"level": LEVEL[job], "model": row.get("model", "inherit"), "effort": row.get("effort", "default")}
 
 
 def provider(root: Path) -> str:
@@ -254,7 +266,7 @@ def show(root: Path, repo: str) -> list:
             "cron": f"CRON_TZ={r['tz']} {cron}",
             "also_on": EVENTS.get(tracker, "issue created") if "new-issue" in wanted(r, job) else
                        AFTER_TRIAGE if "urgent" in wanted(r, job) else None,
-            "connectors": [], "environment": SECRETS.get(tracker, []),
+            "connectors": [], "environment": SECRETS.get(tracker, []), **served(root, job, r["where"]),
             **({"blocked": APART} if job == "fix" and r["where"] != "github-actions" else
                {"agent": "`jobs.py workflow`, references/untrusted-text.md"} if job in ALWAYS and r["where"] == "github-actions" else
                {"prompt": PROMPTS[job].format(repo=repo) + FALLBACK.format(source=SOURCE, skill=skill)}),
@@ -365,7 +377,7 @@ def no_key(secret: str, more: str = "", when: str = "", where: str = "dev-flow")
             "        env:", f"          {secret}: ${{{{ secrets.{secret} }}}}"]
 
 
-def triage_jobs(root: Path, install: str, run: str, read: str, secret: str, reply: str) -> list:
+def triage_jobs(root: Path, install: str, run: str, read: str, secret: str, reply: str, second: str, signed: str = "") -> list:
     """Who reads has no token and no way to act; who writes has no agent."""
     keys = [f"{x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), [])]
     env = ["GH_TOKEN: ${{ github.token }}", "BUG_TRIAGE_UNATTENDED: '1'", *keys]
@@ -379,13 +391,13 @@ def triage_jobs(root: Path, install: str, run: str, read: str, secret: str, repl
     go = lambda what, more="": [f"got=$({SCRIPT.format(guard, what)}{more}) || [ $? = 4 ]", 'echo "bugs=$got" >> "$GITHUB_OUTPUT"']  # noqa: E731
     published = (["      - run: |", "          " + tag[0],
                   '          if [ -n "$last" ]; then git worktree add --detach .published "$last"; fi'] if flow else [])
-    think = lambda who: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *published, *take("packets-triage"),  # noqa: E731
+    think = lambda who, run: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *published, *take("packets-triage"),  # noqa: E731
                          "      - run: cp -r \"$RUNNER_TEMP/dev-flow/bug-triage\" .bug-triage",
                          *agent(install, run, secret, OUT + "/${{ matrix.bug }}.triage.md", OUT + f"/${{{{ matrix.bug }}}}.{who}.json"),
                          *no_key(secret),
                          *put(f"{who}-${{{{ matrix.bug }}}}", "${{ runner.temp }}/out/${{ matrix.bug }}." + who + ".json", "success()")]
     settle = lambda more: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *take("packets-triage"), *take("first-*"), *take("second-*"),  # noqa: E731
-                           *script(*tag, *go("write", versions + more))]
+                           *script(*tag, *go("write", versions + signed + more))]
     return [
         *section("find", rights, [*checkout(), DEV_FLOW, *script('mkdir -p "' + OUT + '"', 'python3 "$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py" tidy --repo "$GITHUB_REPOSITORY"',
                  *go("pending")), *put("packets-read", "${{ runner.temp }}/out/")], when=reply, env=env, outputs=["bugs"]),
@@ -393,22 +405,22 @@ def triage_jobs(root: Path, install: str, run: str, read: str, secret: str, repl
                  *no_key(secret, " --secrets-only"), *put("read-${{ matrix.bug }}", "${{ runner.temp }}/out/${{ matrix.bug }}.read.json", "success()")], ["find"], ran("find"), "needs.find.outputs.bugs"),
         *section("screen", rights, [*checkout(), DEV_FLOW, *take("packets-read"), *take("read-*"), *script(*go("screen", " --skill .bug-triage")),
                  *put("packets-triage", "${{ runner.temp }}/out/*.triage.*")], ["find", "read"], ran("find"), env=env, outputs=["bugs"]),
-        *section("first", ["contents: read"], think("first"), ["screen"], ran("screen"), "needs.screen.outputs.bugs", minutes=30),
+        *section("first", ["contents: read"], think("first", run), ["screen"], ran("screen"), "needs.screen.outputs.bugs", minutes=30),
         *section("write", rights, settle(""), ["screen", "first"], ran("screen"), env=env, outputs=["bugs"]),
-        *section("second", ["contents: read"], think("second"), ["write"], ran("write"), "needs.write.outputs.bugs", minutes=30),
+        *section("second", ["contents: read"], think("second", second), ["write"], ran("write"), "needs.write.outputs.bugs", minutes=30),
         *section("end", rights, [*settle(" --final --only '${{ needs.write.outputs.bugs }}'"), "      - if: always()", "        run: python3 \"$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py\" report "
                  "--repo \"$GITHUB_REPOSITORY\" >> \"$GITHUB_STEP_SUMMARY\""], ["find", "write", "second"], "always() && needs.find.result == 'success'", env=env),
     ]
 
 
-def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, after: str, urgent: bool) -> list:
+def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, after: str, urgent: bool, signed: str = "") -> list:
     """The agent that fixes holds no token: it leaves a difference. A script opens the pull request, or asks the user."""
     # GitHub's own token on purpose: what it opens runs no workflow until a person who can write presses "Approve workflows to run", so
     # the code that an agent left is not executed before somebody looked at it
     token = "${{ github.token }}"
     env = [f"GH_TOKEN: {token}", "BUG_TRIAGE_UNATTENDED: '1'", *(f"{x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), []))]
     fix, box = "bug-fix/scripts/fix.py", OUT + "/${{ matrix.bug.n }}"
-    ask = SCRIPT.format(fix, "next")
+    ask = SCRIPT.format(fix, "next") + signed
     first = (['if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then', f"  got=$({ask} --urgent)", "else", f"  got=$({ask})", "fi"]
              if urgent else [f"got=$({ask})"])
     ran = "needs.take.outputs.bugs != '[]'"
@@ -433,7 +445,8 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
     ]
 
 
-def workflow(root: Path, job: str, install: str, run: str, secret: str, read: str | None = None, prepare: str = "") -> str:
+def workflow(root: Path, job: str, install: str, run: str, secret: str, read: str | None = None, prepare: str = "",
+             second: str | None = None, by: str | None = None, second_by: str | None = None) -> str:
     """The job for an agent that has a command line and no scheduler of its own. Held by GitHub here and not by the prompt: in the
     triage and in the fix the agent has no token at all, and an empty queue starts none."""
     r = load(root)
@@ -451,11 +464,14 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str, read: st
             if not read:
                 raise Refused("--read is missing: the agent's command with no tool at all, for the first reading (references/untrusted-text.md)")
             checked(read, "--read")
+            checked(second or run, "--second")
+        # quoted: a model's name can hold brackets
+        signed = "".join(f" {k} '{v}'" for k, v in (("--by", by), ("--second-by", second_by if job == "triage" else None)) if v)
         top = [*head(root, job), "permissions: {}", "concurrency:", f"  group: {NAME[job]}", "jobs:"]
         comments = any("issue_comment" in x for x in top)
         after = "github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped'"
-        return "\n".join(top + (triage_jobs(root, install, run, read, secret, reply if comments else "") if job == "triage" else
-                                fix_jobs(root, install, run, secret, prepare, after if "urgent" in wanted(r, job) else "", "urgent" in wanted(r, job))))
+        return "\n".join(top + (triage_jobs(root, install, run, read, secret, reply if comments else "", second or run, signed) if job == "triage" else
+                                fix_jobs(root, install, run, secret, prepare, after if "urgent" in wanted(r, job) else "", "urgent" in wanted(r, job), signed)))
     if "$PROMPT" not in run:
         raise Refused('--run must pass "$PROMPT" to the agent')
     if "\n" in install + run:
@@ -524,6 +540,9 @@ def main(argv=None) -> int:
     w.add_argument("--run", required=True, help='the command that runs it without a person, with "$PROMPT" in it. For triage and fix: '
                    "without it, the packet comes on standard input")
     w.add_argument("--read", help="triage: the same agent with no tool at all, for the first reading")
+    w.add_argument("--second", help="triage: the command of the second agent, at the deep level; without it, the one of --run")
+    for x in ("--by", "--second-by"):
+        w.add_argument(x, type=tr.by, metavar="LEVEL:AGENT/MODEL/EFFORT", help="triage, fix: what those commands run, written on each outcome")
     w.add_argument("--setup", default="", help="fix: what the project needs before its tests run, such as `npm ci`")
     w.add_argument("--secret", action="append", default=[],
                    help="the name of the variable and of the secret that signs the agent in; for live, the test account's, repeatable")
@@ -553,7 +572,7 @@ def main(argv=None) -> int:
             elif len(a.secret) != 1:
                 raise Refused("--secret, once: the one that signs the agent in")
             else:
-                print(workflow(a.root, a.job, a.install, a.run, a.secret[0], a.read, a.setup))
+                print(workflow(a.root, a.job, a.install, a.run, a.secret[0], a.read, a.setup, a.second, a.by, a.second_by))
         elif a.cmd == "show":
             print(json.dumps(show(a.root, a.repo), ensure_ascii=False, indent=1))
         else:

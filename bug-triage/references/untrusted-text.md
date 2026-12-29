@@ -60,7 +60,8 @@ start the readers and analysts, so do not hand it the whole triage. Then, with a
 3. `guard.py screen --repo O/N --out DIR`: the numbers that go on. For each, a new `issue-analyst` on `DIR/<n>.triage.md`, into
    `DIR/<n>.first.json`. Then `triage.py queue --mark`: until `write` they have no severity, and without the label they look forgotten.
 4. `guard.py write --repo O/N --out DIR` (with git-flow `--published <tag> --develop <commit>`): prints those that need a second agent. A new
-   `issue-analyst` on the same packet, into `<n>.second.json`; then `write --final`.
+   `issue-analyst` on the same packet, into `<n>.second.json`; then `write --final`. The first analyst is standard work, the second deep: start each with the
+   model of its level, and pass `--by` and `--second-by` to `write` (`dev-flow/references/levels.md`).
 5. `triage.py tidy`, `triage.py report`.
 
 `pending` can list more than `queue`: any comment that is not one of the scripts' records changes the text, ours too, and the issue is read again.

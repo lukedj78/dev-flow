@@ -30,7 +30,8 @@ other question asked once (`bug-triage/references/unattended.md`).
 
 ## The loop
 
-1. **Claim.** `bug-triage/scripts/triage.py ready --repo O/N`, take the first, `fix.py claim N` (`--files` with the ones it will surely change, when the triage found them: a clash with another fix shows before you take it). Refused because someone has it,
+1. **Claim.** `bug-triage/scripts/triage.py ready --repo O/N`, take the first, `fix.py claim N --by <level>:<agent>/<model>/<effort>` (`--files` with the ones it will surely change, when the triage found them: a clash with another fix shows before you take it). An S1 or S2, a security hole or a
+   delicate file is **deep** work: hand it to an agent at that level when you run lower (`dev-flow/references/levels.md`). Refused because someone has it,
    or its text changed after the triage: take the next. **Because every place is taken**: the next P2 or P3 gets the same answer, so
    finish what is only missing its review or its merge. `paused: true`: go on from its `branch` and from the notes on the issue. **From here
    on `fix.py turn N` between one step and the next** (§When a more urgent bug arrives). A bug that was **reopened** had a fix that does
@@ -75,7 +76,7 @@ other question asked once (`bug-triage/references/unattended.md`).
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
    `--break a.patch b.patch`, two changes at least (`git diff` of each) that break the behaviour in different ways. The test must see
    them all.
-7. **Second agent.** A fresh one, given the pull request, the issue and `references/review.md`, **not your
+7. **Second agent.** A fresh one, at the **deep** level (`dev-flow/references/levels.md`) and of another coding agent where the project says so, given the pull request, the issue and `references/review.md`, **not your
    explanation**. It writes `fix.py review P --sha <commit it read> --verdict ok|rules|no`. After a `no` and its fix, the same
    agent may read again: `review.md` §A second reading. When `ready` says `kind: security`, the diff also gets the light
    review of `app-security` (`--because "kind: security"`). Any other fix gets its quick read first. With a delicate name, and

@@ -130,7 +130,7 @@ user changes what the product promises.
 
 ## Run — another agent, on the real app
 
-**The tester is not who wrote the code**: a fresh subagent, or a new session, of any coding agent. It gets
+**The tester is not who wrote the code**: a fresh subagent, or a new session, of any coding agent, at the **standard** level (`dev-flow/references/levels.md`). It gets
 `references/tester.md`, the book's name and where the app is, and not the diff nor what you think of it. No way to start
 one: say so, and do not run it in its place unless the user accepts that.
 

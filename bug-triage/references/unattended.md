@@ -7,7 +7,7 @@
    decided issue leaves the queue, one being examined is refused to a second run for two hours (`start`), and a second `apply` changes
    nothing.
 3. **Nobody who reads an issue can act.** `references/untrusted-text.md` has the path: one agent without tools reads, a script acts. The
-   second agent is one more of those.
+   second agent is one more of those, at the deep level (`dev-flow/references/levels.md`).
 4. **The fix** starts from `ready` (`bug-fix/references/unattended.md`), an hour after the triage, and right after one that left a P0 or a P1. A separate job.
 5. **The user** reads one summary, answers the delicate ones, and from there works on it live with an agent.
 
@@ -63,7 +63,8 @@ The yes covers this whole section: do it, do not hand the user a list. What only
 paste a secret) is one message with the link and the exact values.
 
 1. **`jobs.py show --repo O/N`** prints each job: name, prompt, hours, access. Create them as printed, by
-   `references/schedulers.md`. That repository only, no connectors; on Jira and Linear
+   `references/schedulers.md`, with the model and effort it prints when the scheduler takes them (each job has its level,
+   `dev-flow/references/levels.md`; not chosen yet: ask it in this same sitting). That repository only, no connectors; on Jira and Linear
    the job needs the variables listed under `environment` (`references/other-trackers.md` §Once).
 2. **What the fix needs first**: CI that runs the tests, and GitHub Actions, the only place where the agent that fixes can be kept without a token
    (`untrusted-text.md`). Elsewhere `show` says `blocked`: the user starts the fixes and is there. Say it in the question. With no CI yet, create the triage now and the fix when CI is there: the

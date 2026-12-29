@@ -26,6 +26,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import statistics
 import subprocess
 import sys
@@ -573,25 +574,46 @@ def ask(root: Path, out: Path, state: dict, names: tuple[str, ...] = READERS) ->
     for n in names:
         print(f"packet: {out / 'packets' / f'{n}.md'}")
         print(f"reply goes in: {out / 'replies' / f'{n}.txt'}")
-    print(f"without sub-agents: {runner(root, out, QUICK_MARKER if quick else '=== CHANGE DATA ===', 'low' if quick else 'medium')}")
+    print(f"without sub-agents: {runner(root, out, QUICK_MARKER if quick else '=== CHANGE DATA ===', 'light' if quick else 'deep')}")
 
 
 def on_base(root: Path, base: str) -> bool:
     return bool(text_at(root, base, CONFIG))
 
 
-def runner(root: Path, out: Path, marker: str, effort: str = "medium") -> str:
-    return (f"node {skill() / 'delegate' / 'run-agents.cjs'} --harness <claude|codex|opencode> --model <model> --effort {effort} "
+HARNESSES = ("claude", "codex", "opencode")
+BY = re.compile(r"(light|standard|deep):[\w.-]+/[\w.:/@#+\[\]=-]+/[\w-]+(,tokens=\d+)?")   # as in bug-triage/scripts/triage.py
+
+
+def served(root: Path, level: str, measured: str) -> tuple[str, str, str]:
+    """What this project uses for this level of work (dev-flow/references/levels.md): its agent for second opinions, or the only one
+    it has. Otherwise the names stay to be filled in, at the effort that was measured."""
+    try:
+        meta = json.loads((root / ".workflow" / "meta.json").read_text(encoding="utf-8"))
+        got = meta["stack_config"]["work_levels"]
+        fit = [x for x in got["agents"] if x in HARNESSES]
+        agent = got.get("second_agent") if got.get("second_agent") in fit else fit[0] if len(fit) == 1 else None
+        row = got["agents"][agent][level]
+        model, effort = str(row["model"]), str(row["effort"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return f"<{'|'.join(HARNESSES)}>", "<model>", measured
+    return agent, "<model>" if model == "inherit" else shlex.quote(model), measured if effort == "default" else shlex.quote(effort)
+
+
+def runner(root: Path, out: Path, marker: str, level: str = "deep") -> str:
+    harness, model, effort = served(root, level, "low" if level == "light" else "medium")
+    return (f"node {skill() / 'delegate' / 'run-agents.cjs'} --harness {harness} --model {model} --effort {effort} "
             f"--packets {out / 'packets'} --replies {out / 'replies'} --repo {root.resolve()} --marker '{marker}' --yes")
 
 
-def remember(kind: str, seconds: float, code: int, head: str) -> None:
+def remember(kind: str, seconds: float, code: int, head: str, by: str | None = None) -> None:
     CACHE.mkdir(parents=True, exist_ok=True)
     with (CACHE / "security-reviews.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"kind": kind, "seconds": round(seconds), "exit": code, "head": head[:8]}) + "\n")
+        f.write(json.dumps({"kind": kind, "seconds": round(seconds), "exit": code, "head": head[:8],
+                            **({"by": by} if by else {})}) + "\n")
 
 
-def finish_quick(root: Path, out: Path, state: dict) -> int:
+def finish_quick(root: Path, out: Path, state: dict, by: str | None = None) -> int:
     replies = {n: out / "replies" / f"{n}.txt" for n in READERS}
     there = {n: p for n, p in replies.items() if p.is_file()}
     said = {n: sorted_out(there[n].read_text(encoding="utf-8", errors="replace") if n in there else "", state["end"]) for n in READERS}
@@ -611,7 +633,7 @@ def finish_quick(root: Path, out: Path, state: dict) -> int:
     named = {re.sub(r":\d[\d:-]*$", "", d.split(": ", 1)[0]).removeprefix("./") for d in doubts}
     vague = silent or not named <= set(state["files"])   # it does not say which file of the change: then it is about each of them
     named = sorted(named & set(state["files"]))
-    remember("quick", seconds, 0 if clear else GO_ON, state["head"])
+    remember("quick", seconds, 0 if clear else GO_ON, state["head"], by)
     print(f"took: {spoken(seconds)} ({round(seconds)} s)")
     if clear:
         print("result: two readers, no doubt: the light review is not needed")
@@ -663,8 +685,11 @@ def left_out(out: Path) -> list[str]:
     return [f["path"] for f in sorted(packet_files(out), key=lambda f: -f.get("missing_lines", 0)) if f.get("role") == "review" and f.get("missing_lines")]
 
 
-def finish(root: Path, out: Path) -> int:
+def finish(root: Path, out: Path, by: str | None = None) -> int:
     out = out.resolve()
+    if by and not BY.fullmatch(by):
+        raise CannotRun(f"--by {by!r} is not level:agent/model/effort, e.g. deep:codex/<model>/medium, with `unknown` for what you "
+                        "cannot tell (dev-flow/references/levels.md)")
     try:
         state = json.loads((out / "state.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -673,7 +698,7 @@ def finish(root: Path, out: Path) -> int:
         print("the quick read had no doubt: this review is finished")
         return 0
     if state["stage"] == "quick":
-        return finish_quick(root, out, state)
+        return finish_quick(root, out, state, by)
     reply = out / "replies" / "change.txt"
     seconds = (reply.stat().st_mtime if reply.is_file() else time.time()) - state["started"]
     reply.parent.mkdir(parents=True, exist_ok=True)
@@ -694,9 +719,9 @@ def finish(root: Path, out: Path) -> int:
     if not state.get("finished"):
         state["finished"] = time.time()
         (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
-        remember(state["kind"], seconds, code, state["head"])
+        remember(state["kind"], seconds, code, state["head"], by)
     print(f"result: {said}")
-    print(f"took: {spoken(seconds)} ({round(seconds)} s)")
+    print(f"took: {spoken(seconds)} ({round(seconds)} s)" + (f", by {by}" if by else ""))
     print(f"for a public pull request, only this: {line}" if code == 0 else
           "for a public pull request: nothing yet. Even \"it found something\" tells a stranger where to look")
     print(f"details, private: {out / 'report.md'}")
@@ -745,6 +770,7 @@ def main(argv=None) -> int:
     s.add_argument("--pr", help="the pull request's number, for the announcement")
     s.add_argument("--repo", help="owner/name: with --pr, writes the outcome on the pull request, where `ready` reads it")
     f = sub.add_parser("finish")
+    f.add_argument("--by", metavar="LEVEL:AGENT/MODEL/EFFORT", help="which level, agent, model and effort read it")
     y, c = sub.add_parser("accept"), sub.add_parser("check")
     for x in (y, c):
         x.add_argument("--repo", required=True)
@@ -758,7 +784,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "finish":
-            return finish(a.root, a.out)
+            return finish(a.root, a.out, a.by)
         if a.cmd == "start":
             return start(a.root, a.base, a.head, a.out, a.night, a.pr, a.files, a.because, a.repo)
         if a.cmd == "accept":

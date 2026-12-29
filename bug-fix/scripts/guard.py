@@ -505,8 +505,9 @@ def valid(path: Path, flow: bool) -> bool:
 
 
 def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path("."), versions: dict | None = None,
-          final: bool = False) -> tuple[bool, str]:
-    """(is it settled?, what happened). Only issue `kept['n']` is touched, whatever the answers say."""
+          final: bool = False, by: str | None = None, second_by: str | None = None) -> tuple[bool, str]:
+    """(is it settled?, what happened). Only issue `kept['n']` is touched, whatever the answers say. `by` and `second_by` come from
+    whoever started the agents, never from an answer."""
     n, flow = kept["n"], tr.flow_of(root) is not None
     one = decision(out / f"{name(n)}.first.json", flow)
     other = out / f"{name(n)}.second.json"
@@ -535,7 +536,7 @@ def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path(".
         if tr.is_private(of) != tr.is_private(n):
             raise Refused("one is private and the other is not: a link between them would tell")
         same = two["do"] == "duplicate" and str(two["of"]).lstrip("#") == str(one["of"]).lstrip("#")
-        return True, tr.duplicate(t, n, of, say(one["text"]), second_agrees=same)
+        return True, tr.duplicate(t, n, of, say(one["text"]), second_agrees=same, by=by, second_by=second_by)
     if do == "other":
         if re.match(r"(severity|sev|priority|triage|fix|kind|area)\b|[SP]\d$|duplicate$", one["label"], re.I):
             raise Refused(f"{one['label']!r} is a label the triage decides with, not a kind of request")
@@ -565,7 +566,8 @@ def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path(".
     area = one["area"] if one["area"] and re.sub(r"\s+", "-", one["area"].strip().lower()) in t.areas() else None
     try:
         return True, tr.apply(t, n, worst, "code", {**place, "digest": kept["digest"]}, say(one["text"]), soon, None, question,
-                              worst if two and two["do"] == "apply" else None, kind, area, False, soon if two else None)
+                              worst if two and two["do"] == "apply" else None, kind, area, False, soon if two else None,
+                              one["severity"] if two and two["do"] == "apply" and worst < one["severity"] else None, by, second_by if two else None)
     except Refused as e:
         if kind == "security" and "the label would tell everyone" in str(e):
             return True, held(t, n)
@@ -670,6 +672,8 @@ def main(argv=None) -> int:
         if c == "write":
             p.add_argument("--only", type=json.loads, help="a JSON list: these and no other")
             p.add_argument("--final", action="store_true", help="no second agent is coming any more")
+            for x, who in (("--by", "the first agent"), ("--second-by", "the second one")):
+                p.add_argument(x, type=tr.by, metavar="LEVEL:AGENT/MODEL/EFFORT", help=f"{who}: {tr.BY_FORM}")
             p.add_argument("--published", help="git-flow: the release tag that was read, or none")
             p.add_argument("--develop", help="git-flow: the commit of the integration branch that was read")
         if c == "approve":
@@ -722,7 +726,8 @@ def main(argv=None) -> int:
                         if not why and (a.out / f"{name(kept['n'])}.triage.md").exists():
                             done.append(kept["n"])
                     else:
-                        settled, said = write(x, a.out, kept, meta, a.root, {"published": a.published, "develop": a.develop}, a.final)
+                        settled, said = write(x, a.out, kept, meta, a.root, {"published": a.published, "develop": a.develop}, a.final,
+                                              a.by, a.second_by)
                         print(said, file=sys.stderr)
                         if settled:
                             path.unlink()

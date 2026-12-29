@@ -154,7 +154,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 180,
+      "skill_md_lines": 181,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -190,7 +190,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 246,
+      "skill_md_lines": 247,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -250,6 +250,7 @@
         "eu-data-sovereignty.md",
         "external-skills.md",
         "finishing-a-feature.md",
+        "levels.md",
         "merge-conflicts.md",
         "policies.md",
         "resources.md",
@@ -276,6 +277,7 @@
         "init_workflow.py",
         "inventory.py",
         "inventory_gate.py",
+        "levels.py",
         "meta_io.py",
         "phases.py",
         "primitives_guard_gate.py",
@@ -295,6 +297,7 @@
         "test_git_flow_gate.py",
         "test_history.py",
         "test_inventory.py",
+        "test_levels.py",
         "test_meta_digest.py",
         "test_meta_io.py",
         "test_meta_validation.py",
@@ -312,7 +315,7 @@
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 345,
+      "skill_md_lines": 346,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -441,16 +444,24 @@
       "description": "Govern third-party source from a shadcn-format registry — `shadcn add @ns/item`, a registry-item URL, `eve add @ns/…` — with an allowlist, a static review of the item and its dependencies, a hashed snapshot installed instead of the live URL, a PreToolUse hook that refuses installs around it, and a `...",
       "skill_file": "registry-intake/SKILL.md",
       "references": [
-        "contracts.md"
+        "contracts.md",
+        "hooks-history.md",
+        "hooks.md",
+        "mcp-servers.md",
+        "sweep.md",
+        "third-party-skills.md",
+        "trust-levels.md",
+        "why.md"
       ],
       "scripts": [
         "meta_io.py",
         "registry_intake.py",
         "skill_scan.py",
         "test_registry_intake.py",
+        "test_skill_layout.py",
         "test_skill_scan.py"
       ],
-      "skill_md_lines": 917,
+      "skill_md_lines": 226,
       "bundle": "dist/registry-intake.skill"
     },
     {
@@ -669,22 +680,36 @@
         "audio-audiocn.md",
         "base-ui-mapping.md",
         "chat-and-typeset.md",
+        "companion-skills.md",
         "contracts.md",
+        "coss-mapping.md",
+        "dark-and-light.md",
         "design-system-lint.md",
+        "folder-structure.md",
+        "fonts.md",
         "gauge-gauge-ui.md",
         "i18n-next-intl.md",
         "illustrations.md",
+        "input-shapes.md",
         "library-choice.md",
         "maps-mapcn.md",
+        "missing-icon.md",
+        "mobile-first.md",
         "mobile-web.md",
         "mui-mapping.md",
+        "placeholder-routes.md",
         "primitives-first.md",
         "react-flow.md",
+        "scaffold-primitives.md",
+        "screenshots-and-copy.md",
+        "server-and-robustness.md",
         "shadcn-mapping.md",
         "shadcn-styles.md",
+        "showcase-page.md",
         "showcase-template.md",
         "skeleton-audit.md",
         "spec.md",
+        "theme-and-announcer.md",
         "ui-sdk-mapping.md",
         "ui-sdk-registry.md"
       ],
@@ -701,9 +726,10 @@
         "test_pixel_diff.py",
         "test_setup_design_lint.py",
         "test_setup_primitives_guard.py",
+        "test_skill_layout.py",
         "test_templates.py"
       ],
-      "skill_md_lines": 1416,
+      "skill_md_lines": 499,
       "bundle": "dist/design-md-to-app.skill"
     },
     {
