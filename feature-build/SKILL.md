@@ -78,8 +78,9 @@ With several agents, one session hands out the numbers, each agent in its own wo
    **What it found and did not block is yours to file**: a fault that was there before goes to `bug-triage`; an improvement is a line under *Left out* in the
    pull request, where the user decides whether it becomes an issue. Do not push for it: a new commit needs a new reading.
 7. **`ready P`**: refuses, with the reasons, until the checks are green and the last commit was read. Then it says who merges. The door: go on with
-   other work. The user: the link, and one line on what it does. Their yes goes
-   to `git-flow`'s `ready` too, with `--yes`: it asks for it by itself on a migration or another risky change.
+   other work. The user: the link, and one line on what it does. `git-flow`'s
+   `ready` runs too, and on a migration or another risky change it stops: tell the user its reason. `--yes` takes only the words they then write
+   about this pull request, never yours and never an earlier yes.
 8. **After the merge**, and not before when it runs one at a time, take the next. The branch goes, the issue is Done, the tester tries it
    (`qa-testing` §One finished issue): what fails reopens it, and it comes back in `next`.
 
