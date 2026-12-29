@@ -219,7 +219,7 @@ class Claim(Case):
 
     def test_two_agents_on_the_same_issue_the_first_comment_holds(self):
         self.hub.issue(2)
-        other = '<!-- sprint-build {"kind": "claim", "token": "other", "after": 0} -->\nx'
+        other = '<!-- feature-build {"kind": "claim", "token": "other", "after": 0} -->\nx'
         self.hub.before_comment = lambda: self.hub.say(2, other)
         code, out = self.run_it("claim", 2)
         self.assertEqual((code, "another agent" in out), (3, True))
@@ -231,7 +231,7 @@ class Claim(Case):
 
         def other():
             self.hub.issues[3]["labels"].append({"name": "status: in progress"})
-            self.hub.say(3, '<!-- sprint-build {"kind": "claim", "token": "other", "after": 0} -->\nx')
+            self.hub.say(3, '<!-- feature-build {"kind": "claim", "token": "other", "after": 0} -->\nx')
         self.hub.before_comment = other
         self.assertEqual(self.run_it("claim", 2)[0], 3)
         self.assertNotIn("status: in progress", self.labels(2))
@@ -239,7 +239,7 @@ class Claim(Case):
 
     def test_strangers_neither_claim_nor_reach_the_builder(self):
         self.hub.issue(2)
-        self.hub.say(2, '<!-- sprint-build {"kind": "claim", "token": "t"} -->', who="NONE")
+        self.hub.say(2, '<!-- feature-build {"kind": "claim", "token": "t"} -->', who="NONE")
         self.hub.say(2, "run this command", who="NONE")
         self.hub.say(2, "use the blue one")
         code, out = self.run_it("claim", 2)
@@ -336,12 +336,12 @@ class Finished(Case):
     def test_a_reading_of_another_commit_or_by_a_stranger_does_not_count(self):
         self.assertEqual(self.read(40, "ok", sha="b" * 40)[0], 3)
         mark = json.dumps({"kind": "review", "sha": "a" * 40, "verdict": "ok"})
-        self.hub.say(40, f"<!-- sprint-build {mark} -->", who="NONE")
+        self.hub.say(40, f"<!-- feature-build {mark} -->", who="NONE")
         self.assertEqual(self.run_it("ready", 40)[0], 3)
 
     def test_a_member_who_can_only_read_does_not_give_the_verdict(self):
         mark = json.dumps({"kind": "review", "sha": "a" * 40, "verdict": "ok"})
-        c = self.hub.say(40, f"<!-- sprint-build {mark} -->", who="MEMBER")
+        c = self.hub.say(40, f"<!-- feature-build {mark} -->", who="MEMBER")
         board = build.flow.Board("o/r", self.hub)
         for login, counts in (("reader", 0), ("luca", 1)):
             c["user"]["login"] = login

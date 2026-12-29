@@ -65,7 +65,7 @@ SKIP = re.compile(r"(^|/)(__tests__|__snapshots__)/|^(tests?|e2e)/|\.(test|spec)
 ORDERS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$|(^|/)(\.claude|\.cursor|\.clinerules|\.windsurf|agents?|prompts?|skills|instructions)/.*\.md$|"
                     r"(prompt|instructions?)[^/]*\.md$", re.I)
 # What decides who checks a change: the reader of a change is not asked whether its own judges may be changed.
-CONTROLS = re.compile(r"^\.github/(workflows/|git-flow/|bug-fix\.json$|sprint-build\.json$|door\.json$|security-review\.json$|CODEOWNERS$)|(^|/)CODEOWNERS$|^\.githooks/|"
+CONTROLS = re.compile(r"^\.github/(workflows/|git-flow/|bug-fix\.json$|feature-build\.json$|door\.json$|security-review\.json$|CODEOWNERS$)|(^|/)CODEOWNERS$|^\.githooks/|"
                       r"(^|/)\.claude/(agents/|hooks/|settings[^/]*\.json$)", re.I)
 SOURCE = re.compile(r"\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|php|cs|sh|sql|vue|svelte|astro|html?|css|json|ya?ml|toml)$", re.I)
 LOCK = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)$")

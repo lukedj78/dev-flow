@@ -56,7 +56,7 @@ SKILLS=(
   scrum
   bug-triage
   bug-fix
-  sprint-build
+  feature-build
   qa-testing
   compliance-audit
   app-security
@@ -128,7 +128,7 @@ SKILLS=(
 echo "Uninstalling ${#SKILLS[@]} dev-flow skills from $SKILLS_DIR (platform: $PLATFORM)"
 
 # Former names of skills that were renamed (install.sh RETIRED): a copy left by an older install goes too.
-RETIRED=(linear-scrum release-testing)
+RETIRED=(linear-scrum release-testing sprint-build)
 for s in "${RETIRED[@]}"; do
   for d in "$s" "$s.bak"; do
     if [ -d "$SKILLS_DIR/$d" ]; then

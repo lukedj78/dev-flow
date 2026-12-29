@@ -13,6 +13,7 @@
       "copywriting-italiano",
       "dev-flow",
       "eval-skill",
+      "feature-build",
       "founder-intelligence",
       "git-flow",
       "prd-from-idea",
@@ -24,7 +25,6 @@
       "release-intelligence",
       "scrum",
       "spec-review",
-      "sprint-build",
       "wireframe-canvas"
     ],
     "web": [
@@ -340,6 +340,23 @@
       "bundle": "dist/eval-skill.skill"
     },
     {
+      "name": "feature-build",
+      "family": "core",
+      "role": "operative",
+      "description": "Build the planned issues of the current sprint without a person between one and the next: take the next one by priority, write a short plan, build it with its tests through the skill that owns the code, try each acceptance criterion on the running app, have a second agent read the change, and leave ...",
+      "skill_file": "feature-build/SKILL.md",
+      "references": [
+        "review.md",
+        "unattended.md"
+      ],
+      "scripts": [
+        "build.py",
+        "test_build.py"
+      ],
+      "skill_md_lines": 93,
+      "bundle": "dist/feature-build.skill"
+    },
+    {
       "name": "founder-intelligence",
       "family": "core",
       "role": "discovery",
@@ -591,23 +608,6 @@
       ],
       "skill_md_lines": 313,
       "bundle": "dist/spec-review.skill"
-    },
-    {
-      "name": "sprint-build",
-      "family": "core",
-      "role": "operative",
-      "description": "Build the planned issues of the current sprint without a person between one and the next: take the next one by priority, write a short plan, build it with its tests through the skill that owns the code, try each acceptance criterion on the running app, have a second agent read the change, and leave ...",
-      "skill_file": "sprint-build/SKILL.md",
-      "references": [
-        "review.md",
-        "unattended.md"
-      ],
-      "scripts": [
-        "build.py",
-        "test_build.py"
-      ],
-      "skill_md_lines": 93,
-      "bundle": "dist/sprint-build.skill"
     },
     {
       "name": "wireframe-canvas",

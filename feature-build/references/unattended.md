@@ -1,6 +1,6 @@
 # By itself, at night — not ready, and what is missing
 
-Nothing in this suite starts `sprint-build` on a schedule, and `bug-triage/scripts/jobs.py` does not offer it. Do not create the job by hand: a
+Nothing in this suite starts `feature-build` on a schedule, and `bug-triage/scripts/jobs.py` does not offer it. Do not create the job by hand: a
 project where it is `on` said yes to a session that builds, not to a run with nobody there. When the pieces below exist it is one more
 question, with its own yes.
 

@@ -1,10 +1,10 @@
 ---
-name: sprint-build
+name: feature-build
 description: >-
   Build the planned issues of the current sprint without a person between one and the next: take the next one by priority, write a short plan, build it with its tests through the skill that owns the code, try each acceptance criterion on the running app, have a second agent read the change, and leave a finished pull request to the door or to the user. Off in every project until the user turns it on; one issue at a time by default. GitHub Issues only. Triggers: "costruisci la prossima issue", "vai avanti con lo sprint", "costruisci lo sprint", "fai la issue 12", "build the next issue", "work through the sprint", "accendi la costruzione automatica". Not for: bugs (`bug-fix`), choosing what enters a sprint or closing it (`scrum`), an idea that is not in the PRD yet (`prd-from-idea` scope check), merging and releases (`git-flow`).
 ---
 
-# sprint-build — from a planned issue to a finished pull request
+# feature-build — from a planned issue to a finished pull request
 
 `scrum` decides the order, this skill builds, the door (`git-flow/references/door.md`) or the user lets it in, `git-flow` ships it.
 It is to planned work what `bug-fix` is to bugs.
@@ -20,12 +20,12 @@ where `git-flow` lets the agent that wrote the code do it: nobody was there whil
 
 ## Off until the user turns it on
 
-`.github/sprint-build.json` on the default branch says so; no file means off. While it is off, `next` still answers, and `claim` takes only
+`.github/feature-build.json` on the default branch says so; no file means off. While it is off, `next` still answers, and `claim` takes only
 an issue the user asks for by number, with `--user-asked "<their words>"`: this is also the way to try it once.
 
 ```bash
-python3 <skills>/sprint-build/scripts/build.py <root> setup --user-said "<their words>"          # off, one at a time
-python3 <skills>/sprint-build/scripts/build.py <root> setup --on --at-once 1 --user-said "…"     # on
+python3 <skills>/feature-build/scripts/build.py <root> setup --user-said "<their words>"          # off, one at a time
+python3 <skills>/feature-build/scripts/build.py <root> setup --on --at-once 1 --user-said "…"     # on
 ```
 
 Open a pull request with the file; **they** merge it. Recommend one issue, tried and looked at together, before `--on`; then one at a
@@ -90,4 +90,4 @@ them. In the project's language, a few lines.
 - Hold agents that do not ask. The claim is a comment and a label: an agent that never runs `build.py` can still work on the issue, and
   one with the user's account can record a reading nobody made. What holds is GitHub's required checks, and the door.
 
-Tests: `cd sprint-build/scripts && python3 -m unittest discover -p 'test_*.py'`.
+Tests: `cd feature-build/scripts && python3 -m unittest discover -p 'test_*.py'`.
