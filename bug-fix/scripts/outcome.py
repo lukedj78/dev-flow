@@ -101,17 +101,7 @@ ROUTED = re.compile(r"(^|/)(app|pages|routes|api)/", re.I)   # there the framewo
 LONG_LINE = 2_000   # nobody reads it, so nobody can have checked it
 
 
-PLACE = re.compile(r"\bprocess\.env\.(?!\w*(?:KEY|CERT|AUTH|COOKIE|SESSION|TOKEN|SECRET|PASS|PWD|PRIVATE|CREDENTIAL))(?:E2E|TEST)_(?:[A-Z0-9_]*_)?(?:FILE|PATH|DIR|PORT)\b(?!\s*\[)")   # not `DATABASE_FILE`: that one is the app's
-
-
-def in_a_test(text: str) -> str:
-    """What only looks like harm there: where the test's own files are, and a helper written in this change that has the name of a library."""
-    text = PLACE.sub("process.env.CI", text)
-    whole = without_notes(text)
-    for m in re.finditer(r"^(?:export )?(?:async )?function (request|got|ky)\(", whole, re.M):
-        if not whole[:m.start()].count("`") % 2:   # not a line of a text; what the helper does is read like the rest
-            text = re.sub(rf"(?:(?<![.\w])|(?<=\.\.\.)){m[1]}\(", f"own_{m[1]}(", text)
-    return text
+PLACE = re.compile(r"\bprocess\.env\.(?!\w*(?:KEY|CERT|AUTH|COOKIE|SESSION|TOKEN|SECRET|PASS|PWD|PRIVATE|CREDENTIAL))(?:E2E|TEST)_(?:[A-Z0-9_]*_)?(?:FILE|PATH|DIR|PORT)\b(?!\s*\[)")   # in a test, where its own files are. Not `DATABASE_FILE`: that one is the app's
 
 
 def danger(files: list) -> list:
@@ -151,7 +141,7 @@ def danger(files: list) -> list:
         text = unicodedata.normalize("NFKC", text)   # what the languages read, not what the page shows
         if ESCAPED.search(re.sub(r"\s+", " ", text)) or name.lower().endswith(".py") and COOKIE.search(text):
             out.setdefault("hides what it says behind codes", []).append(name)
-        text = plainly(in_a_test(text) if TEST.search(name) and not ROUTED.search(name) else text, name.lower().endswith(".py"))
+        text = plainly(PLACE.sub("process.env.CI", text) if TEST.search(name) and not ROUTED.search(name) else text, name.lower().endswith(".py"))
         for what, pattern in DOES.items():
             if (what in IN_TESTS if TEST_FILE.search(name) and not ROUTED.search(name) else not (TEST.search(name) and "with the tests" in what)) and pattern.search(text):
                 out.setdefault(what, []).append(name)
