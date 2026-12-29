@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 permissions: {}
 concurrency:
-  group: door-${{ github.event.workflow_run.head_sha || 'morning' }}
+  group: door-${{ github.event.workflow_run.head_sha || github.run_id }}   # one that waits for the user must not hold the next morning's
   cancel-in-progress: false
 jobs:
   prepare:
@@ -82,7 +82,7 @@ jobs:
         with:
           name: answer-${{ matrix.row.pr }}-${{ matrix.row.role }}
           path: ${{ runner.temp }}/answer/
-          retention-days: 7
+          retention-days: 30   # as long as GitHub waits for the user
   decide:
     needs: [prepare, read]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.rows != '[]' }}
