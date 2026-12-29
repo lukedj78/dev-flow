@@ -109,7 +109,7 @@ An update goes through the same steps. A clean result does not prove that a skil
 The review reports what the rows above are checked by hand for: an unrestricted `allowed-tools`,
 an install piped into a shell, a skill that asks the agent to save itself, instructions to act
 without asking, a rule that contradicts one of ours, an endpoint it will send data to, a source
-with no version, a missing licence. See `registry-intake/SKILL.md` §Third-party agent skills for
+with no version, a missing licence. See `registry-intake/references/third-party-skills.md` for
 what each finding means and for the limits — chiefly that a skill installed globally into
 `~/.claude/skills` is outside every project and outside every lock.
 
