@@ -458,9 +458,90 @@ class File(Base):
         self.hub.labels.append("invalid")
         for have in ("severity: S1", tr.CONFIRM, tr.ASIDE, tr.DOING):
             n = self.hub.add(labels=("bug", have))
-            with self.assertRaisesRegex(tr.Refused, "nobody judged"):
+            with self.assertRaisesRegex(tr.Refused, "nobody judged|waits for a person"):
                 tr.other(self.t, n, "invalid", "nothing here")
             self.assertEqual(self.hub.issues[n]["state"], "open")
+
+    def test_a_judged_bug_with_no_defect_closes_with_two_agents_and_a_serious_one_with_the_user(self):
+        self.hub.labels.append("invalid")
+        n = self.hub.add(labels=("bug", "severity: S3", "priority: P2", tr.DOING, tr.PAUSED, tr.AGAIN))
+        self.assertIn("closed", tr.other(self.t, n, "invalid", "right on 1a2b3c4", judged=True))
+        self.assertEqual((self.hub.issues[n]["state_reason"], self.hub.names(n)), ("not_planned", {"bug", "invalid"}))
+        self.hub.issues[n].update(state="open", state_reason="reopened")
+        self.assertIn(n, self.queued()["new"])
+        for have in ({"severity: S1"}, {"severity: S2"}, {"severity: S4", "kind: security"}):
+            n = self.hub.add(labels=("bug", *have))
+            with self.assertRaisesRegex(tr.Refused, "only the user"):
+                tr.other(self.t, n, "invalid", "right", judged=True)
+            self.assertEqual(self.hub.issues[n]["state"], "open")
+            tr.other(self.t, n, "invalid", "right", judged=True, user_said="Yes, close it")
+            self.assertEqual(self.hub.issues[n]["state"], "closed")
+            self.assertIn("Yes, close it", self.hub.comments[n][-1]["body"])
+
+    def test_judged_does_not_open_the_other_doors(self):
+        self.hub.labels.append("invalid")
+        for have, why in ((("severity: S3", tr.ASIDE), "waits for a person"), (("severity: S3", tr.ASIDE), "waits for a person"), ((), "never judged"),
+                          ((tr.DOING,), "being fixed")):
+            n = self.hub.add(labels=("bug", *have))
+            with self.assertRaisesRegex(tr.Refused, why):
+                tr.other(self.t, n, "invalid", "right", judged=True, user_said="yes")
+            self.assertEqual(self.hub.issues[n]["state"], "open")
+
+    def test_what_the_user_or_security_has_a_say_in_does_not_close_without_them(self):
+        self.hub.labels.append("invalid")
+        shut = lambda n, words=None: tr.other(self.t, n, "invalid", "right", judged=True, user_said=words)  # noqa: E731
+        place = {"where": "unreleased"}
+        decided = int(tr.file(self.t, "Wrong total", "b", "total")[1:].split()[0])
+        tr.apply(self.t, decided, "S3", "code", place, "x", needs_person="Before VAT?")
+        with self.assertRaisesRegex(tr.Refused, "waits for a person"):
+            shut(decided)
+        tr.confirm(self.t, decided, words="Before VAT, fix it")
+        with self.assertRaisesRegex(tr.Refused, "decided on"):
+            shut(decided)
+        hole = int(tr.file(self.t, "Open door", "b", "door")[1:].split()[0])
+        tr.apply(self.t, hole, "S3", "code", place, "x", kind="security")
+        tr.label(self.t, hole, "function", None)   # one agent takes the label off
+        with self.assertRaisesRegex(tr.Refused, "security report"):
+            shut(hole)
+        filed = int(tr.file(self.t, "Open window", "b", "window", security=True, published="none")[1:].split()[0])
+        tr.apply(self.t, filed, "S3", "code", place, "x", kind="function")
+        with self.assertRaisesRegex(tr.Refused, "security report"):
+            shut(filed)
+        ready = self.hub.add(labels=("bug", "severity: S3", tr.PUBLISH))
+        with self.assertRaisesRegex(tr.Refused, "security report"):
+            shut(ready)
+        asked = self.hub.add(labels=("bug", "severity: S1", tr.CONFIRM))   # `drop --ask`, then their yes
+        for n in (decided, hole, filed, ready, asked):
+            shut(n, "yes, close it")
+            self.assertEqual((self.hub.issues[n]["state"], self.hub.names(n) & {tr.PUBLISH, tr.CONFIRM}), ("closed", set()))
+
+    def test_a_security_report_is_remembered_and_only_the_user_closes_it(self):
+        self.hub.labels.append("invalid")
+        n = int(tr.file(self.t, "Open window", "b", "window", security=True, published="none")[1:].split()[0])
+        with self.assertRaisesRegex(tr.Refused, "nobody has judged"):
+            tr.label(self.t, n, "function", None)
+        with self.assertRaisesRegex(tr.Refused, "security report"):
+            tr.other(self.t, n, "invalid", "nothing here")
+        place = {"where": "unreleased"}
+        self.assertIn("light review", tr.apply(self.t, n, "S3", "code", place, "x", kind="function"))
+        tr.other(self.t, n, "invalid", "right", judged=True, user_said="yes")
+        self.hub.issues[n].update(state="open", state_reason="reopened")
+        with self.assertRaisesRegex(tr.Refused, "security report.*leave it in the queue"):
+            tr.other(self.t, n, "invalid", "right")
+        tr.apply(self.t, n, "S3", "code", place, "x", kind="function")
+        with self.assertRaisesRegex(tr.Refused, "security report"):
+            tr.other(self.t, n, "invalid", "right", judged=True)
+
+    def test_the_kind_of_an_old_bug_without_our_record_can_still_change(self):
+        old = self.hub.add(labels=("bug", "severity: S3", "priority: P2", "kind: security"))
+        self.assertIn("data", tr.label(self.t, old, "data", None))
+
+    def test_a_bug_users_still_have_is_not_nothing(self):
+        self.hub.labels.append("invalid")
+        n = int(tr.file(self.t, "Wrong total", "b", "total")[1:].split()[0])
+        tr.apply(self.t, n, "S3", "code", {"where": "production", "fixed_in": "develop"}, "x")
+        with self.assertRaisesRegex(tr.Refused, "waits for its release"):
+            tr.other(self.t, n, "invalid", "right", judged=True)
 
     def test_a_request_is_not_closed_as_nothing(self):
         self.hub.labels.append("enhancement")

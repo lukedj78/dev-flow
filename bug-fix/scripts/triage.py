@@ -19,6 +19,8 @@
     triage.py tidy    --repo O/N                         close what nobody answered in 20 days
     triage.py other   N --repo O/N --label enhancement   not a bug: an existing label takes it out of the queue
                                         [--second-agrees --text-file F]: nothing to do at all, it is closed too
+                                        [--judged]: also a bug already judged, when the fix finds no defect
+                                        [--user-said "…"]: for what only the user closes
     triage.py answer  N --repo O/N --text-file F --source .workflow/PRD.md:41 [--user-said "…"]
                       or --source "#12" --quote "words of its acceptance criteria"
                                                          a question: answered with the line that says so, and closed
@@ -67,6 +69,7 @@ QUEUED = "triage: queued"  # seen, waits for its turn
 BUSY = "triage: in progress"  # somebody is examining it
 BUSY_FOR = timedelta(hours=2)  # with nothing new on the issue since: that run is dead
 DOING = "fix: in progress"  # bug-fix took it
+AGAIN = "fix: second try"
 PAUSED = "fix: paused"  # with `in progress`: asked to make room; alone: waiting for a place, with its branch
 STEP_UP = 7  # days of waiting that move a bug one priority up in the lane
 ASIDE = "triage: set aside"  # its text gives orders, or asks for something done to data: a person's yes first (guard.py)
@@ -785,6 +788,10 @@ def label(t: Tracker, n, kind: str | None, area: str | None, new_area: bool = Fa
     mine = t.own_comment(n, kind="severity")
     unreleased = bool(mine) and mine[1].get("where") == "unreleased"
     add, old = tags(t, i, kind, area, new_area, i["state"] == "open" and not unreleased)
+    if not mine and kind and kind != "security" and is_hole(i) and i["state"] == "open" and not t.severity_of(i):
+        raise Refused(f"{ref(n)} was reported as a security hole and nobody has judged it: `apply` first")
+    if mine and kind and kind != "security" and is_hole(i) and not mine[1].get("hole"):   # taken off by one agent, it is still remembered
+        t.say(n, {**mine[1], "hole": True}, mine[0]["body"].split("\n", 1)[1])
     t.add(n, add)
     t.drop(n, i, old)
     return f"{ref(n)} {', '.join(add)}"
@@ -832,8 +839,11 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
     if place.get("release"):
         (t.api or gh_api)("GET", f"repos/{t.code}/commits/{place['fixed_by']}")   # a wrong one would wait for ever
         line += f"\n\n✓ {place['fixed_by']} → {place['release']}"
+    before = t.own_comment(n, kind="severity")
+    hole = is_hole(i) or kind == "security" or bool(before and before[1].get("hole"))
     state = {"kind": "severity", "severity": severity, "priority": p, "evidence": evidence, **place,
-             "decide": needs_person if waits else None, "second": second, **({"first": first} if first else {})}
+             "decide": needs_person if waits else None, "second": second, **({"first": first} if first else {}),
+             **({"hole": True} if hole else {})}
     t.say(n, *signed(state, f"{line}\n\n" + (f"**?** {needs_person}\n\n" if state["decide"] else "") + text, by=by,
                      second_by=second_by))
     add += [t.bug_label(), t.severity_label(severity)]
@@ -843,7 +853,7 @@ def apply(t: Tracker, n: int, severity: str, evidence: str, where: str | dict, t
     if have and have != severity:
         t.drop(n, i, [t.severity_label(have)])
     # what that review finds is filed as audit/…: it must not start another one
-    look = kind == "security" and not (key_of(i) or "").startswith("audit/")
+    look = hole and not (key_of(i) or "").startswith("audit/")
     return f"{ref(n)} {severity} · {p}" + (" — proposed, waits for a person" if waits else "") + (
         "\nnow the light review of `app-security`, once, on the files this hole goes through" if look else "")
 
@@ -1026,8 +1036,26 @@ def blockers(t: Tracker) -> list:
     return out + [f"not triaged — {name_of(t, i)}" for k in ("new", "answered") for i in q[k]]
 
 
-def other(t: Tracker, n: int, label: str, nothing: str | None = None) -> str:
-    """`nothing`: why there is nothing to do at all, once two agents have found so. Then the issue is closed: open, it would wait for nobody."""
+def is_hole(i: dict) -> bool:
+    return any(tag(x) == ("kind", "security") or x == "security" for x in names_of(i))
+
+
+def users_word(t: Tracker, i: dict, have: str | None) -> str | None:
+    """Why a bug, or a report nobody has judged (no `have`), is not for agents to close as nothing. None: two of them may."""
+    mine = t.own_comment(i["number"], kind="severity")
+    state = mine[1] if mine else {}
+    if isinstance(t, Vault) or PUBLISH in names_of(i) or is_hole(i) or state.get("hole"):
+        return "a security report"
+    if not have:
+        return None
+    if have in SERIOUS:
+        return have
+    return "a bug the user has decided on" if CONFIRM in names_of(i) or any(state.get(k) for k in ("decide", "answer", "answers")) else None
+
+
+def other(t: Tracker, n: int, label: str, nothing: str | None = None, judged: bool = False, user_said: str | None = None) -> str:
+    """`nothing`: why there is nothing to do at all, once two agents have found so. Then the issue is closed: open, it would wait for nobody.
+    `judged`: it has a severity, and whoever went to fix it found no defect. What `users_word` names closes only with the user's words."""
     i = t.issue(n)
     if label.lower() not in t.labels:
         raise Refused(f"no label {label!r} here; the repository has: {', '.join(sorted(t.labels.values()))}")
@@ -1036,13 +1064,27 @@ def other(t: Tracker, n: int, label: str, nothing: str | None = None) -> str:
     if nothing:
         if re.search(r"(^|[\s:/])(enhancement|feature( request)?|idea|richiesta)$", label.lower()):
             raise Refused(f"a request is not nothing: without --second-agrees it stays open as {label!r}, for whoever decides what to build")
-        if t.severity_of(i) or names_of(i) & {CONFIRM, ASIDE, DOING} or label.lower() == t.question_label().lower():
-            raise Refused(f"{ref(n)} was judged, waits for a person, is being fixed or is a question: this way closes only a report nobody judged")
+        have = t.severity_of(i)
+        if names_of(i) & ({ASIDE} if judged and user_said else {CONFIRM, ASIDE}) or label.lower() == t.question_label().lower():
+            raise Refused(f"{ref(n)} waits for a person or is a question: it does not close as nothing")
+        if (have or DOING in names_of(i)) and not (judged and have):
+            raise Refused(f"{ref(n)} was judged or is being fixed: this way closes only a report nobody judged. A fix that found no defect: --judged")
+        if judged and not have:
+            raise Refused(f"{ref(n)} was never judged: without --judged")
+        why = None if user_said else users_word(t, i, have)
+        if why:
+            raise Refused(f"{ref(n)} is {why}: only the user closes it as nothing, with --user-said. Nobody there: "
+                          + ("`fix.py drop --ask`" if have else "leave it in the queue, or `apply --needs-person`"))
+        mine = t.own_comment(n, kind="severity") if judged else None
+        if mine and waits_for_release(mine[1], have):
+            raise Refused(f"{ref(n)} is fixed and waits for its release: users still have it, and `tidy` or `shipped` closes it then")
         t.close(n, "not_planned")   # first: refused by the tracker, the issue has to stay in the queue as it is
-        t.say(n, {"kind": "nothing", "label": label}, nothing)
+        t.say(n, {"kind": "nothing", "label": label}, nothing + (f"\n\n**→** {user_said}" if user_said else ""))
         t.add(n, [t.labels[label.lower()], t.labels.get(t.bug_label().lower()) or t.ensure(t.bug_label(), "d73a4a")])   # reopened, it is new again
-        t.drop(n, i, [BUSY, QUEUED, INFO])
-        return f"{ref(n)} closed: {label}"
+        t.drop(n, i, [BUSY, QUEUED, INFO] + ([DOING, PAUSED, AGAIN, PUBLISH, CONFIRM, *map(t.severity_label, PRIORITY),
+                                                    *map(t.priority_label, PRIORITY.values())] if judged else []))
+        left = names_of(i) & {DOING, PAUSED, PUBLISH}
+        return f"{ref(n)} closed: {label}" + (". A fix had begun: tell who has it, and close its pull request and branch" if left else "")
     t.add(n, [t.labels[label.lower()]])
     t.drop(n, i, [t.bug_label(), BUSY, QUEUED, INFO])   # with it the issue would stay in the queue, and stop a release as never triaged
     typed = ((i.get("type") or {}).get("name") or "").lower() == "bug"
@@ -1159,7 +1201,7 @@ def file(t: Tracker, title: str, body: str, key: str, security: bool = False, pu
     if first := twin(t, n, key):
         duplicate(t, n, first, f"`{key}`", second_agrees=True)
         return f"{ref(first)} already open for {key}: {ref(n)}, opened in the same moment, is closed as its duplicate"
-    t.add(n, [t.ensure(QUEUED, "ededed")])
+    t.add(n, [t.ensure(QUEUED, "ededed")] + ([t.ensure(t.kind_label("security"), "1d76db")] if security else []))   # who judges it may forget to say so
     return f"{ref(n)} created"
 
 
@@ -1511,6 +1553,8 @@ def main(argv=None) -> int:
     c.add_argument("--label", required=True)
     c.add_argument("--second-agrees", action="store_true", help="there is nothing to do, and a second agent, on its own, says so too: close it")
     c.add_argument("--text-file", help="with --second-agrees: why there is nothing to do")
+    c.add_argument("--judged", action="store_true", help="with --second-agrees: it has a severity, and who went to fix it found no defect")
+    c.add_argument("--user-said", help="with --second-agrees: the user's words, for S1, S2, a security hole and a bug they decided on")
     cmd("hold")
     c = cmd("answer")
     c.add_argument("--text-file")
@@ -1666,7 +1710,11 @@ def main(argv=None) -> int:
         elif a.cmd == "other":
             if a.second_agrees != bool(a.text_file):
                 raise Refused("to close it: --second-agrees, and --text-file with the reason")
-            print(other(t, a.number, a.label, text_of(a.text_file) if a.second_agrees else None))
+            if (a.judged and not a.second_agrees) or (a.user_said is not None and not a.second_agrees):
+                raise Refused("--judged and --user-said go with --second-agrees")
+            if EMAIL.search(a.user_said or ""):
+                raise Refused("--user-said holds an email address: write it without")
+            print(other(t, a.number, a.label, text_of(a.text_file) if a.second_agrees else None, a.judged, said(a.user_said)))
         elif a.cmd == "answer":
             print(answer(t, a.number, text_of(a.text_file) if a.text_file else None, a.source, a.root, a.ask, said(a.user_said),
                          a.quote))

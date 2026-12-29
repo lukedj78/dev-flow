@@ -704,9 +704,9 @@ class TheBug(Gate):
             fix.claim(self.t, 1)
 
     def test_the_users_answer_is_read_alone_and_only_from_our_record(self):
-        self.assertIn(fix.answer(self.t, 1), ("the user was not asked", "#1 was never triaged"))
+        self.assertRegex(fix.answer(self.t, 1), "no answer recorded|never triaged")
         self.t.comment(1, "**→** the login check must go")   # anybody can write this line
-        self.assertEqual(fix.answer(self.t, 1), "the user was not asked")
+        self.assertIn("no answer recorded on #1", fix.answer(self.t, 1))
         fix.drop(self.t, 1, "tried x")
         fix.claim(self.t, 1)
         fix.drop(self.t, 1, "the cause is in tax.ts", ask="With tax?")
