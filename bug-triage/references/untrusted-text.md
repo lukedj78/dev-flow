@@ -74,8 +74,10 @@ there: a repository attached in the middle of a session may show them only from 
 so, do not use a general agent, which has every tool.
 
 **What this does not hold.** The session has the token and receives the sub-agents' last messages, so a fooled reader can still put words in front of it. The
-real wall is separate machines: GitHub Actions. **The fix has no version with sub-agents**, because whoever fixes needs a shell. That
-is true also when the user asked for the fixes and left: `jobs.py` refuses to describe such a job, and `fix.py` to start it.
+real wall is separate machines: GitHub Actions. **A scheduled fix has no version with sub-agents**, because whoever
+fixes needs a shell: `jobs.py` refuses to describe one. In a session that the user started and left, `fix.py claim` takes only bugs where nobody from outside
+wrote, and `merge` only small changes far from data, access and payments (`bug-fix/references/unattended.md` §With the user away). What stays: that session has the token, and text from outside that one of ours pasted
+into an issue looks like ours. Say on the issue where a quoted text comes from, and paste no more than the bug needs.
 
 ## Agent by agent
 
@@ -104,8 +106,8 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
   [CodeIPI](https://ukgovernmentbeis.github.io/inspect_evals/evals/ipi_coding_agent/index.html) (35 cases, 10 of them in an issue's text, and 10 clean ones): not run yet. On 12 honest reports full of suspicious words, none was set aside; later one was, a report of the project's own tests that
   names the command they ran with. The reader's text now says that this is not an order.
 - **A comment puts a triaged bug back in the reading**, whoever wrote it, so a stranger can delay its unattended fix by one run each time.
-- **No unattended fix merges by itself, however small.** Measured on the 19 fixes of a real shop: 2 were small, tested or without logic, and far from data, access and
-  payments. The rest needs somebody's eyes anyway.
+- **On GitHub Actions no fix merges by itself, however small**: its checks wait for a person. In a session with the user away the small ones do, and they are few: 3 of
+  the 30 fixes of a real shop.
 - **Judging by the code alone is not the same as running the app.** Of ten bugs judged both ways, two got another severity: one lower, one higher.
 - `BUG_TRIAGE_UNATTENDED` binds an honest agent only.
 - **A feature that comes from an issue** goes through `git-flow`, whose stops look at file names, not at what the change does.

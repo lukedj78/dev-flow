@@ -577,14 +577,28 @@ def write(t: tr.Tracker, out: Path, kept: dict, meta: dict, root: Path = Path(".
 STEPS = "bug-triage/references/untrusted-text.md, \"With sub-agents\""
 
 
-def fresh(t: tr.Tracker, n) -> None:
+def outsiders(t: tr.Tracker, n) -> list:
+    """Who wrote on this issue and cannot write to the code. The project's own checks run with GitHub's own account."""
+    i, ours = t.any_issue(n), {c["id"] for c, _ in records(t, n)}
+    return sorted({(c.get("user") or {}).get("login") or "unknown" for c in [i, *(c for c in t.comments(n) if c["id"] not in ours)]
+                   if not may_write(t, c) and (c.get("user") or {}).get("login") != "github-actions[bot]"})
+
+
+def alone(t: tr.Tracker, n) -> None:
+    """With the user away: a report from outside is taken in and kept, nobody works on it. A person's `ok` on this text lets it through."""
+    if (who := outsiders(t, n)) and not approved(t, n, digest(written(t, n))):
+        raise Refused(f"{tr.ref(n)} holds text of somebody who cannot write to the code ({len(who)}): with the user away nobody works on it. "
+                      "It stays in the lane for when they are back")
+
+
+def fresh(t: tr.Tracker, n, strict: bool = False) -> None:
     """Before a fix starts: is the text the one that was read? Editing an issue after it was accepted is an old trick."""
     state, now = judged(t, n) or {}, digest(written(t, n))
     if state.get("digest") == now or approved(t, n, now):
         return
     if state.get("digest"):
         raise Refused(f"{tr.ref(n)} was changed after the triage read it: it goes through the reading again ({STEPS})")
-    if os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
+    if strict or os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
         raise Refused(f"{tr.ref(n)} was triaged without the separate reading: no unattended fix starts on it. {STEPS}, from `guard.py pending`: a clear reading has it judged again")
 
 

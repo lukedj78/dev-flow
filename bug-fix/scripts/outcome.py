@@ -158,6 +158,38 @@ def danger(files: list) -> list:
     return [f"it {what}: {', '.join(sorted(set(names))[:4])}" for what, names in out.items()]
 
 
+# --- with the user away: what waits for them -------------------------------------------------------------------
+SMALL = 40   # lines of logic an agent may merge while the user is away
+# by the words of the code, in the two languages it is written in here. Too many on purpose: what is taken for delicate only waits
+TOUCHES = {
+    "data": re.compile(r"(?<![a-z])(db|sql|orm)(?![a-z])|(?-i:Db\b|DB)|database|sqlite|postgres|mysql|mongo|prisma|drizzle|supabase|redis|migrat|schema|quer(?:y|ies)|"
+                       r"\.(?:select|insert|update|upsert|delete|destroy|where|values|find(?:Many|First|Unique|One|All)|execute)\(|\bselect\b.*\bfrom\b|storage|"
+                       r"e-?mail|phone_?number|\.phone(?![a-z])|birth|iban|fiscal|personal|export(?:data|csv|all)|telefono|nascita|indirizz|cliente|customer|receipt|ricevut", re.I),
+    "access": re.compile(r"auth|session|passkey|passw|log-?_?in(?![a-z])|sign-?_?(?:in|up|out)(?![a-z])|permission|permess|(?<![a-z])roles?(?![a-z]|=[\"'{])|owner|proprietari|"
+                         r"user-?_?\.?ids?(?![a-z])|(?<![a-z])users?(?![a-z])|utent|viewer|token|secret|cookie|csrf|cors(?![a-z])|admin|middleware|(?<![a-z])proxy|access_?(?:token|level|list|control|right)|accesso|"
+                         r"allow_?list|allowed|forbid|headers?\(|jwt|captcha|(?<![a-z])rate-?_?limit|webhook", re.I),
+    "payments": re.compile(r"(?<![a-z])pa(?:y|id)(?![a-z]*load)|(?<=[a-z])(?-i:Pay|Paid)|pagament|price|pricing|prezz|total|amount|import[io](?![a-z])|(?<![a-z])cents?(?![a-z])|(?-i:Cents?\b)|discount|scont|coupon|"
+                           r"checkout|invoice|fattur|refund|rimbors|(?<![a-z])orders?(?![a-z])|(?-i:Orders?(?![a-z]))|ordin[ei](?![a-z])|stock|cart(?![a-z])|carrell|currency|(?<![a-z])(?:tax|vat|iva)(?![a-z])|shipping|"
+                           r"spedizion|billing|subscri|abbonament|stripe|paypal|licen[sc]e|quantit", re.I),
+}
+
+NOTE = re.compile(r"^[ +-]\s*(?://.*|\{?/\*[^*]*\*+/\}?\s*)$", re.M)   # a whole line that is only a note
+
+
+def touches(files: list) -> dict:
+    """{what: files}: data, access or payments, by the names of the files and by the lines around the change. Words of a page do not count."""
+    out: dict = {}
+    for f in files:
+        name = f["filename"]
+        if TEST_FILE.search(name) or WORDS.search(name) or name.lower().endswith((".css", ".scss")):
+            continue
+        seen = "\n".join([name, f.get("previous_filename") or "", NOTE.sub("", f.get("patch") or "")])
+        for what, pattern in TOUCHES.items():
+            if pattern.search(seen):
+                out.setdefault(what, []).append(name)
+    return out
+
+
 # --- before the agent: one packet for each bug -----------------------------------------------------------------
 def branch_for(t: tr.Tracker, row: dict, root: Path) -> tuple[str, str] | None:
     """(from where, its name). None: it is not for a run with nobody there."""

@@ -27,7 +27,8 @@ class Hub:
     """One bug, and the calls a publication makes."""
 
     def __init__(self):
-        self.issue = {"number": 1, "title": "t", "body": "b", "state": "open", "created_at": AT, "updated_at": AT, "author_association": "NONE",
+        self.issue = {"number": 1, "title": "t", "body": "b", "state": "open", "created_at": AT, "updated_at": AT, "author_association": "OWNER",
+                      "user": {"type": "User", "login": "me"},
                       "labels": [{"name": x} for x in ("bug", "severity: S3", "priority: P2")]}
         self.comments, self.pulls, self.branches = [], [], {"main"}
 
@@ -89,13 +90,41 @@ class Publication(unittest.TestCase):
     def sh(self, where, *a):
         return subprocess.run(["git", "-C", str(where), *a], check=True, capture_output=True, text=True).stdout
 
-    def test_with_nobody_there_a_fix_starts_only_where_the_agent_has_no_token(self):
-        for go in (["claim", "1"], ["next", "--out", str(self.out)]):
-            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), mock.patch.object(guard, "safe_here"), \
-                    mock.patch("sys.stderr", new_callable=io.StringIO) as said:
-                self.assertEqual(fix.main([*go, "--repo", "o/r"]), 2)
-            self.assertIn("only on GitHub Actions", said.getvalue())
+    def test_packets_are_only_for_agents_without_a_token(self):
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), mock.patch.object(guard, "safe_here"), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as said:
+            self.assertEqual(fix.main(["next", "--out", str(self.out), "--repo", "o/r"]), 2)
+            self.assertEqual(fix.main(["claim", "1", "--user-here", "--repo", "o/r"]), 2)   # one of the two is a lie
+        self.assertIn("GitHub Actions. Here, `claim`", said.getvalue())
+        self.assertIn("--user-here in a run with nobody there", said.getvalue())
         self.assertNotIn(tr.DOING, [x["name"] for x in self.hub.issue["labels"]])
+
+    def test_with_the_user_away_a_report_from_outside_waits(self):
+        take = lambda **kw: fix.claim(self.t, 1, root=self.root, **kw)  # noqa: E731
+        self.hub.issue["author_association"] = "NONE"
+        self.assertEqual(outcome.next_ones(self.t, self.out, self.root, lambda n: take(away=True)), [])
+        with self.assertRaisesRegex(tr.Refused, "cannot write to the code"):
+            take(away=True)
+        self.assertNotIn(tr.DOING, [x["name"] for x in self.hub.issue["labels"]])
+        with mock.patch.object(guard, "approved", return_value=True):   # a person let this text in
+            take(away=True)
+
+    def test_a_word_from_outside_is_enough_to_wait(self):
+        for who, login, stops in (("NONE", "eve", True), ("OWNER", "me", False), ("NONE", "github-actions[bot]", False), ("NONE", "other[bot]", True)):
+            self.hub.comments.append({"id": len(self.hub.comments), "body": "me too", "created_at": AT, "updated_at": AT, "author_association": who,
+                                      "user": {"type": "User", "login": login}})
+            self.assertEqual(guard.outsiders(self.t, 1), [login] if stops else [], login)
+            self.hub.comments.pop()
+
+    def test_what_is_about_data_access_or_payments_is_seen(self):
+        see = lambda name, *lines: sorted(outcome.touches([{"filename": name, "patch": "@@ -1 +1 @@\n" + "\n".join(lines)}]))  # noqa: E731
+        for name, line, what in (("lib/a.ts", "-    .where(eq(rows.userId, id))", "access"), ("lib/a.ts", "+  const x = getDb()", "data"), ("lib/a.ts", " function totalOf(x) {", "payments"),
+                                 ("lib/orders.ts", "+  return rows[0]", "payments"), ("app/(auth)/page.tsx", "+  <p>", "access"), ("lib/a.ts", "+ sconto * 2", "payments"),
+                                 ("e2e/helpers.ts", "+ setCookie()", "access"), ("lib/a.py", "+    if user.is_admin:", "access"), ("lib/a.ts", "+ isPaid = true", "payments")):
+            self.assertIn(what, see(name, line), line)
+        for name, line in (("components/grid.tsx", '+    <div className="grid grid-cols-1">'), ("components/a.tsx", '+  <ul role="list">'), ("lib/a.ts", " // the total of the order"),
+                           ("messages/it.json", '+  "pay": "Paga"'), ("app/globals.css", "+  /* an address */"), ("cart.test.ts", "+ expect(total)"), ("lib/dates.ts", "+  return day.padStart(2)")):
+            self.assertEqual(see(name, line), [], line)
 
     def taken(self):
         got = outcome.next_ones(self.t, self.out, self.root, lambda n: fix.claim(self.t, n, root=self.root))

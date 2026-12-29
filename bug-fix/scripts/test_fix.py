@@ -398,8 +398,39 @@ class Gate(unittest.TestCase):
     def test_the_exit_code_is_0_only_for_merge(self):
         for draft, code in ((False, 0), (True, 3)):
             self.hub.pr["draft"] = draft
-            with mock.patch.object(tr, "Tracker", return_value=self.t), mock.patch("sys.stdout", io.StringIO()):
-                self.assertEqual(fix.main(["gate", "9", "--repo", "o/r"]), code)
+            with mock.patch.object(tr.Tracker.__init__, "__defaults__", (None, self.hub)), mock.patch("sys.stdout", io.StringIO()):
+                self.assertEqual(fix.main(["gate", "9", "--repo", "o/r", "--user-here"]), code)
+
+    def test_with_the_user_away_only_what_is_small_and_harmless_goes_on(self):
+        self.hub.issue.update(author_association="OWNER", user={"type": "User", "login": "me"})
+        away = lambda: fix.gate(self.t, 9, away=True)  # noqa: E731
+        self.hub.files = [self.hub.f("components/menu.tsx", 5, 2, patch="+ <nav>"), self.hub.f("menu.test.ts", 12, 0)]
+        self.assertEqual(away()[0], "merge", away()[1])
+        for change, why in ((self.hub.f("components/menu.tsx", 30, 11, patch="+ <nav>"), "41 lines of logic"), (self.hub.f("lib/cart.ts", 1, 1), "payments"),
+                            (self.hub.f("lib/a.ts", 1, 1, patch="-  if (order.userId !== me) return null"), "access"), (self.hub.f("lib/a.ts", 1, 1, patch="+ db.select()"), "data")):
+            self.hub.files[0] = change
+            got, reasons = away()
+            self.assertEqual(got, "user", why)
+            self.assertIn(why, "\n".join(reasons))
+            with self.assertRaises(tr.Refused):
+                fix.merge(self.t, 9, away=True)
+            self.assertEqual(self.gate_here(), "merge")   # with the user there the second agent is enough
+        self.hub.files[0] = self.hub.f("components/menu.tsx", 5, 2, patch="+ <nav>")
+        self.hub.issue["author_association"] = "NONE"
+        self.assertIn("cannot write to the code", "\n".join(away()[1]))
+
+    def gate_here(self):
+        return fix.gate(self.t, 9)[0]
+
+    def test_who_does_not_say_that_the_user_is_there_counts_as_away(self):
+        self.hub.issue.update(author_association="OWNER", user={"type": "User", "login": "me"})   # the change is in lib/cart.ts
+        for more, code in (([], 3), (["--user-here"], 0)):
+            with mock.patch.object(tr.Tracker.__init__, "__defaults__", (None, self.hub)), mock.patch("sys.stdout", io.StringIO()):
+                self.assertEqual(fix.main(["gate", "9", "--repo", "o/r", *more]), code)
+        with mock.patch.object(tr.Tracker.__init__, "__defaults__", (None, self.hub)), mock.patch("sys.stderr", io.StringIO()) as said:
+            self.assertEqual(fix.main(["merge", "9", "--repo", "o/r"]), 2)
+        self.assertIn("with the user away", said.getvalue())
+        self.assertNotIn("PUT", [w[0] for w in self.hub.writes])
 
     def test_a_push_after_the_proof_or_the_review_voids_them(self):
         self.hub.pr["head"]["sha"] = "new"

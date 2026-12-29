@@ -81,7 +81,7 @@ other question asked once (`bug-triage/references/unattended.md`).
    agent may read again: `review.md` §A second reading. When `ready` says `kind: security`, the diff also gets the light
    review of `app-security` (`--because "kind: security"`). Any other fix gets its quick read first. With a delicate name, and
    everywhere `.github/security-review.json` exists, `fix.py merge` refuses without its answer on the last commit.
-8. **Gate.** `fix.py gate P` answers with who acts next:
+8. **Gate.** `fix.py gate P` answers with who acts next (with `--user-here` only if they are; §With the user away):
 
    | | Then |
    |---|---|
@@ -165,9 +165,14 @@ Two honest attempts at the cause, then `fix.py drop N` with what you tried and w
 the lane for **one more agent**, which starts from those notes. If that one fails too, `drop --ask "<question>"` takes it
 to the user with the one question that would unblock it. Never merge a workaround as if it were the fix.
 
-## With nobody there
+## With the user away
 
-Only where the agent that fixes holds no token, which today is GitHub Actions: `fix.py next` writes a packet for each bug, the agent leaves a
+They asked for the fixes and left, or the run started by itself. **Without `--user-here`, `claim`, `gate` and `merge` take them for away**; say it only when
+the user is in this conversation now, answering. Away, you still fix and prove everything in the lane, and merge only what is small (40 lines of logic) and far from
+data, access and payments. The rest stays open, complete and green, and waits. A report that somebody from outside wrote on is not started.
+`references/unattended.md` §With the user away.
+
+**In a run that starts by itself** there is one place only: where the agent that fixes holds no token, which today is GitHub Actions. `fix.py next` writes a packet for each bug, the agent leaves a
 difference, `fix.py propose` opens the pull request or takes it to the user. **It never merges**: the proof, the second agent and the merge come in a session. Bounds for a night, rights and the summary: `references/unattended.md`.
 
 ## Contract

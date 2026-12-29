@@ -22,6 +22,9 @@ With nobody there, the agent that fixes has no token, and a script publishes wha
     fix.py next    --repo O/N --out DIR [--limit 3] [--urgent]   claims, and writes one packet for each bug: DIR/<n>.fix.md
     fix.py propose --repo O/N --out DIR --bug N --base B --branch R --from FOLDER    FOLDER/fix.patch and fix.json: a pull request, or the user. Never a merge
 
+The user counts as away unless you say `--user-here` (claim, gate, merge): then only small fixes far from data, access and payments are merged, and a
+report that somebody outside wrote on is not started. Say it only when they are in this conversation now (references/unattended.md, "With the user away").
+
     fix.py setup   --checks lint [--checks e2e …] --user-said "…" [--max-logic 120] [--delicate GLOB …] [--at-once 3]
 
 `setup` writes `.github/bug-fix.json`, the user's standing yes to merges without them. It is read from the base branch,
@@ -94,15 +97,19 @@ def moved(b: tr.Tracker, n, step: str) -> str:
 
 
 # --- the bug --------------------------------------------------------------------------------------------------
-def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), files: list = (), *, by: str | None = None) -> dict:
-    """`files`: the ones the fix will surely change, when they are known already: a clash is found before the bug is taken."""
+def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), files: list = (), *, by: str | None = None,
+          away: bool = False) -> dict:
+    """`files`: the ones the fix will surely change, when they are known already: a clash is found before the bug is taken. `away`: the user
+    is not there."""
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
         raise Refused(f"{tr.ref(n)} is not in the agents' lane: not triaged, waiting for a person, or already taken")
     if row["kind"] == "security" and row["where"] != "unreleased" and not tr.is_private(n) and tr.code_is_public(t):
         raise Refused(f"{tr.ref(n)} is a hole users have, and the code is public now: its branch would show it. Tell the user, and "
                       "move it first (bug-triage/references/security.md)")
-    guard.fresh(t, n)   # the text the triage read, not one written later
+    guard.fresh(t, n, away)   # the text the triage read, not one written later
+    if away:
+        guard.alone(t, n)
     made = turns.room(row, boards or [t], root, set(files))
     row["files"] = sorted({*(row.get("files") or []), *files})
     turns.take(t, n, row.get("files") or [], by)
@@ -386,9 +393,10 @@ def hit(path: str, globs) -> str | None:
     return next((g for g in globs if fnmatch.fnmatch(path.lower(), g.lower())), None)
 
 
-def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None) -> tuple[str, list]:
+def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False) -> tuple[str, list]:
     """('merge' | 'fix' | 'review' | 'user', reasons). `fix` and `review` are an agent's work, `user` is not.
-    `t` is GitHub, where the pull request is; `b` is where the bugs are, when that is somewhere else."""
+    `t` is GitHub, where the pull request is; `b` is where the bugs are, when that is somewhere else.
+    `away`: the user is not there, so only a small fix far from data, access and payments goes on."""
     b = b or t
     p = Pull(t, n, (b, private) if private else None)
     cfg = p.file(CONFIG) or {}
@@ -448,6 +456,16 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     top = cfg.get("max_logic_lines", 120)
     if logic > top:
         user.append(f"{logic} lines of logic, over the {top} this project lets an agent merge")
+    if away and not allowed:
+        if top >= logic > outcome.SMALL:
+            user.append(f"{logic} lines of logic: with the user away the limit is {outcome.SMALL}")
+        near = outcome.touches(changed)
+        for name in delicate:
+            near.setdefault("delicate files", []).append(name)
+        user += [f"with the user away it waits: it is about {what} ({', '.join(sorted(set(names))[:4])})" for what, names in near.items()]
+        for x in bugs[:1]:
+            if guard.outsiders(b, x) and not guard.approved(b, x, guard.digest(guard.written(b, x))):
+                user.append(f"with the user away it waits: {tr.ref(x)} holds text of somebody who cannot write to the code")
 
     proof, tested = p.mark("proof"), any(TEST.search(f["filename"]) and f["status"] != "removed" for f in changed)
     if (code or tested) and not proof:
@@ -539,9 +557,9 @@ def checks(t: tr.Tracker, sha: str) -> list:
         page += 1
 
 
-def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None) -> str:
+def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False) -> str:
     b = b or t
-    verdict, why = gate(t, n, b, private)
+    verdict, why = gate(t, n, b, private, away)
     if verdict != "merge":
         raise Refused(f"not mergeable by an agent ({verdict}): " + "; ".join(why))
     p = Pull(t, n, (b, private) if private else None)
@@ -579,6 +597,9 @@ def main(argv=None) -> int:
         c[name].add_argument("--repo", required=True)
         if name in ("gate", "merge"):
             c[name].add_argument("--private", type=tr.issue_id, metavar="sec:N", help="the security bug it fixes")
+    for name in ("claim", "gate", "merge"):
+        c[name].add_argument("--user-here", action="store_true", help="the user is in this conversation now. Without it they count as away: only small "
+                             "fixes far from data, access and payments go on")
     for name, who in (("claim", "who fixes it"), ("review", "who read it")):
         c[name].add_argument("--by", type=tr.by, metavar="LEVEL:AGENT/MODEL/EFFORT", help=f"{who}: {tr.BY_FORM}")
     c["publish"].add_argument("--user-said", required=True)
@@ -639,13 +660,17 @@ def main(argv=None) -> int:
         bugs = lambda: tr.holder(t.repo, meta, secret)  # noqa: E731  only the commands that read a bug need its credentials
         if tr.unattended():
             guard.safe_here(a.root)
-            if a.cmd in ("claim", "next") and os.environ.get("GITHUB_ACTIONS") != "true":
-                raise Refused("with nobody there a fix starts only on GitHub Actions, where the agent holds no token. A user who asked and left is "
-                              "not there: wait for them (bug-triage/references/untrusted-text.md, \"With sub-agents\")")
+            if getattr(a, "user_here", False):
+                raise Refused("--user-here in a run with nobody there (BUG_TRIAGE_UNATTENDED)")
+            if a.cmd == "next" and os.environ.get("GITHUB_ACTIONS") != "true":
+                raise Refused("`next` prepares fixes for agents that hold no token: that is GitHub Actions. Here, `claim`")
+        away = not getattr(a, "user_here", False)
+        if a.cmd == "claim" and away:
+            guard.safe_here(a.root)
         if a.cmd == "next":
             b = bugs()
             guard.no_strangers(b)
-            print(json.dumps(outcome.next_ones(b, a.out, a.root, lambda n: claim(b, n, boards_of(b, meta), a.root, by=a.by), a.limit, a.urgent)))
+            print(json.dumps(outcome.next_ones(b, a.out, a.root, lambda n: claim(b, n, boards_of(b, meta), a.root, by=a.by, away=True), a.limit, a.urgent)))
         elif a.cmd == "propose":
             kept = json.loads((a.out / f"{guard.name(a.bug)}.fix.kept.json").read_text("utf-8"))
             outcome.same(kept, a.bug, a.base, a.branch)
@@ -662,7 +687,7 @@ def main(argv=None) -> int:
                 print(drop(b, kept["n"], f"✗ {note}", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
         elif a.cmd == "claim":
             b = bugs()
-            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.files, by=a.by), ensure_ascii=False, indent=1))
+            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.files, by=a.by, away=away), ensure_ascii=False, indent=1))
         elif a.cmd == "turn":
             b = bugs()
             go, why = turns.turn(b, a.number, boards_of(b, meta), a.root, a.files)
@@ -724,11 +749,11 @@ def main(argv=None) -> int:
                 turns.closing(bugs(), n, done=a.verdict != "no" and bool(proof) and proof["sha"] == pull.sha)
             print(f"recorded on {pull.sha[:9]}" + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
         elif a.cmd == "gate":
-            verdict, why = gate(t, a.number, bugs(), secret)
+            verdict, why = gate(t, a.number, bugs(), secret, away)
             print(verdict + "\n" + "\n".join(f"- {x}" for x in why))
             return 0 if verdict == "merge" else 3
         elif a.cmd == "merge":
-            print(merge(t, a.number, bugs(), secret))
+            print(merge(t, a.number, bugs(), secret, away))
         else:
             print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method, a.at_once))
     except Refused as e:
