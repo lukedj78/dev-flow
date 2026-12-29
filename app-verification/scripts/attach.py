@@ -108,7 +108,7 @@ def store(root: Path, number: int, shots: list) -> tuple[str, list[str]]:
                 blob = git(root, "hash-object", "-w", "--no-filters", "--stdin", data=data)
                 git(root, "update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=env)
             commit = git(root, "commit-tree", git(root, "write-tree", env=env), *(["-p", parent] if parent else []),
-                         "-m", f"Screenshots for #{number}", env=env)
+                         "-m", f"Screenshots for {number}", env=env)
         try:
             git(root, "push", "--quiet", "origin", f"{commit}:refs/heads/{BRANCH}")
             return commit, paths

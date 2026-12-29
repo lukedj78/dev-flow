@@ -70,6 +70,8 @@ class Attach(unittest.TestCase):
         self.assertEqual(body.count(f"https://github.com/acme/shop/blob/{head}/7/"), 2)
         self.assertEqual(len([f for f in self.files() if f.startswith("7/")]), 2)
         self.assertIn("vercel.json", self.files())
+        # "#7" in the message would add a line to the issue's history for every picture
+        self.assertNotIn("#", sh("git", "-C", str(self.remote), "log", "-1", "--format=%B", at.BRANCH))
 
     def test_the_project_is_left_as_it_was(self) -> None:
         self.run_it(f"a={self.pic('a.png')}")
