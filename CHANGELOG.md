@@ -12,11 +12,13 @@ What a bump means here:
 ### Fixed — small holes left by the second trial round
 
 - **`fix.py pause --branch none`** was refused as soon as a fix had named the files it was going to change. It now looks at the checkout: refused
-  only when one of them did change.
-- **`fix.py claim --files`**: a clash with another fix on the same file shows before the bug is taken, not after.
+  only when that holds work, is not on a branch of its own, or the branch is on GitHub already.
+- **`fix.py claim --files`**: a clash with another fix on the same file shows before the bug is taken, not after. Only the one
+  that comes later waits.
 - **`fix.py prove --run` can be given twice**, for a unit test and one in the browser. Each must fail without the fix: joined in one command, the
   second never ran on the old code and nobody noticed.
-- The second agent can read the user's answer without the triage's idea of the cause, which is in the same comment (`review.md`).
+- The second agent can read the user's answer without the triage's idea of the cause, which is in the same comment (`fix.py
+  answer`): it reads our own record, so that a line written by a stranger is not taken for a rule.
 - `triage.py other --second-agrees` refuses to close a request for something new.
 
 ### Fixed — found by the evening of the second trial round

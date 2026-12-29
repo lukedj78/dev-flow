@@ -102,9 +102,8 @@ def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("
         raise Refused(f"{tr.ref(n)} is a hole users have, and the code is public now: its branch would show it. Tell the user, and "
                       "move it first (bug-triage/references/security.md)")
     guard.fresh(t, n)   # the text the triage read, not one written later
-    if files:
-        row["files"] = sorted({*(row.get("files") or []), *files})
-    made = turns.room(row, boards or [t], root)
+    made = turns.room(row, boards or [t], root, set(files))
+    row["files"] = sorted({*(row.get("files") or []), *files})
     turns.take(t, n, row.get("files") or [])
     t.add(n, [t.ensure(DOING, "1d76db")])
     t.drop(n, t.any_issue(n), [tr.PAUSED])
@@ -121,18 +120,33 @@ def boards_of(t: tr.Tracker, meta: dict) -> list:
     return [x for x in (t, other) if x]
 
 
-def written(root: Path, files: set) -> list:
-    """Which of `files` this checkout changed, committed or not. `turn --files` names them before anybody touches them."""
+def written(root: Path) -> str:
+    """What this checkout holds that a pause without a branch would lose sight of; empty when there is nothing. Any file counts, not only
+    the ones the fix named: the test is written before they are."""
     def ask(*args: str) -> str:
         r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
-        if r.returncode:
-            raise Refused(f"cannot tell whether something was written ({r.stderr.strip()[:200]}): run it from the checkout of the fix")
-        return r.stdout
-    flow = tr.flow_of(root)
-    base = f"origin/{flow['develop']}" if flow else "origin/HEAD"
-    top = ask("rev-parse", "--show-toplevel").strip()
-    got = ask("-C", top, "diff", "--no-renames", "--name-only", ask("merge-base", base, "HEAD").strip()).splitlines()   # with what is not committed
-    return sorted(files & {*got, *ask("-C", top, "ls-files", "--others", "--exclude-standard").splitlines()})
+        return r.stdout.strip() if not r.returncode else ""
+    branch, flow = ask("branch", "--show-current"), tr.flow_of(root) or {}
+    if not branch or branch in {"main", "master", *flow.values(), ask("rev-parse", "--abbrev-ref", "origin/HEAD").replace("origin/", "", 1)}:
+        return f"{root.resolve()} is on {branch or 'no branch'}, which is not the branch of a fix: run it from there, --root <the fix's checkout>"
+    if ask("rev-parse", "--verify", f"origin/{branch}"):
+        return f"{branch} is on GitHub already: name it"
+    if ask("status", "--porcelain") or ask("rev-list", "HEAD", "--not", "--remotes") or f" {branch}: " in ask("stash", "list"):
+        return f"{branch} holds work: commit, push and name it, or the work is lost"
+    return ""
+
+
+def answer(t: tr.Tracker, n) -> str:
+    """The user's rule for this bug, from our own record: not the cause the triage has in mind, not what a stranger wrote as if it were an answer."""
+    i, mine = t.any_issue(n), t.own_comment(n, kind="severity")
+    state = mine[1] if mine else {}
+    asked, said = state.get("decide"), state.get("answer")
+    got = [f"asked: {asked}"] if asked else []
+    if said:
+        got.append(f"the user said, and it is a rule: {said}")
+    elif asked:
+        got.append("no answer yet" if tr.CONFIRM in tr.names_of(i) else "the user took what was proposed, without words of their own")
+    return "\n".join(got) or "the user was not asked"
 
 
 def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
@@ -163,6 +177,8 @@ def prove(base: str, tests: list, run: str | list, shows: list, breaks: list = (
     `breaks` are patches, for a branch with no code to take out: each one breaks the behaviour, and the test must see it.
     `run` may be several commands (a unit test and one in the browser): each has to pass with the fix and fail without it."""
     runs = [run] if isinstance(run, str) else list(run)
+    if len(set(runs)) < len(runs):
+        raise Refused("the same --run twice")
     if git("status", "--porcelain", "--untracked-files=no").strip():
         raise Refused("commit first: the proof swaps files in place and puts back what is committed")
     if not any(x.strip() for x in shows) or not all(x.strip() for x in shows):
@@ -547,7 +563,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = {}
-    for name in ("claim", "turn", "pause", "drop", "review", "publish", "gate", "merge"):
+    for name in ("claim", "turn", "pause", "drop", "review", "publish", "gate", "merge", "answer"):
         c[name] = sub.add_parser(name)
         c[name].add_argument("number", type=int if name in ("gate", "merge") else tr.issue_id)
         c[name].add_argument("--repo", required=True)
@@ -638,8 +654,10 @@ def main(argv=None) -> int:
             return 0 if go else 3
         elif a.cmd == "pause":
             b = bugs()
-            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch, lambda files: written(a.root, files))
-            print(f"{tr.ref(a.number)} paused, back in the lane with its branch" + moved(b, a.number, "todo"))
+            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch, lambda: written(a.root))
+            print(f"{tr.ref(a.number)} paused, back in the lane with its {'notes' if a.branch == 'none' else 'branch'}" + moved(b, a.number, "todo"))
+        elif a.cmd == "answer":
+            print(answer(bugs(), a.number))
         elif a.cmd == "drop":
             print(drop(bugs(), a.number, tr.text_of(a.text_file), a.ask))
         elif a.cmd == "prove":

@@ -67,7 +67,7 @@ other question asked once (`bug-triage/references/unattended.md`).
    --pr P --repo O/N`. It puts the old code back under the new test, wants red **with those words**, restores, and records the
    failure on that commit. `--run` is the test alone, without types and build: they break first when a signature changes.
    Every file in `--tests` must be run by `--run`, otherwise its test proves nothing. A unit test and one in the browser: `--run` twice, and `--shows`
-   for each. Both must fail without the fix; joined with `&&`, the second would never run on the old code. A browser test that needs a build has the build inside
+   for each. Both must fail without the fix (with `--break`, on every break); joined with `&&`, the second would never run on the old code. A browser test that needs a build has the build inside
    `--run` (Next.js: `next build --experimental-build-mode compile` is the quick one; what a full build also prepares, an eve agent for
    example, is built once before), or the old code is never what the browser sees.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot

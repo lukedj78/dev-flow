@@ -82,15 +82,17 @@ def full(working: list, limit: int) -> bool:
     return len([w for w in busy if not w.closing]) >= limit or len(busy) >= 2 * limit
 
 
-def room(row: dict, boards: list, root: Path) -> str:
-    """Refused when the bug has to wait. When somebody has to make room for it, they are asked to."""
+def room(row: dict, boards: list, root: Path, files: set = frozenset()) -> str:
+    """`files`: the ones a new fix knows it will change. Refused when the bug has to wait. When somebody has to make room for it, they are asked to."""
     git_flow = tr.flow_of(root) is not None
     working, urgent = at_work(boards, git_flow), never_waits(row, git_flow)
-    if row.get("files") and not urgent:
+    kept = set(row.get("files") or [])   # a paused fix waits for whoever has its files now; a new one only for who comes first, as in `turn`
+    mine = (not urgent, True, not row.get("paused"), row["priority"], row["severity"], tr.age(row["number"]))
+    if (kept or files) and not urgent:
         for w in working:
             if w.closing:
                 continue
-            if both := w.files & set(row["files"]):
+            if both := w.files & (kept | files if w.place() < mine else kept):
                 raise tr.Refused(f"{tr.ref(w.n)} is changing {', '.join(sorted(both))}, and {tr.ref(row['number'])} needs it too: "
                                  "it waits, take the next one")
     busy = [w for w in working if not w.asked]
@@ -193,17 +195,16 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
     return True, "go on" + note
 
 
-def pause(t: tr.Tracker, n, text: str, branch: str, written=sorted) -> None:
-    """What the next agent needs: where the work is and where it stopped. `written`: of the files it named, those it did change."""
+def pause(t: tr.Tracker, n, text: str, branch: str, written=lambda: "") -> None:
+    """What the next agent needs: where the work is and where it stopped. `written`: what the checkout holds, asked once files were named."""
     i = t.issue(n)
     if tr.DOING not in tr.names_of(i):
         raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`")
     if branch == "none":   # nothing was written yet: the notes are all there is
-        files = Work(t, i).files
         if any(s.get("kind") == "paused" and s.get("branch") for _, s in t.own_comments(n)):
             raise tr.Refused("this fix has a branch already: name it, or the work is lost")
-        if files and (files := written(files)):
-            raise tr.Refused(f"this fix changed {', '.join(sorted(files))} already: name the branch, or the work is lost")
+        if Work(t, i).files and (why := written()):
+            raise tr.Refused(f"this fix named its files already, and {why}")
     elif not tr.is_private(n):   # the branch of a security fix stays on this machine
         from urllib.parse import quote
         try:
