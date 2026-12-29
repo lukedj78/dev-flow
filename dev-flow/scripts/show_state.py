@@ -393,16 +393,24 @@ def security_line(meta: dict, root: Path) -> str | None:
             "in a small pull request")
 
 
+FLOW_SCRIPT = Path(__file__).resolve().parents[2] / "scrum" / "scripts" / "flow.py"
+
+
 def board_line(meta: dict, root: Path) -> str | None:
-    """A project on a tracker whose AGENTS.md does not say who moves the issues: an agent without `scrum` leaves the board still."""
+    """A project on a tracker whose AGENTS.md lacks the rule on who moves the issues, or has an older one. The rule is
+    scrum's, the same for every project: this is how one that started before it gets it."""
     tracker = meta.get("tracker")
-    if not isinstance(tracker, dict) or not tracker.get("project"):
+    if not isinstance(tracker, dict) or not tracker.get("project") or not FLOW_SCRIPT.is_file():
         return None
-    path = root / "AGENTS.md"
-    if path.is_file() and "<!-- BEGIN:scrum-flow -->" in path.read_text(encoding="utf-8", errors="replace"):
+    import subprocess
+    try:
+        r = subprocess.run([sys.executable, str(FLOW_SCRIPT), str(root), "install", "--check"], capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
         return None
-    return ("Board: AGENTS.md does not say that whoever does the work moves its issue, so a feature in progress may not show it — "
-            "scrum/scripts/flow.py <root> install, in a small pull request")
+    if r.returncode != 1:
+        return None
+    return ("Board: this project's AGENTS.md lacks dev-flow's current rule on moving issues (in progress before the first change, for a "
+            "feature asked for in the chat too) — bring it in without asking: scrum/scripts/flow.py <root> install, in a small pull request")
 
 
 def levels_line(meta: dict) -> str | None:

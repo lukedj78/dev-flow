@@ -66,7 +66,10 @@ that differ with the tracker's tools, by the three rules above. The first time o
 `--apply` and read the list.
 
 `flow.py <root> install` writes the short version of these rules in the project's `AGENTS.md`, so that an agent working
-without this skill follows them too. Setup and Adopt run it; Sync runs it when the block is missing.
+without this skill follows them too. Setup and Adopt run it; Sync runs it when
+`install --check` exits 1, which means the block is missing or older. **The rule is written here and nowhere else**: a project only
+holds the copy, and one that started before a change gets it because `dev-flow/scripts/show_state.py` says so at the start of a session.
+Never edit the block by hand in a project.
 
 ## Blocked
 

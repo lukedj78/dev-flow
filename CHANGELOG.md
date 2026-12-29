@@ -21,8 +21,9 @@ What a bump means here:
   criteria, has a second agent read the change (two corrections at most), and leaves a finished pull request. It never merges. New screens are approved
   before the code. **Off until the user turns it on** (`.github/sprint-build.json`), one issue at a time by default, and nothing starts it at
   night. GitHub Issues only. Tried on made-up answers of GitHub; no issue was built with it yet.
-- **A feature shows that somebody is on it from the first change**, as a bug does, also when the user asked for it in the chat: the block that
-  `flow.py install` writes in `AGENTS.md` names the labels and says when, and `show_state.py` says when a project has no such block.
+- **A feature shows that somebody is on it from the first change**, as a bug does, also when the user asked for it in the chat. The rule is in
+  `scrum`, for every project: `flow.py install` writes it in `AGENTS.md`, `install --check` finds a missing or older copy, and `show_state.py`
+  has the agent bring it into a project that had already started.
 - `app-security` treats `.github/sprint-build.json` and `.github/door.json` as files that decide who checks a change.
 
 ### Added — screenshots on GitHub

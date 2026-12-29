@@ -557,17 +557,22 @@ class Security(unittest.TestCase):
 
 
 class Board(unittest.TestCase):
-    def test_a_project_whose_agents_are_not_told_to_move_the_issues(self) -> None:
+    def test_a_project_without_the_current_rule_on_moving_issues(self) -> None:
         on = {"tracker": {"provider": "github", "project": {"repo": "o/r"}}}
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
+            (root / ".workflow").mkdir()
+            (root / ".workflow/meta.json").write_text(json.dumps(on))
+            agents = root / "AGENTS.md"
             self.assertIsNone(ss.board_line({}, root))
             self.assertIsNone(ss.board_line({"tracker": {"provider": "github"}}, root))
             self.assertIn("flow.py <root> install", ss.board_line(on, root))
-            (root / "AGENTS.md").write_text("# Rules")
+            agents.write_text("# Rules\n\n<!-- BEGIN:scrum-flow -->\nan older rule\n<!-- END:scrum-flow -->\n")
             self.assertIn("flow.py <root> install", ss.board_line(on, root))
-            (root / "AGENTS.md").write_text("<!-- BEGIN:scrum-flow -->")
+            subprocess.run([sys.executable, str(ss.FLOW_SCRIPT), str(root), "install"], check=True, capture_output=True)
             self.assertIsNone(ss.board_line(on, root))
+            self.assertNotIn("an older rule", agents.read_text())
+            self.assertIn("# Rules", agents.read_text())
 
 
 class Bugs(unittest.TestCase):

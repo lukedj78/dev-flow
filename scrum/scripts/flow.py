@@ -324,6 +324,12 @@ How, and closing a sprint or the project: the `scrum` skill, `references/flow.md
 """
 
 
+def up_to_date(root: Path, provider: str) -> bool:
+    path = root / "AGENTS.md"
+    found = BLOCK.search(path.read_text(encoding="utf-8")) if path.exists() else None
+    return bool(found) and found.group(0).strip() == rules(provider).strip()
+
+
 def install(root: Path, provider: str) -> str:
     path = root / "AGENTS.md"
     old = path.read_text(encoding="utf-8") if path.exists() else ""
@@ -350,7 +356,8 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
     b = sub.add_parser("block")
     b.add_argument("number", type=int)
     b.add_argument("--waits-for", required=True, help="issues or pull requests (#15, #16), or words with a date YYYY-MM-DD")
-    sub.add_parser("install")
+    i = sub.add_parser("install")
+    i.add_argument("--check", action="store_true", help="write nothing: exit 1 when the rules are missing or older than these")
     a = ap.parse_args(argv)
     meta = meta_io.load_or_exit(a.root / ".workflow" / "meta.json")
     tracker = meta.get("tracker") or {}
@@ -359,6 +366,10 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
     if provider not in ("github", "linear", "jira"):
         print("no tracker chosen in meta.json#tracker.provider", file=sys.stderr)
         return 2
+    if a.op == "install" and a.check:
+        ok = up_to_date(a.root, provider)
+        print("AGENTS.md has these rules" if ok else "AGENTS.md: the rules for moving issues are missing or older")
+        return 0 if ok else 1
     if a.op == "install":
         print(install(a.root, provider))
         return 0
