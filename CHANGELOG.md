@@ -13,6 +13,10 @@ What a bump means here:
 
 - **Coming back to a tab is not judged with Playwright's browser** (`release-testing`, `app-verification`): it keeps every page visible, and the
   tester filed a stale header that nobody would ever see. It is tried again in a real window before it is filed.
+- **What worked once can be sent back later** (`rounds.py tried`): a failure on a newer build was refused, because the issue "was tried
+  already". A failure is now always taken, and the same outcome is refused only on the same commit.
+- **Two hidden bugs out of five were missed in the first round**, a payment above a certain amount and the language after signing out: the book
+  asked for neither. `cases.md` now does.
 - `app-verification` names three helpers the tester missed twice: writing to the test database, a 320-point phone, a sign-in that does not hang.
 
 ### Changed — `registry-intake` is split: rules in the main file, one document per surface

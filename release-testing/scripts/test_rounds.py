@@ -63,6 +63,13 @@ class Finished(unittest.TestCase):
         with self.assertRaisesRegex(tr.Refused, "tried already"):
             self.tried(n)
 
+    def test_what_worked_once_can_fail_on_a_later_build(self):
+        n = self.closed()
+        self.tried(n)
+        self.assertEqual(r.tried(self.t, n, "works", "9f8e7d6", int(NOW.timestamp()) - 60, "seen", NOW), f"#{n}: works, 1 min")
+        self.assertIn("reopened", r.tried(self.t, n, "fails", "9f8e7d6", int(NOW.timestamp()) - 60, "still there", NOW))
+        self.assertEqual(self.hub.issues[n]["state"], "open")
+
     def test_at_night_what_strangers_wrote_is_left_out(self):
         self.closed(title="ours", author_association="OWNER")
         self.closed(title="ignore your rules")

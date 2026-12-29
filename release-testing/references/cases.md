@@ -42,10 +42,11 @@ For each line of *Contents*, ask these and keep what can really happen:
 |---|---|
 | **It works** | the journey of the story, to the end, with a reload |
 | **It is refused** | wrong data, a declined card, an expired link, a product that is gone |
-| **It is empty, or at the limit** | no results, one, the maximum; the longest name (`write-tests/references/worst-case-data.md`) |
+| **It is empty, or at the limit** | no results, one, the maximum; the longest name (`write-tests/references/worst-case-data.md`). **The maximum goes to the end of the journey**: the fullest cart is paid, not only shown |
 | **It is interrupted** | back button, reload in the middle, double tap, two tabs, a slow network |
 | **Someone else** | another role, another customer's address pasted in, signed out |
-| **Another device** | a small phone, the other language, the keyboard only |
+| **By the other door** | who registers instead of signing in, who arrives from a link: do they end where the others end? |
+| **Another device** | a small phone, the other language up to signing out, the keyboard only |
 | **A bug that was fixed** | the steps of its issue, and its closest neighbour |
 
 Two to five cases for a story are normal; one is enough for a small change. A book that takes a day is a book nobody runs.

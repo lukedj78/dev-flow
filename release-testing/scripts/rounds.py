@@ -87,8 +87,10 @@ def tried(t, n, outcome: str, commit: str, started: int, text: str, now: datetim
         raise tr.Refused(f"{tr.ref(n)} is open: whoever has it is not done, or it went back already. Write what you saw as a comment")
     if not finished(t, i):
         raise tr.Refused(f"{tr.ref(n)} was not closed by finished work: there is nothing to try")
-    if tried_since_closed(t, i):
-        raise tr.Refused(f"{tr.ref(n)} was tried already, after it was closed")
+    if outcome != "fails" and tried_since_closed(t, i):   # a later build can break it again: a failure is never refused
+        before = last_seen(t, i)[1].get("commit") or ""
+        if before and (before.startswith(commit) or commit.startswith(before)):
+            raise tr.Refused(f"{tr.ref(n)} was tried already, on this same commit: nothing to add")
     trace = {"commit": commit, "minutes": minutes}
     if outcome != "fails":
         t.say(n, {**trace, "kind": "tried", "result": outcome}, text)
