@@ -48,7 +48,7 @@ import outcome  # noqa: E402
 import turns  # noqa: E402
 
 Refused = tr.Refused
-DOING, AGAIN = tr.DOING, "fix: second try"
+DOING, AGAIN = tr.DOING, tr.AGAIN
 SECURITY = "security-review"   # what `app-security` writes on the pull request, for the commit it reviewed or judged not to need it
 CONFIG = ".github/bug-fix.json"
 MARK = re.compile(r"\A<!-- bug-fix (\{.*?\}) -->")
@@ -155,7 +155,7 @@ def answer(t: tr.Tracker, n) -> str:
         got.append(f"the user said, and it is a rule: {x['said']}" if x["said"] else "the user took what was proposed, without words of their own")
     if asked and (waits or not told):
         got += [f"asked: {asked}", "no answer yet" if waits else "the user took what was proposed, without words of their own"]
-    return "\n".join(got) or "the user was not asked"
+    return "\n".join(got) or f"no answer recorded on {tr.ref(n)}: if the user decided something elsewhere, write it with `confirm --user-said` first"
 
 
 def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:

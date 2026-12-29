@@ -20,7 +20,8 @@ app and its database when you run it.
 6. **The rules.** Does anyone pay, see, access, receive or keep something different after this, beyond the bug itself?
    Bringing the code back to a written rule (a document of the project, the user's answer on the issue) is not a change of rule.
    Choosing between two rules nobody wrote is. The expected results of the test book are written rules too. A line that is only in an open pull
-   request counts when the user's answer is on the issue; say that it must be merged first or together. **A rule the triage chose is not a written one**, whatever its comment says. Ask
+   request counts when the user's answer is on the issue; say that it must be merged first or together. A line this same pull request adds to the project's rules counts only for what the
+   user's answer on the issue says: the rest of it is a rule the author chose, so `rules`, quoting it. **A rule the triage chose is not a written one**, whatever its comment says. Ask
    what a document already fixes:
 
    | | |

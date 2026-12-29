@@ -409,8 +409,33 @@ class File(Base):
         self.hub.labels.append("invalid")
         for have in ("severity: S1", tr.CONFIRM, tr.ASIDE, tr.DOING):
             n = self.hub.add(labels=("bug", have))
-            with self.assertRaisesRegex(tr.Refused, "nobody judged"):
+            with self.assertRaisesRegex(tr.Refused, "nobody judged|waits for a person"):
                 tr.other(self.t, n, "invalid", "nothing here")
+            self.assertEqual(self.hub.issues[n]["state"], "open")
+
+    def test_a_judged_bug_with_no_defect_closes_with_two_agents_and_a_serious_one_with_the_user(self):
+        self.hub.labels.append("invalid")
+        n = self.hub.add(labels=("bug", "severity: S3", "priority: P2", tr.DOING, tr.PAUSED, tr.AGAIN))
+        self.assertIn("closed", tr.other(self.t, n, "invalid", "right on 1a2b3c4", judged=True))
+        self.assertEqual((self.hub.issues[n]["state_reason"], self.hub.names(n)), ("not_planned", {"bug", "invalid"}))
+        self.hub.issues[n].update(state="open", state_reason="reopened")
+        self.assertIn(n, self.queued()["new"])
+        for have in ({"severity: S1"}, {"severity: S2"}, {"severity: S4", "kind: security"}):
+            n = self.hub.add(labels=("bug", *have))
+            with self.assertRaisesRegex(tr.Refused, "only the user"):
+                tr.other(self.t, n, "invalid", "right", judged=True)
+            self.assertEqual(self.hub.issues[n]["state"], "open")
+            tr.other(self.t, n, "invalid", "right", judged=True, user_said="Yes, close it")
+            self.assertEqual(self.hub.issues[n]["state"], "closed")
+            self.assertIn("Yes, close it", self.hub.comments[n][-1]["body"])
+
+    def test_judged_does_not_open_the_other_doors(self):
+        self.hub.labels.append("invalid")
+        for have, why in ((("severity: S3", tr.CONFIRM), "waits for a person"), (("severity: S3", tr.ASIDE), "waits for a person"), ((), "never judged"),
+                          ((tr.DOING,), "being fixed")):
+            n = self.hub.add(labels=("bug", *have))
+            with self.assertRaisesRegex(tr.Refused, why):
+                tr.other(self.t, n, "invalid", "right", judged=True, user_said="yes")
             self.assertEqual(self.hub.issues[n]["state"], "open")
 
     def test_a_request_is_not_closed_as_nothing(self):
