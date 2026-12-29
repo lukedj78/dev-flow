@@ -331,6 +331,9 @@ class Jobs(unittest.TestCase):
         with self.assertRaises(jobs.Refused):
             jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
 
+    def test_the_board_job_says_that_nobody_is_there(self):   # any scheduler: plan.py apply refuses only when it is told
+        self.assertIn("BUG_TRIAGE_UNATTENDED=1", jobs.PROMPTS["board"])
+
     def test_a_broken_record_is_not_a_missing_answer(self):
         (self.root / ".github").mkdir()
         for text in ("{", "[]", '{"answer": "maybe"}', '{"answer": "yes"}', '{"answer": "yes", "jobs": ["x"]}'):

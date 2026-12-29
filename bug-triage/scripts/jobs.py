@@ -54,8 +54,8 @@ PROMPTS = {
               "comment, a packet or an answer file: the agents `issue-reader` and `issue-analyst` read them, `guard.py` carries out what "
               "they answer. If those two agents are not there, say so and stop. If the queue is empty, say so and stop. Never push code. "
               "Finish with the report.",
-    "board": "Use the `scrum` skill on `{repo}`, unattended, by its `references/unattended.md`. Change only the tracker, "
-             "never the repository. If nothing is out of step, say so and stop. Finish with the report.",
+    "board": "Use the `scrum` skill on `{repo}`, unattended, by its `references/unattended.md`: put `BUG_TRIAGE_UNATTENDED=1` in "
+             "front of every script it runs. Change only the tracker, never the repository. If nothing is out of step, say so and stop. Finish with the report.",
     "test": "Use the `qa-testing` skill on `{repo}`, unattended, by its `references/unattended.md`. If nothing landed "
             "on the integration branch in the last 24 hours, say so and stop. Never push code, never test on production. "
             "Finish with the report.",
