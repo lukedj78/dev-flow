@@ -15,6 +15,17 @@ What a bump means here:
   task, the sprint and the whole application. Same rules, same scripts, same `docs/test-book/`. `install.sh` moves an installed copy of the old
   name to the backup. A scheduled night job that names the old skill has to be written again (`bug-triage/scripts/jobs.py`).
 
+### Added — the sprint's issues, built one after the other
+
+- **`sprint-build`**, a new skill between `scrum` and the door: it takes the next planned issue, writes the plan, builds it with its tests, tries the
+  criteria, has a second agent read the change (two corrections at most), and leaves a finished pull request. It never merges. New screens are approved
+  before the code. **Off until the user turns it on** (`.github/sprint-build.json`), one issue at a time by default, and nothing starts it at
+  night. GitHub Issues only. Tried on made-up answers of GitHub; no issue was built with it yet.
+- **A feature shows that somebody is on it from the first change**, as a bug does, also when the user asked for it in the chat. The rule is in
+  `scrum`, for every project: `flow.py install` writes it in `AGENTS.md`, `install --check` finds a missing or older copy, and `show_state.py`
+  has the agent bring it into a project that had already started.
+- `app-security` treats `.github/sprint-build.json` and `.github/door.json` as files that decide who checks a change.
+
 ### Added — screenshots on GitHub
 
 - **A bug that can be seen, a changed screen and a new feature show their picture on the issue or the pull request** (`app-verification`

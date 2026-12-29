@@ -304,13 +304,17 @@ def close_sprint(board: Board, number: int, to: int | None) -> str:
 def rules(provider: str) -> str:
     name = {"github": "GitHub", "linear": "Linear", "jira": "Jira"}[provider]
     ref = "`Closes #<n>` in the description" if provider == "github" else "the issue's key in the branch name and in the title"
+    shown = {"in_progress": "", "in_review": ""}
+    if provider == "github":
+        shown = {k: f" (the label `{label}`)" for k, (label, _) in LABELS.items()}
     return f"""<!-- BEGIN:scrum-flow -->
 ## Issues on {name}: whoever does the work moves them
 
 The board says what is happening now. Move the issue in the same step as the work, without being asked:
 
-- **Before the first change**: In Progress. Already in progress by someone else: take another.
-- **Pull request opened**: In Review, with {ref}. A part of the work: `Refs` instead.
+- **Before the first change**, a new feature as much as a bug: In Progress{shown["in_progress"]}. It is the first step, not one to
+  catch up on with the pull request: the user looks there to see who is on what. Already in progress by someone else: take another.
+- **Pull request opened**: In Review{shown["in_review"]}, with {ref}. A part of the work: `Refs` instead.
 - **Merged** into the branch the work goes to: Done. Closing words alone do not always do it: check.
 - **Stopped or dropped**: back to Todo, with a comment that says what is left.
 - **Blocked**: the `blocked` label and a comment, `Waits for: <the issue, or the thing and by when>`.
@@ -318,6 +322,12 @@ The board says what is happening now. Move the issue in the same step as the wor
 How, and closing a sprint or the project: the `scrum` skill, `references/flow.md`.
 <!-- END:scrum-flow -->
 """
+
+
+def up_to_date(root: Path, provider: str) -> bool:
+    path = root / "AGENTS.md"
+    found = BLOCK.search(path.read_text(encoding="utf-8")) if path.exists() else None
+    return bool(found) and found.group(0).strip() == rules(provider).strip()
 
 
 def install(root: Path, provider: str) -> str:
@@ -346,7 +356,8 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
     b = sub.add_parser("block")
     b.add_argument("number", type=int)
     b.add_argument("--waits-for", required=True, help="issues or pull requests (#15, #16), or words with a date YYYY-MM-DD")
-    sub.add_parser("install")
+    i = sub.add_parser("install")
+    i.add_argument("--check", action="store_true", help="write nothing: exit 1 when the rules are missing or older than these")
     a = ap.parse_args(argv)
     meta = meta_io.load_or_exit(a.root / ".workflow" / "meta.json")
     tracker = meta.get("tracker") or {}
@@ -355,6 +366,10 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
     if provider not in ("github", "linear", "jira"):
         print("no tracker chosen in meta.json#tracker.provider", file=sys.stderr)
         return 2
+    if a.op == "install" and a.check:
+        ok = up_to_date(a.root, provider)
+        print("AGENTS.md has these rules" if ok else "AGENTS.md: the rules for moving issues are missing or older")
+        return 0 if ok else 1
     if a.op == "install":
         print(install(a.root, provider))
         return 0
