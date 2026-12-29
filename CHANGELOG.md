@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — found by the tester's second full round
+
+- **Coming back to a tab is not judged with Playwright's browser** (`release-testing`, `app-verification`): it keeps every page visible, and the
+  tester filed a stale header that nobody would ever see. It is tried again in a real window before it is filed.
+- `app-verification` names three helpers the tester missed twice: writing to the test database, a 320-point phone, a sign-in that does not hang.
+
 ### Changed — `registry-intake` is split: rules in the main file, one document per surface
 
 - `SKILL.md` goes from 917 lines to about 220. Skills, MCP servers, hooks, `sweep` and trust levels have a reference each;

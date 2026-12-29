@@ -28,6 +28,10 @@ recipes below are for when there is none.
   and `git checkout -- tsconfig.json` at Cleanup if it was (found on Archi Studio).
 - **Drive** with the built-in browser: read the accessibility tree, act on elements by role and accessible name,
   fill forms by label. Playwright, if the repo has it, with `getByRole` / `getByLabel`.
+- **Playwright keeps every page visible and focused**, even the tab behind: `visibilitychange` and `focus` never fire. What happens on coming
+  back to a tab needs a browser started without it, in a window. Say it in the manual's Gotchas when the app listens for that signal.
+- **What a tester needs besides the journeys**, asked for in two rounds on the same shop: a way to change the test database (a code
+  about to expire, an old date, thousands of rows), a 320-point phone, and a sign-in helper that does not wait for an offer shown only once.
 - **Prove** with the accessibility snapshot after the action, a screenshot, the network response of the mutation,
   and a read-only second view of the stored value (a reload, or a query on the verification database).
 - **Watch for**: auth cookies scoped to `localhost` vs `127.0.0.1`; `next dev` compiling a route on first visit
