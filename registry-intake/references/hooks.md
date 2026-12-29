@@ -114,7 +114,7 @@ quotes or backslashes inside the name, `--` separators, `&&` / `;` / `|` chains,
 It is a **tripwire for an honest agent's mistakes, not a barrier against an adversary**. It does not see:
 an install whose name or arguments come from a variable (`X=@ns/item; npx shadcn add $X`), the CLI run by
 path (`node node_modules/shadcn/dist/index.js add …`), a command written to a file and then executed,
-or anything piped into a shell (`echo "…" | bash`). After such an install, `check` sees only what
+or anything piped into a shell (`echo "…" | bash`) — partly closed since, see *Also in force* below. After such an install, `check` sees only what
 reaches `components.json`, the lock and `vendor/registry/` — an item added straight from a URL leaves
 nothing it can catch. The runtime's own permissions are the boundary; this is the reminder. **After every shell command, a PostToolUse hook (`hook-post`) checks the effect instead of the text:** the PreToolUse hook records `check`'s registry problems before the command, and `hook-post` reports with exit 2 the ones the command introduced — a registry added to `components.json` outside the allowlist, a snapshot edited after approval, a file in `vendor/registry/` outside the lock. A problem that was already there is not repeated. It still cannot see an install from a URL: those files and dependencies look like shadcn's own components, and only a network-level barrier stops them. (Measured
 2026-10-17: `npm exec shadcn -- add`, `shad""cn` and `sh -c` walked through before; they are now caught
@@ -140,7 +140,7 @@ and tested.)
   call does not go through.
 
 
-**Also in force**, each with its history in `hooks-history.md`:
+**Also in force**, most with their history in `hooks-history.md`:
 
 - **Writes are gated too** (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`). Denied: `registry-lock.json`, the vendored
   script, and the file where `hook-post` keeps its before-state. Asked: `.claude/settings.json`, and a shell command that
@@ -156,7 +156,8 @@ and tested.)
 - A project wired before the matcher covered writes needs `setup` once. Run it from the installed skill: from the vendored
   copy it cannot record the `meta.json` key, and says so.
 - **Tried again on 2026-12-28:** a namespace in a variable, the CLI run by path and an `echo … | bash` are now denied when
-  the install is spelled in the same command. A command written to a file and then run still passes.
+  the install is spelled in the same command. A script already on disk, or written with the Write tool, still passes
+  when it is run: the hook does not open it. So does a here-string (`bash <<< "…"`).
 - The user is asked on `allow`, `approve`, `skill-approve`, `mcp-approve` and `hook-approve`.
 
 ## Known failure: a session whose project dir is not the repo (streaming-hub, 2026-10-20)

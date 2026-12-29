@@ -25,7 +25,8 @@ commands on the host (`references/why.md`).
 
 **Every Bash, Write and Edit is suddenly refused?** Read the message. *"… is MISSING from a project that has
 registry-lock.json"* means something removed the gate: the user restores the script from git or runs `setup`; never switch
-the hook off. Without that message, the project may be wired from before 2026-10-20 and opened on the wrong folder:
+the hook off. Without that message, look at the path in Python's error: inside this repository, the script was removed, so
+restore it as above; outside it, the project may be wired from before 2026-10-20 and opened on the wrong folder:
 `references/hooks.md` §Known failure.
 
 ## The four barriers
@@ -166,8 +167,8 @@ before the first one, and:
 
 An MCP server is a running process whose tools the agent may call. **Every one needs a human, findings or not**:
 `mcp-review` never exits `0`. **The agent never registers one**, not by command, not by editing `.mcp.json` or
-`.cursor/mcp.json`, not through a package's `init` (`npx e2e init` writes both). The hook refuses only `claude mcp add` and
-`add-json`; `check` reports the rest. The user registers it, and `mcp-approve` pins that registration, by file **and** name. Codes M1–M6 and the rest: `references/mcp-servers.md`.
+`.cursor/mcp.json`, not through a package's `init` (`npx e2e init` writes both). The hook refuses only the
+`claude mcp add…` commands; `check` reports the rest. The user registers it, and `mcp-approve` pins that registration, by file **and** name. Codes M1–M6 and the rest: `references/mcp-servers.md`.
 
 ## Hooks — the surface that runs without the agent choosing to
 
