@@ -90,7 +90,7 @@ class Hub:
         n = int(m.group(1))
         if m.group(2) is None:
             if method == "PATCH":
-                self.issues[n] = {**self.issues[n], **body, "closed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                self.issues[n] = {**self.issues[n], **body, "closed_at": NOW}
             return self.issues[n]
         if m.group(2) == "comments":
             return self.comments[n] if method == "GET" else self.comment(n, body["body"])
@@ -401,7 +401,7 @@ class File(Base):
         tr.file(self.t, "The other typo is back", "b", "typo-2")
         self.assertIn("closed", tr.other(self.t, 2, "invalid", "the word is right in both versions"))
         self.assertEqual((self.hub.issues[2]["state"], self.hub.issues[2]["state_reason"]), ("closed", "not_planned"))
-        self.assertIn("two agents agree", tr.report(self.t, 24))
+        self.assertIn("two agents agree", tr.report(self.t, now=tr.when(NOW)))
         self.hub.issues[2].update(state="open", state_reason="reopened")   # the reporter says we were wrong
         self.assertIn(2, self.queued()["new"])
 
