@@ -23,6 +23,7 @@ What a bump means here:
 - **Three levels of work instead of model names.** The skills say `light`, `standard` or `deep` (`dev-flow/references/levels.md`); each project says once which model and effort serve each, for every coding agent it uses, and who gives the second opinions (`dev-flow/scripts/levels.py`, `meta.json#stack_config.work_levels`). With no answer nothing changes and nothing is blocked. The reference says how Claude Code, Codex, Copilot, Cursor, Gemini and OpenCode are told, and what happens where one cannot be.
   - Every outcome of `bug-triage`, `bug-fix`, `release-testing` and the light security review takes `--by level:agent/model/effort`; `triage.py compare` puts triages, second opinions, fixes and readings side by side.
   - `jobs.py show` prints the level of each automatic job, with the model and effort chosen for it.
+- **`git-flow` says when the git hook is off.** The `pre-push` hook has to be turned on in every copy of a project, and nothing told anyone when it was not: it was off in the copy of the first real project. `gitflow.py session`, a `SessionStart` hook that `setup` adds, tells the user and the agent with the line that turns it on. It names the hooks that line would switch off, follows husky and worktrees, and changes nothing. Version 4 of the installed copy: older projects are offered the update.
 
 ### Changed — the two reminder issues close by themselves
 
