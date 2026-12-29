@@ -115,6 +115,11 @@ area at a time, with a purpose ("lose the cart", "pay twice"), and skip what thi
 - the smallest phone, the other language, slow network, larger text;
 - the console and the network while you do it.
 
+**What depends on coming back to a tab** (a stale header, a session closed elsewhere, a code that expired meanwhile) cannot be judged with
+Playwright's own browser: it tells every page that it is visible and in front, so the app never gets the signal it waits for. Before filing, do it
+in a window started without Playwright (on a server, a virtual screen such as Xvfb), clicking the tabs for real. In a trial, a bug
+found the first way did not exist the second way, eight times out of eight.
+
 ```bash
 book.py explored 1.2.0 --areas "cart and back button, checkout on a small phone" --issue 52 --issue 53
 ```

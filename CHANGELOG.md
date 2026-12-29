@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — found by the tester's second full round
+
+- **Coming back to a tab is not judged with Playwright's browser** (`release-testing`, `app-verification`): it keeps every page visible, and the
+  tester filed a stale header that nobody would ever see. It is tried again in a real window before it is filed.
+- **What worked once can be sent back later** (`rounds.py tried`): a failure on a newer build was refused, because the issue "was tried
+  already". A failure is now always taken, and the same outcome is refused only on the same commit.
+- **Two hidden bugs out of five were missed in the first round**, a payment above a certain amount and the language after signing out: the book
+  asked for neither. `cases.md` now does.
+- `app-verification` names three helpers the tester missed twice: writing to the test database, a 320-point phone, a sign-in that does not hang.
+
 ### Added
 - **Three levels of work instead of model names.** The skills say `light`, `standard` or `deep` (`dev-flow/references/levels.md`); each project says once which model and effort serve each, for every coding agent it uses, and who gives the second opinions (`dev-flow/scripts/levels.py`, `meta.json#stack_config.work_levels`). With no answer nothing changes and nothing is blocked. The reference says how Claude Code, Codex, Copilot, Cursor, Gemini and OpenCode are told, and what happens where one cannot be.
   - Every outcome of `bug-triage`, `bug-fix`, `release-testing` and the light security review takes `--by level:agent/model/effort`; `triage.py compare` puts triages, second opinions, fixes and readings side by side.
