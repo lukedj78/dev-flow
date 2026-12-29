@@ -94,7 +94,7 @@ def moved(b: tr.Tracker, n, step: str) -> str:
 
 
 # --- the bug --------------------------------------------------------------------------------------------------
-def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), files: list = ()) -> dict:
+def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("."), files: list = (), *, by: str | None = None) -> dict:
     """`files`: the ones the fix will surely change, when they are known already: a clash is found before the bug is taken."""
     row = next((x for x in tr.ready(t) if x["number"] == n), None)
     if not row:
@@ -105,7 +105,7 @@ def claim(t: tr.Tracker, n: int, boards: list | None = None, root: Path = Path("
     guard.fresh(t, n)   # the text the triage read, not one written later
     made = turns.room(row, boards or [t], root, set(files))
     row["files"] = sorted({*(row.get("files") or []), *files})
-    turns.take(t, n, row.get("files") or [])
+    turns.take(t, n, row.get("files") or [], by)
     t.add(n, [t.ensure(DOING, "1d76db")])
     t.drop(n, t.any_issue(n), [tr.PAUSED])
     note = "; ".join(x for x in (made, moved(t, n, "in_progress")[2:]) if x)
@@ -578,6 +578,8 @@ def main(argv=None) -> int:
         c[name].add_argument("--repo", required=True)
         if name in ("gate", "merge"):
             c[name].add_argument("--private", type=tr.issue_id, metavar="sec:N", help="the security bug it fixes")
+    for name, who in (("claim", "who fixes it"), ("review", "who read it")):
+        c[name].add_argument("--by", type=tr.by, metavar="LEVEL:AGENT/MODEL/EFFORT", help=f"{who}: {tr.BY_FORM}")
     c["publish"].add_argument("--user-said", required=True)
     c["turn"].add_argument("--files", nargs="+", default=[])
     c["claim"].add_argument("--files", nargs="+", default=[], help="the ones it will surely change, when they are known: refused if another fix is on them")
@@ -591,6 +593,7 @@ def main(argv=None) -> int:
     s = c["next"] = sub.add_parser("next")
     s.add_argument("--limit", type=int, default=turns.AT_ONCE)
     s.add_argument("--urgent", action="store_true", help="only P0 and P1")
+    s.add_argument("--by", type=tr.by, metavar="LEVEL:AGENT/MODEL/EFFORT", help="who will fix them: " + tr.BY_FORM)
     s = c["propose"] = sub.add_parser("propose")
     s.add_argument("--bug", required=True, help="the name `next` gave it")
     s.add_argument("--base", required=True, help="what `next` printed, not what the packets say")
@@ -638,7 +641,7 @@ def main(argv=None) -> int:
         if a.cmd == "next":
             b = bugs()
             guard.no_strangers(b)
-            print(json.dumps(outcome.next_ones(b, a.out, a.root, lambda n: claim(b, n, boards_of(b, meta), a.root), a.limit, a.urgent)))
+            print(json.dumps(outcome.next_ones(b, a.out, a.root, lambda n: claim(b, n, boards_of(b, meta), a.root, by=a.by), a.limit, a.urgent)))
         elif a.cmd == "propose":
             kept = json.loads((a.out / f"{guard.name(a.bug)}.fix.kept.json").read_text("utf-8"))
             outcome.same(kept, a.bug, a.base, a.branch)
@@ -655,7 +658,7 @@ def main(argv=None) -> int:
                 print(drop(b, kept["n"], f"✗ {note}", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
         elif a.cmd == "claim":
             b = bugs()
-            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.files), ensure_ascii=False, indent=1))
+            print(json.dumps(claim(b, a.number, boards_of(b, meta), a.root, a.files, by=a.by), ensure_ascii=False, indent=1))
         elif a.cmd == "turn":
             b = bugs()
             go, why = turns.turn(b, a.number, boards_of(b, meta), a.root, a.files)
@@ -698,7 +701,8 @@ def main(argv=None) -> int:
         elif a.cmd == "review" and secret:
             b, sha = bugs(), git("-C", str(a.root), "rev-parse", "HEAD").strip()
             read_at(a.sha, sha)
-            note(b, secret, {"kind": "review", "sha": sha, "verdict": a.verdict}, f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
+            note(b, secret, *tr.signed({"kind": "review", "sha": sha, "verdict": a.verdict},
+                                       f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}", by=a.by))
             if a.verdict == "no":
                 turns.closing(b, secret, done=False)
             else:
@@ -709,8 +713,8 @@ def main(argv=None) -> int:
         elif a.cmd == "review":
             pull = Pull(t, a.number)
             read_at(a.sha, pull.sha)
-            pull.say({"kind": "review", "sha": pull.sha, "verdict": a.verdict},
-                     f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}")
+            pull.say(*tr.signed({"kind": "review", "sha": pull.sha, "verdict": a.verdict},
+                                f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}", by=a.by))
             proof = pull.mark("proof")
             for n in pull.bugs(bugs()):   # refused, it is work again; a second reading of the same proved commit can take that back
                 turns.closing(bugs(), n, done=a.verdict != "no" and bool(proof) and proof["sha"] == pull.sha)

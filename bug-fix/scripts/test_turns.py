@@ -48,8 +48,13 @@ class Turns:
                  second=severity if severity in tr.SERIOUS else None)
         return n
 
-    def claim(self, n):
-        return fix.claim(self.t, n, [self.t], self.root)
+    def claim(self, n, by=None):
+        return fix.claim(self.t, n, [self.t], self.root, by=by)
+
+    def test_who_fixes_it_is_on_the_claim(self):
+        n = self.bug("P2")
+        self.claim(n, "deep:codex/model-b/high")
+        self.assertEqual(self.t.own_comment(n, kind="claim")[1]["by"], "deep:codex/model-b/high")
 
     def turn(self, n, *files):
         return turns.turn(self.t, n, [self.t], self.root, list(files))

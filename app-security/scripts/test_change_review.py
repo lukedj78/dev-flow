@@ -458,6 +458,17 @@ class Review(Fixture):
         with self.answers(0):
             self.assertEqual(self.run_it("start", "--base", "main", "--out", str(self.root / "report"))[0], 2)
 
+    def test_the_model_the_project_uses_for_deep_work(self):
+        self.assertEqual(cr.served(self.root, "light", "low")[1:], ("<model>", "low"))
+        path = self.root / ".workflow" / "meta.json"
+        path.parent.mkdir(exist_ok=True)
+        deep = lambda m: {"deep": {"model": m, "effort": "high"}}  # noqa: E731
+        for got, want in (({"agents": {"claude": deep("a")}}, "a"), ({"agents": {"claude": deep("a"), "codex": deep("b")}}, "<model>"),
+                          ({"agents": {"claude": deep("a"), "codex": deep("b")}, "second_agent": "codex"}, "b"),
+                          ({"agents": {"claude": deep("inherit")}}, "<model>"), ("broken", "<model>")):
+            path.write_text(json.dumps({"stack_config": {"work_levels": got}}))
+            self.assertEqual(cr.served(self.root, "deep", "medium")[1], want)
+
     def test_finish_without_a_start(self):
         self.assertEqual(self.run_it("finish", "--out", str(self.out))[0], 2)
 

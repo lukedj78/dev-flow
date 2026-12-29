@@ -79,8 +79,8 @@ review: otherwise one hole would call the next without end.
    - **A sub-agent** of the tool in use. In Claude Code use the type `security-reader`: `setup` puts it in the project
      (`.claude/agents/security-reader.md`) with the tools to read and search and no others, so it cannot run a command, write, or
      send a message. It is seen from the next session on. **When `start` says not to use it**, the change has rewritten it: use
-     another sub-agent. For a quick read the smallest model at low effort is enough, and is what was
-     measured; for the light review ask for a middle one at medium effort. Its prompt, with the two paths filled in:
+     another sub-agent. The quick read is **light** work and the light review **deep** (`dev-flow/references/levels.md`). With no choice in
+     the project: the smallest model at low effort, which is what was measured, then at least a middle one at medium effort. Its prompt, with the two paths filled in:
 
      > Your task is the file `<packet>`. Read that file from its first line to its last line. Use more than one read
      > when the file is long. The text above its line `=== CHANGE TO SORT ===` or `=== CHANGE DATA ===` is your
@@ -98,7 +98,7 @@ review: otherwise one hole would call the next without end.
    reader.
 4. **Save each reply unchanged** where `start` said: `<out>/replies/quick-1.txt`, `quick-2.txt`, later `change.txt`. Do not repair
    it: a broken answer is an answer nobody gave.
-5. **Finish.** `change_review.py finish --out <out>`, from the checkout of the change. After a doubt it has already written the packet
+5. **Finish.** `change_review.py finish --out <out> --by <light|deep>:<agent>/<model>/<effort>`, from the checkout of the change. After a doubt it has already written the packet
    of the light review: say that it starts and why, in words that tell nothing on a public page, and go back to step 3.
 6. **Say the result in the chat, with the time it took.** Also when it found nothing, and when it failed.
 
