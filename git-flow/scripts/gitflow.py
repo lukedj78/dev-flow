@@ -62,7 +62,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 5
+VERSION = 6
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -328,15 +328,22 @@ def hook_off(root: Path) -> str | None:
     if runs(first) and real.is_file() and ours.search(real.read_text(encoding="utf-8", errors="replace")):
         return None
     say = "git-flow: the `pre-push` hook is off in this clone, so git does not stop a push to a long-lived branch from here. "
-    if (root / ".husky/pre-push").is_file():
+    husky = (root / ".husky/pre-push").is_file()
+    name = ".husky/pre-push" if husky else ".githooks/pre-push"
+    file = root / name
+    if not file.is_file():
+        return say + f"Its file, {name}, is missing: bring it back from git, or run git-flow's setup again."
+    if not ours.search(file.read_text(encoding="utf-8", errors="replace")):   # turning the folder on would not help
+        return say + f"{name} no longer has the line that starts it: bring it back from git, or run git-flow's setup again."
+    if husky:
         return say + "This project uses husky: installing its dependencies turns it on."
-    if not (root / ".githooks/pre-push").is_file():
-        return say + "Its file, .githooks/pre-push, is missing: bring it back from git, or run git-flow's setup again."
-    if not runs(root / ".githooks/pre-push"):
-        return say + "Its file cannot be run: chmod +x .githooks/pre-push, then git config core.hooksPath .githooks"
-    say += "To turn it on: git config core.hooksPath .githooks"
-    others = sorted(p.name for p in where.glob("*") if p.suffix != ".sample" and runs(p)) if where.resolve() != (root / ".githooks").resolve() else []
-    return say + (f". First look at the hooks that would stop running: {', '.join(others)}" if others else "")
+    steps = [] if runs(file) else [f"chmod +x {name}"]
+    others: list[str] = []
+    if where.resolve() != file.parent.resolve():
+        steps.append("git config core.hooksPath .githooks")
+        others = sorted(p.name for p in where.glob("*") if p.suffix != ".sample" and runs(p))
+    return say + "To turn it on: " + " && ".join(steps) + (
+        f". First look at the hooks that would stop running: {', '.join(others)}" if others else "")
 
 
 ENFORCEMENT = re.compile(r"(^|/)(\.github/(git-flow/|workflows/git-flow\.yml|CODEOWNERS)|CODEOWNERS$|"
