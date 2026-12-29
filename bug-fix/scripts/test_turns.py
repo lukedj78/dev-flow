@@ -261,7 +261,7 @@ class Turns:
         self.claim(n)
         self.turn(n, "lib/cart.ts")
         with self.assertRaisesRegex(tr.Refused, "holds work"):
-            turns.pause(self.t, n, "x", "none", lambda: "fix/1 holds work")
+            turns.pause(self.t, n, "x", "none", lambda named: "fix/1 holds work" if named else "")
         turns.pause(self.t, n, "only named, never touched", "none")
         self.claim(n)
         self.pause(n)

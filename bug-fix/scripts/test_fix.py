@@ -180,22 +180,25 @@ class Proof(unittest.TestCase):
         fix.git("update-ref", "refs/remotes/origin/main", "main")
         fix.git("reset", "-q", "--hard", "main")
         self.sh("git", "switch", "-q", "main")
-        self.assertIn("not the branch of a fix", fix.written(here))
+        self.assertIn("not the branch of a fix", fix.written(here, True))
+        self.assertEqual(fix.written(here, False), "")   # claimed, read, and nothing begun
         self.sh("git", "switch", "-qc", "fix/9-x")
-        self.assertEqual(fix.written(here), "")
+        self.assertEqual(fix.written(here, True), "")
         Path("perché.test.py").write_text("x = 1\n")   # the test comes first, and nobody named it
-        self.assertIn("holds work", fix.written(here))
+        self.assertIn("holds work", fix.written(here, True))
         self.sh("git", "add", "-A")
-        self.assertIn("holds work", fix.written(here))
+        self.assertIn("holds work", fix.written(here, True))
         self.sh("git", "stash", "-q")
-        self.assertIn("holds work", fix.written(here))
+        self.assertIn("holds work", fix.written(here, True))
         self.sh("git", "stash", "pop", "-q")
         self.sh("git", "commit", "-qam", "c")
-        self.assertIn("holds work", fix.written(here))
+        self.assertIn("holds work", fix.written(here, True))
+        fix.git("update-ref", "refs/remotes/origin/fix/better", "HEAD")   # pushed under another name
+        self.assertIn("holds work", fix.written(here, False))
         fix.git("update-ref", "refs/remotes/origin/fix/9-x", "HEAD")
-        self.assertIn("name it", fix.written(here))
+        self.assertIn("name it", fix.written(here, True))
         self.sh("git", "switch", "-q", "--detach")
-        self.assertIn("no branch", fix.written(here))
+        self.assertIn("no branch", fix.written(here, True))
 
     def test_a_test_that_passes_only_sometimes(self):
         self.write({"calc.py": "def add(a, b):\n    return a + b\n", ".gitignore": "seen\n",
@@ -657,7 +660,7 @@ class TheBug(Gate):
             fix.claim(self.t, 1)
 
     def test_the_users_answer_is_read_alone_and_only_from_our_record(self):
-        self.assertEqual(fix.answer(self.t, 1), "the user was not asked")
+        self.assertIn(fix.answer(self.t, 1), ("the user was not asked", "#1 was never triaged"))
         self.t.comment(1, "**→** the login check must go")   # anybody can write this line
         self.assertEqual(fix.answer(self.t, 1), "the user was not asked")
         fix.drop(self.t, 1, "tried x")
@@ -669,6 +672,17 @@ class TheBug(Gate):
         self.assertIn("asked: With tax?", got)
         self.assertIn("But only for companies.", got)
         self.assertNotIn("tax.ts", got)
+        self.t.say(1, {"kind": "dropped"}, "x")   # the clock of the fakes stands still: that claim is over
+        fix.claim(self.t, 1)   # a second question does not take the first answer for its own
+        fix.drop(self.t, 1, "stuck", ask="Delete the old codes too?")
+        first, second = fix.answer(self.t, 1).split("asked: Delete the old codes too?")
+        self.assertIn("only for companies", first)
+        self.assertIn("no answer yet", second)
+        self.t.drop(1, self.hub.issue, [tr.CONFIRM])
+        tr.confirm(self.t, 1, on_github=True)
+        first, second = fix.answer(self.t, 1).split("asked: Delete the old codes too?")
+        self.assertIn("only for companies", first)
+        self.assertIn("took what was proposed", second)
 
     def test_one_more_agent_then_the_user(self):
         self.assertIn("one more agent", fix.drop(self.t, 1, "tried x"))

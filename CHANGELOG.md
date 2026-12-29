@@ -18,7 +18,8 @@ What a bump means here:
 - **`fix.py prove --run` can be given twice**, for a unit test and one in the browser. Each must fail without the fix: joined in one command, the
   second never ran on the old code and nobody noticed.
 - The second agent can read the user's answer without the triage's idea of the cause, which is in the same comment (`fix.py
-  answer`): it reads our own record, so that a line written by a stranger is not taken for a rule.
+  answer`): it reads our own record, so that a line written by a stranger is not taken for a rule,
+  and every question is kept with its own answer.
 - `triage.py other --second-agrees` refuses to close a request for something new.
 
 ### Fixed — found by the evening of the second trial round

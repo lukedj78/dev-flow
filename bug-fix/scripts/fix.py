@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """fix.py — what a bug fix must show before an agent may merge it, held by code.
 
-    fix.py claim   N  --repo O/N                          take a bug from the agents' lane; prints its decision. Refused: no place
+    fix.py claim   N  --repo O/N [--files F [F …]]        take a bug from the agents' lane; prints its decision. Refused: no place, or F is taken
+    fix.py answer  N  --repo O/N                          what the user decided for this bug, and nothing of what the triage thinks
     fix.py turn    N  --repo O/N [--files F [F …]]        between two steps: go on, or exit 3 and why to stop. F: what the fix changes
     fix.py pause   N  --repo O/N --branch B --text-file F  make room: the branch stays, the bug goes back to the lane
     fix.py prove   --base origin/develop --tests T [T …] --run "pnpm vitest run T" --shows "<the wrong value>" [--pr P --repo O/N]
@@ -120,32 +121,40 @@ def boards_of(t: tr.Tracker, meta: dict) -> list:
     return [x for x in (t, other) if x]
 
 
-def written(root: Path) -> str:
+def written(root: Path, named: bool) -> str:
     """What this checkout holds that a pause without a branch would lose sight of; empty when there is nothing. Any file counts, not only
-    the ones the fix named: the test is written before they are."""
+    the ones the fix named: the test is written before they are. `named`: the fix did name some, so there may be work somewhere else."""
     def ask(*args: str) -> str:
         r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
         return r.stdout.strip() if not r.returncode else ""
     branch, flow = ask("branch", "--show-current"), tr.flow_of(root) or {}
-    if not branch or branch in {"main", "master", *flow.values(), ask("rev-parse", "--abbrev-ref", "origin/HEAD").replace("origin/", "", 1)}:
-        return f"{root.resolve()} is on {branch or 'no branch'}, which is not the branch of a fix: run it from there, --root <the fix's checkout>"
+    shared = {"main", "master", *flow.values(), ask("rev-parse", "--abbrev-ref", "origin/HEAD").replace("origin/", "", 1)}
+    if not branch or branch in shared:
+        return (f"{root.resolve()} is on {branch or 'no branch'}, which is not the branch of a fix: run it from there, --root <the fix's checkout>. "
+                "No branch yet: make it (`git switch -c fix/N-slug`), then pause") if named else ""
     if ask("rev-parse", "--verify", f"origin/{branch}"):
         return f"{branch} is on GitHub already: name it"
-    if ask("status", "--porcelain") or ask("rev-list", "HEAD", "--not", "--remotes") or f" {branch}: " in ask("stash", "list"):
-        return f"{branch} holds work: commit, push and name it, or the work is lost"
-    return ""
+    bases = [f"refs/remotes/origin/{x}" for x in sorted(shared) if x and ask("rev-parse", "--verify", f"refs/remotes/origin/{x}")]
+    found = ask("status", "--porcelain") or ask("log", "--oneline", "HEAD", "--not", *(bases or ["--remotes"]), "--remotes=origin/release/*") or "\n".join(
+        x for x in ask("stash", "list").splitlines() if f" {branch}: " in x)
+    return f"{branch} holds work ({'; '.join(found.splitlines()[:3])}): commit, push and name it, or the work is lost" if found else ""
 
 
 def answer(t: tr.Tracker, n) -> str:
-    """The user's rule for this bug, from our own record: not the cause the triage has in mind, not what a stranger wrote as if it were an answer."""
+    """The user's rules for this bug, from our own record: not the cause the triage has in mind, not what a stranger wrote as if it were an answer."""
     i, mine = t.any_issue(n), t.own_comment(n, kind="severity")
-    state = mine[1] if mine else {}
-    asked, said = state.get("decide"), state.get("answer")
-    got = [f"asked: {asked}"] if asked else []
-    if said:
-        got.append(f"the user said, and it is a rule: {said}")
-    elif asked:
-        got.append("no answer yet" if tr.CONFIRM in tr.names_of(i) else "the user took what was proposed, without words of their own")
+    if not mine:
+        return f"{tr.ref(n)} was never triaged"
+    state, waits = mine[1], tr.CONFIRM in tr.names_of(i)
+    asked, told = state.get("decide"), state.get("answers")
+    if told is None:   # written before each question was kept with its answer
+        told = [{"asked": None if waits else asked, "said": state["answer"]}] if state.get("answer") else []
+    got = []
+    for x in told:
+        got += [f"asked: {x['asked']}"] if x["asked"] else []
+        got.append(f"the user said, and it is a rule: {x['said']}" if x["said"] else "the user took what was proposed, without words of their own")
+    if asked and (waits or not told):
+        got += [f"asked: {asked}", "no answer yet" if waits else "the user took what was proposed, without words of their own"]
     return "\n".join(got) or "the user was not asked"
 
 
@@ -654,7 +663,7 @@ def main(argv=None) -> int:
             return 0 if go else 3
         elif a.cmd == "pause":
             b = bugs()
-            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch, lambda: written(a.root))
+            turns.pause(b, a.number, tr.text_of(a.text_file), a.branch, lambda named: written(a.root, named))
             print(f"{tr.ref(a.number)} paused, back in the lane with its {'notes' if a.branch == 'none' else 'branch'}" + moved(b, a.number, "todo"))
         elif a.cmd == "answer":
             print(answer(bugs(), a.number))

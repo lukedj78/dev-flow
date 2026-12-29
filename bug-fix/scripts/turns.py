@@ -195,16 +195,16 @@ def turn(t: tr.Tracker, n, boards: list, root: Path, files: list) -> tuple[bool,
     return True, "go on" + note
 
 
-def pause(t: tr.Tracker, n, text: str, branch: str, written=lambda: "") -> None:
-    """What the next agent needs: where the work is and where it stopped. `written`: what the checkout holds, asked once files were named."""
+def pause(t: tr.Tracker, n, text: str, branch: str, written=lambda named: "") -> None:
+    """What the next agent needs: where the work is and where it stopped. `written`: what the checkout holds."""
     i = t.issue(n)
     if tr.DOING not in tr.names_of(i):
         raise tr.Refused(f"{tr.ref(n)} is not `{tr.DOING}`")
     if branch == "none":   # nothing was written yet: the notes are all there is
         if any(s.get("kind") == "paused" and s.get("branch") for _, s in t.own_comments(n)):
             raise tr.Refused("this fix has a branch already: name it, or the work is lost")
-        if Work(t, i).files and (why := written()):
-            raise tr.Refused(f"this fix named its files already, and {why}")
+        if why := written(bool(Work(t, i).files)):
+            raise tr.Refused(why)
     elif not tr.is_private(n):   # the branch of a security fix stays on this machine
         from urllib.parse import quote
         try:
