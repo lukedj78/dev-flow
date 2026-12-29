@@ -785,7 +785,7 @@ def label(t: Tracker, n, kind: str | None, area: str | None, new_area: bool = Fa
     mine = t.own_comment(n, kind="severity")
     unreleased = bool(mine) and mine[1].get("where") == "unreleased"
     add, old = tags(t, i, kind, area, new_area, i["state"] == "open" and not unreleased)
-    if not mine and kind and kind != "security" and is_hole(i):
+    if not mine and kind and kind != "security" and is_hole(i) and i["state"] == "open" and not t.severity_of(i):
         raise Refused(f"{ref(n)} was reported as a security hole and nobody has judged it: `apply` first")
     if mine and kind and kind != "security" and is_hole(i) and not mine[1].get("hole"):   # taken off by one agent, it is still remembered
         t.say(n, {**mine[1], "hole": True}, mine[0]["body"].split("\n", 1)[1])
@@ -1017,12 +1017,14 @@ def is_hole(i: dict) -> bool:
     return any(tag(x) == ("kind", "security") or x == "security" for x in names_of(i))
 
 
-def users_word(t: Tracker, i: dict, have: str) -> str | None:
-    """Why a judged bug is not for agents to close as nothing. None: two of them may."""
+def users_word(t: Tracker, i: dict, have: str | None) -> str | None:
+    """Why a bug, or a report nobody has judged (no `have`), is not for agents to close as nothing. None: two of them may."""
     mine = t.own_comment(i["number"], kind="severity")
     state = mine[1] if mine else {}
     if isinstance(t, Vault) or PUBLISH in names_of(i) or is_hole(i) or state.get("hole"):
         return "a security report"
+    if not have:
+        return None
     if have in SERIOUS:
         return have
     return "a bug the user has decided on" if CONFIRM in names_of(i) or any(state.get(k) for k in ("decide", "answer", "answers")) else None
@@ -1046,10 +1048,10 @@ def other(t: Tracker, n: int, label: str, nothing: str | None = None, judged: bo
             raise Refused(f"{ref(n)} was judged or is being fixed: this way closes only a report nobody judged. A fix that found no defect: --judged")
         if judged and not have:
             raise Refused(f"{ref(n)} was never judged: without --judged")
-        why = None if user_said else users_word(t, i, have) if judged else (
-            "a security report" if isinstance(t, Vault) or PUBLISH in names_of(i) or is_hole(i) else None)
+        why = None if user_said else users_word(t, i, have)
         if why:
-            raise Refused(f"{ref(n)} is {why}: only the user closes it as nothing, with --user-said. Nobody there: `fix.py drop --ask`")
+            raise Refused(f"{ref(n)} is {why}: only the user closes it as nothing, with --user-said. Nobody there: "
+                          + ("`fix.py drop --ask`" if have else "leave it in the queue, or `apply --needs-person`"))
         mine = t.own_comment(n, kind="severity") if judged else None
         if mine and waits_for_release(mine[1], have):
             raise Refused(f"{ref(n)} is fixed and waits for its release: users still have it, and `tidy` or `shipped` closes it then")

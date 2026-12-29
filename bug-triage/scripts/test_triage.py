@@ -477,9 +477,15 @@ class File(Base):
         self.assertIn("light review", tr.apply(self.t, n, "S3", "code", place, "x", kind="function"))
         tr.other(self.t, n, "invalid", "right", judged=True, user_said="yes")
         self.hub.issues[n].update(state="open", state_reason="reopened")
+        with self.assertRaisesRegex(tr.Refused, "security report.*leave it in the queue"):
+            tr.other(self.t, n, "invalid", "right")
         tr.apply(self.t, n, "S3", "code", place, "x", kind="function")
         with self.assertRaisesRegex(tr.Refused, "security report"):
             tr.other(self.t, n, "invalid", "right", judged=True)
+
+    def test_the_kind_of_an_old_bug_without_our_record_can_still_change(self):
+        old = self.hub.add(labels=("bug", "severity: S3", "priority: P2", "kind: security"))
+        self.assertIn("data", tr.label(self.t, old, "data", None))
 
     def test_a_bug_users_still_have_is_not_nothing(self):
         self.hub.labels.append("invalid")
