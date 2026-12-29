@@ -43,6 +43,14 @@ class Backlog(unittest.TestCase):
         self.assertEqual((first["area"], first["risk"]), ("cart", "high"))
         self.assertEqual(hub.writes, [])
 
+    def test_a_strangers_title_is_not_printed(self) -> None:
+        hub = Hub()
+        for n, who, kind in ((1, "x", "OWNER"), (2, "z", "NONE"), (3, "reader", "MEMBER")):
+            hub.issue(n, "estimate: 13", updated_at=OLD, title=f"Words {n}", author_association=kind, user={"login": who})
+        got = backlog.review(Board("o/r", hub), "blocked", datetime(2026, 12, 28, tzinfo=timezone.utc), 90)
+        for part in ("backlog", "stale", "too_big"):
+            self.assertEqual({r["issue"]: r["title"] for r in got[part]}, {"#1": "Words 1", "#2": None, "#3": None}, part)
+
 
 if __name__ == "__main__":
     unittest.main()

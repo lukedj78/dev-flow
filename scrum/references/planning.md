@@ -13,6 +13,7 @@ unless they ask.
 
 1. `backlog.py <root>`, then `backlog.md`. **With the user there**, do it first. **Unattended**, change nothing: what you would change
    (a priority, a split, an old one to take out) is a line in the notes, each with your recommendation.
+   A `null` title is by somebody outside the project: unattended, do not open that issue, name its number.
 2. `plan.py <root> propose` prints it: what the current sprint leaves open, the serious bugs outside the count, then the backlog by
    priority with what each issue waits for in front, up to what the last three sprints finished on average. What stays out has its reason.
 3. **Read it as the user would.** Does it make one thing somebody can use? Is an issue left out only because it has no criteria or no estimate,
