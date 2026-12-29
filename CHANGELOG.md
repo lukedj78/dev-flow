@@ -17,14 +17,16 @@ What a bump means here:
 
 ### Added — the sprint's issues, built one after the other
 
-- **`sprint-build`**, a new skill between `scrum` and the door: it takes the next planned issue, writes the plan, builds it with its tests, tries the
+- **`feature-build`**, a new skill between `scrum` and the door: it takes the next planned issue, writes the plan, builds it with its tests, tries the
   criteria, has a second agent read the change (two corrections at most), and leaves a finished pull request. It never merges. New screens are approved
-  before the code. **Off until the user turns it on** (`.github/sprint-build.json`), one issue at a time by default, and nothing starts it at
+  before the code. **Off until the user turns it on** (`.github/feature-build.json`), one issue at a time by default, and nothing starts it at
   night. GitHub Issues only. Tried on made-up answers of GitHub; no issue was built with it yet.
+  For its first hour it was called `sprint-build`: that name said who plans the sprint, which is `scrum`. No project had its settings file;
+  `install.sh` moves an installed copy of the old name to the backup.
 - **A feature shows that somebody is on it from the first change**, as a bug does, also when the user asked for it in the chat. The rule is in
   `scrum`, for every project: `flow.py install` writes it in `AGENTS.md`, `install --check` finds a missing or older copy, and `show_state.py`
   has the agent bring it into a project that had already started.
-- `app-security` treats `.github/sprint-build.json` and `.github/door.json` as files that decide who checks a change.
+- `app-security` treats `.github/feature-build.json` and `.github/door.json` as files that decide who checks a change.
 
 ### Added — screenshots on GitHub
 

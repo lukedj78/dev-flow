@@ -34,7 +34,7 @@ key in the branch (`feature/LUC-12-login`) **and** in the title (`LUC-12 Login`)
 Several issues in one pull request: only as `git-flow` §Several people allows, each with its own `Closes`. A part of the work: `Refs #12`, `Part of LUC-12`. `Closes` works by itself only when the pull request targets the
 default branch, so after a merge look, and close it if it is still open.
 
-Bugs: `bug-fix` makes these moves for the bug it holds, and `sprint-build` for the issue it builds.
+Bugs: `bug-fix` makes these moves for the bug it holds, and `feature-build` for the issue it builds.
 
 ### Ready, and done
 

@@ -8,9 +8,9 @@
     build.py <root> ready 40                              is the pull request finished, and who merges it (reads only)
     build.py <root> stop 12 --waits-for "…" [--branch B]  it needs the user: blocked, with the question; the place is free
     build.py <root> drop 12 --text "…" [--branch B]       given back: another agent goes on from that branch
-    build.py <root> setup [--on] [--at-once 1] --user-said "…"    writes .github/sprint-build.json
+    build.py <root> setup [--on] [--at-once 1] --user-said "…"    writes .github/feature-build.json
 
-Off until the user says so: without `"mode": "on"` in `.github/sprint-build.json`, on the default branch, `claim` takes only an issue
+Off until the user says so: without `"mode": "on"` in `.github/feature-build.json`, on the default branch, `claim` takes only an issue
 the user asked for by number (`--user-asked "<their words>"`). It never merges: that is the door's, or the user's.
 
 Everything is on the issue and the pull request, as a comment, so it holds for any agent. A comment counts only when somebody who can
@@ -34,13 +34,13 @@ try:
     import meta_io
     from backlog import TOO_BIG, tag
 except ImportError as e:
-    sys.exit(f"sprint-build works on the board of the `scrum` skill, not installed next to this one ({e})")
+    sys.exit(f"feature-build works on the board of the `scrum` skill, not installed next to this one ({e})")
 
 Refused = flow.Refused
-CONFIG = ".github/sprint-build.json"
+CONFIG = ".github/feature-build.json"
 DOOR = ".github/door.json"
 AT_ONCE, ROUNDS = 1, 2   # one issue at a time; two corrections after the first reading
-MARK = re.compile(r"\A<!-- sprint-build (\{.*?\}) -->")
+MARK = re.compile(r"\A<!-- feature-build (\{.*?\}) -->")
 SECTION = r"^#+[ \t]*(?:%s)[^\n]*\n(.*?)(?=^#+[ \t]|\Z)"
 CRITERIA = re.compile(SECTION % "criteri di accettazione|acceptance criteria", re.I | re.M | re.S)
 ACCEPTANCE = re.compile(r"^\s*[-*]\s*(?:acceptance|accettazione):\s*\S", re.I | re.M)
@@ -106,7 +106,7 @@ def records(board: flow.Board, n: int) -> list[tuple[dict, dict]]:
 
 def say(board: flow.Board, n: int, state: dict, text: str) -> dict:
     data = json.dumps(state, sort_keys=True).replace(">", "\\u003e")   # a `-->` in it would end the comment
-    return board.call("POST", f"/issues/{n}/comments", {"body": f"<!-- sprint-build {data} -->\n{text}"})
+    return board.call("POST", f"/issues/{n}/comments", {"body": f"<!-- feature-build {data} -->\n{text}"})
 
 
 def held(board: flow.Board, issue: dict, said: list) -> dict | None:
@@ -235,7 +235,7 @@ def clash(files: set, working: list[dict], n: int) -> str | None:
 def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: str | None, asked: str | None, today: str) -> dict:
     cfg = config(board)
     if not cfg["on"] and not (asked or "").strip():
-        raise Refused(f"sprint-build is off here ({CONFIG}). It takes only an issue the user asks for: --user-asked \"<their words>\"")
+        raise Refused(f"feature-build is off here ({CONFIG}). It takes only an issue the user asks for: --user-asked \"<their words>\"")
     issue = board.call("GET", f"/issues/{n}")
     if issue.get("pull_request"):
         raise Refused(f"#{n} is a pull request, not an issue")
