@@ -174,6 +174,10 @@ review nobody started is noticed only when a file name gives it away.
   it, no quick read), or `off`. Change it when the user says so.
 - `also`: paths that go straight to the light review, as regular expressions. When a hole turns up in a file that the quick read
   passed over, propose adding it.
+- `copies`: archives that the repository keeps beside their sources, such as `[{"file": "dist/{name}.zip", "of": "{name}", "leave_out": ["tests"]}]`. `{name}` is one folder's name. `start` compares
+  each one that changed with that folder at the same commit, byte for byte, without running anything. Equal: it needs no reader, because its sources are read as
+  themselves. Any difference, also a file missing or something hidden in the archive: it is read like any other file, and the user decides. `leave_out` names what the project's own packaging
+  leaves out. For generated files that a rule cannot rebuild from the sources (a minified script) this is not the way.
 - `attack_on`: where the disposable copy for Strix lives (`test-environment.md`). The review does not read it.
 
 **In a project's CI, without an agent at hand**: Cloudflare's repository has an example workflow for its diff review. It

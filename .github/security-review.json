@@ -1,0 +1,7 @@
+{
+  "review": "delicate",
+  "also": [],
+  "copies": [
+    { "file": "dist/{name}.skill", "of": "{name}", "leave_out": ["evals", "__pycache__", ".pytest_cache", "node_modules", ".DS_Store", "*.pyc"] }
+  ]
+}

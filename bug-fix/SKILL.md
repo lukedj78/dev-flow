@@ -63,6 +63,10 @@ other question asked once (`bug-triage/references/unattended.md`).
    change>`: it says whether another fix is on them.
 5. **Fix** the cause, not the symptom, through the skill that owns the code (`forms`, `data-fetching`, `rn-*`, …).
    Nothing else in the diff: no clean-up, no dependency bump. Then run the project's own tests, lint and types.
+   **Try the neighbours now, before anybody reads it**: a case beside the one reported is what sends most fixes back. Go through these, and run each that applies, in the app when it
+   shows there: the same thing on **another item** and on two at once; **another person**, and nobody signed in; the action **refused, broken half way, repeated, undone**; what is **kept**
+   after a reload, in a second tab, after signing in again; the **opposite action** (delete for publish, cancel for save); the other language and the other ways of saying it, when words are
+   read. One that fails for the same cause is part of this fix, with its test. Write in the pull request, in one short list, **which ones you tried and what they did**, and which do not apply.
 6. **Prove.** Commit, push, open the pull request (**as a draft where the door is on**: `.github/door.json` says `"mode": "on"` and it goes to the
    integration branch; the door merges what is not a draft, read or not), then
    `fix.py prove --base origin/<base> --tests <file> --run "<command>" --shows "<what the test says when the bug is there>"

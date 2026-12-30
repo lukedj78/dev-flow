@@ -17,6 +17,8 @@ import sys
 import tempfile
 import time
 import unittest
+import warnings
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -369,6 +371,62 @@ class Quick(Fixture):
         with mock.patch.object(cr, "node", lambda *a: subprocess.CompletedProcess([], cr.NOTHING, "", "")):
             code, text = self.run_it("finish", "--out", str(self.out))
         self.assertEqual((code, "NOT judged" in text), (2, True), text)
+
+    COPIES = '{"copies": [{"file": "dist/{name}.skill", "of": "{name}", "leave_out": ["evals", "*.pyc"]}]}'
+
+    def pack(self, files: dict, prefix: bytes = b"", suffix: bytes = b"", twice: bool = False, comment: bytes = b"", link: bool = False) -> None:
+        got = io.BytesIO()
+        with zipfile.ZipFile(got, "w", zipfile.ZIP_DEFLATED) as z, warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            for name, text in [*files.items(), *(list(files.items())[:1] if twice else [])]:
+                info = zipfile.ZipInfo(name)
+                info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, (0o120777 if link else 0o100644) << 16
+                z.writestr(info, text)
+            z.comment = comment
+        (self.root / "dist").mkdir(exist_ok=True)
+        (self.root / "dist/tool.skill").write_bytes(prefix + got.getvalue() + suffix)
+
+    def test_an_archive_equal_to_its_sources_needs_no_reader_and_any_difference_does(self):
+        self.commit({cr.CONFIG: self.COPIES, "tool/SKILL.md": "old", "tool/scripts/x.py": "old"})
+        self.git("branch", "base")
+        self.commit({"tool/scripts/x.py": "new", "tool/evals/e.py": "left out", "other/a.py": "x"})
+        sources = {"SKILL.md": "old", "scripts/x.py": "new"}
+        for what, files, more, why in (("equal", sources, {}, ""),
+                                       ("other text", {**sources, "scripts/x.py": "bad"}, {}, "scripts/x.py is not the one in tool"),
+                                       ("one more", {**sources, "scripts/y.py": "bad"}, {}, "only in the archive"),
+                                       ("one less", {"SKILL.md": "old"}, {}, "only in tool"),
+                                       ("what is left out", {**sources, "evals/e.py": "left out"}, {}, "only in the archive"),
+                                       ("twice", sources, {"twice": True}, "twice"), ("before", sources, {"prefix": b"#!/bin/sh\n"}, "plain zip"),
+                                       ("after", sources, {"suffix": b"x"}, "not one of its files"), ("a note", sources, {"comment": b"x"}, "not one of its files"),
+                                       ("a link", sources, {"link": True}, "not a plain file")):
+            with self.subTest(what):
+                self.pack(files, **more)
+                self.git("add", "-A")
+                self.git("commit", "-q", "-m", what)
+                code, text = self.run_it("start", "--base", "base", "--out", str(self.out))
+                self.assertEqual(code, 0, text)
+                packet = (self.out / "packets/quick-1.md").read_text()
+                self.assertEqual("dist/tool.skill" in packet, bool(why), text)
+                self.assertIn(why or "hold exactly their sources", text)
+                self.assertIn("other/a.py", packet)
+        self.pack(sources)
+        self.commit({"other/a.py": "y"})
+        self.assertEqual(self.run_it("start", "--base", "base", "--out", str(self.out))[0], 0)   # a reader that speaks of the copy does not send it to the user
+        for name in cr.READERS:
+            (self.out / "replies" / f"{name}.txt").write_text(json.dumps({"end": self.end(), "answer": "doubt", "findings": [{"file": "dist/tool.skill", "why": "not shown"}]}))
+        with self.answers(0):
+            self.assertEqual(self.run_it("finish", "--out", str(self.out))[0], cr.GO_ON)
+            (self.out / "replies/change.txt").write_text("{}")
+            code, text = self.run_it("finish", "--out", str(self.out))
+        self.assertEqual(code, 0, text)
+
+    def test_only_the_branch_it_goes_into_says_what_is_a_copy(self):
+        self.pack({"x.py": "x"})
+        self.assertEqual(self.begin({cr.CONFIG: self.COPIES, "tool/x.py": "x"})[0], 0)
+        self.assertNotIn("hold exactly", self.run_it("start", "--base", "main", "--out", str(self.out))[1])
+        for bad in ('{"copies": {}}', '{"copies": [{"file": "dist/x.zip", "of": "x"}]}', '{"copies": [{"file": "dist/{name}.zip"}]}', '{"copies": [{"file": "{name}", "of": "/"}]}'):
+            self.commit({cr.CONFIG: bad})
+            self.assertRaises(cr.CannotRun, cr.config, self.root, "HEAD")
 
     def test_a_change_cannot_switch_off_its_own_review(self):
         self.assertEqual(self.begin({cr.CONFIG: '{"review": "off"}', "lib/x.ts": "x"})[0], 0)

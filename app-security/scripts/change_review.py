@@ -21,17 +21,23 @@ Stdlib only.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
+import io
 import json
 import os
 import re
 import secrets
 import shlex
+import stat
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zipfile
+import zlib
 from pathlib import Path
 
 PIN = "ff8913ca900023b4b50b7d0db54fb9c321d7d29f"
@@ -127,7 +133,7 @@ def config(root: Path, base: str) -> dict:
     got = subprocess.run(["git", "-C", str(root), "show", f"{base}:{CONFIG}"], capture_output=True, text=True)
     if got.returncode:
         git(root, "rev-parse", "--verify", f"{base}^{{commit}}")  # a wrong base is an error, a missing file is not
-        return {"review": "delicate", "also": []}
+        return {"review": "delicate", "also": [], "copies": []}
     try:
         c = json.loads(got.stdout)
         also = c.get("also", [])
@@ -135,9 +141,14 @@ def config(root: Path, base: str) -> dict:
             raise ValueError("`review` is delicate, all or off; `also` is a list of patterns")
         for x in also:
             re.compile(x)
+        copies = c.get("copies", [])
+        if not isinstance(copies, list) or not all(
+                isinstance(x, dict) and isinstance(x.get("file"), str) and x["file"].count("{name}") == 1 and isinstance(x.get("of"), str) and x["of"].strip("/")
+                and all(isinstance(y, str) for y in x.get("leave_out", [])) for x in copies):
+            raise ValueError('`copies` is a list of {"file": "dist/{name}.zip", "of": "{name}", "leave_out": ["tests"]}')
     except (ValueError, AttributeError, TypeError, re.error) as e:
         raise CannotRun(f"{CONFIG} on {base} is not valid: {e}") from e
-    return {"review": c.get("review", "delicate"), "also": also}
+    return {"review": c.get("review", "delicate"), "also": also, "copies": copies}
 
 
 def text_at(root: Path, head: str, file: str) -> str:
@@ -156,6 +167,59 @@ def matters(file: str) -> bool:
 def changed(root: Path, base: str, head: str, also: list[str] = ()) -> list[str]:
     """The files of the change that can alter what the program does, and those that the project listed."""
     return [f for f in touched(root, base, head) if matters(f) or any(re.search(p, f, re.I) for p in also)]
+
+
+def copy_of(cfg: dict, file: str) -> tuple[str, list[str]] | None:
+    """(the folder that this archive is a copy of, what the archive leaves out), when the project says that it is one."""
+    for x in cfg["copies"]:
+        before, after = x["file"].split("{name}")
+        if m := re.fullmatch(re.escape(before) + r"([\w-][\w.-]*)" + re.escape(after), file):
+            return x["of"].replace("{name}", m.group(1)).strip("/"), x.get("leave_out", [])
+    return None
+
+
+def differs(root: Path, head: str, file: str, of: str, leave_out: list[str]) -> str | None:
+    """Why this zip is not exactly the folder `of` as the same commit has it, or None when it is. Nothing is run or unpacked on disk. Strict on
+    purpose: whatever one program could read from the archive and another not see is a difference."""
+    def blob(oid: str) -> bytes:
+        return subprocess.run(["git", "-C", str(root), "cat-file", "blob", oid], capture_output=True, check=True).stdout
+
+    want = {}
+    try:
+        for row in git(root, "ls-tree", "-r", "-l", "-z", "--full-tree", head, "--", of).split("\0"):
+            if not row:
+                continue
+            (mode, kind, oid, size), path = row.split("\t", 1)[0].split(), row.split("\t", 1)[1]
+            inside = path.removeprefix(f"{of}/")
+            if any(fnmatch.fnmatchcase(part, x) for part in inside.split("/") for x in leave_out):
+                continue
+            if kind != "blob" or mode == "120000":
+                return f"{path} is a link or another repository"
+            want[inside] = (oid, int(size))
+        raw = blob(git(root, "rev-parse", "--verify", f"{head}:{file}").strip())
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            rows, at = z.infolist(), 0
+            names = [i.filename for i in rows]
+            if len(names) != len(set(names)):
+                return "it holds the same name twice"
+            if odd := sorted(set(names) ^ set(want)):
+                return f"{odd[0]} is only in {'the archive' if odd[0] in names else of}"
+            for i in rows:
+                # each entry begins where the one before ends: nothing hides between two of them, before the first or in their own notes
+                head_ = raw[i.header_offset:i.header_offset + 30]
+                if i.header_offset != at or len(head_) < 30 or i.flag_bits & ~0x800 or i.extra or i.comment or head_[28:30] != b"\0\0":
+                    return f"{i.filename} is not written as a plain zip writes it"
+                at += 30 + int.from_bytes(head_[26:28], "little") + i.compress_size
+                if stat.S_IFMT(i.external_attr >> 16) not in (0, stat.S_IFREG):
+                    return f"{i.filename} is not a plain file"
+                if i.file_size != want[i.filename][1] or z.read(i) != blob(want[i.filename][0]):
+                    return f"{i.filename} is not the one in {of}"
+            size, start_, note = struct.unpack("<IIH", raw[-10:])   # the last record of a zip without notes: the index, and nothing after it
+            if raw[-22:-18] != b"PK\5\6" or note or start_ != at or at + size + 22 != len(raw):
+                return "it holds something that is not one of its files"
+    except (CannotRun, subprocess.CalledProcessError, zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError, ValueError, struct.error, zlib.error) as e:
+        return f"it can't be compared: {e}"
+    return None if want else f"there is nothing in {of}"
 
 
 def direct(cfg: dict, files: list[str]) -> dict[str, list[str]]:
@@ -489,6 +553,16 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     cfg = config(root, base if night else chosen)
     every = [] if night or files else touched(root, base, head)
     code = [] if night or files else changed(root, base, head, cfg["also"])
+    same = []   # archives that only repeat, byte for byte, sources which are read as themselves
+    for f in list(code):
+        if (its := copy_of(cfg, f)) and f in git(root, "ls-tree", "--full-tree", "--name-only", "-z", head, "--", f).split("\0"):
+            if why := differs(root, head, f, *its):
+                print(f"{f} is not a copy of {its[0]}: {why}. It is read like any other file, and the review does not open it")
+            else:
+                same.append(f)
+                code.remove(f)
+    if same:
+        print(f"{len(same)} archive(s) hold exactly their sources, compared by a rule and not read: {', '.join(same[:5])}{' …' if len(same) > 5 else ''}")
     reasons = {} if night or files else direct(cfg, code)
     if because:
         reasons[because] = files or []
@@ -508,7 +582,7 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
         (out / x).unlink(missing_ok=True)
     skill()   # missing or changed: said now, not after the quick read
     state = {"kind": "night" if night else "files" if files else "change", "pr": pr, "base": git(root, "rev-parse", base).strip(),
-             "head": sha, "repo": repo, "why": reasons, "whole": bool(files), "started": time.time(), "stage": "review", "files": every, "code": code}
+             "head": sha, "repo": repo, "why": reasons, "whole": bool(files), "started": time.time(), "stage": "review", "files": every, "code": code, "same": same}
     if code:
         text, state["end"], state["rule"] = quick_packet(root, base, head, code)
         if text and not reasons:
@@ -655,7 +729,8 @@ def finish_quick(root: Path, out: Path, state: dict, by: str | None = None, took
         print(NOT_JUDGED, file=sys.stderr)
         return 2
     # A doubt about a file that the review does not open must not end in its "nothing found" on the others
-    state["unopened"] = sorted({*not_opened(out, named), *(unread(out, state, state["code"]) if vague else [])})
+    state["unopened"] = sorted({*not_opened(out, [f for f in named if f not in state.get("same", [])]),
+                                *(unread(out, state, state["code"]) if vague else [])})
     (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
     print("result: go on with the light security review, now")
     ask(root, out, state)
