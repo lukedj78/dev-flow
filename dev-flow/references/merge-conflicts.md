@@ -10,8 +10,8 @@ nothing, run the checks); the reference adds what a dev-flow project needs on to
 - **Derived files are regenerated, not merged**: `pnpm-lock.yaml`, `registry.json`, `registry-lock.json`
   and its snapshots (re-approve), `AGENTS.md` managed blocks, generated migrations, and in `~/my-skills`
   the vendored `contracts.md` copies and everything the repo's `regenerate.sh` builds.
-- **`meta.json` by field**: the further `phase` applied through `set-phase` so the gates run, `history`
-  unioned, `artifacts` re-checked with `check_drift.py`. A lint `--max-warnings` conflict takes the lower cap.
+- **`meta.json`: `python3 dev-flow/scripts/meta_merge.py <root>`**, never by hand and never one side whole. It joins
+  what is compatible and stops on what both sides decided differently: that is asked to the user. A lint `--max-warnings` conflict takes the lower cap.
 
 Moved out of `dev-flow/SKILL.md` on 2026-10-17 to cut the router's every-turn cost; SKILL.md keeps an
 index line pointing here. The text is unchanged.
@@ -80,7 +80,7 @@ A hand-merged generated file looks resolved and is wrong in a way no reviewer se
 |---|---|
 | `pnpm-lock.yaml` | resolve `package.json` first, then `pnpm install` (pnpm resolves lockfile conflicts itself). pnpm's own caveat: it builds from the most updated lockfile and cannot guarantee the right head — read the diff before staging |
 | `registry.json` (from DESIGN.md) | resolve `.workflow/DESIGN.md`, then `python3 design-md-to-app/scripts/build_registry.py <root>` |
-| `.workflow/meta.json` | by field, below — it is state, not text |
+| `.workflow/meta.json` | `python3 dev-flow/scripts/meta_merge.py <root>`, below — it is state, not text |
 | `registry-lock.json` + `vendor/registry/**` | union of `registries` (a registry in only one side stays, with its reason). An item approved on both sides with different `sha256` is **re-approved**: `registry_intake.py review` shows the upstream diff, then `approve`. Never edit a snapshot by hand — `check` refuses the hash |
 | `.claude/hooks/registry_intake.py`, `.claude/settings.json` hook entry | `registry_intake.py setup <root>` rewrites both |
 | `AGENTS.md` managed blocks (`<!-- BEGIN:design-system-lint -->`, `<!-- BEGIN:registry-intake -->`, `<!-- BEGIN:nextjs-agent-rules -->`) | keep the text outside the markers from both sides; for the block itself rerun its owner — `setup_design_lint.py`, `registry_intake.py setup`, `next dev` |
@@ -94,17 +94,33 @@ A hand-merged generated file looks resolved and is wrong in a way no reviewer se
 the repo's `regenerate.sh` (the pre-commit hook runs it). Counts in README and the skill map: take either
 side, then let the repo's `lint_skills.py` name the right number.
 
-### `meta.json`, field by field
+### `meta.json`: one command, field by field
 
-- `phase` — the **further** of the two in the `PHASES` order, and never by writing it: resolve the file
-  with the earlier phase, then `python3 dev-flow/scripts/update_meta.py <root> set-phase <further>`, so
-  the scaffold gates (design lint, registry intake) run on the merged tree.
-- `history` — union of both lists, ordered by `ran_at`; drop exact duplicates only.
-- `artifacts` — for each path, keep the entry whose `sha256` matches the file **after** the merge; then
-  `python3 dev-flow/scripts/check_drift.py <root>` and `update_meta.py record-artifact` for anything it
-  reports as self-drift that the merge legitimately changed.
-- `stack` — a disagreement here is a stack decision (two `db`, two `ui`) → §1, ask. A key present on one
-  side only is kept.
+Two branches that each recorded one step always conflict here, even when they agree on everything: every write changes
+`updated_at`, `meta_digest` and the end of `history`. Resolve the other files first, then:
+
+```bash
+git merge origin/<main or develop>                       # stops on .workflow/meta.json
+python3 dev-flow/scripts/meta_merge.py <root>            # joins it and stages it; the same in a rebase
+```
+
+It needs no setup in the clone. A git merge driver would, and GitHub never runs one: **a pull request that GitHub shows
+in conflict is updated from its branch** with these two commands, then pushed.
+
+What it does with each field, and what is left to you:
+
+- `history` — both, by date; an entry both sides have counts once.
+- `phase` — moved on one side: that one. Moved on both: the earlier one is written, and it prints the `set-phase` to run
+  after the merge, so the gates read the merged tree. One side went back: it stops.
+- `artifacts` — the entry whose `sha256` is that of the file after the merge. When neither is, it says so:
+  `update_meta.py record-artifact` once the file is right. Then `check_drift.py <root>`.
+- `stack`, `stack_config`, `tracker` and the rest — what one side changed is kept, key by key; a decision with its date
+  and the user's words is one piece, never two halves.
+- `security`, `debt_audit`, `verification`, `spec_review` — the later run, with the accepted risks and the review findings
+  of both. A finding of this branch whose number was taken gets a new one, and it says which.
+- **The same field changed to two values** — nothing is written and it exits 1, with both values. When it is a choice (two
+  `db`, two `ui`), show the user the two sides and ask (§1), then `--take <field>=ours|theirs`. Say in the merge commit
+  what was dropped.
 
 ## 4. The checks that prove it
 

@@ -16,6 +16,13 @@ What a bump means here:
   `plan.py stage-answer` has a yes. `next` says `stage_waits`, and `flow.py check` says it at once. Bugs are not held: they run beside the sprints.
 - **`--user-asked` goes past a stage only knowingly**: `claim` names the stage first, then takes the issue with `--past-stage <n>`, and writes it on the issue.
 
+### Fixed — parallel pull requests and `.workflow/meta.json`
+
+- **`dev-flow/scripts/meta_merge.py` resolves a conflict in `meta.json` with one command.** Two branches that each recorded a step always conflicted, and the JSON was joined by hand at every pull request. Now both histories stay whole,
+  what one side changed is kept, and the digest is written again. **A field changed to two values stops it**, with nothing written: the user picks, and `--take <field>=ours|theirs` records the side.
+- It needs no setup in the clone and does not change the contract: projects already started use it as they are. GitHub still shows the conflict until the branch is updated.
+- **A script that finds `meta.json` in conflict says to run it.** It used to suggest `git checkout`, which in a merge throws away what the other branch recorded.
+
 ### Added — a bug that can be seen is shown, before and after
 
 - **`triage.py file` wants a picture or the reason why there is none**: `--shot "as it is=a.png" --only-test-data`, or `--no-picture "<why>"`. The picture goes on the new issue by itself. With nobody
@@ -96,6 +103,7 @@ What a bump means here:
 - **It names the files dev-flow copied into the project that are not the same any more** (`gitflow.py`, the `registry-intake` hook, the write-time guard, the two lint scripts) and the workflows that download
   dev-flow at an older commit. Files generated for a project are not compared. It changes nothing: updating a project is still a pull request there.
 - **`install.sh` records the commit it installed** in `.dev-flow-version`. Skills installed before this have no record: the check says so until the next `./install.sh`.
+- A `door.yml` fixed at an older commit is named only when a file the door uses changed since, also one it loads through another, and the line says which. It was named at every merge into `main`, and each time the project needed a new security review and a new yes.
 - The command it gives names the skills folder that is behind: a computer can have two for one runtime (`~/.codex/skills` and `~/.codex/dev-flow-skills`), and only the default one was updated.
 - `scrum` and `feature-build` ask for it only through `dev-flow` for now: two open pull requests are changing them.
 
