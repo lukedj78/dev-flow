@@ -745,7 +745,8 @@ class Gate(unittest.TestCase):
         self.expect("merge")
         for state, verdict in (({"sha": "abc", "said": "fix", "back": ["abc"]}, "review"), ({"sha": "abc", "said": "stop", "back": ["abc", "old"]}, "review"),
                                ({"sha": "abc", "said": "fix", "back": [], "open": ["abc"]}, "review"), ({"sha": "abc", "said": "merge", "back": ["old"]}, "merge"),
-                               ({"sha": "abc", "said": "user", "back": []}, "merge"), ({"sha": "abc", "said": "fix", "back": []}, "merge")):
+                               ({"sha": "abc", "said": "user", "back": []}, "merge"),
+                               ({"sha": "abc", "said": "user", "back": [], "open": ["old"]}, "review"), ({"sha": "abc", "said": "fix", "back": []}, "merge")):
             with self.subTest(state=state):
                 self.hub.say(9, "door " + json.dumps(state))
                 self.assertEqual(fix.gate(self.t, 9)[0], verdict)
@@ -908,7 +909,7 @@ class Refused(unittest.TestCase):
     def test_an_ok_answers_the_door_that_sent_the_commit_back(self):
         door = {"body": '<!-- door {"sha": "abc1234", "said": "fix", "back": ["abc1234"]} -->\nwords are lost', "user": {"type": "Bot"}}
         for mode, verdict, more, want in (("watch", "ok", [], None), ("watch", "rules", [], None), ("watch", "no", [], False),
-                                          ("watch", "ok", ["--door", "it is only a guess"], True), ("on", "ok", [], False)):
+                                          ("watch", "ok", ["--door", "it is only a guess, says ada@corp.com"], True), ("on", "ok", [], False)):
             pull = mock.Mock(sha="abc1234", private=None, comments=[door], base="develop", **{"bugs.return_value": []})
             pull.file.side_effect = {fix.DOOR: {"mode": mode}, ".github/git-flow/config.json": {"develop": "develop"}}.get
             err = io.StringIO()
@@ -925,6 +926,7 @@ class Refused(unittest.TestCase):
                     state, text = pull.say.call_args.args
                     self.assertEqual(state.get("door", False), want)
                     self.assertEqual("only a guess" in text, want)
+                    self.assertNotIn("ada@", text)
 
 
 class Private(unittest.TestCase):

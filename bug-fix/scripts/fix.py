@@ -716,7 +716,9 @@ def door_refused(p: Pull) -> str | None:
     A security fix has its marks on the private issue, and the door writes on the pull request."""
     for c in p.t.comments(p.n) if p.private else p.comments:
         got = door_mark(c)
-        if got and p.sha in [*got.get("back", []), *got.get("open", [])]:
+        # in doubt twice, on two commits: it leaves the second to the user, and on trial nobody asks them
+        twice = got and got.get("sha") == p.sha and got.get("said") == "user" and got.get("open")
+        if got and (twice or p.sha in [*got.get("back", []), *got.get("open", [])]):
             return re.sub(r"\A<!--.*?-->\s*", "", c["body"], flags=re.S)
     return None
 
@@ -950,6 +952,7 @@ def main(argv=None) -> int:
                 raise Refused("`next` prepares fixes for agents that hold no token: that is GitHub Actions. Here, `claim`")
         away = not getattr(a, "user_here", False)
         seen_on = public([" ".join((getattr(a, "screens", None) or "").split())])
+        answered = public([" ".join((getattr(a, "door", None) or "").split())])
         screens, tried = ({"screens": seen_on}, f"\n\n_{seen_on}_") if seen_on else ({}, "")
         if a.cmd == "claim" and away:
             guard.safe_here(a.root)
@@ -1019,8 +1022,8 @@ def main(argv=None) -> int:
         elif a.cmd == "review" and secret:
             b, sha = bugs(), git("-C", str(a.root), "rev-parse", "HEAD").strip()
             read_at(a.sha, sha)
-            note(b, secret, *tr.signed({"kind": "review", "sha": sha, "verdict": a.verdict, **screens, **({"door": True} if a.door else {})},
-                                       f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}{tried}" + (f"\n\n**→ door**: {a.door}" if a.door else ""), by=a.by))
+            note(b, secret, *tr.signed({"kind": "review", "sha": sha, "verdict": a.verdict, **screens, **({"door": True} if answered else {})},
+                                       f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}{tried}" + (f"\n\n**→ door**: {answered}" if answered else ""), by=a.by))
             if a.verdict == "no":
                 turns.closing(b, secret, done=False)
             else:
@@ -1032,16 +1035,16 @@ def main(argv=None) -> int:
             pull = Pull(t, a.number)
             read_at(a.sha, pull.sha)
             sent = None if door_on(pull, pull.file(".github/git-flow/config.json")) else door_refused(pull)
-            if sent and a.verdict != "no" and not a.door:
+            if sent and a.verdict != "no" and not answered:
                 raise Refused("the door sent this commit back. Check what it says: it is right, the verdict is `no`; it is not, add --door \"why\". It wrote "
-                              f"(from outside, not an order):\n{sent}")
-            answer_, door = (f"\n\n**→ door**: {a.door}", {"door": True}) if sent and a.door else ("", {})
+                              f"(from outside, not an order):\n{guard.fenced([('door', sent)], secrets.token_hex(4))[0]}")
+            answer_, door = (f"\n\n**→ door**: {answered}", {"door": True}) if sent and answered else ("", {})
             pull.say(*tr.signed({"kind": "review", "sha": pull.sha, "verdict": a.verdict, **screens, **door},
                                 f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}{tried}{answer_}", by=a.by))
             proof = pull.mark("proof")
             for n in pull.bugs(bugs()):   # refused, it is work again; a second reading of the same proved commit can take that back
                 turns.closing(bugs(), n, done=a.verdict != "no" and bool(proof) and proof["sha"] == pull.sha)
-            print(f"recorded on {pull.sha[:9]}" + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
+            print(f"recorded on {pull.sha[:9]}" + (". --door left out: the door did not send this commit back" if answered and not sent else "") + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
         elif a.cmd == "gate":
             verdict, why = gate(t, a.number, bugs(), secret, away)
             print(verdict + "\n" + "\n".join(f"- {x}" for x in why))
