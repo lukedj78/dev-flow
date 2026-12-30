@@ -173,19 +173,15 @@
         "own-tests.md",
         "production-check.md",
         "rules.md",
-        "schedulers.md",
         "security.md",
         "two-versions.md",
-        "unattended.md",
         "untrusted-text.md"
       ],
       "scripts": [
         "guard.py",
-        "jobs.py",
         "live.py",
         "own_tests.py",
         "test_guard.py",
-        "test_jobs.py",
         "test_live.py",
         "test_own_tests.py",
         "test_trackers.py",
@@ -253,10 +249,12 @@
         "eu-data-sovereignty.md",
         "external-skills.md",
         "finishing-a-feature.md",
+        "jobs.md",
         "levels.md",
         "merge-conflicts.md",
         "policies.md",
         "resources.md",
+        "schedulers.md",
         "scripts.md",
         "stack-decisions.md",
         "stack-expo-rn.md",
@@ -280,6 +278,7 @@
         "init_workflow.py",
         "inventory.py",
         "inventory_gate.py",
+        "jobs.py",
         "levels.py",
         "meta_io.py",
         "phases.py",
@@ -300,6 +299,7 @@
         "test_git_flow_gate.py",
         "test_history.py",
         "test_inventory.py",
+        "test_jobs.py",
         "test_levels.py",
         "test_meta_digest.py",
         "test_meta_io.py",
@@ -318,7 +318,7 @@
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 347,
+      "skill_md_lines": 348,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -351,7 +351,9 @@
       ],
       "scripts": [
         "build.py",
-        "test_build.py"
+        "night.py",
+        "test_build.py",
+        "test_night.py"
       ],
       "skill_md_lines": 120,
       "bundle": "dist/feature-build.skill"
@@ -447,17 +449,20 @@
       "name": "project-infra-setup",
       "family": "core",
       "role": "operative",
-      "description": "Set up a project's third-party environments from the command line: the GitHub repo, the Vercel project (region, environment variables, Git link), marketplace connectors (Neon Postgres, Blob storage, Resend email), DNS records and domains, secrets handled without ever pasting them in chat, and the su...",
+      "description": "Set up a project's third-party environments from the command line: the GitHub repo, the Vercel project (region, environment variables, Git link), marketplace connectors (Neon Postgres, Blob storage, Resend email), DNS records and domains, the GitHub App with which the agents work at night, secrets h...",
       "skill_file": "project-infra-setup/SKILL.md",
       "references": [
+        "agents-app.md",
         "contracts.md",
         "provisioning.md"
       ],
       "scripts": [
+        "agents_app.py",
         "make_issues.py",
+        "test_agents_app.py",
         "test_project_infra_setup.py"
       ],
-      "skill_md_lines": 40,
+      "skill_md_lines": 41,
       "bundle": "dist/project-infra-setup.skill"
     },
     {

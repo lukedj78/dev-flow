@@ -3,7 +3,7 @@
 Recommended wherever there is an app to open, so that a bug is found on the integration branch and not at the release. A test
 agent tries the app at night and files what it finds, and the triage of the same night decides on it. It is the most expensive of the automatic jobs, because it starts the app and uses it.
 
-**One question for every automatic job, and it is `bug-triage`'s** (`bug-triage/references/unattended.md`): this run is the
+**One question for every automatic job, and it is `dev-flow`'s** (`dev-flow/references/jobs.md`): this run is the
 job `test` in it. Never ask separately. **It starts only with the user's yes in that project**; without it the tester
 works before each sprint closes, before each release, and when asked.
 

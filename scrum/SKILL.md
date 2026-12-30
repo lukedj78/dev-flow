@@ -130,7 +130,7 @@ setting would change for other people too (a Linear team with more members).
 - History `action: sync`.
 
 **Unattended, in the morning**: `references/unattended.md`. It is asked in the one question on automatic jobs
-(`bug-triage/references/unattended.md`), and no job exists without that yes in the project.
+(`dev-flow/references/jobs.md`), and no job exists without that yes in the project.
 
 ## Close (the project is over)
 

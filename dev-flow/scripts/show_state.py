@@ -425,30 +425,52 @@ def levels_line(meta: dict) -> str | None:
             "session's own — one question, dev-flow/references/levels.md §Ask once")
 
 
-JOBS_SCRIPT = Path(__file__).resolve().parents[2] / "bug-triage" / "scripts" / "jobs.py"
+TRIAGE_SCRIPT = Path(__file__).resolve().parents[2] / "bug-triage" / "scripts" / "triage.py"   # jobs.py reads the tracker with it
 GITFLOW_SCRIPT = Path(__file__).resolve().parents[2] / "git-flow" / "scripts" / "gitflow.py"
 
 
 def jobs_line(meta: dict, root: Path) -> str | None:
     """From `module_added` on, on any tracker: the automatic triage and fixes, until the user has answered and what they
-    wanted exists. bug-triage's own `jobs.todo` decides. Never a block."""
+    wanted exists. `jobs.todo` decides. Never a block."""
     phase = routing_phase(meta.get("phase"))
     if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("module_added") \
-            or not JOBS_SCRIPT.is_file():
+            or not TRIAGE_SCRIPT.is_file():
         return None
-    import importlib.util
-    sys.path.insert(0, str(JOBS_SCRIPT.parent))   # jobs.py imports its sibling triage.py
+    import jobs
     try:
-        spec = importlib.util.spec_from_file_location("jobs_for_show_state", JOBS_SCRIPT)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-    finally:
-        sys.path.remove(str(JOBS_SCRIPT.parent))
-    try:
-        left = mod.todo(root)
-    except mod.Refused as e:
+        left = jobs.todo(root)
+    except jobs.Refused as e:
         left = str(e)
-    return f"Bug jobs: {left}" if left else None
+    return f"Automatic jobs: {left}" if left else None
+
+
+APP_SCRIPT = Path(__file__).resolve().parents[2] / "project-infra-setup" / "scripts" / "agents_app.py"
+
+
+def night_line(meta: dict, root: Path) -> str | None:
+    """Once the repository is on GitHub: should the agents work at night too, and their App until it is connected. A project that has
+    code already is not asked here: the question comes when somebody speaks of the night. Never a block."""
+    phase, record = routing_phase(meta.get("phase")), root / ".github" / "agents-app.json"
+    if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("tasks_split") or not APP_SCRIPT.is_file():
+        return None
+    if not record.is_file():
+        tracker = meta.get("tracker") if isinstance(meta.get("tracker"), dict) else {}   # the features are built from GitHub's issues only
+        if tracker.get("provider", "github") != "github" or phases.PHASES.index(phase) >= phases.PHASES.index("page_generated"):
+            return None
+        try:
+            if "github.com" not in (root / ".git" / "config").read_text(encoding="utf-8"):
+                return None
+        except (OSError, ValueError):
+            return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("agents_app", APP_SCRIPT)
+    app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(app)
+    try:
+        left = app.todo(root)
+    except app.Refused as e:
+        left = str(e)
+    return f"Work at night: {left}" if left else None
 
 
 def settings_line(chosen: dict, root: Path) -> str | None:
@@ -872,6 +894,9 @@ def main() -> int:
         print(note)
         print()
     if (note := levels_line(meta)):
+        print(note)
+        print()
+    if (note := night_line(meta, root)):
         print(note)
         print()
     if (note := jobs_line(meta, root)):

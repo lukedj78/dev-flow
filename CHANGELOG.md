@@ -16,6 +16,29 @@ What a bump means here:
   are read in the archive's place, documents included. A change too large for the quick read (80 KB) still stops. dev-flow names its own `dist/*.skill`.
 - **`bug-fix`: who corrects tries the neighbouring cases before the second agent reads**, and lists them in the pull request. The second agent refuses a fix without the list, unless the change has no logic.
 
+### Added — bugs and planned features in the same night, on GitHub Actions
+
+- **`jobs.py` accepts the `build` job on GitHub Actions once the agents' App is connected**, next to the fixes. `feature-build/scripts/night.py` does it in five jobs: who builds and who reads hold no token, and the
+  App's key is only in the job that publishes, where no agent runs.
+- **What the difference holds decides how it is published**: ordinary work starts its checks by itself; a dependency, a migration, something sent outside is opened with nothing running until the user has read it;
+  the pipelines and the agents' instructions are not published at all. The fixes of the bugs keep waiting for a person, as before.
+- **One limit for the night, bugs included** (`night_total`, 5), one try a night on each issue, three nights at most. Two pull requests that change the same file say so.
+- Off everywhere: it needs the App, `feature-build` on, and a yes of its own, proposed after the first sprint with the user there. Tried on a made-up GitHub; no night has run yet.
+
+### Added — the agents' own identity on GitHub, asked when a project is created
+
+- **`project-infra-setup` asks once, right after the repository exists, whether the agents should work at night too**, and guides the user to their GitHub App: a new one for this project (two buttons,
+  GitHub's page is already filled in) or one they have, with a key of its own for this project. `show_state.py` keeps the step in sight until it is answered; nobody has to find a page.
+- **`agents_app.py`** takes the key from GitHub to the project's secrets in memory, where only jobs of the default branch can read it, and refuses an App that could change the protections. It starts nothing:
+  the jobs have a yes of their own. Tried on a made-up GitHub; no App was created with it yet.
+
+### Changed — the automatic jobs belong to `dev-flow`
+
+- **`jobs.py` and its two pages move from `bug-triage` to `dev-flow`** (`scripts/jobs.py`, `references/jobs.md`, `references/schedulers.md`): they were about bugs when they were born, and now they also
+  start the features, the tests, the security review and the board. What they do is unchanged.
+- **The record is `.github/jobs.json`.** A project with the old `.github/bug-jobs.json` is read as before, asked nothing, and gets the new name at its next answer.
+- `git-flow`'s door needs `dev-flow` installed next to it. A workflow already written names a commit of dev-flow, or takes its scripts from the skills that did not move: nothing to change there.
+
 ### Changed — a closed issue is one that was tried
 
 - **A merge no longer closes the issue** where the project has a tester (GitHub, a test book, `qa-testing` installed): it stays open with `status: in testing`, and its status

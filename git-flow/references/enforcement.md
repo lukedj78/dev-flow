@@ -92,7 +92,8 @@ another way. Where that matters, choose `user` and give the agents an identity w
   run it when access changes and before each release.
 - **An agent acting as the user is the user to GitHub.** With one shared account, either nobody can approve (an
   author cannot approve their own pull request) or approvals are 0 and the review is a promise. A machine user or a
-  GitHub App for the agents makes the user's approval mean something. This matters more than any hook.
+  GitHub App for the agents makes the user's approval mean something. This matters more than any hook. At night the planned
+  features are opened by that App (`project-infra-setup/references/agents-app.md`); in a session the agent is still the user.
 - **`--approvals 0`** also switches off code-owner review: a pull request that weakens the gate can then merge once
   its checks pass. Read those yourself.
 - **Private repository on a free plan**: no wall at all, see *Which plan*.
