@@ -15,6 +15,16 @@ What a bump means here:
   It also recognises the comments posted before this version, which carry no mark. A comment where a person changed a line is left alone and listed; `--adopt` takes the ones the user agrees to overwrite.
 - **`wireframes.py approve --amend --screens A2 --user-said "…"`** records a change approved later beside the first approval, in `meta.json#wireframes.amendments`. Running `approve` again used to replace the first words and date.
 
+### Added — a bug that can be seen is shown, before and after
+
+- **`triage.py file` wants a picture or the reason why there is none**: `--shot "as it is=a.png" --only-test-data`, or `--no-picture "<why>"`. The picture goes on the new issue by itself. With nobody
+  there nothing is refused.
+- **A bug of `kind: interface` is held at four points until it has one of the two**: `apply`, `check`, `fix.py gate` (on the pull request, also for a change of styles) and the tester's `rounds.py tried --works`.
+  A picture put there by hand counts; a bot's badge does not. Other kinds are not held, and a security hole is never asked for one. GitHub only.
+- **Bugs are never opened by hand**: found on a real project, where an issue written straight on GitHub skipped the origin, the picture and the triage. The note `app-verification` writes in `AGENTS.md` says it too.
+- What is seen may be no page: the image of a shared link, a PDF, an email.
+- **For a project that uses dev-flow**: open interface bugs with no picture now appear in `check`. Give each one a picture or `no-picture N --why "…"`. Run `verify_map.py scaffold` again to get the new line in `AGENTS.md`.
+
 ### Fixed — a choice of the user is asked, recorded with its question, and read back to them
 
 - **The answer to another question no longer counts as a choice.** On a real project "free" was recorded for Git with the answer to a card about GitHub and Vercel. `git_flow.py decide` and `protections`,
