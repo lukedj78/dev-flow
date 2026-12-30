@@ -219,7 +219,7 @@ def push(root: Path, repo: str, branch: str, token: str) -> None:
     """The token goes through the environment: a command line can be read by any program of the machine."""
     helper = '!f() { echo username=x-access-token; echo "password=$NIGHT_PUSH"; }; f'
     r = subprocess.run(["git", "-C", str(root), "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "-c", f"credential.helper={helper}",
-                        "push", "-q", f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}.git", f"HEAD:refs/heads/{branch}"],
+                        "push", "-q", f"https://github.com/{repo}.git", f"HEAD:refs/heads/{branch}"],
                        capture_output=True, text=True, env={**os.environ, "NIGHT_PUSH": token, "GIT_TERMINAL_PROMPT": "0"})
     if r.returncode:
         raise RuntimeError(f"git push: {r.stderr.strip()[:300]}")
