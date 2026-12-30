@@ -111,9 +111,10 @@ python3 <skills>/qa-testing/scripts/book.py new sprint-7      # also writes prod
    states. An expected result read in the code passes by definition. One that is written nowhere is a question for the
    user, now, while it is cheap.
 2. One line under *Contents* for each issue, and at least one case for each line.
-3. On an existing project fill the critical paths in `product.md` first; the rest grows, and is complete at the first
+3. **An app an agent can use** gets one more case in `product.md`: `references/agent-bridge.md`, which starts with how to tell.
+4. On an existing project fill the critical paths in `product.md` first; the rest grows, and is complete at the first
    release.
-4. Leave `Stage: draft`. Whoever develops reads it: it says what will be checked.
+5. Leave `Stage: draft`. Whoever develops reads it: it says what will be checked.
 
 A feature added later adds its line and its cases, in the same turn as its issues. Tell the user in two lines what the book
 covers and what it leaves out; do not wait for an approval.
@@ -193,6 +194,7 @@ Runs of its own accord, at night, need the user's yes in each project: `referenc
 ## Reference files
 
 - `references/cases.md`: writing a case, and which ones to write.
+- `references/agent-bridge.md`: the case of an agent that buys, only for a web app with UI SDK's bridge.
 - `references/tester.md`: the brief for the testing agent, for a book and for one finished issue.
 - `scripts/book.py`: the books, their cases and results. `scripts/rounds.py`: finished issues, and when everything is due.
 - `references/unattended.md`: the night run.

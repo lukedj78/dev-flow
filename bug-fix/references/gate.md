@@ -1,7 +1,7 @@
 # The gate
 
 `fix.py gate P` only reads. Every rule looks at the commit that would be merged; `merge` passes that commit to GitHub,
-which refuses if someone pushed meanwhile. It exits 0 only for `merge`, 3 for the others, and lists what
+which refuses if someone pushed meanwhile. It exits 0 only for `merge` and `door`, 3 for the others, and lists what
 comes after too: a missing review is named even while something is still to fix.
 
 | Check | Fails to |
@@ -17,6 +17,7 @@ comes after too: a missing review is named even while something is still to fix.
 | With `--private sec:N`: the user said publish; the public text does not say that it is a security fix. Bug, proof and review are read on the private issue | `user`; `fix` |
 | Exactly one `Closes #N` (or `Closes ABC-12`), a triaged bug not waiting for the user, read on its own tracker | `fix` or `user` |
 | Proof on this commit, when there is code or a test. A file that is only moved, or that is not text, is code too | `fix` |
+| Where the page was tried (`--screens`), when the change is in styles or in the classes of a page | `review` |
 | Second agent's verdict on this commit | `review`; `rules` → `user`; `no` → `fix` |
 | Every check finished and green; the `checks` you named must have run and passed | `fix` |
 | No conflict, not a draft | `fix` |
@@ -25,6 +26,25 @@ comes after too: a missing review is named even while something is still to fix.
 (an agent's prompt) looks like words to the gate: name it in `delicate`. A **delicate** name (auth, payment,
 migration, schema, webhook, dependencies…, plus the project's own `delicate` globs) does not stop the merge by itself:
 the second agent is told, and must say whether a rule changes.
+
+## Where the door is on
+
+`.github/door.json` with `"mode": "on"`, and a pull request to git-flow's integration branch: the door (`git-flow/references/door.md`) is the only one that merges
+there, for functions and bugs alike. `gate` then answers `door` instead of `merge`, and `fix.py merge` only takes the pull request out of draft.
+
+- **It stays a draft until it is proved, read and green**: the door takes whatever is not a draft as soon as its checks pass, and does not know that a second agent was
+  expected. Open to it with something missing, `gate` says to make it a draft again. A plan of GitHub without drafts cannot use the two together.
+- **Still asked here**: the second agent's `rules`, a bug that waits for the user's answer, a fork, text from outside on the issue with the user away, tests removed, shortened or
+  skipped, more logic than `max_logic_lines`, `"merges": "user"` in git-flow's `config.json`. The user's yes to a rule, the tests, the size or `merges` is recorded with
+  `fix.py merge P --user-here --user-said "<their words>"`, for that commit and for what was asked then: a question that comes up later is asked. A test that is removed or
+  shortened, and a fork, the door may ask about too.
+- **Asked by the door, not here**: what deletes data or changes the database, what is installed or run, agents' instructions, the files that judge, secrets written in the code, lines nobody can
+  read; and, unless `door.json` says `"high": "alone"`, whatever weighs `high`: a new address, a command, a secret that is read. With `"alone"` its deep readers' yes is enough for these.
+- **Asked by nobody any more: this is what turning the door on changes.** What weighs `medium` goes in on its readers' yes: a fix near data, access or payments, and with the user away
+  more than 40 lines. So do the project's papers (`PRD.md`, `DESIGN.md`, the pages of `verify-<app>`) unless a reader finds a new rule in them, a test that reaches outside or reads a
+  secret, and a picture. Tell the user this before they turn it on.
+- `user` because **the door asks**: its question is in its comment, and the user answers there. Do not push meanwhile: a new commit starts it again.
+- A release, a hotfix and a security fix do not pass there: everything above holds for them as it is. In `watch` nothing changes.
 
 ## What a change does
 

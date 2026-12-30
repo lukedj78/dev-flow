@@ -68,6 +68,7 @@ book.py result 1.2.0 pay-declined-card pass --observed "message shown, cart stil
   reading that passes, and never correct the book.
 - The app did not start, the database was down: that is the environment. Repair it and repeat the case. If the failure was
   already recorded, `--was-not-the-app "<what it was>"`.
+- **A case where an agent acts** is driven as `agent-bridge.md` says. Every other case is tried as a customer, never through the bridge.
 - One failure never stops the list.
 
 ## Filing what fails
@@ -99,7 +100,7 @@ The build has the fix: check that its merge is in the commit you test, or you wo
 or the steps of the issue when no case covers it. The pull request and its green tests prove nothing here.
 
 - **It works**: record the case, and look at its closest neighbour (the other quantity, the other language).
-- **It still fails**: file it again with the same key, `triage.py file --key test-book/<case id>`. It finds the closed issue and
+- **It still fails**: file it again with the same key, `triage.py file --key test-book/<case id> --from "test book, <case id>"`. It finds the closed issue and
   reopens it, with what you saw and the commit. An issue that someone else reported has another key: `triage.py reopen N
   --text-file …`. Then record the case as `fail` with that number.
 - Refused because a release came out since: it is a new issue that cites the old one.

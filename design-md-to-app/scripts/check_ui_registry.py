@@ -73,7 +73,8 @@ def check_items(base: str, names: list[str], version: str, get=fetch, shape: str
                                        "Paying is the user's choice. Its contents were not checked"))
                     continue
             # Measured 2026-12-02: 86 of the 1160 items ui-agent's registry.json lists answered 404 (shop-01 among them).
-            out.append(finding("U8", "stop", url, f"not served ({e}): the registry lists or requires an item it does not publish — rebuild and redeploy it, or pick another item"))
+            out.append(finding("U8", "stop", url, f"not served ({e}): it is listed or required, and this address does not give it. Some registries answer so for an item that is paid for or needs a key: "
+                                   "look at its page, or ask with the project's key. Neither: its owner has to publish it, or pick another item"))
             continue
         read += 1
         name = item.get("name", url)

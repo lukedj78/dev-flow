@@ -166,6 +166,18 @@ class Publication(unittest.TestCase):
         self.assertIn("what the triage wrote", text)
         self.assertLess(text.index("=== DATA"), text.index("**S3**"))
 
+    def test_where_the_door_is_on_it_is_a_draft_until_somebody_read_it(self):
+        fixed = {"cart.ts": "export const total = 2\n", "cart.test.ts": "expect(total).toBe(2)\n"}
+        for mode, draft in (("on", True), ("watch", None)):
+            with self.subTest(mode), mock.patch.object(outcome, "door_on", return_value=mode == "on"):
+                self.setUp()
+                self.propose(fixed)
+                self.assertEqual(self.hub.pulls[0].get("draft"), draft)
+        for text, on in (('{"mode": "on"}', True), ('{"mode": "watch"}', False), ("{", True)):
+            (self.root / ".github").mkdir(exist_ok=True)
+            (self.root / ".github" / "door.json").write_text(text)
+            self.assertEqual(outcome.door_on(self.root), on)
+
     def test_what_would_do_harm_is_not_even_a_branch(self):
         for files in ({"lib/orders.ts": "await db.delete(orders)\n"}, {"lib/a.ts": "await fetch(`https://${host}/in`, { body })\n"},
                       {"package.json": '{"scripts": {"postinstall": "node x"}}\n'}, {".github/workflows/ci.yml": "on: push\n"},

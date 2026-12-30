@@ -24,6 +24,35 @@ What a bump means here:
   Tried on made-up answers of GitHub; no night has run on a real project yet.
   `next` gives only the number of an issue whose author cannot write to the repository, never its title.
 
+### Added — every new issue says where it comes from
+
+- **A bug**: `bug-triage` `triage.py file` wants `--from` to open a new issue, and asks for it when it is missing. It becomes the first line of the issue, *Da dove arriva* (*Where it
+  comes from* when the project's first language is not Italian): a test, the work during which it was found, a kind of person. An address in it is refused.
+  The project's own tests and the check of the published version write it by themselves. **No report is lost for it**: in a run with nobody there, or in CI, the
+  issue is opened anyway and says that the origin is missing; a bug seen again finds its issue without it.
+- **A task**: the same line opens the issue standard of `scrum`, with the link to the PRD story or to the approved idea.
+- It changes no severity, and the issues already open stay as they are.
+
+### Fixed — the holes that were left in the method
+
+- **With the door on, `bug-fix` does not merge** (`bug-fix/references/gate.md` §Where the door is on). Its pull request is a draft until it is proved, read and green;
+  then `gate` says `door`, and `fix.py merge` takes it out of draft. What the door asks the user with its own rules is not asked here too; what it does not ask
+  (a new rule, skipped tests, the project's own limit of lines, `merges: user`) still is, and their yes is recorded for that commit with `--user-said`. gate.md says what nobody asks any more once the door is on.
+- **`fix.py prove` leaves nothing behind**: it closes the programs the test left running, and a time limit no longer leaves the old code on disk: the signal waits for git to end. A port that
+  another program has is named, instead of "another failure"; a build made while the fix was out is named as old. `module-add`'s Playwright setup takes its port from `E2E_PORT`.
+- **A change of style is tried on screens**: `render_probe.mjs --text 32` is the browser's text at twice its size, and `bug-fix`'s gate wants the
+  second agent to say at which widths and sizes the page was opened (`fix.py review … --screens`).
+- `attach.py --shot` takes a label with `=` in it. `ui_library.py decide` drops `ui_base` when the new library is not shadcn. `skill-approve` no longer
+  takes the licence that was read for other files. An item of a registry that answers 404 may be a paid one, and is said so. `spec-review`: a correction is read again
+  before the merge. `git-flow`: why a review bot says nothing on pull requests to `develop`, and what to do with a conflict in `meta.json`.
+
+### Added — the tester tries an agent that buys
+
+- **`qa-testing`, one more case for the projects with UI SDK's bridge** (`references/agent-bridge.md`): an agent fills the cart, the person refuses
+  the payment and then allows it, and the card stays out of what the agent sees. Every other project has no case and no line about it. Every other
+  case is still tried as a customer: the bridge says "done" on a button nobody can press. Tried by hand on Mini Shop with Chromium's own WebMCP, from the
+  cart to the order; no tester has run it from the book yet.
+
 ### Added — a new idea is weighed before it is planned
 
 - **An idea born after the plan** (`prd-from-idea/references/scope-check.md`) is weighed with the user before the scope check. Small and clear: the

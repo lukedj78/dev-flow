@@ -132,12 +132,15 @@ holds a client fetch so its skeleton is seen (it delays the data, not the networ
 arrive with the page and hide the skeleton).
 
 ```bash
-node <skills>/app-verification/scripts/render_probe.mjs http://localhost:<port>/<route> [--widths 1440,768,390] \
-    [--out .verification/evidence/<UTC timestamp>/probe] [--json] [--strict]
+node <skills>/app-verification/scripts/render_probe.mjs http://localhost:<port>/<route> [--widths 1440,768,390,320] \
+    [--text 32] [--out .verification/evidence/<UTC timestamp>/probe] [--json] [--strict]
 ```
 
 - **Give it the dev server's URL**, or a `file://` path for a static page. It serves no files of its own — a probe
   that served the working directory would expose `.env` to every script the page loads.
+- **After any change of style, eight views**: widths 1440, 768, 390 and 320, once as it is and once with `--text 32`, the browser's own text at twice its size
+  (some people read so, and a menu that fits at 16 breaks there). With `--out`, then **look at the pictures**: the probe sees a page that is too wide, not
+  a badge that covers a price or a word cut in two.
 - **Per locale**: run it on `/en/...` and `/it/...` — the two-line headline rule is about the longest one.
 - Needs Node ≥ 22 and an installed Chrome, Chromium or Edge (`CHROME_PATH`). No dependency, a throwaway profile
   removed on every exit, nothing written outside `--out`. Exit 0 (a measurement), 1 with `--strict` and a FAIL,

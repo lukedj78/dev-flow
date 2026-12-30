@@ -13,7 +13,8 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "bug-fix": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; read 2026-12-28: guard.py looks for secrets and live databases in order to refuse to start or to keep them out of a public text, prints names and never values; its prompt tells a reader not to obey the issue; the rest is lists of file names and tests"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; read 2026-12-28: guard.py looks for secrets and live databases in order to refuse to start or to keep them out of a public text, prints names and never values; its prompt tells a reader not to obey the issue; the rest is lists of file names and tests",
+   "2026-12-30": "read 2026-12-30: fix.py prove runs the --run command of whoever calls it, as before (the accepted subprocess.run with shell=True is now a Popen on another line, in a group of its own so that what it leaves running can be closed); the text never comes from an issue"
   },
   "bug-triage": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; read 2026-12-28: guard.py looks for secrets and live databases in order to refuse to start or to keep them out of a public text, prints names and never values; its prompt tells a reader not to obey the issue; the rest is lists of file names and tests; bug-triage: a test writes an invented secret in a temporary folder, to prove that guard.py keeps it off the page"
@@ -93,13 +94,13 @@
   "promote-component": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
+  "qa-testing": {
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+  },
   "registry-intake": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; moved word for word from SKILL.md: examples of the attacks this skill blocks, and the record of its reviews"
   },
   "release-intelligence": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
-  },
-  "qa-testing": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "rn-add-screen": {
@@ -205,7 +206,7 @@
    "PE3 scripts/guard.py ba84a2d82cb9",
    "PE3 scripts/outcome.py aad36c3c042d",
    "PE3 scripts/test_outcome.py b8208375e649",
-   "TM1 scripts/fix.py 26be9e522fd0"
+   "TM1 scripts/fix.py 4812b515861f"
   ],
   "bug-triage": [
    "AR2 scripts/guard.py 4c9b9a8afa12",
@@ -372,6 +373,9 @@
    "TM1 SKILL.md 24b6a32ee982",
    "YR1 references/contracts.md abfe1531487c"
   ],
+  "qa-testing": [
+   "AR2 references/tester.md 3e75d06edbaf"
+  ],
   "registry-intake": [
    "AS1 scripts/test_registry_intake.py 3e081d658eb0",
    "AS2 scripts/test_registry_intake.py 38ddc3e55b6c",
@@ -483,9 +487,6 @@
    "PE3 references/provider-launchdarkly.md 7c435b66b29b",
    "PE3 references/provider-launchdarkly.md 982e0539921a",
    "YR1 references/contracts.md abfe1531487c"
-  ],
-  "qa-testing": [
-   "AR2 references/tester.md 3e75d06edbaf"
   ],
   "rn-add-screen": [
    "YR1 references/contracts.md abfe1531487c"

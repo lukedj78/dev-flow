@@ -77,6 +77,9 @@ git merge origin/develop && git push                                            
   means the branch is shared: look at their commits, and merge instead.
 - Test again afterwards: green before the update says nothing about the two together.
 - An environment that does not allow a force-push: merge.
+- **A conflict in `.workflow/meta.json`** is usually two entries added at the same time: keep every `history` entry of both sides, in order of `ran_at`, and
+  the later `updated_at`. Anything else in conflict there is a decision made twice: read both. To avoid it, a pull request of a fix or a function
+  does not touch that file; what a session records goes on its own.
 - **Only topic branches are rebased.** Never `main`, `develop`, `release/`, `support/` or `hotfix/`, and never a `backmerge/`:
   the rebase drops the merge, and `main` is no longer contained in `develop` (tried on 2026-12-28).
 

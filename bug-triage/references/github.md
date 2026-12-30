@@ -6,7 +6,7 @@ files, written in the project's language; one that holds an email address is ref
 
 | Step | Command |
 |---|---|
-| Report | `file --title T --body-file B --key e2e/pay.spec.ts:card` |
+| Report | `file --title T --body-file B --key e2e/pay.spec.ts:card --from "nightly test, e2e/pay.spec.ts"` |
 | What needs a decision | `queue --limit 20`: `confirmed` (a person removed the label), `answered` (the reporter replied), `new`, `question`. `--mark` also puts `triage: queued` on them |
 | Decide | `apply N --severity S3 --kind data [--area cart] --evidence reproduced --where production --text-file F [--priority P2] [--second S2 [--second-priority P2]] [--needs-person "…"]`; with git-flow, instead of `--where`: `--published v1.2.0:broken --develop 1a2b3c4:works [--fixed-by <commit>]` |
 | The first reading, and the unattended triage | `scripts/guard.py`: `references/untrusted-text.md` |

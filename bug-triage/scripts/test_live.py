@@ -62,6 +62,7 @@ class Check(unittest.TestCase):
         ((title, key, body),) = self.t.made
         self.assertEqual((title, key), ("Production: cart", "live/a:cart"))
         self.assertIn("Where: production", body)
+        self.assertTrue(body.startswith("**Where it comes from:** the check of the published version\n"))
 
     def test_the_same_failure_opens_one_issue(self):
         for _ in range(2):

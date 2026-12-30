@@ -7,9 +7,11 @@ import copy
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -253,6 +255,94 @@ class Proof(unittest.TestCase):
         self.assertEqual(text.count("```"), 2)
         self.assertLess(text.count("noise"), 6)
 
+    # --- what a test starts, and what it leaves
+    def fixed(self, test):
+        self.write({".gitignore": "*.pid\n.next/\n__pycache__/\n", "calc.py": "def add(a, b):\n    return a + b\n",
+                    "test_calc.py": "from calc import add\n" + test + "\nassert add(1, 2) == 3, 'wrong sum'\n"})
+
+    def gone(self, pid):
+        for _ in range(100):
+            stat = Path(f"/proc/{pid}/stat")
+            if not (stat.exists() and stat.read_text().rsplit(")", 1)[1].split()[0] != "Z") if Path("/proc/self").exists() else subprocess.run(
+                    ["ps", "-p", str(pid)], capture_output=True).returncode:
+                return True
+            time.sleep(0.05)
+        return False
+
+    SERVER = ("import subprocess, sys\nx = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], start_new_session={0})\n"
+              "open(str(x.pid) + '.pid', 'w').close()")
+
+    def test_a_server_the_test_leaves_is_closed_even_when_it_went_its_own_way(self):
+        for own in (False, True):
+            with self.subTest(own=own):
+                self.fixed(self.SERVER.format(own))
+                at = time.monotonic()
+                self.prove()
+                self.assertLess(time.monotonic() - at, 30)
+                pids = [x.stem for x in Path().glob("*.pid")]
+                self.assertEqual(len(pids), 2)
+                self.assertTrue(all(self.gone(x) for x in pids), pids)
+                for x in Path().glob("*.pid"):
+                    x.unlink()
+
+    @unittest.skipIf(os.name == "nt", "signals")
+    def test_stopped_half_way_it_puts_the_code_back_and_closes_what_it_started(self):
+        # green with the fix; without it the test waits for ever, and a time limit ends the proof there
+        self.fixed(self.SERVER.format(True) + "\nimport time\nif add(1, 2) != 3: open('red.pid', 'w').close(); time.sleep(60)")
+        p = subprocess.Popen([sys.executable, fix.__file__, "prove", "--base", "main", "--tests", "test_calc.py", "--run", f"{PY} test_calc.py",
+                              "--shows", "wrong sum"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(400):
+            if Path("red.pid").exists():
+                break
+            time.sleep(0.05)
+        self.assertIn("a - b", Path("calc.py").read_text())
+        p.terminate()
+        self.assertEqual(p.wait(20), 143)
+        self.assertIn("a + b", Path("calc.py").read_text())
+        self.assertEqual(fix.git("status", "--porcelain").strip(), "")
+        self.assertTrue(all(self.gone(x.stem) for x in Path().glob("[0-9]*.pid")))
+
+    @unittest.skipIf(os.name == "nt", "signals")
+    def test_a_signal_at_any_moment_never_leaves_the_old_code(self):
+        self.write({f"m{i}.py": "x = 1\n" for i in range(150)})
+        self.sh("git", "switch", "-q", "main")
+        self.sh("git", "merge", "-q", "--ff-only", "fix/1-add")
+        self.sh("git", "switch", "-qc", "fix/3-many")
+        self.write({**{f"m{i}.py": "x = 2\n" for i in range(150)}, "calc.py": "def add(a, b):\n    return a + b\n",
+                    "test_calc.py": "from calc import add\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        real, at = subprocess.run, [0]
+        for moment in range(0, 400, 25):   # the n-th call of git is under way when the signal comes
+            at[0] = 0
+
+            def during(*a, **k):
+                at[0] += 1
+                if at[0] == moment // 4 + 1:
+                    os.kill(os.getpid(), signal.SIGTERM)
+                return real(*a, **k)
+            with mock.patch.object(fix.subprocess, "run", during), contextlib.suppress(SystemExit):
+                self.prove()
+            self.assertIn("a + b", Path("calc.py").read_text(), moment)
+            self.assertEqual(fix.git("status", "--porcelain").strip(), "", moment)
+
+    def test_a_port_somebody_else_has_is_named_and_is_not_the_bug(self):
+        taken = "Error: http://localhost:3210 is already used, make sure that nothing is running on the port/url"
+        self.fixed(f"if add(1, 2) != 3: raise SystemExit({taken!r})")
+        with self.assertRaisesRegex(fix.Refused, "port 3210 is taken by another program"):
+            self.prove()
+        self.fixed("if add(1, 2) != 3: raise SystemExit('the email a@b.c is already used')")
+        with self.assertRaisesRegex(fix.Refused, "another failure"):
+            self.prove()
+        self.fixed("raise SystemExit('Error: listen EADDRINUSE: address already in use :::4274')")
+        with self.assertRaisesRegex(fix.Refused, "did not run with the fix: port 4274 is taken"):
+            self.prove()
+
+    def test_a_build_made_without_the_fix_is_named(self):
+        self.fixed("import os\nos.makedirs('.next', exist_ok=True)\nopen('.next/BUILD_ID', 'w').write('x')")
+        self.assertEqual(self.prove()["old_build"], [".next/"])
+        self.fixed("")
+        os.utime(".next", (1, 1)), os.utime(".next/BUILD_ID", (1, 1))
+        self.assertNotIn("old_build", self.prove())
+
     def test_uncommitted_work_is_never_touched(self):
         self.write({"calc.py": "a = 1\n", "test_calc.py": "import calc\n"})
         Path("calc.py").write_text("precious\n")
@@ -293,6 +383,8 @@ class Hub:
     def __call__(self, method, path, body=None):
         if method != "GET":
             self.writes.append((method, path, body))
+        if path == "graphql":
+            return {"data": {}}
         path, _, query = path[len("repos/o/r/"):].partition("?")
         page1 = "page=2" not in query
         if path.startswith("contents/"):
@@ -497,6 +589,7 @@ class Gate(unittest.TestCase):
 
     def test_much_logic_is_the_users_and_much_style_is_not(self):
         self.hub.files.append(self.hub.f("app/a.css", 900, 0))
+        self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok", "screens": "1440, 390"}')
         self.expect("merge")
         self.hub.files.append(self.hub.f("lib/engine.ts", 60, 0))
         self.expect("user", "lines of logic")
@@ -529,6 +622,174 @@ class Gate(unittest.TestCase):
         self.expect("merge")
         self.assertEqual([w[2]["merge_method"] for w in self.hub.writes if w[0] == "PUT"], ["merge"])
         self.assertIn(("PATCH", "repos/o/r/issues/1", {"state": "closed", "state_reason": "completed"}), self.hub.writes)
+
+    def test_a_change_of_looks_is_tried_on_screens(self):
+        plain = list(self.hub.files)
+        for name, patch in (("app/globals.css", "+.a { width: 9px }"), ("app/cart.tsx", '-<p className="a">\n+<p className="b">')):
+            self.hub.files = plain + [self.hub.f(name, 1, 1, patch=patch)]
+            self.hub.comments[9] = self.hub.comments[9][:2]
+            self.expect("review", "how a page looks")
+            self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok", "screens": "1440, 390; text at 200%"}')
+            self.expect("merge")
+        for name, patch, seen in (("app/a.tsx", '-      "flex gap-2",\n+      "flex gap-4",', True), ("lib/button.ts", "+export const b = cva('x')", True),
+                                  ("tailwind.config.ts", "+x", True), ("app/a.tsx", '-<p className="a">One</p>\n+<p className="a">Two</p>', False),
+                                  ("app/a.html", "-<style>a{width:1px}</style>\n+<style>a{width:9px}</style>", True), ("app/a.tsx", "-  cn(b, s.a)\n+  cn(b, s.b)", True),
+                                  ("app/a.html", "-<p class=a>\n+<p class=b>", True), ("app/a.vue", "-  width: 1px;\n+  width: 9px;", True),
+                                  ("app/a.tsx", "+  toast('block this user')", False), ("app/a.tsx", "+  name: string;", False),
+                                  ("app/a.tsx", "+<p className={a}>", True), ("lib/ai.ts", "+const m = 'text-embedding-3'", False)):
+            self.assertEqual(bool(fix.looks_change([self.hub.f(name, 1, 1, patch=patch)])), seen, (name, patch))
+        self.hub.comments[9] = self.hub.comments[9][:2]
+        self.hub.files = plain + [self.hub.f("app/cart.tsx", 1, 1, patch="-  const a = 1\n+  const a = 2")]
+        self.expect("merge")
+
+    def door(self, mode="on", draft=True):
+        self.hub.contents[".github/git-flow/config.json"] = {"main": "main", "develop": "develop"}
+        self.hub.contents[fix.DOOR] = {"mode": mode}
+        self.hub.pr.update(base={"ref": "develop"}, draft=draft, node_id="PR_x")
+
+    def wrote(self, method, path):
+        return [w for w in self.hub.writes if w[0] == method and w[1].endswith(path)]
+
+    def test_where_the_door_is_on_it_merges_and_this_does_not(self):
+        self.door()
+        self.assertEqual(fix.gate(self.t, 9)[0], "door")
+        self.assertIn("ready for review", fix.merge(self.t, 9))
+        self.assertEqual(self.wrote("POST", "graphql")[0][2]["variables"], {"id": "PR_x"})
+        self.assertEqual(self.wrote("PUT", "merge"), [])
+        self.assertIn(fix.DOING, tr.names_of(self.hub.issue))   # the door takes it off
+        self.hub.pr["draft"], self.hub.writes = False, []
+        self.assertIn("already", fix.merge(self.t, 9))
+        self.assertEqual(self.hub.writes, [])
+
+    def test_what_the_door_asks_is_not_asked_twice(self):
+        self.door()
+        del self.hub.contents[fix.CONFIG]
+        self.hub.files += [self.hub.f(".github/workflows/ci.yml", 1, 1), self.hub.f("lib/db.ts", 1, 0, patch="+db.delete(orders)")]
+        self.hub.reviewed()
+        self.assertEqual(fix.gate(self.t, 9)[0], "door")
+        self.hub.issue.update(author_association="OWNER", user={"type": "User", "login": "me"})
+        got = fix.gate(self.t, 9, away=True)
+        self.assertEqual(got[0], "door", got)
+        self.hub.issue["author_association"] = "NONE"   # nobody told the door who wrote on the issue
+        self.assertIn("cannot write to the code", "\n".join(fix.gate(self.t, 9, away=True)[1]))
+
+    def test_what_the_door_does_not_ask_is_still_asked_and_a_yes_is_for_one_commit(self):
+        for change in ("lines", "tests", "merges", "rules"):
+            with self.subTest(change):
+                self.setUp()
+                self.door()
+                if change == "lines":
+                    self.hub.files.append(self.hub.f("lib/engine.ts", 60, 0))
+                elif change == "tests":
+                    self.hub.files.append(self.hub.f("lib/a.test.ts", 1, 1, patch="-it('x')\n+it.skip('x')"))
+                elif change == "merges":
+                    self.hub.contents[".github/git-flow/config.json"]["merges"] = "user"
+                else:
+                    self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "rules"}')
+                self.expect("user")
+                with self.assertRaisesRegex(fix.Refused, "--user-here"):
+                    fix.merge(self.t, 9, away=True, words="ok")
+                self.assertIn("ready for review", fix.merge(self.t, 9, words="yes, do it"))
+                self.assertEqual(fix.gate(self.t, 9)[0], "door")
+                self.hub.pr["head"]["sha"] = "def"
+                self.assertNotEqual(fix.gate(self.t, 9)[0], "door")
+        self.setUp()
+        with self.assertRaisesRegex(fix.Refused, "whose door is on"):
+            fix.merge(self.t, 9, words="yes")
+
+    def test_a_yes_covers_only_what_was_asked(self):
+        self.door()
+        review = self.hub.comments[9].pop()
+        self.hub.files.append(self.hub.f("lib/engine.ts", 60, 0))
+        with self.assertRaisesRegex(fix.Refused, "no question that a yes would settle"):
+            fix.merge(self.t, 9, words="yes go")   # nobody has read it: the question may still change
+        self.assertEqual(self.hub.writes, [])
+        self.hub.comments[9].append(review)
+        fix.merge(self.t, 9, words="long is fine")
+        self.assertEqual(fix.gate(self.t, 9)[0], "door")
+        self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "rules"}')
+        got, why = fix.gate(self.t, 9)
+        self.assertEqual((got, "business rule" in why[0], len(why)), ("user", True, 1))
+        fix.merge(self.t, 9, words="and the rule too")
+        self.assertEqual(fix.gate(self.t, 9)[0], "door")
+        self.hub.issue["labels"].append({"name": tr.CONFIRM})
+        self.expect("user")
+        self.hub.pr["draft"] = False
+        self.assertNotIn("--user-said", "\n".join(fix.gate(self.t, 9)[1]))
+
+    def test_the_branches_the_door_takes_by_default_are_git_flows(self):
+        path = Path(__file__).resolve().parents[2] / "git-flow" / "scripts"
+        if not (path / "gitflow.py").exists():
+            self.skipTest("git-flow is not installed next to this skill")
+        text = (path / "gitflow.py").read_text("utf-8")
+        listed = text[text.index('"topic_prefixes": [') + 18:]
+        self.assertEqual(tuple(json.loads(listed[:listed.index("]") + 1])), fix.TOPICS)
+
+    def test_a_question_of_the_door_is_the_users_and_a_refusal_is_work(self):
+        self.door(draft=False)
+        self.hub.runs.append({"id": 5, "name": "door", "status": "completed", "conclusion": "action_required"})
+        for said, verdict in (("user", "user"), ("fix", "fix"), ("stop", "fix")):
+            self.hub.say(9, 'door {"sha": "abc", "said": "' + said + '"}')
+            self.expect(verdict, "the door")
+            self.assertNotIn("not a draft", "\n".join(fix.gate(self.t, 9)[1]))
+
+    def test_open_for_the_door_with_something_missing(self):
+        self.door(draft=False)
+        self.hub.runs = [{"id": 1, "name": "test", "status": "in_progress", "conclusion": None}]   # the door waits for this one too
+        self.assertNotIn("not a draft", "\n".join(fix.gate(self.t, 9)[1]))
+        self.setUp()
+        self.door(draft=False)
+        self.hub.issue["labels"].append({"name": tr.CONFIRM})
+        self.expect("fix", "not a draft")
+        self.hub.issue["labels"].pop()
+        self.hub.files = [self.hub.f("lib/auth/session.ts", 5, 2), self.hub.f("lib/cart.test.ts", 12, 0)]
+        self.expect("fix", "not a draft")   # the security review is missing
+        self.hub.reviewed()
+        self.assertEqual(fix.gate(self.t, 9)[0], "door")
+
+    def test_a_push_after_the_gate_is_not_let_in_and_a_branch_the_door_leaves_is_told(self):
+        self.door()
+        real = fix.gate
+
+        def pushed(*a, **k):
+            got = real(*a, **k)
+            self.hub.pr["head"]["sha"] = "def"
+            return got
+        with mock.patch.object(fix, "gate", pushed), self.assertRaisesRegex(fix.Refused, "somebody pushed"):
+            fix.merge(self.t, 9)
+        self.hub.pr["head"].update(sha="abc", ref="bug/1-x")
+        self.hub.contents[".github/git-flow/config.json"]["topic_prefixes"] = ["fix/"]
+        self.expect("fix", "does not take the branch")
+
+    def test_what_the_door_cannot_know_keeps_it_a_draft(self):
+        self.door()
+        self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "rules"}')
+        self.expect("user", "business rule")
+        self.hub.comments[9].pop()
+        self.hub.issue["labels"].append({"name": tr.CONFIRM})
+        self.expect("user", "waits for the user's answer")
+        self.hub.issue["labels"].pop()
+        self.hub.comments[9].pop()
+        self.expect("review", "no second agent")
+        self.hub.pr["draft"] = False
+        self.expect("fix", "the door can merge it with this still open")
+        self.assertEqual(self.wrote("POST", "graphql"), [])
+
+    def test_a_door_that_only_watches_or_a_release_changes_nothing(self):
+        self.door("watch", draft=False)
+        self.expect("merge")
+        self.hub.pr["draft"] = True
+        self.expect("fix", "it is a draft")
+        self.door(draft=False)
+        self.hub.pr["base"]["ref"] = "main"
+        self.expect("user", "a release is the user's")
+
+    def test_a_tool_that_cannot_take_it_out_of_draft_says_how(self):
+        self.door()
+        real = self.hub.__call__
+        self.t.api = lambda m, path, body=None: (_ for _ in ()).throw(RuntimeError("HTTP 403")) if path == "graphql" else real(m, path, body)
+        with self.assertRaisesRegex(fix.Refused, "gh pr ready 9"):
+            fix.merge(self.t, 9)
 
     def test_one_bug_that_nobody_waits_on(self):
         self.hub.pr["body"] = "Closes #1, fixes #2"

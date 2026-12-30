@@ -143,7 +143,8 @@ def file(t, found: dict, cause: str, groups: list, parts: list, change: str = ""
             f"{found['commit']}: `{found['command']}`"
             + (f"\nRed since: {change}" if change else "") + (f"\n{link}" if link else ""))
     title = cause if new[0]["always"] else f"Unstable: {cause}"
-    return tr.file(t, title[:140], body, new[0]["key"])
+    origin = "test automatici del progetto" if t.italian else "the project's own tests"
+    return tr.file(t, title[:140], body, new[0]["key"], origin=origin)
 
 
 def span(text: str) -> list:

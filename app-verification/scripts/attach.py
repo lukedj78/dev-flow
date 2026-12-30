@@ -54,8 +54,9 @@ def plain(text: str) -> str:
 
 
 def read_shot(arg: str) -> tuple[str, bytes, str]:
-    label, _, path = arg.partition("=")
-    label = plain(label)
+    cuts = [i for i, x in enumerate(arg) if x == "="]   # a label may hold one too, "text at font=32", and so may a path
+    at = next((i for i in cuts if Path(arg[i + 1:]).is_file()), cuts[-1] if cuts else len(arg))
+    label, path = plain(arg[:at]), arg[at + 1:]
     if not label or not path:
         raise Refused(f'--shot is "what it shows=path", not {arg!r}')
     p = Path(path)
