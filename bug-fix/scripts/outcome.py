@@ -312,7 +312,8 @@ MET = {"it": "Cambia gli stessi file di #{}: chi viene unita per seconda porta d
 
 
 def met_text(found: dict, language: str) -> str:
-    return "".join(f"\n\n{MET[language].format(n, ', '.join(f'`{shown(x, '')}`' for x in names[:4]))}" for n, names in found.items())
+    listed = lambda names: ", ".join("`" + shown(x, "") + "`" for x in names[:4])  # noqa: E731
+    return "".join("\n\n" + MET[language].format(n, listed(names)) for n, names in found.items())
 
 
 def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, guards, meta: dict) -> str:
