@@ -5,15 +5,15 @@
     door.py judge  --repo O/N --pr 12                     weight, what is missing, who acts next. Writes nothing
     door.py packets --repo O/N --out DIR [--sha SHA]      the open ones that are ready to be read: one text for each reader
     door.py doubt --out DIR --pr 12 --role harm           when a reader said no: the text for a second one, who looks whether it is so
-    door.py decide --repo O/N --out DIR --rows JSON [--morning] [--user-ok]   judge again, with the readers' answers; say it; merge if on
-    door.py workflow --install "…" --quick "…" --deep "…" --secret NAME --tz Europe/Rome --pin SHA [--at 08:00] [--after ci]
+    door.py decide --repo O/N --out DIR --rows JSON [--day] [--user-ok]   judge again, with the readers' answers; say it; merge if on
+    door.py workflow --install "…" --quick "…" --deep "…" --secret NAME --tz Europe/Rome --pin SHA [--day 08:00-20:00] [--after ci]
                                                           the GitHub Actions workflow
 
 Functions and bugs, same rules. The weight decides how much is checked:
 
     low      the project's checks, and one reader who looks for harm
     medium   the same, and a second reader who compares the change with what was asked
-    high     the same two at the deep level, and the user's ok in the morning (`"high": "alone"`: without it)
+    high     the same two at the deep level, and the user's ok, asked by day (`"high": "alone"`: without it)
 
 Whatever the weight, the user says yes to what deletes data or changes the database, to a new rule of the product, and to a change of the
 checks themselves.
@@ -56,7 +56,7 @@ CONFIG = ".github/door.json"
 NAME = "door"
 WEIGHTS = ("low", "medium", "high")
 MARK = re.compile(r"\A<!-- door (\{.*?\}) -->")
-TRIES = 2          # then it stops, and the morning summary says so
+TRIES = 2          # then it stops, and only a daytime run goes on
 BIG, HUGE = 40, 400   # lines of logic: over the first it is at least medium, over the second high
 AROUND = 120_000   # characters of the files that use what changed
 PACKET = 400_000   # characters. A change nobody can read whole is not read
@@ -414,7 +414,7 @@ def tried(repo: str, n: int) -> tuple[dict | None, dict]:
     return None, {}
 
 
-def packets(repo: str, out: Path, cfg: dict, sha: str | None, morning: bool) -> list[dict]:
+def packets(repo: str, out: Path, cfg: dict, sha: str | None, day: bool) -> list[dict]:
     """One row for each pull request to go on with. A commit the readers refused is not read again: it costs, and says the same."""
     out.mkdir(parents=True, exist_ok=True)
     own = file_at(repo, CONFIG, cfg["develop"])
@@ -432,11 +432,11 @@ def packets(repo: str, out: Path, cfg: dict, sha: str | None, morning: bool) -> 
         # said already on this commit: while the door is off that was all, and once the user is asked GitHub keeps the button for them
         if kept.get("sha") == j["sha"] and (watch and kept.get("said") in ("merge", "user") or kept.get("asked")):
             continue
-        # what needs the user is prepared in the morning run: nothing rings at night. In `watch` nobody is asked anything
-        if j["next"] != "fix" and not morning and not watch and (j["user"] or j["weight"] == "high" and own.get("high") != "alone"):
+        # what needs the user is prepared in a daytime run: nothing rings at night. In `watch` nobody is asked anything
+        if j["next"] != "fix" and not day and not watch and (j["user"] or j["weight"] == "high" and own.get("high") != "alone"):
             continue
-        # refused twice already: no more a round for each push, one reading a day at most
-        if len(back) >= TRIES and j["next"] != "fix" and not morning:
+        # refused twice already: no more a round for each push, only the few daytime runs read it
+        if len(back) >= TRIES and j["next"] != "fix" and not day:
             continue
         readers = j.get("readers", [])
         for role in readers:
@@ -454,14 +454,14 @@ def weighed(a: dict) -> str:
 
 
 def verdict(j: dict, answers: dict, back: set, user_ok: bool = False, high: str = "user", open_: set = frozenset()) -> tuple[str, list[str]]:
-    """merge, fix (back to its author), stop (refused twice: the next reading is in the morning), user (theirs to say), wait. A missing answer
+    """merge, fix (back to its author), stop (refused twice: the next reading is in a daytime run), user (theirs to say), wait. A missing answer
     is never a yes. `open_`: the commits on which nobody could tell."""
     if j["next"] in ("skip", "wait", "fix"):
         return "fix" if j["next"] == "fix" else "wait", j["why"]
     if no := [f"{role}: {answers[role]['why']}" for role in j["readers"] if role in answers and weighed(answers[role]) == "no"]:
         return ("stop" if len(back | {j["sha"]}) >= TRIES else "fix"), no
     if missing := [role for role in j["readers"] if role not in answers]:
-        return "wait", [f"no answer from who reads for: {', '.join(missing)}. It is asked again in the morning"]
+        return "wait", [f"no answer from who reads for: {', '.join(missing)}. It is asked again in the next run"]
     doubts = [f"{role}: {(a.get('second') or a)['why']}" for role, a in answers.items() if weighed(a) == "unsure"]
     if doubts and not open_ - {j["sha"]}:   # once to the author, who can add the test that tells. Then a person
         return "fix", ["reading was not enough to tell: a test, or a try on the running app, has to show it", *doubts]
@@ -473,11 +473,11 @@ def verdict(j: dict, answers: dict, back: set, user_ok: bool = False, high: str 
 
 
 SAY = {
-    "it": {"merge": "Entra in {}", "fix": "Torna a chi l'ha scritta", "stop": "Si ferma: rifiutata due volte, si rilegge domattina", "user": "Serve il tuo ok",
+    "it": {"merge": "Entra in {}", "fix": "Torna a chi l'ha scritta", "stop": "Si ferma: rifiutata due volte, si rilegge al prossimo giro di giorno", "user": "Serve il tuo ok",
            "wait": "Aspetta", "watch": "Prova: la porta è spenta e non ha unito niente.", "comma": ".",
            "spent": "Letture: {}. Token letti {}, scritti {}.", "weight": "Peso",
            "low": "basso", "medium": "medio", "high": "alto"},
-    "en": {"merge": "It goes into {}", "fix": "Back to its author", "stop": "It stops: refused twice, it is read again in the morning", "user": "It needs your ok",
+    "en": {"merge": "It goes into {}", "fix": "Back to its author", "stop": "It stops: refused twice, it is read again in the next daytime run", "user": "It needs your ok",
            "wait": "It waits", "watch": "Trial: the door is off and merged nothing.", "comma": ",",
            "spent": "Readings: {}. Tokens read {}, written {}.", "weight": "Weight", "low": "low", "medium": "medium", "high": "high"},
 }
@@ -527,7 +527,7 @@ ITALIAN = {
     r"the project names no check that tests its code": "il progetto non indica nessun controllo che provi il codice",
     r"reading was not enough to tell: a test, or a try on the running app, has to show it": "leggere non è bastato per capirlo: lo deve mostrare un test, o una prova sull'app",
     r"reading was not enough to tell, twice": "leggere non è bastato per capirlo, due volte",
-    r"^no answer from who reads for: ": "non ha risposto chi legge per ", r"It is asked again in the morning": "Si riprova domattina",
+    r"^no answer from who reads for: ": "non ha risposto chi legge per ", r"It is asked again in the next run": "Si riprova al prossimo giro",
     r"legge per harm, request": "legge per danni e richiesta", r"legge per harm": "legge per i danni", r"legge per request": "legge per la richiesta",
 }
 
@@ -542,7 +542,7 @@ def said_in(text: str, language: str | None) -> str:
     return text
 
 
-def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = False, morning: bool = False) -> tuple[str, str]:
+def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = False, day: bool = False) -> tuple[str, str]:
     own = file_at(repo, CONFIG, cfg["develop"])
     if user_ok and not button(repo):
         raise gf.CannotCheck(f"the environment `{NAME}` names nobody who approves: nobody said yes")
@@ -566,10 +566,10 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
     on, words = own.get("mode") == "on", SAY["it" if own.get("language") == "it" else "en"]
     if j["next"] in ("read", "user") and what in ("fix", "stop") and any(weighed(a) == "no" for a in answers.values()):
         back.add(sha)   # only what a reader refused is a try: a red check is the author still at work
-    elif any(weighed(a) == "unsure" for a in answers.values()):
+    elif what == "fix" and any(weighed(a) == "unsure" for a in answers.values()):
         open_.add(sha)
     title, lines = words[what].format(cfg["develop"]), [f"- {said_in(safe(x, repo), own.get('language'))}" for x in why]
-    asked = what == "user" and on and morning and button(repo) or bool(kept.get("asked")) and kept.get("sha") == sha
+    asked = what == "user" and on and day and button(repo) or bool(kept.get("asked")) and kept.get("sha") == sha
     text = "\n".join([f"<!-- {NAME} {json.dumps({'sha': sha, 'said': what, 'back': sorted(back), **({'open': sorted(open_)} if open_ else {}), **({'asked': True} if asked else {})})} -->",
                       f"**{title}**" + (f" · {words['weight']}: {words[j['weight']]}" if j["weight"] else ""), "", *lines,
                       *(f"\n_{x}_" for x in spent(answers, words)),
@@ -603,18 +603,20 @@ def replay(repo: str, cfg: dict, last: int) -> list[dict]:
 
 
 # --- the workflow -----------------------------------------------------------------------------------------------------
-def workflow(install: str, quick: str, deep: str, secret: str, tz: str, at: str, pin: str, after: list) -> str:
+def workflow(install: str, quick: str, deep: str, secret: str, tz: str, day: str, pin: str, after: list) -> str:
     """Started by the end of the project's checks, from the default branch: a pull request cannot change what judges it."""
     jobs.names_ok([secret])
     for run in (quick, deep):
         jobs.checked(run, "--quick and --deep")
         if "claude" in run and not ('--tools ""' in run and "--strict-mcp-config" in run):
             raise jobs.Refused('a reader has no tools: `claude -p --tools "" --strict-mcp-config`')
-    if "\n" in install or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at) or not re.fullmatch(r"[0-9a-f]{40}", pin):
-        raise jobs.Refused("--install is one line, --at is HH:MM, --pin a whole commit of dev-flow")
-    hour, minute = map(int, at.split(":"))
+    if "\n" in install or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d", day) or not re.fullmatch(r"[0-9a-f]{40}", pin):
+        raise jobs.Refused("--install is one line, --day is HH:MM-HH:MM, --pin a whole commit of dev-flow")
+    start, end = day.replace(":", "").split("-")
+    if start >= end:
+        raise jobs.Refused("--day begins before it ends")
     text = (HERE.parent.parent / "assets" / "door.yml").read_text(encoding="utf-8")
-    for key, value in {"AFTER": json.dumps(after), "CRON": f"{minute} {hour} * * *", "TZ": json.dumps(tz), "SOURCE": jobs.SOURCE, "PIN": pin,
+    for key, value in {"AFTER": json.dumps(after), "FROM": start, "TO": end, "TZ": json.dumps(tz), "SOURCE": jobs.SOURCE, "PIN": pin,
                        "INSTALL": json.dumps(install), "SECRET": secret, "QUICK": quick, "DEEP": deep}.items():
         text = text.replace(f"@{key}@", value)
     return text
@@ -627,7 +629,7 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_parser(name).add_argument("--repo", required=True)
     for name in ("packets", "decide"):
         sub.choices[name].add_argument("--out", type=Path, required=True)
-        sub.choices[name].add_argument("--morning", action="store_true", help="the run that may ask the user")
+        sub.choices[name].add_argument("--day", action="store_true", help="the run that may ask the user")
     d = sub.add_parser("doubt")
     d.add_argument("--out", type=Path, required=True)
     d.add_argument("--pr", type=int, required=True)
@@ -640,12 +642,12 @@ def main(argv: list[str] | None = None) -> int:
     w = sub.add_parser("workflow")
     for x in ("--install", "--quick", "--deep", "--secret", "--tz", "--pin"):
         w.add_argument(x, required=True)
-    w.add_argument("--at", default="08:00")
+    w.add_argument("--day", default="08:00-20:00", help="when it may ask the user")
     w.add_argument("--after", action="append", help="the workflows whose end starts it: the project's checks and git-flow's")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "workflow":
-            print(workflow(a.install, a.quick, a.deep, a.secret, a.tz, a.at, a.pin, a.after or ["ci", "git-flow"]), end="")
+            print(workflow(a.install, a.quick, a.deep, a.secret, a.tz, a.day, a.pin, a.after or ["ci", "git-flow"]), end="")
             return 0
         if a.cmd == "doubt":
             doubt(a.out, a.pr, a.role)
@@ -657,7 +659,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "judge":
             print(json.dumps(judge(a.repo, a.pr, cfg), ensure_ascii=False, indent=1))
         elif a.cmd == "packets":
-            rows = packets(a.repo, a.out, cfg, a.sha, a.morning)
+            rows = packets(a.repo, a.out, cfg, a.sha, a.day)
             print("rows=" + json.dumps([{"pr": r["pr"], "sha": r["sha"]} for r in rows]))
             print("reads=" + json.dumps([{"pr": r["pr"], "role": x, "level": r["level"]} for r in rows for x in r["readers"]]))
         else:
@@ -673,9 +675,9 @@ def each(a: argparse.Namespace, cfg: dict) -> int:
     ask, failed = [], 0
     for row in json.loads(a.rows):
         try:
-            what, text = decide(a.repo, row["pr"], row["sha"], a.out, cfg, a.user_ok, a.morning)
+            what, text = decide(a.repo, row["pr"], row["sha"], a.out, cfg, a.user_ok, a.day)
             print(text)
-            if what == "user" and a.morning:
+            if what == "user" and a.day:
                 ask.append(row)
         except (gf.CannotCheck, guard.Refused) as e:
             failed = 2

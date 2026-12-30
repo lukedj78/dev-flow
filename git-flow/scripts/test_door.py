@@ -193,9 +193,9 @@ class Judge(Door):
 
 
 class Packets(Door):
-    def rows(self, hub, sha=SHA, morning=False):
+    def rows(self, hub, sha=SHA, day=False):
         with self.on(hub):
-            return door.packets("O/N", self.out, CFG, sha, morning)
+            return door.packets("O/N", self.out, CFG, sha, day)
 
     def test_the_reader_gets_the_request_and_never_the_authors_reasons(self):
         self.assertEqual(len(self.rows(Hub())), 1)
@@ -233,7 +233,7 @@ class Packets(Door):
         self.assertEqual(after("on", sha=SHA, said="user", asked=True), 0)
         self.assertEqual(after("on", sha=NEW, said="user", asked=True), 1)
 
-    def test_what_needs_the_user_waits_for_the_morning(self):
+    def test_what_needs_the_user_waits_for_the_day(self):
         hub = Hub([changed("lib/checkout.ts")])
         self.assertEqual(self.rows(hub), [])
         self.assertEqual(len(self.rows(hub, None, True)), 1)
@@ -331,7 +331,7 @@ class Decide(Door):
         self.assertNotIn('"asked"', hub.sent[0][2]["body"])
         self.assertIn("tocca ciò che si installa", hub.sent[0][2]["body"])
         hub.sent.clear()
-        self.decide(hub, {"harm": OK, "request": OK}, morning=True)
+        self.decide(hub, {"harm": OK, "request": OK}, day=True)
         self.assertIn('"asked": true', hub.sent[0][2]["body"])
 
     def test_a_closed_one_is_left_alone(self):
@@ -364,7 +364,9 @@ class Decide(Door):
         what, body = second("unsure")
         self.assertEqual(what, "fix")
         self.assertIn(f'"back": [], "open": ["{SHA}"]', body)
-        self.assertEqual(second("unsure", self.told(open=[NEW]))[0], "user")
+        what, body = second("unsure", self.told(open=[NEW]))
+        self.assertEqual(what, "user")
+        self.assertNotIn(SHA + '"]', body)   # still to be asked, by day
         self.assertEqual(second("maybe")[0], "fix")   # not an answer: the refusal stands
         self.assertEqual(self.decide(Hub(), {"harm": OK, "harm.second": {"verdict": "true", "why": "x"}}), "merge")
 
@@ -416,9 +418,9 @@ class Decide(Door):
         hub.reviewers = [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}]
         for role in ("harm", "request"):
             (self.out / f"12.{role}.answer").write_text(json.dumps(OK))
-        for morning, want in ((False, "[]"), (True, json.dumps([{"pr": 12, "sha": SHA}]))):
-            to = self.out / f"output-{morning}"
-            a = argparse.Namespace(repo="O/N", out=self.out, morning=morning, user_ok=False,
+        for day, want in ((False, "[]"), (True, json.dumps([{"pr": 12, "sha": SHA}]))):
+            to = self.out / f"output-{day}"
+            a = argparse.Namespace(repo="O/N", out=self.out, day=day, user_ok=False,
                                    rows=json.dumps([{"pr": 12, "sha": SHA}]))
             with self.on(hub), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(to)}), mock.patch("builtins.print"):
                 self.assertEqual(door.each(a, CFG), 0)
@@ -429,7 +431,7 @@ class Workflow(unittest.TestCase):
     RUN = 'claude -p --tools "" --strict-mcp-config'
 
     def make(self, **over) -> str:
-        return door.workflow(**{**dict(install="npm i -g x", quick=self.RUN, deep=self.RUN, secret="KEY", tz="Europe/Rome", at="08:30", pin=SHA,
+        return door.workflow(**{**dict(install="npm i -g x", quick=self.RUN, deep=self.RUN, secret="KEY", tz="Europe/Rome", day="08:30-20:00", pin=SHA,
                                        after=["ci", "git-flow"]), **over})
 
     def test_the_readers_have_no_token_and_no_job_takes_the_projects_code(self):
@@ -441,10 +443,10 @@ class Workflow(unittest.TestCase):
         self.assertIn("permissions: {}", read)
         self.assertNotIn("github.token", read)
         self.assertEqual(text.count("secrets."), read.count("secrets."))
-        self.assertIn("- cron: '30 8 * * *'", text)
+        self.assertIn('[ "$now" -ge 0830 ] && [ "$now" -lt 2000 ]', text)
 
     def test_refuses(self):
-        for over in ({"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"at": "8"}, {"secret": "a b"}, {"install": "a\nb"}):
+        for over in ({"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"day": "8"}, {"day": "20:00-08:00"}, {"secret": "a b"}, {"install": "a\nb"}):
             with self.subTest(over), self.assertRaises(door.jobs.Refused):
                 self.make(**over)
 
