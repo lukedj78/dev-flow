@@ -144,7 +144,7 @@ def problems(meta: dict, root: Path) -> list:
             if value(meta, "agent") == "eve" and not any(AI.search(s) for s in picks):
                 out.append("services: eve needs an AI provider — never asked (data_residency.py pick --service ai)")
             continue
-        if not isinstance(r, dict) or not (r.get("skipped") or r.get("answer") and (r.get("assumed") or r.get("user_said") and r.get("asked"))):
+        if not isinstance(r, dict) or not (r.get("skipped") or r.get("answer") and (r.get("assumed") or r.get("user_said") and (r.get("asked") or r.get("unprompted")))):
             out.append(f"{c}: {CHOICES[c][0]} — never asked")
         elif r.get("answer") and (why := differs(meta, c, r["answer"])):
             out.append(why)
@@ -174,14 +174,29 @@ def all_records(meta: dict) -> dict:
     return out
 
 
+def unprompted(meta: dict) -> list:
+    """The choices taken from a sentence that the user wrote before being asked."""
+    return [c for c, r in all_records(meta).items() if r.get("unprompted")]
+
+
+def waiting(meta: dict) -> list:
+    """Those among them that the user has not confirmed: until then they are the agent's reading of a sentence, not a choice."""
+    ok = part(part(meta, "stack_config"), CONFIRMED)
+    return [] if ok.get("user_said") and ok.get("digest") == digest(meta) else unprompted(meta)
+
+
 def digest(meta: dict) -> str:
     rows = {c: {k: v for k, v in r.items() if k != "decided_at"} for c, r in all_records(meta).items()}
     return hashlib.sha256(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 def recap(meta: dict, root: Path) -> str:
-    got, lines = all_records(meta), []
-    for c in [*CHOICES, *(x for x in got if x not in CHOICES)]:
+    got, lines, alone = all_records(meta), [], unprompted(meta)
+    if alone:
+        lines += ["## Taken from what you wrote, without asking you: check them one by one", ""]
+    for c in [*alone, *(x for x in [*CHOICES, *(x for x in got if x not in CHOICES)] if x not in alone)]:
+        if alone and c not in alone and "## The other choices" not in lines:
+            lines += ["## The other choices", ""]
         r = got.get(c)
         if not r:
             continue
@@ -192,6 +207,10 @@ def recap(meta: dict, root: Path) -> str:
             lines.append(f"- ⚠ Not asked, because: {r['skipped']}")
         elif r.get("assumed"):
             lines.append(f"- ⚠ Decided by the agent, nobody was asked: {r['assumed']}")
+        elif r.get("unprompted"):
+            lines += [f"- Your words: «{r.get('user_said')}» ({r['unprompted']})", "- ⚠ You were not asked. Is this what you meant?"]
+            if c in CHOICES and CHOICES[c][1]:
+                lines.append("- It could also be: " + " · ".join(k for k in CHOICES[c][1] if k not in str(r.get("answer")).split(", ")))
         else:
             lines.append(f"- Question: {shown['question']}" if shown.get("question") else "- ⚠ The question was not recorded: is this what you chose?")
             labels = [str(o.get("label")) for o in shown.get("options") or [] if isinstance(o, dict)] or [str(x) for x in r.get("offered") or []]
@@ -224,6 +243,7 @@ def remedy(root: Path) -> str:
     me = f"python3 {Path(__file__).resolve()}"
     return (f"  Fix: ask what is missing (dev-flow/references/stack-decisions.md §The list of choices) and record each with\n"
             f"       {me} record {root} --choice <name> --answer <key> --asked \"<the question>\" --option <key>=\"<as shown>\" … --user-said \"<their words>\"\n"
+            f"       or, when the user had already written the answer: --unprompted \"<link to the message, or the file>\" in place of --asked and --option\n"
             f"       or {me} skip {root} --choice <name> --why \"<why it does not apply>\"\n"
             f"       then show the user the whole of `{me} recap {root}` and record their yes:\n"
             f"       {me} confirm {root} --user-said \"<their words>\"")
@@ -232,7 +252,12 @@ def remedy(root: Path) -> str:
 def listing(meta: dict, root: Path) -> str:
     """Every choice with its state: asked, assumed, left to the agent, skipped, or missing."""
     lines = []
+    wait = waiting(meta)
     for c, r in all_records(meta).items():
+        if r.get("unprompted"):
+            lines.append(f"  {'?' if c in wait else '✓'} {c}: {r.get('answer')} — the user's own sentence, not asked"
+                         + (": it counts only after their yes on the recap" if c in wait else ", confirmed"))
+            continue
         state = (f"skipped: {r['skipped']}" if r.get("skipped") else
                  f"{r.get('answer')} — " + ("ASSUMED, nobody was asked" if r.get("assumed") else "left to the agent" if r.get("delegated") else
                                              "asked" if r.get("asked") else "the user's words, their question was not recorded"))
@@ -249,6 +274,7 @@ def note(meta: dict, root: Path, code: bool) -> str | None:
         late = reopened(meta) + [x for x in (no_rows(meta, root),) if x]
         if "agent-authority" in applies(meta) and "agent-authority" not in records(meta):
             late.append(f"agent-authority: {CHOICES['agent-authority'][0]} — never asked")
+        late += [f"{c}: taken from a sentence of the user, who has not confirmed it — ask it, or show them the recap" for c in waiting(meta)]
         return "Choices: to ask the user now. Nothing is blocked\n" + "\n".join(f"  ✗ {x}" for x in late) if late else None
     if strict(meta) and verify(root, meta)[0]:
         return None
@@ -275,6 +301,25 @@ def either(said: str, assumed: str) -> None:
         raise ValueError("give either --user-said (the user's own words) or --assumed (nobody to ask), never both")
 
 
+def own_words(a: argparse.Namespace, said: str) -> str:
+    """Where the user wrote `said` before being asked. ValueError when it cannot stand in for the question."""
+    source = a.unprompted.strip()
+    if a.asked or a.option or a.delegated:
+        raise ValueError("--unprompted is for an answer that came before the question: no --asked, --option or --delegated with it")
+    if a.choice == "residency":
+        raise ValueError("residency is four questions and one sentence does not answer them: data_residency.py decide")
+    if len(said.split()) < 3:
+        raise ValueError(f"{said!r} is a reply, not a sentence that answers by itself. Quote the whole sentence, or ask")
+    if not re.match(r"https?://\S+$", source):
+        root, file = a.root.resolve(), (a.root / source).resolve()
+        mine = root / ".workflow" in file.parents and root / ".workflow" / "_source" not in file.parents   # PROJECT.md, PRD.md: the agent wrote them
+        if not file.is_file() or root not in file.parents or mine:
+            raise ValueError(f"--unprompted {source!r}: the link to the user's message, or a file of the project that holds their text (.workflow/_source/), not one you wrote")
+        if " ".join(said.split()) not in " ".join(file.read_text(encoding="utf-8", errors="replace").split()):
+            raise ValueError(f"{source} does not contain these words. Copy the user's sentence as it is, or ask")
+    return source
+
+
 def record(a: argparse.Namespace) -> str:
     said, assumed, keys = a.user_said.strip(), a.assumed.strip(), CHOICES[a.choice][1]
     either(said, assumed)
@@ -283,9 +328,11 @@ def record(a: argparse.Namespace) -> str:
         raise ValueError(f"--answer {a.answer!r}: one of {', '.join(keys)}" if keys else "--answer is empty")
     row: dict = {"answer": ", ".join(answers)}
     if assumed:
-        if a.asked or a.option or a.delegated:
-            raise ValueError("--assumed is for a run where nobody was asked: no --asked, --option or --delegated with it")
+        if a.asked or a.option or a.delegated or a.unprompted:
+            raise ValueError("--assumed is for a run where nobody was asked: no --asked, --option, --delegated or --unprompted with it")
         row["assumed"] = assumed
+    elif a.unprompted:
+        row.update(unprompted=own_words(a, said), user_said=said)
     else:
         if keys and a.choice != "residency":
             row["asked"] = [asked.shown(a.asked, a.option, x, keys) for x in answers][0]
@@ -302,9 +349,12 @@ def record(a: argparse.Namespace) -> str:
         why = differs(meta, a.choice, row["answer"])
         if why:
             raise ValueError(f"{why}. Write the value first, or correct the answer")
+        if a.unprompted and any(x.startswith(f"{a.choice}: ") for x in reopened(meta)):
+            raise ValueError(f"{a.choice} was opened again by a later choice: a sentence written before does not answer it. {asked.ASK}")
         meta.setdefault("stack_config", {}).setdefault(KEY, {})[a.choice] = {**row, **({"given": g} if (g := given(meta, a.choice)) else {}), "decided_at": now}
     change(a.root, edit)
-    return f"{a.choice}: {row['answer']}" + (" — assumed, nobody was asked" if assumed else "")
+    return f"{a.choice}: {row['answer']}" + (" — assumed, nobody was asked" if assumed else
+                                         " — not asked: it counts only after the user's yes on the recap" if a.unprompted else "")
 
 
 def skip(a: argparse.Namespace) -> str:
@@ -326,6 +376,10 @@ def confirm(a: argparse.Namespace) -> str:
             raise ValueError("the user has answered other questions of this project, so they are there: show them the recap and record their words")
         if left := problems(meta, a.root):
             raise ValueError("not everything is settled:\n  " + "\n  ".join(left))
+        alone, named = unprompted(meta), {x.strip() for x in a.unprompted.split(",") if x.strip()}
+        if set(alone) != named:
+            raise ValueError(f"taken from the user's sentences without asking: {', '.join(alone) or 'none'}. Show them these first, each with its sentence, "
+                             f"and pass --unprompted with exactly the ones they confirmed. Ask the others and record the answer")
         meta.setdefault("stack_config", {})[CONFIRMED] = {**({"user_said": said} if said else {"assumed": assumed}), "digest": digest(meta), "at": now}
     change(a.root, edit)
     return "recap " + ("confirmed by the user" if said else "not seen by anybody: show it to the user as soon as they are there")
@@ -343,6 +397,9 @@ def main(argv: list[str] | None = None) -> int:
     c["record"].add_argument("--asked", default="", metavar="QUESTION", help="the question, as the user read it")
     c["record"].add_argument("--option", action="append", default=[], metavar="KEY=LABEL", help="once for each option shown, as the user read it")
     c["record"].add_argument("--delegated", default="", metavar="WHY", help="the user left the choice to you: why this one")
+    c["record"].add_argument("--unprompted", default="", metavar="SOURCE",
+                             help="the user had written the answer before being asked: the link to that message, or the file that holds it")
+    c["confirm"].add_argument("--unprompted", default="", metavar="CHOICES", help="the choices taken from their sentences that the user confirmed, separated by commas")
     c["skip"].add_argument("--why", required=True)
     for x in ("record", "confirm"):
         c[x].add_argument("--user-said", default="")

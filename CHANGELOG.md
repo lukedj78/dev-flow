@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — an answer the user had already written is not asked again
+
+- **`choices.py record --unprompted "<link or file>"`** takes a sentence written before the question. Without options it was refused, so "a game in the
+  browser" had to be asked again. The recap shows these first, with the sentence and the other possible answers, and they do not count until the
+  user confirms them: `confirm` wants them named, and an autonomous run cannot confirm them. Where the data lives, Git and the component library are still asked.
+
 ### Fixed — wireframe comments already posted were taken for missing
 
 Found by fitness game on its real issues, 2026-12-30, before anything was written.

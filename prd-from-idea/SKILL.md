@@ -257,6 +257,8 @@ nothing missing that belongs to this interview; what comes later (`velocity`, `s
 first code (`dev-flow/references/stack-decisions.md` §The list of choices).
 
 If the user pastes a long brief, parse it and ask only the unanswered questions. Don't make them re-state things they already wrote.
+An answer that a sentence of theirs gives outright is recorded with `choices.py record … --unprompted "<link to the message, or .workflow/_source/ file>"`, and
+they confirm it in the recap. One that you deduce from it is still a question.
 
 #### Autonomous runs — nobody to interview
 
