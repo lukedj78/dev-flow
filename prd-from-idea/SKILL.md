@@ -251,6 +251,13 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    people come back often: no password to lose. Write the answer in the PRD, in the story that signs in, with what happens when it fails.
    `module-add auth` wires it (`module-add/references/module-auth.md`). On an autonomous run: the code by email, as `Assumed:`.
 
+8e. **Da che età ci si può iscrivere?** — only when people have an account, and also when the product is not for children: "no data of minors" is a
+   claim that nothing keeps if anybody can sign up. **Never state the age the law asks for**: it depends on the country, on the kind of product and on the basis for using
+   the data, and it is changing (`dev-flow/references/eu-data-sovereignty.md` §The minimum age). Options: solo maggiorenni · un'età che decidi tu
+   (quale?) · chiunque · **da decidere** con chi segue la parte legale. Record it with `choices.py record --choice minimum-age --answer <number>|none|open`. The answer goes in the PRD, in
+   the story that signs up: what is asked, and what happens to somebody younger. `open` goes in §Open questions. Accounts made only by the company for its staff:
+   `skip`, with that reason. On an autonomous run: `open`, as `Assumed:`.
+
 **Record every answer as it comes, and read them all back.** Each of these is on the list of `dev-flow/scripts/choices.py`: `record` it with the
 question and the options as shown, or `skip` it with the reason when the project does not need it. Before handing off, `choices.py list` must name
 nothing missing that belongs to this interview; what comes later (`velocity`, `services`, `ui`) may wait. The user's yes on the whole recap comes before the

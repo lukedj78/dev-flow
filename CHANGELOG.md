@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the minimum age to sign up is asked
+
+- **A product with accounts now has the question** (`minimum-age` on the list of choices, `prd-from-idea` 8e). "No data of minors" was recorded while anybody could sign up, and
+  neither the PRD, the tasks nor `compliance-audit` said so. The answer is an age, `none`, or `open`: dev-flow states no legal threshold, because it changes from country
+  to country. It is asked before the first code; a project that already has code is not stopped. `compliance-audit` reports a missing or open answer.
+
 ### Fixed — the recap shows the data that leaves the EU, and records keep what was really chosen
 
 Found by fitness game while it recorded its earlier choices, 2026-12-30.
