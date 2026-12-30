@@ -392,6 +392,11 @@ visitor's browser through WebMCP — the default is ours only), then the rows be
 anything else, **ask nothing and leave the section out**: the bridge does not exist on that topology,
 so the questions have no answer to record.
 
+**Record the answer, "no agent" included**: `choices.py record <root> --choice agent-authority --answer ours|visitors|none …`, with the
+question and the options as shown. A sentence here that nobody was asked about, such as "no agent operates the interface", is not an answer:
+`choices.py` reports the question as never asked. With `ours` or `visitors` it also wants at least one row in the table below. When the
+product gets its agent later, the question is asked again.
+
 🔴 **These are product decisions, not attributes.** "Deleting a project needs a person" is a line of
 PRD; `data-agent-confirm` is only how it gets written down. Decided here, the markup follows. Decided
 while building, it gets decided by whoever typed the component — which in practice means not decided.

@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,6 +41,7 @@ CHOICES = {
     "app": ("what is being built", ("web", "mobile", "both", "agent"), False),
     "agent": ("an AI agent inside the product", ("eve", "none"), False),
     "shape": ("where the agent lives", ("single-app", "one-app-monorepo", "separate-apps", "agent-only"), False),
+    "agent-authority": ("whose agent may use the interface, and what it may do", ("ours", "visitors", "none"), False),
     "residency": ("where the data lives", ("eu", "eu-sovereign", "none"), False),
     "tracker": ("where the work is managed", ("github", "linear", "jira"), False),
     "access": ("how people sign in", ("password", "email-code", "passkey", "social"), True),
@@ -52,6 +54,10 @@ CHOICES = {
     "velocity": ("how much work fits in the first sprint", (), True),
     "forms": ("the form library", ("tanstack-form", "react-hook-form"), True),
 }
+# A choice answered for a product without an agent, or for the web only, was answered about another product. When what it was given
+# changes, it is asked again. `applies` does the rest: `shape`, `forms` and `agent-authority` appear with the choice that needs them.
+DEPENDS = {"agent-authority": ("agent",), "services": ("app", "agent"), "shape": ("app",), "access": ("app",), "cms": ("app",)}
+AI = re.compile(r"\b(ai|llm|models?)\b", re.I)
 FRAMEWORKS = {"web": ("next", "monorepo"), "mobile": ("expo-rn", "monorepo"), "both": ("monorepo",), "agent": ("agent",)}
 
 
@@ -72,7 +78,38 @@ def strict(meta: dict) -> bool:
 def applies(meta: dict) -> list:
     stack = part(meta, "stack")
     web = stack.get("framework") in ("next", "monorepo")
-    return [c for c in CHOICES if not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)]
+    bridge = web and ui_library_gate.web_ui(stack) == "ui-sdk"   # the only library whose interface an agent can operate
+    return [c for c in CHOICES if not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)
+            and not (c == "agent-authority" and not bridge)]
+
+
+def given(meta: dict, choice: str) -> dict:
+    """The answers that `choice` rests on, as they are now. What is not known yet is left out."""
+    now = {"agent": value(meta, "agent"), "app": part(records(meta), "app").get("answer")}
+    return {d: now[d] for d in DEPENDS.get(choice, ()) if now[d]}
+
+
+def reopened(meta: dict) -> list:
+    """The choices answered before another one changed what they were about."""
+    out = []
+    for c in applies(meta):
+        before, now = part(part(records(meta), c), "given"), given(meta, c)
+        changed = [f"{d} was {before[d]}, now it is {now[d]}" for d in before if d in now and before[d] != now[d]]
+        if changed and not (c == "services" and part(part(meta, "stack_config"), "service_picks")):
+            out.append(f"{c}: {CHOICES[c][0]} — ask again: {'; '.join(changed)}")
+    return out
+
+
+def no_rows(meta: dict, root: Path) -> str | None:
+    """An agent may use the interface, and the PRD does not say what it may do."""
+    if "agent-authority" not in applies(meta) or part(records(meta), "agent-authority").get("answer") not in ("ours", "visitors"):
+        return None
+    prd = root / ".workflow" / "PRD.md"
+    text = prd.read_text(encoding="utf-8", errors="replace") if prd.is_file() else ""
+    section = re.search(r"^## Agent authority\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    rows = re.findall(r"^\s*\|.*\|\s*$", section[1], re.M) if section else []
+    return None if len(rows) > 2 else ("agent-authority: PRD.md §Agent authority has no action in it: ask what the agent does alone, what it asks "
+                                       "first and what it never does")
 
 
 def value(meta: dict, choice: str) -> object:
@@ -98,20 +135,23 @@ def differs(meta: dict, choice: str, answer: str) -> str | None:
     return f"{choice}: the user's answer is {answer!r}, the project says {now or 'nothing yet'!r}"
 
 
-def problems(meta: dict) -> list:
-    """One line for each choice that is missing or contradicted."""
+def problems(meta: dict, root: Path) -> list:
+    """One line for each choice that is missing, contradicted, or answered before another one changed it."""
     out, got = [], records(meta)
     for c in applies(meta):
         r = got.get(c)
-        if c == "services" and part(part(meta, "stack_config"), "service_picks"):
-            continue   # chosen one by one: data_residency.py pick
+        if c == "services" and (picks := part(part(meta, "stack_config"), "service_picks")):   # chosen one by one: data_residency.py pick
+            if value(meta, "agent") == "eve" and not any(AI.search(s) for s in picks):
+                out.append("services: eve needs an AI provider — never asked (data_residency.py pick --service ai)")
+            continue
         if not isinstance(r, dict) or not (r.get("skipped") or r.get("answer") and (r.get("assumed") or r.get("user_said") and r.get("asked"))):
             out.append(f"{c}: {CHOICES[c][0]} — never asked")
         elif r.get("answer") and (why := differs(meta, c, r["answer"])):
             out.append(why)
+    out += reopened(meta) + [x for x in (no_rows(meta, root),) if x]
     if git_flow_gate.decision(meta).get("model") not in git_flow_gate.MODELS:
         out.append("git: git-flow or free — never asked (git_flow.py decide)")
-    passed, why = ui_library_gate.verify(Path("."), meta)
+    passed, why = ui_library_gate.verify(root, meta)
     if not passed:
         out.append(f"ui: {why.splitlines()[0]} (ui_library.py decide)")
     return out
@@ -139,7 +179,7 @@ def digest(meta: dict) -> str:
     return hashlib.sha256(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def recap(meta: dict) -> str:
+def recap(meta: dict, root: Path) -> str:
     got, lines = all_records(meta), []
     for c in [*CHOICES, *(x for x in got if x not in CHOICES)]:
         r = got.get(c)
@@ -161,7 +201,7 @@ def recap(meta: dict) -> str:
             if r.get("delegated"):
                 lines.append(f"- ⚠ You left it to the agent, which chose this because: {r['delegated']}")
         lines.append("")
-    left = problems(meta)
+    left = problems(meta, root)
     if left:
         lines += ["### Still missing", *(f"- {x}" for x in left), ""]
     return "\n".join(lines).rstrip() or "nothing recorded yet"
@@ -170,7 +210,7 @@ def recap(meta: dict) -> str:
 def verify(root: Path, meta: dict) -> tuple[bool, str]:
     if not strict(meta):
         return True, "a project older than this list"
-    left = problems(meta)
+    left = problems(meta, root)
     if left:
         return False, "\n".join(left)
     ok = part(part(meta, "stack_config"), CONFIRMED)
@@ -189,7 +229,7 @@ def remedy(root: Path) -> str:
             f"       {me} confirm {root} --user-said \"<their words>\"")
 
 
-def listing(meta: dict) -> str:
+def listing(meta: dict, root: Path) -> str:
     """Every choice with its state: asked, assumed, left to the agent, skipped, or missing."""
     lines = []
     for c, r in all_records(meta).items():
@@ -197,19 +237,24 @@ def listing(meta: dict) -> str:
                  f"{r.get('answer')} — " + ("ASSUMED, nobody was asked" if r.get("assumed") else "left to the agent" if r.get("delegated") else
                                              "asked" if r.get("asked") else "the user's words, their question was not recorded"))
         lines.append(f"  ✓ {c}: {state}")
-    return "\n".join(lines + [f"  ✗ {x}" for x in problems(meta)])
+    return "\n".join(lines + [f"  ✗ {x}" for x in problems(meta, root)])
 
 
-def note(meta: dict, code: bool) -> str | None:
+def note(meta: dict, root: Path, code: bool) -> str | None:
     """For show_state.py. Before there is code, the whole list: a missing question is seen while it is cheap to ask.
-    After, only a recap that nobody has read yet."""
+    After, a recap that nobody has read yet, and what a later choice has opened again."""
     if part(part(meta, "stack_config"), CONFIRMED).get("assumed"):
         return "Choices: confirmed by nobody, an autonomous run — show the user the whole of `choices.py recap` as soon as they are there"
-    if code or strict(meta) and verify(Path("."), meta)[0]:
+    if code:   # an agent can arrive late: what it reopens is said, and stops nothing
+        late = reopened(meta) + [x for x in (no_rows(meta, root),) if x]
+        if "agent-authority" in applies(meta) and "agent-authority" not in records(meta):
+            late.append(f"agent-authority: {CHOICES['agent-authority'][0]} — never asked")
+        return "Choices: to ask the user now. Nothing is blocked\n" + "\n".join(f"  ✗ {x}" for x in late) if late else None
+    if strict(meta) and verify(root, meta)[0]:
         return None
     return (("Choices: the first code is refused until all are settled and the user has confirmed the recap. Ask now, not at the scaffold"
              if strict(meta) else "Choices: this project began before they were recorded one by one. Nothing is blocked; ask what was never asked")
-            + " (dev-flow/references/stack-decisions.md §The list of choices)\n" + listing(meta))
+            + " (dev-flow/references/stack-decisions.md §The list of choices)\n" + listing(meta, root))
 
 
 def change(root: Path, edit) -> dict:
@@ -257,7 +302,7 @@ def record(a: argparse.Namespace) -> str:
         why = differs(meta, a.choice, row["answer"])
         if why:
             raise ValueError(f"{why}. Write the value first, or correct the answer")
-        meta.setdefault("stack_config", {}).setdefault(KEY, {})[a.choice] = {**row, "decided_at": now}
+        meta.setdefault("stack_config", {}).setdefault(KEY, {})[a.choice] = {**row, **({"given": g} if (g := given(meta, a.choice)) else {}), "decided_at": now}
     change(a.root, edit)
     return f"{a.choice}: {row['answer']}" + (" — assumed, nobody was asked" if assumed else "")
 
@@ -268,7 +313,7 @@ def skip(a: argparse.Namespace) -> str:
     if not a.why.strip():
         raise ValueError("--why is empty: the user reads it in the recap")
     change(a.root, lambda meta, now: meta.setdefault("stack_config", {}).setdefault(KEY, {}).__setitem__(
-        a.choice, {"skipped": a.why.strip(), "decided_at": now}))
+        a.choice, {"skipped": a.why.strip(), **({"given": g} if (g := given(meta, a.choice)) else {}), "decided_at": now}))
     return f"{a.choice}: not needed — {a.why.strip()}"
 
 
@@ -279,7 +324,7 @@ def confirm(a: argparse.Namespace) -> str:
     def edit(meta: dict, now: str) -> None:
         if assumed and any(r.get("user_said") for r in all_records(meta).values()):
             raise ValueError("the user has answered other questions of this project, so they are there: show them the recap and record their words")
-        if left := problems(meta):
+        if left := problems(meta, a.root):
             raise ValueError("not everything is settled:\n  " + "\n  ".join(left))
         meta.setdefault("stack_config", {})[CONFIRMED] = {**({"user_said": said} if said else {"assumed": assumed}), "digest": digest(meta), "at": now}
     change(a.root, edit)
@@ -312,10 +357,10 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"no .workflow/meta.json in {a.root}")
         meta = meta_io.load_or_exit(path)
         if a.cmd == "recap":
-            print(recap(meta))
+            print(recap(meta, a.root))
             return 0
-        print(listing(meta))
-        return 1 if problems(meta) else 0
+        print(listing(meta, a.root))
+        return 1 if problems(meta, a.root) else 0
     except ValueError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 1

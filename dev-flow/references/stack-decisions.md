@@ -24,7 +24,7 @@ Ask the user the project type, propose the bundle, let them override individual 
 ### The list of choices — every one asked, then read back (a gate since 2026-12-30)
 
 A question that a skill forgets leaves a default behind, and the user finds out when the product is built. So the choices that are theirs are
-a list, `dev-flow/scripts/choices.py`: what is being built, the agent and its shape, where the data lives, the tracker, how people sign in,
+a list, `dev-flow/scripts/choices.py`: what is being built, the agent and its shape, what an agent may do in the interface (only with `ui-sdk`), where the data lives, the tracker, how people sign in,
 the services, the CMS, measurement, the form library, what lets a new feature in, whether the whole project is planned, the stages, how much fits in the first sprint, and Git and the component library, which keep
 their own scripts. Each is **answered**, **skipped with a reason**, or **missing**: never silent.
 
@@ -47,9 +47,12 @@ python3 $C confirm <root> --user-said "<their words>"
 - **Before the first code, show the whole recap**, in their language, with every `⚠` line, and ask if it is right. Do not shorten it: a script
   cannot tell whether a question was really asked, and the user can. What they correct is recorded again, then `confirm`. A choice changed
   after their yes asks for it again.
+- **An answer can be opened again by a later one.** Each record keeps the answers it rested on (`given`). When the agent changes, `services`
+  and `agent-authority` are asked again; when what is being built changes, `services`, `shape`, `access` and `cms`. Ask with the new fact in
+  the question, and record it even if the answer stays the same. Services picked one by one only need the AI provider.
 
 **Enforced:** `set-phase` refuses the first phase with code while one is missing, differs from the project's files, or the recap has no yes.
-`show_state.py` prints the whole list from the idea on. A project that began before this list is told and never stopped; the first `record` or
+`show_state.py` prints the whole list from the idea on, and once there is code only what a later choice has opened, which stops nothing. A project that began before this list is told and never stopped; the first `record` or
 `skip` puts it on the list like the others.
 
 ### The component library — asked, never defaulted (a gate since 2026-12-19)

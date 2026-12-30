@@ -115,8 +115,8 @@ class Decide(unittest.TestCase):
             meta = json.loads((root / ".workflow/meta.json").read_text())
             self.assertEqual(meta["stack_config"]["service_picks"]["database"]["user_said"], "il primo")
             import choices
-            self.assertFalse(any(x.startswith("services") for x in choices.problems(meta)))
-            self.assertIn("### Service: database: neon (iad1)", choices.recap(meta))
+            self.assertFalse(any(x.startswith("services") for x in choices.problems(meta, root)))
+            self.assertIn("### Service: database: neon (iad1)", choices.recap(meta, root))
 
     def test_no_category_is_lost(self) -> None:
         with tempfile.TemporaryDirectory() as d:

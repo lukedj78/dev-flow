@@ -276,7 +276,7 @@ All four append a `history` entry per run (no phase bump) and have `audit-recipe
 There are **two moments** to opt in:
 
 1. **At analysis time** — during the stack/scope decision (§Stack decisions), ask once: *"Does this product need an AI agent engine (eve)?"* If yes, set `meta.json#stack.agent = "eve"`. This does **not** by itself make the project a monorepo: pick the shape with the Topology policy in `references/stack-decisions.md` (default: the agent inside the single app; a monorepo only when the agent has its own deploy cadence or a second consumer).
-2. **Later, on demand** — the user says "add an agent / agent backend / AI core" or names "eve". Same effect: flip `stack.agent` to `"eve"` and bring in `eve-agent`.
+2. **Later, on demand** — the user says "add an agent / agent backend / AI core" or names "eve". Same effect: flip `stack.agent` to `"eve"`, record it with `scripts/choices.py record --choice agent`, run `choices.py list` and ask what it opens again (the agent's shape, the AI provider, and with `ui-sdk` what an agent may do), then bring in `eve-agent`.
 
 **Right after opting in, at either moment, the integrations tour** (`eve-agent/references/integrations-tour.md`): `eve-agent` looks at the ready-made channels, connections, extensions and memory, gives the user a short reasoned list, and records what they pick with `scripts/eve_integrations.py`. Do it before `prd-to-tasks` when the tasks are not written yet, so that the picks become tasks. It installs nothing; it can be skipped only with a reason, and `set-phase` refuses `scaffolded` without one or the other.
 
