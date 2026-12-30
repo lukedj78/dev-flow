@@ -5,25 +5,29 @@
 
 Nothing updates dev-flow by itself: a clone in a cloud container stays where it was cloned, the skills on a computer
 stay as install.sh copied them, and a project keeps its copies until a pull request changes them. So this is asked at
-the start of every job. It only reads: it never updates, fetches or writes.
+the start of every job. It only reads: it updates nothing, and what it asks git to download goes in a temporary folder.
 
 - **The version.** From git when this is a clone of dev-flow; from `.dev-flow-version`, written by install.sh, when it is
   an installed copy. An install older than that file, a plugin or a `.skill` file has neither: it says it cannot tell.
 - **The copies.** Files a project runs that are byte for byte dev-flow's (COPIED). Files generated for the project
   (workflows, lint presets, AGENTS.md blocks) differ by design and are not compared.
-- **The pins.** Workflows of the project that download dev-flow at a fixed commit.
+- **The pins.** Workflows of the project that download dev-flow at a fixed commit. One that runs only the door is behind when a file
+  the door uses changed since, loaded by it or by what it loads (door_files): each new pin costs the project a security review
+  and the user a yes. Any other is behind as soon as main moved, because an agent there reads whole skills.
 
 Exit 0: all current. 1: something is behind. 3: nothing found behind, but something could not be checked.
 DEV_FLOW_VERSION_CHECK=off skips it (the test suites, which must not depend on the network).
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -160,6 +164,54 @@ def old_copies(root: Path, suite: Path) -> list[str]:
     return out
 
 
+DOOR = "git-flow/scripts/door.py"
+
+
+def door_files(suite: Path) -> list[str]:
+    """What the door runs from: itself, its workflow's model, and every module it loads, however far. Read from the code, so that a
+    new import needs no list to update. In doubt it takes one file too many: a name that two skills have counts in both."""
+    texts, skills, names = {DOOR: None}, {DOOR.split("/")[0]}, set()
+    while True:
+        for rel in [r for r, seen in texts.items() if seen is None]:
+            tree = ast.parse((suite / rel).read_text(encoding="utf-8"))
+            texts[rel] = True
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names |= {a.name.split(".")[0] for a in node.names}
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    names.add(node.module.split(".")[0])
+                elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    if re.fullmatch(r"[a-z0-9-]{1,64}", node.value) and (suite / node.value / "scripts").is_dir():
+                        skills.add(node.value)                      # a folder put on sys.path
+                    elif re.fullmatch(r"\w+\.py", node.value):
+                        names.add(node.value[:-3])                  # a script loaded by its path
+                    elif rel == DOOR and re.fullmatch(r"[\w-]+\.yml", node.value) and (suite / "git-flow" / "assets" / node.value).is_file():
+                        texts[f"git-flow/assets/{node.value}"] = True
+        new = {f"{s}/scripts/{n}.py" for s in skills for n in names} - set(texts)
+        new = {r for r in new if (suite / r).is_file()}
+        if not new:
+            return sorted(texts)
+        texts.update(dict.fromkeys(new))
+
+
+def changed(old: str, new: str, files: list[str], repo: Path | None, remote: str) -> list[str] | None:
+    """Which of these files differ between two commits; None when git cannot tell. GitHub's own comparison stops at 300 files."""
+    ask = ("diff", "--name-only", "--no-renames", old, new, "--", *files)
+    out = git(*ask, at=repo) if repo and repo.is_dir() else None
+    if out is None:                          # a clone made with --depth 1 has only its own commit
+        with tempfile.TemporaryDirectory() as tmp:
+            at = Path(tmp)
+            if git("init", "-q", "--bare", at=at) is None or \
+                    git("fetch", "-q", "--depth", "1", "--filter=blob:none", remote, old, new, at=at) is None:   # names only: no contents
+                return None
+            out = git(*ask, at=at)
+    return None if out is None else out.splitlines()
+
+
+def only_the_door(text: str) -> bool:
+    return set(re.findall(r"[a-z0-9-]+/scripts/\w+\.py", text)) == {DOOR}
+
+
 def pins(root: Path) -> list[tuple[str, str]]:
     found = []
     for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
@@ -207,7 +259,16 @@ def report(root: Path, suite: Path = SUITE, remote: str = REMOTE) -> tuple[int, 
             if main is None:
                 unsure = True
             elif n != 0:
-                behind.append(f"  - {path} — {sha[:7]}, {commits(n)}")
+                why = ""
+                if only_the_door((read(root / path) or b"").decode("utf-8", "replace")) and (suite / DOOR).is_file():
+                    try:
+                        files = changed(sha, main, door_files(suite), here.get("repo"), remote)
+                    except (OSError, SyntaxError, ValueError):       # a damaged install: say it was not checked, never stop here
+                        files = None
+                    if files == []:
+                        continue             # main moved, the door did not
+                    why = f"; changed for the door since: {', '.join(files)}" if files else "; whether the door changed was NOT checked"
+                behind.append(f"  - {path} — {sha[:7]}, {commits(n)}{why}")
         if behind:
             old = True
             lines.append("⚠ Workflows of this project that download dev-flow at a fixed, older commit:")
