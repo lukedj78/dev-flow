@@ -263,7 +263,7 @@ def wait_for(repo: str, client_id: str, pem: str, seconds: int = WAIT) -> dict:
             fits(got)
             return got
         if time.monotonic() > until:
-            raise Refused(f"the App is not installed on {repo} yet. Its key is in place: press Install, then run `connect` with the App's client id")
+            raise Refused(f"the App is not installed on {repo} yet. Press Install, then make a new private key on its page and run `connect` with it: the first one cannot be read back")
         time.sleep(4)
 
 
