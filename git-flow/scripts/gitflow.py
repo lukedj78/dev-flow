@@ -64,7 +64,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 9
+VERSION = 10
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -75,6 +75,10 @@ BEGIN, END = "<!-- BEGIN:git-flow -->", "<!-- END:git-flow -->"
 
 class CannotCheck(Exception):
     """The answer is unknown. Never a pass."""
+
+
+class NotInstalled(CannotCheck):
+    """This folder has no git-flow config."""
 
 
 class NotOnThisPlan(CannotCheck):
@@ -110,7 +114,7 @@ def revs(*args: str, cwd: Path | None = None) -> set[str]:
 def load_config(root: Path) -> dict:
     p = root / CONFIG
     if not p.is_file():
-        raise CannotCheck(f"{CONFIG} not found: this project has not opted in to git-flow")
+        raise NotInstalled(f"{CONFIG} not found: this project has not opted in to git-flow")
     return {**DEFAULTS, **json.loads(p.read_text(encoding="utf-8"))}
 
 
@@ -1143,6 +1147,46 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
     return no, sha
 
 
+# What a project has before its code: papers. Not what an agent obeys, nor what a program runs
+PAPER = re.compile(r"^(\.workflow/|docs/)([\w-][^/]*/)*[^/.][^/]*\.(md|json|html|png|jpe?g|webp|svg|pdf)$|^(README|CHANGELOG|LICENSE)(\.md)?$", re.I)
+OBEYED = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$", re.I)
+
+
+def before_setup(repo: str, number: int) -> tuple[list[str], str]:
+    """As `ready`, for a project where git-flow is not installed yet: only papers go in, with nothing red on them. GitHub is asked whether that is so,
+    not this folder: a copy that is behind, or a deleted file, opens nothing."""
+    pr = gh(f"repos/{repo}/pulls/{number}")
+    base, sha, no = pr["base"]["ref"], pr["head"]["sha"], []
+    for ref in dict.fromkeys((base, gh(f"repos/{repo}")["default_branch"], DEFAULTS["develop"])):
+        for name in (CONFIG, SCRIPT):
+            try:
+                gh(f"repos/{repo}/contents/{name}?ref={ref}")
+            except CannotCheck as e:
+                if "404" in str(e):
+                    continue
+                raise
+            raise CannotCheck(f"git-flow is installed on {ref} and this folder does not have it: update the folder, then run this again")
+    if pr.get("state") != "open" or pr.get("draft"):
+        no.append(f"#{number} is not an open pull request ready for review.")
+    if ((pr["head"].get("repo") or {}).get("full_name") or "").lower() != repo.lower():
+        no.append("it comes from a fork: the user reads it and merges it.")
+    names = {n for f in changed(repo, {"number": number, **pr}) for n in (f["filename"], f.get("previous_filename") or "") if n}
+    if other := sorted(n for n in names if not PAPER.match(n) or OBEYED.search(n)):
+        no.append(f"git-flow is not installed here yet, and until then only documents go in ({', '.join(other[:3])}{'…' if len(other) > 3 else ''}). Run `setup` "
+                  "now (the git-flow skill, step 2), before the scaffold too: the user merges its pull request, then this one goes in with this same command.")
+    runs = gh(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
+    if runs["total_count"] > len(runs["check_runs"]):
+        raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")
+    last = {((r.get("app") or {}).get("id"), r["name"]): r for r in sorted(runs["check_runs"], key=lambda r: r["id"])}
+    states = [(name, r.get("conclusion") or r.get("status")) for (_, name), r in last.items()]
+    states += [(x["context"], x["state"]) for x in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", [])]
+    no += [f"'{name}' is {state} on {sha[:7]}." for name, state in states if state not in ("success", "neutral", "skipped")]
+    said = security_said(repo, number, sha)
+    if said not in (None, "success"):
+        no.append(f"'{SECURITY}' is {said} on {sha[:7]}: `app-security`, change-review.md.")
+    return no, sha
+
+
 def refusal(repo: str, number: int, no: list[str]) -> str:
     """The last line of a refusal. It stands alone: who runs this through `| tail -1` loses the exit code and the lines above."""
     who = (f"it changes the check itself, so no agent merges it, not even with the user's yes: the user presses Merge on "
@@ -1649,7 +1693,21 @@ def main(argv: list[str] | None = None) -> int:
         root = Path(__file__).resolve().parents[2]
         if not (root / CONFIG).is_file():
             root = Path(git("rev-parse", "--show-toplevel"))
-        cfg = load_config(root)
+        try:
+            cfg = load_config(root)
+        except NotInstalled:
+            if a.cmd not in ("ready", "merge"):
+                raise
+            base = gh(f"repos/{a.repo}/pulls/{a.pr}")["base"]["ref"]
+            no, sha = before_setup(a.repo, a.pr)
+            if no:
+                report(no, "")
+                print(refusal(a.repo, a.pr, no))
+                return 1
+            print("git-flow is not installed yet: only documents, and nothing red. A rule of the product that the user did not ask for still needs their yes")
+            if a.cmd == "merge":
+                return report([], f"#{a.pr} is merged into {base} as {merge(a.repo, a.pr, sha, base)[:9]}")
+            return report([], f"#{a.pr} may be merged: the same command with `merge`")
         if a.cmd == "gate":
             return report(gate(a.base, a.head, a.head_ref or f"refs/remotes/origin/{a.head}",
                                a.same_repo == "true", cfg), f"{a.head} → {a.base}")

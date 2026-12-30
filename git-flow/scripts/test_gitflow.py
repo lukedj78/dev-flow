@@ -712,6 +712,54 @@ class Server(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(got)
 
+    def test_before_the_setup_only_documents_go_in(self) -> None:
+        """Fitness game, 2026-12-30: with no config every pull request was refused, and agents merged by other means."""
+        def ask(*files: object, runs: tuple = (), installed: str = "", fork: bool = False, said: str = "", moves: bool = False, cmd: str = "merge", **pr: object) -> tuple:
+            wrote, reads = [], []
+
+            def gh(path: str, method: str = "GET", body: dict | None = None):
+                if method != "GET":
+                    wrote.append(body)
+                    return {"sha": "c" * 40}
+                if "/contents/" in path:
+                    if installed and path.endswith(f"ref={installed}"):
+                        return {"content": ""}
+                    raise gf.CannotCheck("HTTP 404")
+                if "/comments?" in path:
+                    return [{"body": f'<!-- security-review {{"sha": "{"a" * 40}", "state": "{said}"}} -->', "author_association": "OWNER",
+                             "user": {"login": "o"}}] if said else []
+                if "/files?" in path:
+                    return [f if isinstance(f, dict) else {"filename": f} for f in files]
+                if "/pulls/" in path:
+                    reads.append(path)
+                    sha = "b" * 40 if moves and len(reads) > 2 else "a" * 40
+                    return {"state": "open", "base": {"ref": "main"}, "head": {"sha": sha, "ref": "docs/prd", "repo": {"full_name": "x/r" if fork else "o/r"}}, **pr}
+                if path.endswith("/status?per_page=100"):
+                    return {"statuses": []}
+                if "/check-runs" in path:
+                    return {"total_count": len(runs), "check_runs": [{"id": i, "name": f"c{i}", "conclusion": c, "status": "in_progress"} for i, c in enumerate(runs)]}
+                return {"default_branch": "main"}
+            out = io.StringIO()
+            with mock.patch.object(gf, "gh", gh), mock.patch.object(gf, "git", lambda *a, **k: tempfile.gettempdir()), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                code = gf.main([cmd, "--repo", "o/r", "--pr", "3"])
+            return code, wrote, out.getvalue()
+        papers = (".workflow/PRD.md", ".workflow/meta.json", ".workflow/wireframes/home.html", "docs/brief.pdf", "README.md")
+        code, wrote, _ = ask(*papers, runs=("success", "skipped"))
+        self.assertEqual((code, wrote), (0, [{"sha": "a" * 40, "merge_method": "merge"}]))
+        self.assertEqual(ask(*papers, cmd="ready")[:2], (0, []))
+        for name, got in {**{f: ask("README.md", f) for f in ("app/page.tsx", "package.json", ".github/workflows/ci.yml", gf.CONFIG, "AGENTS.md", "docs/AGENTS.md",
+                                                             ".claude/settings.json", ".workflow/run.py", "docs/.env.json", "docs/../a.md", "a.md")},
+                          "moved": ask({"filename": "docs/a.md", "previous_filename": "app/a.ts"}), "red": ask(*papers, runs=("failure",)),
+                          "running": ask(*papers, runs=(None,)), "fork": ask(*papers, fork=True), "draft": ask(*papers, draft=True),
+                          "review": ask(*papers, said="failure"), "installed": ask(*papers, installed="main"),
+                          "installed on develop": ask(*papers, installed="develop"), "changed meanwhile": ask(*papers, moves=True)}.items():
+            with self.subTest(name):
+                self.assertNotEqual(got[0], 0)
+                self.assertEqual(got[1], [])
+                self.assertIn("NO, #3", got[2])
+        self.assertIn("Run `setup`", ask("app/page.tsx")[2])
+
     def test_ready_stops_on_any_red_or_running_check(self) -> None:
         def ask(*runs: tuple, statuses: tuple = ()) -> list[str]:
             def gh(path: str):
@@ -953,7 +1001,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (9, "9bd5619af2b6a09e"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (10, "ef15983d7f85db9f"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
