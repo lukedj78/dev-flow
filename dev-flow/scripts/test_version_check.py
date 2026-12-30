@@ -114,6 +114,18 @@ class Version(Fixture):
         shutil.rmtree(self.clone)                     # the clone it came from is gone
         self.assertIn("clone https://github.com/lukedj78/dev-flow", self.report(skills)[1])
 
+    def test_the_command_updates_the_folder_that_is_behind_not_the_platform_s_default(self) -> None:
+        # Luca's Mac, 2026-12-30: ~/.codex/skills was behind, and the command updated ~/.claude/skills
+        for platform, var in (("claude", "CLAUDE_SKILLS_DIR"), ("codex", "DEV_FLOW_SKILLS_DIR")):
+            with self.subTest(platform):
+                self.put(self.origin / "install.sh", f'#!/bin/sh\nprintf "%s|%s" "${var}" "$2" > "{self.tmp}/ran"\n')
+                (self.origin / "install.sh").chmod(0o755)
+                self.commit()
+                skills = self.copy(commit=self.first, source=str(self.clone), platform=platform)
+                subprocess.run(["bash", "-c", vc.how(vc.installed(skills))], check=True, capture_output=True)
+                self.assertEqual((self.tmp / "ran").read_text(), f"{skills}|{platform}")
+                shutil.rmtree(skills)
+
     def test_a_copy_without_a_record_is_unknown_never_current(self) -> None:
         for stamp in ({}, {"commit": "x", "source": "/"}, {"commit": None, "source": "/"}, {"source": "/"}):
             with self.subTest(stamp=stamp):
