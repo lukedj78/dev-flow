@@ -91,6 +91,19 @@ What a bump means here:
 - **A spike before an unknown** that could double an estimate: 3 points at most, one question, a written answer (`scrum-model.md` §Estimates).
 - Tried on a made-up GitHub only; no real project has begun a sprint with it yet.
 
+### Fixed — a refused merge cannot go through because nobody read the refusal
+
+- **On mini shop an agent merged a pull request that `gitflow.py ready` had refused**, because it changed the check itself. The output went through
+  `| tail`: the exit code was lost and the reason was not on the last line. Reproduced with the installed version before the change.
+- **`gitflow.py merge`, new: it checks and merges in the same run**, on the exact commit. It is now the only way an agent merges. `ready` stays, and
+  only checks. Both end a refusal with one line that is enough by itself, with the link when only the user may merge.
+- **The agent hook refuses the other ways**: `gh pr merge`, the merge API, GraphQL, `curl`, and the merge tools of a GitHub MCP server, which
+  it did not see before. A command that names another repository keeps the older rule: it must name the commit.
+- **What is guaranteed and what is not** is in `git-flow/references/enforcement.md` §Who merges a change to the checks. With agents on the user's own
+  GitHub account no GitHub rule can tell the two apart.
+- **Projects**: git-flow version 8, by `git-flow` §Updating a project. It touches the check, so the user merges it on GitHub. Until then the
+  skill's own copy of `gitflow.py merge` works from inside the project.
+
 ### Fixed — wireframe comments in the project's language
 
 - **`wireframe-canvas`: `wireframes.py comments` no longer writes in English on an Italian project.** The language is that of `tasks.md`, then of the PRD, then the first of `stack.locales`; the plan it prints says which,

@@ -54,7 +54,8 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "git-flow": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git",
+   "2026-12-30": "read: a list of commands that test_gitflow.py asserts the agent hook refuses; nothing runs them, and the line is not new"
   },
   "iframe-canvas": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -294,7 +295,7 @@
    "TM1 references/everyday-git.md 5b2d40df12c7",
    "TM1 references/runbooks.md 45ff55cb3eb5",
    "TM1 scripts/test_gitflow.py 12197a58a1d0",
-   "TM1 scripts/test_gitflow.py b5e522c15a3e",
+   "TM1 scripts/test_gitflow.py 4befaeb10f04",
    "TM1 scripts/test_gitflow.py c78dd002ba09",
    "TM1 scripts/test_gitflow.py fa34bf106f26"
   ],

@@ -256,8 +256,31 @@ class Shortcuts(Repo):
 
 
 class Hooks(Repo):
+    def setUp(self) -> None:
+        super().setUp()
+        self.g("remote", "set-url", "origin", "https://github.com/o/r.git")   # only read: nothing here pushes or fetches
+
     def why(self, command: str) -> list[str]:
         return gf.hook_reasons({"tool_name": "Bash", "cwd": str(self.r), "tool_input": {"command": command}}, CFG)
+
+    def test_a_merge_in_another_repository_only_names_its_commit(self) -> None:
+        for c in ("gh pr merge 3 --repo o/other --merge", "gh pr merge https://github.com/o/other/pull/3 --merge"):
+            self.assertIn("commit you checked", " ".join(self.why(c)))
+            self.assertEqual(self.why(c + " --match-head-commit abc"), [])
+        c = "gh api -X PUT repos/o/other/pulls/3/merge -f merge_method=merge"
+        self.assertTrue(self.why(c))
+        self.assertEqual(self.why(c + " -f sha=abc"), [])
+
+    def test_the_github_tools_do_not_merge_either(self) -> None:
+        settings = [f"mcp__{x}" for x in ("github__merge_pull_request", "my_server__enable_pr_auto_merge")]
+        for tool in settings:
+            self.assertRegex(tool, gf.MATCHER)
+            for repo, refused in (("r", True), ("other", False)):
+                got = gf.hook_reasons({"tool_name": tool, "cwd": str(self.r), "tool_input": {"owner": "o", "repo": repo}}, CFG)
+                self.assertEqual(bool(got), refused, (tool, repo))
+        for tool in ("Bash", "Edit"):
+            self.assertRegex(tool, gf.MATCHER)
+        self.assertNotRegex("mcp__github__get_pull_request", gf.MATCHER)
 
     def test_refuses_the_shortcuts(self) -> None:
         self.g("switch", "-q", "-c", "feature/x")
@@ -266,7 +289,13 @@ class Hooks(Repo):
                   "git push --all", "cd app && git push origin main", "git push --no-verify origin feature/x",
                   "git commit --no-verify -m x", "git commit -anm x", "git -c core.hooksPath=/dev/null push",
                   "git config core.hooksPath /tmp", "gh pr merge 3 --admin --merge", "gh pr merge 3 --squash",
-                  "gh pr merge 3 --merge", "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge",
+                  "gh pr merge 3 --merge", "gh pr merge 3 --merge --match-head-commit abc", "gh pr merge 3 --auto --merge",
+                  "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge -f sha=abc",
+                  "python3 .github/git-flow/gitflow.py ready --repo o/r --pr 3 | tail -5; gh api -X PUT "
+                  "repos/o/r/pulls/3/merge -f merge_method=merge -f sha=abc", "gh pr merge 3 -R $REPO --merge --match-head-commit abc",
+                  "gh api -X PUT repos/o/r/pulls/3/ccr/auto_merge -f merge_method=merge",
+                  "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+                  "curl -X PUT -d '{}' https://api.github.com/repos/o/r/pulls/3/merge", "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge",
                   "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=squash -f sha=abc",
                   "gh api -X DELETE repos/o/r/rulesets/4", "gh api repos/o/r/git/refs -f ref=refs/heads/main",
                   "bash -c 'git push origin main'", "FOO=1 git push origin main", "echo $(git push origin main)",
@@ -297,8 +326,8 @@ class Hooks(Repo):
         self.g("switch", "-q", "-c", "feature/x")
         for c in ("git push -u origin feature/x", "git push", "git push --force-with-lease origin feature/x",
                   "git commit -m 'never git push origin main; use a branch (always)'", "git commit --amend",
-                  "git fetch origin main", "git switch -c hotfix/1.1.1 origin/main", "gh pr merge 3 --merge --match-head-commit abc",
-                  "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge -f sha=abc", "gh api repos/o/r/pulls/3/merge",
+                  "git fetch origin main", "git switch -c hotfix/1.1.1 origin/main", "gh pr merge 3 --disable-auto",
+                  "python3 .github/git-flow/gitflow.py merge --repo o/r --pr 3 --yes 'sì, unisci' | tail -1", "gh api repos/o/r/pulls/3/merge",
                   "gh pr create --base develop", "gh api repos/o/r/rulesets", "git push origin v1.2.0",
                   "git push origin release/1.2.0", "git push --delete origin release/1.2.0",
                   "git config core.hooksPath .githooks", "cat .github/workflows/git-flow.yml", "ls | grep main"):
@@ -677,7 +706,7 @@ class Server(unittest.TestCase):
         code, said = ask()
         self.assertEqual(code, 0)
         self.assertNotIn("write in the pull request", said)
-        self.assertIn("gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge -f sha=", said)
+        self.assertIn("gitflow.py merge --repo o/r --pr 3\n", said)
         self.assertEqual(ask(files=("src/authors.ts",))[0], 0)  # not `auth`
         self.assertEqual(ask(head="backmerge/1.2.0", files=("db/migrations/1.sql",))[0], 0)  # approved with the release
         for name, case in {"release": {"base": "main", "head": "release/1.2.0"}, "fork": {"fork": "x/r"},
@@ -688,7 +717,7 @@ class Server(unittest.TestCase):
                 self.assertEqual(ask("--harmless", "a label", **case)[0], 1)  # not the agent's to settle
                 code, said = ask("--yes", "sì, unisci", **case)
                 self.assertEqual(code, 0)
-                self.assertIn("sì, unisci", said)
+                self.assertIn("merge --repo o/r --pr 3 --yes 'sì, unisci'", said.splitlines()[-1])
         self.assertEqual(ask("--yes", "sì", base="main", head="release/1.2.0", changelog="## 1.2.0\n")[0], 1)
         self.assertIn("triage.py blockers", ask(base="main", head="release/1.2.0", changelog="## 1.2.0\nx\n")[1])
         self.assertNotIn("blockers", ask(base="main", head="hotfix/1.2.1", changelog="## 1.2.1\nx\n")[1])
@@ -820,7 +849,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (7, "f8a23714adc89379"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (8, "5c6570da906f75e8"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
@@ -913,6 +942,80 @@ class Setup(Repo):
         self.assertEqual(self.session(), "")
         (self.r / ".husky/pre-push").write_text("pnpm test\n")
         self.assertIn("no longer has the line", self.session())
+
+    def test_an_update_widens_our_own_matcher_and_no_other(self) -> None:
+        self.run_setup()
+        path = self.r / ".claude/settings.json"
+        data = json.loads(path.read_text())
+        [ours] = data["hooks"]["PreToolUse"]
+        self.assertEqual(ours["matcher"], gf.MATCHER)
+        for before, after in ((gf.MATCHER_7, gf.MATCHER), ("Bash", "Bash")):
+            ours["matcher"] = before
+            path.write_text(json.dumps(data))
+            self.run_setup()
+            self.assertEqual([e["matcher"] for e in json.loads(path.read_text())["hooks"]["PreToolUse"]], [after])
+
+    def test_a_refusal_survives_a_pipe_and_nothing_is_merged(self) -> None:
+        """Mini shop, 2026-12-30: `ready | tail` lost the exit code, the reason was not on the last line, and the merge followed."""
+        self.run_setup()
+        bin_, state = self.r.parent / "bin", self.r.parent / "github.json"
+        bin_.mkdir()
+        (bin_ / "gh").write_text(f"#!{sys.executable}\n" + """if True:
+            import json, sys
+            path, method = sys.argv[4], sys.argv[3]
+            s = json.load(open(%r))
+            pr = {"state": "open", "changed_files": 1, "base": {"ref": "develop"},
+                  "head": {"sha": s["sha"], "ref": "chore/a", "repo": {"full_name": "o/r"}}}
+            if method != "GET":
+                s["writes"].append([method, path, json.load(sys.stdin)])
+                json.dump(s, open(%r, "w"))
+                out = {"sha": "c" * 40}
+            elif "/files?" in path:
+                out = [{"filename": s["file"]}]
+            elif "/comments?" in path:
+                out = [{"body": '<!-- security-review {"sha": "%%s", "state": "success"} -->' %% s["sha"], "author_association": "OWNER",
+                        "user": {"login": "o"}}]
+            elif "/status" in path:
+                out = {"statuses": []}
+            elif "/check-runs" in path:
+                out = {"total_count": 2, "check_runs": [{"id": i, "name": n, "conclusion": c, "app": {"id": 15368}}
+                       for i, (n, c) in enumerate((("git-flow (develop)", "success"), ("ci", s["ci"])))]}
+            elif "/contents/" in path:
+                sys.exit("HTTP 404")
+            elif path.endswith("?state=open&per_page=100"):
+                out = []
+            else:
+                if s.get("moves"):
+                    s["moves"] -= 1
+                    s["sha"] = s["sha"] if s["moves"] else "b" * 40
+                    json.dump(s, open(%r, "w"))
+                out = pr
+            print(json.dumps(out))
+        """ % ((str(state),) * 3))
+        (bin_ / "gh").chmod(0o755)
+
+        def run(cmd: str, **now: object) -> tuple[str, list]:
+            state.write_text(json.dumps({"sha": "a" * 40, "file": "a.ts", "ci": "success", "writes": [], **now}))
+            r = subprocess.run(["bash", "-c", f"{sys.executable} {gf.SCRIPT} {cmd} --repo o/r --pr 3 2>&1 | tail -1"], cwd=self.r,
+                               env={**ENV, "PATH": f"{bin_}:{ENV['PATH']}"}, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, "the pipe is the case: the exit code is lost")
+            return r.stdout.strip(), json.loads(state.read_text())["writes"]
+        for cmd in ("ready", "merge", "merge --yes 'sì, unisci'", "merge --yes sì --harmless x"):
+            for name, now in {"the check itself": {"file": gf.SCRIPT}, "the check itself, and red": {"file": gf.SCRIPT, "ci": "failure"},
+                              "red": {"ci": "failure"}}.items():
+                with self.subTest(f"{cmd}: {name}"):
+                    last, writes = run(cmd, **now)
+                    self.assertTrue(last.startswith("✗ NO, #3 is not to be merged"), last)
+                    self.assertEqual("https://github.com/o/r/pull/3" in last, "file" in now)
+                    self.assertEqual(writes, [])
+        last, writes = run("ready")
+        self.assertEqual((last[:1], writes), ("✓", []))
+        last, writes = run("merge")
+        self.assertEqual((last, writes), (f"✓ #3 is merged into develop as {'c' * 9}", [
+            ["PUT", "repos/o/r/pulls/3/merge", {"sha": "a" * 40, "merge_method": "merge"}]]))
+        last, writes = run("merge", moves=4)   # a commit lands while it is being checked
+        self.assertTrue(last.startswith("✗ NO, #3"), last)
+        self.assertEqual(writes, [])
 
     def test_an_older_project_gets_the_notice_and_keeps_its_hooks(self) -> None:
         self.run_setup()
