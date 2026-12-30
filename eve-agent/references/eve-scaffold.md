@@ -24,6 +24,11 @@ Goal: a runnable eve agent at `apps/agent`, wired into the Turborepo/pnpm monore
 See `eve-conventions.md` for the import map, durability/idempotency, security model, and
 deploy rules referenced throughout.
 
+## Before step 0 — the integrations tour
+
+If the project has no record of it, do `integrations-tour.md` first: what the user picks can change the layout (a
+channel instead of a web app) and saves building what exists.
+
 ## 0. Resolve the layout FIRST (embedded vs monorepo)
 
 Before anything, settle **where the agent lives** using SKILL.md → *Which layout? Count the consumers*. The rule: one consumer (this Next app only) → **layout A, embedded single-app** (`agent/` + `app/` at the root, one deploy); a second consumer — **mobile/React Native**, a 2nd web, or external services — → **layout B, monorepo** with an independently-deployable `apps/agent`. When `stack.framework` doesn't already settle it (`"monorepo"` → B; existing `apps/*` → B), **ask the user** whether a mobile/other client will consume the agent before you create files. The steps below are written for layout B; for layout A, read `apps/agent` as the root, scaffold `agent/` + `app/` in one project, wire `withEve(nextConfig)` with the default `eveRoot`, and **skip steps 5 and 7** (no workspace wiring, no `packages/types`).

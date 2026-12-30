@@ -100,6 +100,16 @@ def main() -> int:
     print("agent        : " + (f"scaffolded in {where}/agent  [{layout}]" if app else "NOT scaffolded"))
     print("=" * 64)
 
+    tour = stack_config.get("eve_integrations")
+    if not tour:
+        print("FIRST: the integrations tour — look at what already exists, show the user the list, record the answer "
+              "(references/integrations-tour.md).")
+    elif isinstance(tour, dict):
+        picked = tour.get("chosen")
+        print("integrations : " + (f"tour skipped — {tour['skipped']}" if tour.get("skipped") else
+                                    f"chosen {', '.join(map(str, picked)) if isinstance(picked, list) and picked else 'none'}"
+                                    f" (list: {tour.get('list') or 'missing'})"))
+
     if not app:
         print("MODE: scaffold — set the agent up once (layout: SKILL.md, 'Which layout?').")
         print("Next: read node_modules/eve/docs/ and follow references/eve-scaffold.md.")

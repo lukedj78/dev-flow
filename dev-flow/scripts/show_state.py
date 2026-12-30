@@ -63,8 +63,8 @@ PHASE_NEXT_BY_STACK = {
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop on every side — the web gates, rn-eas-build-submit-update, compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
     "agent": {
-        "prd_drafted":      "eve-agent (bootstrap — agent at the repo root, no web app; bumps phase to scaffolded)",
-        "tasks_split":      "scrum (Setup)  THEN  eve-agent (bootstrap)",
+        "prd_drafted":      "eve-agent (integrations tour, then bootstrap — agent at the repo root, no web app; bumps phase to scaffolded)",
+        "tasks_split":      "scrum (Setup)  THEN  eve-agent (integrations tour if not done, then bootstrap)",
         "scaffolded":       "eve-agent (capability mode)  OR  eve-registry-porting  ·  app-verification create once — set phase feature_complete when the build is done",
         "feature_complete": "app-verification maintain  THEN  qa-testing (the test book, run by another agent)  THEN  gates: compliance-audit + app-security  THEN  eve deploy",
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — more capabilities (eve-agent), compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
@@ -790,6 +790,7 @@ def main() -> int:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import data_residency_gate
         import design_lint_gate
+        import eve_integrations_gate
         import primitives_guard_gate
         import registry_intake_gate
         import ui_library_gate
@@ -806,6 +807,7 @@ def main() -> int:
                            (design_lint_gate, "Design lint"),
                            (primitives_guard_gate, "PRIMITIVES GUARD (golden rule 3 — hand-made UI is not blocked)"),
                            (registry_intake_gate, "Registry intake"),
+                           (eve_integrations_gate, "Tour of the ready-made eve integrations"),
                            (wireframes_gate, "Wireframe canvas approval"),
                            (ui_library_gate, "COMPONENT LIBRARY CHOSEN BY THE USER"),
                            (board_check_gate, "PAGE = BOARD (built screens compared with their artboards)")):

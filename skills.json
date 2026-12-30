@@ -272,6 +272,8 @@
         "debt_sources.py",
         "debt_tests.py",
         "design_lint_gate.py",
+        "eve_integrations.py",
+        "eve_integrations_gate.py",
         "founder_gate.py",
         "git_flow.py",
         "git_flow_gate.py",
@@ -294,6 +296,7 @@
         "test_data_residency.py",
         "test_debt_audit.py",
         "test_design_lint_gate.py",
+        "test_eve_integrations.py",
         "test_founder_gate.py",
         "test_gate_doors.py",
         "test_git_flow_gate.py",
@@ -318,7 +321,7 @@
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 348,
+      "skill_md_lines": 350,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -1093,6 +1096,7 @@
         "eve-scaffold.md",
         "eve-templates.md",
         "eve-web-integration.md",
+        "integrations-tour.md",
         "staged-writes.md"
       ],
       "scripts": [
@@ -1100,18 +1104,18 @@
         "check_eve_state.py",
         "test_check_eve_state.py"
       ],
-      "skill_md_lines": 213,
+      "skill_md_lines": 215,
       "bundle": "dist/eve-agent.skill"
     },
     {
       "name": "eve-registry-porting",
       "family": "agent",
       "role": "operative",
-      "description": "Port a tool, connection or skill from a public eve/Flue agent registry — atomeve.dev, evex.sh, agentcn, eveagents.dev, the \"shadcn for agents\" registries — into a multi-tenant eve app WITHOUT adopting the registry's standalone-agent runtime model. Its core is the conformance checklist that makes thi...",
+      "description": "Port a tool, connection or skill from a public eve/Flue agent registry — atomeve.dev, agentcn, eveagents.dev, the \"shadcn for agents\" registries — into a multi-tenant eve app WITHOUT adopting the registry's standalone-agent runtime model. Its core is the conformance checklist that makes third-party ...",
       "skill_file": "eve-registry-porting/SKILL.md",
       "references": [],
       "scripts": [],
-      "skill_md_lines": 185,
+      "skill_md_lines": 186,
       "bundle": "dist/eve-registry-porting.skill"
     },
     {

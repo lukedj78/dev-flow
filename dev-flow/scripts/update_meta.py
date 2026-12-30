@@ -279,10 +279,12 @@ def gate_refusal(root: Path, meta: dict, cur_idx: int, new_idx: int, current: st
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import data_residency_gate
         import design_lint_gate
+        import eve_integrations_gate
         import registry_intake_gate
 
         for gate, what in ((data_residency_gate, "a data-residency decision"),
-                           (design_lint_gate, "the design lint"), (registry_intake_gate, "registry intake")):
+                           (design_lint_gate, "the design lint"), (registry_intake_gate, "registry intake"),
+                           (eve_integrations_gate, "the tour of eve's ready-made integrations")):
             refusal = refused(gate, what)
             if refusal:
                 return refusal
