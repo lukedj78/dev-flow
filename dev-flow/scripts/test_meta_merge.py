@@ -128,14 +128,6 @@ class Joined(Repo):
         self.assertEqual(m["tracker"]["last_synced_at"], "2026-12-05T00:00:00Z")
         self.assertEqual(m["unknown_to_us"], {"a": 1})
 
-    def test_a_canvas_changed_on_both_sides_keeps_both_approvals(self) -> None:
-        def amend(at: str, screen: str):
-            return lambda m: m.update(wireframes={"approved_at": "2026-12-01T10:00:00Z", "amendments": [
-                {"approved_at": at, "approval_quote": "ok", "screens": [screen]}]})
-        self.clash(amend("2026-12-02T09:00:00Z", "A1"), amend("2026-12-03T09:00:00Z", "B2"))
-        self.join()
-        self.assertEqual([a["screens"] for a in self.meta()["wireframes"]["amendments"]], [["A1"], ["B2"]])
-
     def test_a_rebase(self) -> None:
         self.clash(lambda m: m["history"].append(ran("a", "2026-12-02T00:00:00Z")),
                    lambda m: m["history"].append(ran("b", "2026-12-03T00:00:00Z")), how="rebase")

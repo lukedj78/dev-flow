@@ -42,8 +42,7 @@ MEASURED = ("debt_audit", "verification", "security", "spec_review", "stack_conf
 KEPT = {"security.findings.accepted": None, "spec_review.findings": ("fingerprint",)}
 # Lists whose items have an identity: joined item by item. Any other list that both sides changed is a conflict.
 KEYED = {"compliance.sub_processors": ("name", "service"), "release.releases": ("id",),
-         "stack_config.primitive_exceptions": ("component", "path"),
-         "wireframes.amendments": ("approved_at", "approval_quote"), **{k: v for k, v in KEPT.items() if v}}
+         "stack_config.primitive_exceptions": ("component", "path"), **{k: v for k, v in KEPT.items() if v}}
 # Lists that are sets of words.
 SETS = ("compliance.data_categories", "stack_config.verification_surfaces", "stack_config.security_session_calls")
 # Objects that hold a timestamp and are still a group of separate values. Every other object with a timestamp is one
