@@ -212,6 +212,11 @@ Downstream skills (`prd-to-tasks`, `dev-flow` routing, `design-md-to-app`, `rn-b
 For `PRD.md`, after `PROJECT.md` is in place, ask:
 
 6. **What are the 3–5 user stories that define an MVP?** (in `As a … I want … so that …` form; if user gives more, ask which 3–5 are non-negotiable)
+6b. **Pianifichiamo solo la prima versione, o tutto il progetto?** — ask it when the user spoke of seeing the whole project from the start: its size,
+   its length, whether it stays manageable. Map the answer → `meta.json#scrum.plan_scope`: `first_version` (the default, also with no answer) or
+   `full`. **Full**: after the MVP's stories, the stories of every later version or stage, a few each, in the same form; the 3–5 rule holds for each
+   version, not for the project. The first is detailed as always; the later ones are a forecast, detailed again at their own planning
+   (`scrum/references/planning.md`).
 7. **What is explicitly out of scope?** (forces clarity)
 7b. **Quale prova ti farebbe aggiungere una funzione prima del lancio?** — the PRD's `## Scope rules` (three lines:
    the evidence that lets a feature in, what never enters before launch whatever the evidence, who decides). With no
@@ -348,6 +353,13 @@ without this product? Use a concrete scenario.>
 - **US-3.** …
 
 (3–5 stories. If the user listed more, mark the rest as "Post-MVP" in a separate section.)
+
+<With `scrum.plan_scope: full` (question 6b), one more section for each later version or stage, in order:>
+
+## User stories (<version 0.2.0, or the stage after the trial>) — forecast
+
+- **US-6.** As a <persona>, I want to <action>, so that <outcome>.
+  - Acceptance: <what is known today; detailed at the planning of its first sprint>
 
 ## Measurement
 

@@ -423,5 +423,126 @@ class PlannedAhead(Case):
         del self.hub.files[flow.PLAN_RULE]
         self.assertEqual(self.run_it("refresh")[0], 3)
 
+class Forecast(Case):
+    """Sprint 1 runs; Sprints 2 and 3 were planned at Setup. The forecast packs the work left again, at what fits."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for n, due in ((2, "2026-01-24"), (3, "2026-02-07")):
+            self.hub.milestones[n] = {"number": n, "title": f"Sprint {n}", "state": "open", "due_on": f"{due}T00:00:00Z", "open_issues": 1}
+        for n, points, sprint in ((3, 3, 1), (4, 5, 2), (5, 5, 2), (6, 3, 3)):
+            self.work(n, f"estimate: {points}", milestone=sprint)
+        (self.root / ".workflow/sprints.md").write_text("# Plan\n\n## Versions\n- **0.1.0** — first (Sprint 1, Sprint 2)\n- **0.2.0** — more (Sprint 3)\n")
+
+    def again(self, day: str = "2026-01-05") -> dict:
+        meta = json.loads((self.root / ".workflow/meta.json").read_text())
+        return plan.forecast(flow.Board("o/r", self.hub), self.root, meta, date.fromisoformat(day), "it")
+
+    def test_the_first_is_the_base_and_a_change_is_an_alert(self) -> None:
+        got = self.again()
+        self.assertEqual([(x["sprint"], x["ends"], x["points"]) for x in got["sprints"]],   # 5 and 5 do not fit in 8, and a version keeps its sprints
+                         [("Sprint 1 — Shop", "2026-01-10", 3), ("Sprint 2", "2026-01-24", 5), ("Sprint 3", "2026-02-07", 5), ("Sprint 4", "2026-02-21", 3)])
+        self.assertEqual((got["now"]["points"], got["now"]["sprints"], got["now"]["versions"], got["alerts"]),
+                         (16, 4, {"0.1.0": "2026-02-07", "0.2.0": "2026-02-21"}, []))
+        plan.write_forecast(self.root, got, "it")
+        text = (self.root / ".workflow/sprints.md").read_text()
+        self.assertTrue(text.startswith("# Plan\n\n<!-- dev-flow:forecast "), text)
+        self.assertIn("| Versione 0.2.0 | 2026-02-21 | 2026-02-21 |", text)
+        self.assertEqual(plan.written_order(self.root), {})            # it names no issue: the order of the work stays the plan's
+        self.hub.issues[4]["labels"] = [{"name": "estimate: 8"}]
+        self.work(7, "estimate: 8", milestone=3)
+        got = self.again("2026-01-08")
+        self.assertEqual((got["base"]["date"], got["growth_percent"], got["new_sprints"]), ("2026-01-05", 69, ["Sprint 4", "Sprint 5"]))
+        self.assertEqual(got["alerts"], ["La versione 0.2.0 slitta di 1 sprint: 2026-03-07, nella base 2026-02-21.",
+                                         "Il progetto è cresciuto del 69%: 27 punti, nella base 16."])
+        plan.write_forecast(self.root, got, "it")
+        text = (self.root / ".workflow/sprints.md").read_text()
+        self.assertEqual((text.count("dev-flow:forecast {"), text.count("## Versions")), (1, 1))
+        self.assertIn("| Punti | 16 | 27 (+69%) |", text)
+        self.assertEqual([v["name"] for v in plan.project_state.versions(text, {})], ["0.1.0", "0.2.0"])
+        self.assertEqual(plan.project_state.forecast_alerts(text), got["alerts"])
+        self.assertEqual(self.hub.writes, [])                          # it moves nothing: each planning does
+        meta = json.loads((self.root / ".workflow/meta.json").read_text())
+        got = plan.forecast(flow.Board("o/r", self.hub), self.root, meta, date(2026, 1, 8), "it", "va bene, 0.2.0 a fine febbraio")
+        self.assertEqual((got["base"]["date"], got["base"]["said"], got["alerts"]), ("2026-01-08", "va bene, 0.2.0 a fine febbraio", []))
+        with mock.patch.dict(os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}), self.assertRaises(flow.Refused):
+            plan.forecast(flow.Board("o/r", self.hub), self.root, meta, date(2026, 1, 8), "it", "sì")
+
+    def test_the_command_writes_it(self) -> None:
+        code, out = self.run_it("forecast", "--write", "--lang", "it")
+        self.assertEqual((code, json.loads(out[:out.rindex("}") + 1])["now"]["sprints"]), (0, 4))
+        self.assertIn("## Previsione", (self.root / ".workflow/sprints.md").read_text())
+
+    def test_the_project_chooses_its_thresholds(self) -> None:
+        self.scrum(velocity_target=8, forecast_alerts={"growth_percent": 60})
+        plan.write_forecast(self.root, self.again(), "en")
+        self.work(7, "estimate: 8", milestone=3)
+        self.assertEqual([a[:17] for a in self.again()["alerts"]], ["La versione 0.2.0"])   # 50% is not 60
+
+class TheRestFollows(Case):
+    """Sprint 1 runs; Sprints 2 to 4 were planned at Setup, two versions and a stage. At the planning of Sprint 2 what does not fit moves on,
+    and every sprint after it follows, to the last."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.hub.milestones[1].update(closed_issues=4)
+        for n, due in ((2, "2026-01-24"), (3, "2026-02-07"), (4, "2026-02-21")):
+            self.hub.milestones[n] = {"number": n, "title": f"Sprint {n}", "state": "open", "due_on": f"{due}T00:00:00Z", "open_issues": 2}
+        for n, points, sprint in ((4, 5, 2), (5, 5, 2), (6, 3, 3), (7, 3, 3), (8, 5, 4), (9, 5, 4)):
+            self.work(n, f"estimate: {points}", milestone={"number": sprint})
+        self.work(10, "bug", "severity: S3", milestone={"number": 3})    # bugs run beside the sprints: it stays
+        (self.root / ".workflow/sprints.md").write_text("# Plan\n\n## Versions\n- **0.1.0** — the trial (Sprint 1, Sprint 2)\n"
+                                                        "- **0.2.0** — the rest (Sprint 3, Sprint 4)\n\n## Stages\n- **After Sprint 2** — Does it hold?\n")
+        self.assertEqual(plan.stage(flow.Board("o/r", self.hub), 2, "Does it hold?", "the owner", "en"), "#11 opened")
+
+    def test_the_proposal_says_how_the_rest_moves(self) -> None:
+        code, out = self.run_it("propose", "--lang", "it")
+        self.assertEqual(code, 0, out)
+        self.assertIn("#5 Issue 5: non ci sta: 5 punti → passa a Sprint 3", out)
+        rest = out[out.index("## Il resto del piano"):]
+        for line in ("- #6: Sprint 3 → Sprint 4", "- #7: Sprint 3 → Sprint 4", "- #8: Sprint 4 → Sprint 5", "- #9: Sprint 4 → Sprint 6",
+                     "- uno sprint nuovo: Sprint 5", "- uno sprint nuovo: Sprint 6", "- la tappa #11 viene dopo Sprint 3",
+                     "- versione 0.1.0: Sprint 1, Sprint 2, Sprint 3", "- versione 0.2.0: Sprint 4, Sprint 5, Sprint 6"):
+            self.assertIn(line, rest)
+        self.assertEqual(self.hub.issues[8]["milestone"], {"number": 4})    # a proposal moves nothing
+        self.assertIn("Bug aperti, a fianco degli sprint (la velocity ne tiene già la parte solita): S3 #10.", out)
+
+    def test_after_the_yes_every_sprint_follows(self) -> None:
+        self.assertEqual(self.run_it("propose", "--goal", "Trial", "--post")[0], 0)
+        n = flow.plans(flow.Board("o/r", self.hub))[0]["number"]
+        code, out = self.run_it("apply", n, "--user-said", "yes")
+        self.assertEqual(code, 0, out)
+        got = json.loads(out)["rest"]
+        self.assertEqual((got["new_sprints"], got["stages"]), (["Sprint 5", "Sprint 6"], [{"stage": "#11", "after": "Sprint 3"}]))
+        where = lambda x: self.hub.milestones[flow.Board("o/r", self.hub).call("GET", f"/issues/{x}")["milestone"]["number"]]["title"]  # noqa: E731
+        self.assertEqual([where(x) for x in (4, 5, 6, 7, 8, 9, 10)], ["Sprint 2 — Trial", "Sprint 3", "Sprint 4", "Sprint 4", "Sprint 5", "Sprint 6", "Sprint 3"])
+        self.assertEqual([m["due_on"][:10] for m in self.hub.milestones.values() if m["title"] in ("Sprint 5", "Sprint 6")], ["2026-03-07", "2026-03-21"])
+        board = flow.Board("o/r", self.hub)
+        self.assertEqual(([s["after"] for s in flow.stages(board)], self.hub.issues[11]["title"]), ([3], "Stage after Sprint 3: Does it hold?"))
+        self.assertIsNone(flow.stage_holds(board, 2))
+        text = (self.root / ".workflow/sprints.md").read_text()
+        self.assertIn("- **0.1.0** — the trial (Sprint 1, Sprint 2, Sprint 3)\n- **0.2.0** — the rest (Sprint 4, Sprint 5, Sprint 6)\n", text)
+        self.assertIn("- **After Sprint 3** — Does it hold?", text)
+
+    def test_with_the_standing_yes_the_rest_follows_too(self) -> None:
+        meta = json.loads((self.root / ".workflow/meta.json").read_text())
+        board = flow.Board("o/r", self.hub)
+        got = plan.refresh(board, self.root, meta, self.hub.milestones[2], self.hub.milestones[3], True)
+        self.assertEqual((got["moved_later"][0]["issue"], got["rest"]["new_sprints"], got["rest"]["stages"]),
+                         ("#5", ["Sprint 5", "Sprint 6"], [{"stage": "#11", "after": "Sprint 3"}]))
+        self.assertEqual(self.hub.issues[9]["milestone"], max(self.hub.milestones))
+
+    def test_with_room_the_work_comes_earlier_and_a_sprint_is_no_longer_needed(self) -> None:
+        self.scrum(velocity_target=13)
+        for x in (8, 9):
+            self.hub.issues[x]["labels"] = [{"name": "estimate: 2"}]
+        self.assertEqual(self.run_it("propose", "--goal", "Trial", "--post")[0], 0)
+        n = flow.plans(flow.Board("o/r", self.hub))[0]["number"]
+        got = json.loads(self.run_it("apply", n, "--user-said", "yes")[1])["rest"]
+        self.assertEqual((got["moves"], got["emptied"], got["stages"]), (
+            [{"issue": "#8", "from": "Sprint 4", "to": "Sprint 3"}, {"issue": "#9", "from": "Sprint 4", "to": "Sprint 3"}], ["Sprint 4"], []))
+        self.assertEqual((self.hub.milestones[4]["state"], flow.CANCELLED in self.hub.milestones[4]["description"]), ("closed", True))
+        self.assertIn("- **0.2.0** — the rest (Sprint 3)\n", (self.root / ".workflow/sprints.md").read_text())
+
 if __name__ == "__main__":
     unittest.main()

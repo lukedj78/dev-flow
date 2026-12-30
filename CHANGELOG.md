@@ -9,6 +9,26 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the rest of the plan follows each planning, and the forecast against the first plan
+
+- **The rest of the plan follows** (the user's rule, 2026-12-30: every sprint made at the start, and at each planning everything after it moves). With
+  the yes to a planning, or the standing yes, `plan.py` packs every sprint after the planned one again, in order, at the same number that fits: what
+  does not fit moves on to the last sprint, past it new sprints are made, and with room the work comes earlier and a sprint left empty is closed (it
+  does not count in the velocity). **A version keeps its work and its own sprints**: when it needs one more, the versions after it move by one, and
+  `.workflow/sprints.md` is written again. **A stage stays after the work it waits for.** Nothing begun moves, and no bug. The proposal shows it all
+  first, under *The rest of the plan*; `apply` and `refresh` return it as `rest` (`planning.md` §The rest of the plan).
+- **The planning starts from the sprint just finished**: the review and the retrospective come before it, in the same message, and the proposal lists
+  the open bugs by severity (`flow.md` §A sprint, `sprint-end.md`). Work of the sprint after comes earlier only within the same version and with no
+  stage between.
+- **`plan.py forecast [--write]`**: after each planning, the sprints left and when each version comes, at the real velocity, set beside the first
+  plan, which is the base. In `.workflow/sprints.md`, at the top (*Forecast*), and on the project's page. Two alerts: a version late by a sprint or
+  more, the project grown by more than 20%; the project chooses them (`scrum.forecast_alerts`). `--new-base "…"` after the user's yes to new dates
+  (`sprint-end.md` §The forecast).
+- **The whole plan at the start, if the project wants it**: `scrum.plan_scope` (`first_version` by default, or `full`). `prd-from-idea` asks it
+  (question 6b) and writes the later versions' stories as a forecast; `prd-to-tasks` keeps the limit of about 15 tasks for each version, not for the
+  project; Setup makes every sprint at once, each one leaving something the user can try (`github.md`).
+- Fixed: a stage's issue is no longer listed among the issues a planning leaves out.
+
 ### Changed — every sprint has its planning, also one planned at the start
 
 - **A sprint planned at Setup is a forecast, and has its planning before it begins** (the user's rule, 2026-12-30), the same in every project. Until now

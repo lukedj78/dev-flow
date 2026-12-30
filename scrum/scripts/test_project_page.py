@@ -310,7 +310,8 @@ class Page(unittest.TestCase):
         meta = json.loads((self.root / ".workflow" / "meta.json").read_text())
         meta["tracker"]["issue_map"] = {st.task_key(line): "#1"}
         (self.root / ".workflow" / "meta.json").write_text(json.dumps(meta))
-        (self.root / ".workflow" / "sprints.md").write_text(MD + "## Versions\n- **1.0.0** — paying (Sprint 2)\n## Stages\n- **After Sprint 2** — Do people pay?\n")
+        (self.root / ".workflow" / "sprints.md").write_text(MD + "## Versions\n- **1.0.0** — paying (Sprint 2)\n## Stages\n- **After Sprint 2** — Do people pay?\n"
+                                                             '<!-- dev-flow:forecast {"alerts": ["Version 1.0.0 slips by 1 sprint(s)"]} -->\n<!-- /dev-flow:forecast -->\n')
         items = [{"key": "#1", "title": "Pay", "url": "https://github.com/o/r/issues/1", "state": "done", "sprint": self.sprint["name"], "points": 3},
                  {"key": "#77", "title": "Anyone reads orders", "url": "https://github.com/o/r/issues/77", "state": "open", "step": "in_progress",
                   "sprint": self.sprint["name"], "labels": ["bug", "severity: S1", "kind: security", "blocked"]},
@@ -322,7 +323,7 @@ class Page(unittest.TestCase):
         for hidden in ("Anyone reads", "#77", "issues/77", "the leak", "Strange address"):
             self.assertNotIn(hidden, page)
         self.assertRegex(page, r"<b>2</b>Waiting for you</h3>.*Filters<small>Waits for: which colour\?")
-        for shown in ("Real times", "Pay by card", "A security problem", "#78", "Is 1.0.0 ready?", "next version", 'id="roadmap"', "<b>Stage</b><span>Do people pay?"):
+        for shown in ("Real times", "Pay by card", "A security problem", "#78", "Is 1.0.0 ready?", "next version", 'id="roadmap"', "<b>Stage</b><span>Do people pay?", '<p class="say"><b>Version 1.0.0 slips by 1 sprint(s)</b>'):
             self.assertIn(shown, page)
 
     def test_both_languages_have_the_same_words(self):

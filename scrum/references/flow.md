@@ -165,23 +165,26 @@ when it was planned at Setup: the user's yes to its proposal, or their standing 
 the next one's work, and `close-sprint` refuses to close it; nor does it close past a stage that waits for the user (`stage_waits`). On GitHub the first
 is `flow.py check --apply`: once the planning is done it closes the sprint, takes its open bugs along, moves the next ones by the days gained or lost (a
 sprint keeps its length), and says `next_sprint_begins`; with no next one it says `sprint_closed`, and the open bugs go back among the issues with no sprint.
-An issue reopened later goes to the running sprint. Linear's cycles keep their dates: only pull the next issues in, after the planning. Jira: propose it, its close cannot be undone.
+An issue reopened later goes to the running sprint. **Never close a sprint's milestone by hand**: the next one would become the running sprint with
+no planning, and `feature-build` would take its work. Linear's cycles keep their dates: only pull the next issues in, after the planning. Jira: propose it, its close cannot be undone.
 
-**The steps**, when the sprint closed by itself: step 5, the planning, came before (it is what let the next one begin, or `sprint_to_plan` asks for it now);
-steps 1, 2 and 6 are due at the next Sync.
+**The steps**, in this order: the planning starts from what the sprint showed. When the sprint closed by itself (the standing yes did its planning,
+or `sprint_to_plan` asks for it now), steps 1 to 3 are due at the next Sync, and what they find goes to the planning after.
 
 1. `flow.py check`, so that what is merged is where it should be. With `qa-testing` installed: the merged issues nobody tried
    (`rounds.py waiting`), which it closes or sends back; then the sprint's test book (`docs/test-book/sprint-<n>.md`), §Run, where what
    fails is a bug. It informs the report and never holds the closing back; if it was not run, the report says so. The
    report has the line of `rounds.py times`: how many were tried, sent back, and how long it took.
 2. The velocity report (`scrum-model.md`), taken **before** anything moves: committed, done, carried over.
-3. What is still open goes to the next sprint, in the same state. Create that sprint first if it is missing. The same
-   issue carried over for the second time is named to the user: too big, blocked, or no longer wanted.
-4. Close it with the tracker's own step. **Jira's close cannot be undone**: do step 3 first and read the sprint again.
-5. The planning of the next sprint (`planning.md`): the backlog in order, then the proposal and the user's yes, or the standing yes. A sprint planned
-   ahead has it too.
-6. The **review** and the **retrospective** (`sprint-end.md`), short, in the same message as the report. The next sprint has
-   already started: it waits for no answer.
+3. The **review** and the **retrospective** (`sprint-end.md`), short. What the user wants changed becomes work for the planning, what does not work a
+   bug; a proposal of the retrospective they say yes to becomes a small task for it.
+4. The **planning** of the next sprint (`planning.md`), also of one planned ahead, in the same message as 2 and 3: it starts from them, from the open
+   bugs and from what is carried over, at the velocity just measured. The proposal and the user's yes, or the standing yes; with it every sprint after
+   it follows, to the last (§The rest of the plan), and the forecast is made again (`sprint-end.md` §The forecast).
+5. What is still open goes to the next sprint, in the same state. The same issue carried over for the second time is named to the user: too big,
+   blocked, or no longer wanted.
+6. Close it with the tracker's own step (on GitHub `check --apply` does 5 and 6). **Jira's close cannot be undone**: do step 5 first and read the
+   sprint again.
 
 **Cancel**, when the goal of a sprint is no longer wanted (a no at a stage, a change of plan) and the user says so: `flow.py <root> cancel-sprint <n>
 --reason "…" --user-said "…"`. Its open issues go back to the backlog with the reason in a comment, and the milestone closes, marked so that it does not

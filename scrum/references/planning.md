@@ -17,23 +17,45 @@ happened. This is dev-flow's rule, the same in every project; what a project cho
 `sprint_to_plan`. With a next sprint planned already, `planned` names it. Whoever sees it does it: the agent that merged the last issue, the
 morning run (`unattended.md`), a Sync. **Once for each sprint**: a proposal the user closed is a no, and nobody writes another unless they ask.
 
+**What it starts from**: the review and the retrospective of the sprint just finished (`sprint-end.md`, done first, in the same message), the open
+bugs, what is carried over, and the velocity just measured. The proposal lists the open bugs by severity: they run beside the sprints, and the
+velocity measured already holds the usual share of them; many serious ones at once are a reason to take less, which the user decides (`--velocity`).
+
 **What it does**, the same with a sprint planned ahead or none:
 
 1. **The backlog in order** (`backlog.md`): the issues in no sprint, and those of the next `scrum.refine_ahead` sprints planned already (`backlog.py`
    gives both). Too big, no criteria, no estimate, a priority that changed: fixed now, not when the sprint has begun.
 2. **How much fits**: the average of the last sprints that had enough work; before one has finished, the project's guess in `scrum.velocity_target`
    (`scrum-model.md` §Sprint planning).
-3. **What goes in**: a sprint planned ahead keeps its issues up to what fits. **What does not fit moves to the sprint after it**, the lowest priority
-   first and never one already begun; with no sprint after it, to the backlog. Room left takes the work decided since (the accepted actions of the
-   last review and retrospective too, which are tasks by now), the serious bugs outside the count, then the first issues of the sprint after.
-4. **The risk read again** by a second agent, on everything that goes in (`scrum-model.md` §Risk).
-5. **The goal** in a few words, and the sprint's **test book** from the criteria (`qa-testing` §Draft).
-6. **The yes**: the user's to the proposal, or their standing yes (below).
+3. **What goes in**: a sprint planned ahead keeps its issues up to what fits. **What does not fit moves on**, the lowest priority first and never one
+   already begun; with no sprint after it, to the backlog. Room left takes the work decided since (the accepted actions of the last review and
+   retrospective too, which are tasks by now), the serious bugs outside the count, then the first issues of the sprint after, when it is of the same
+   version and no stage is between them.
+4. **The rest of the plan follows** (§The rest of the plan), and the proposal says how: which issues move to which sprint, a sprint added or no longer
+   needed, a version or a stage that moves.
+5. **The risk read again** by a second agent, on everything that goes in (`scrum-model.md` §Risk).
+6. **The goal** in a few words, and the sprint's **test book** from the criteria (`qa-testing` §Draft).
+7. **The yes**: the user's to the proposal, or their standing yes (below). Then the forecast, made again (`sprint-end.md` §The forecast).
 
 Moving decided work later, or earlier, asks nothing: it is still the same work. **Taking work out is always the user's.**
 
 **A sprint planned ahead does not begin before its planning**: `flow.py check --apply` begins it only after the user's yes to its proposal, or with
 their standing yes, and `close-sprint` refuses to begin it before. It never begins past a stage that waits (§Stages).
+
+## The rest of the plan
+
+When the whole plan is on the tracker, every sprint already made, the sprints are slots of time and the work moves through them. With the yes to a
+planning (`apply`, or the standing yes with `refresh`), every sprint after the planned one is packed again, in order, at the same number that fits:
+
+- what does not fit moves to the sprint after, and that one's last issues to the one after it, to the last sprint; **past it, new sprints are made**,
+  each as long as the others;
+- with room, the work comes earlier; a sprint left with nothing is closed, marked so that it does not count in the velocity;
+- **a version keeps its work, and its sprints stay its own**: when it needs one more sprint, the versions after it move by one; `.workflow/sprints.md`
+  is written again (*Versions*), and the forecast says the version slips;
+- **a stage stays after the work it waits for**: it moves with it, on its issue and in *Stages*;
+- nothing begun moves, and no bug: bugs run beside the sprints.
+
+Nothing is taken out: it is still the same work, so moving it asks nothing more than the yes to the planning. The proposal shows it first.
 
 ## The standing yes
 
@@ -42,8 +64,8 @@ writes `.github/next-sprint.json`, in a pull request **they** merge; it counts f
 
 With it the planning is done by itself, and its summary goes in the report: the goal, how much fits, what went in, what moved on.
 
-- **A sprint planned ahead**: when the work of the running one is done, `check --apply` does steps 2 and 3 (`plan.refresh`) and begins it, and says it in
-  `next_sprint_begins` (`added`, `moved_later`). Steps 1, 4 and 5 are due at once, by the agent that sees it. Past the last day with work left, first
+- **A sprint planned ahead**: when the work of the running one is done, `check --apply` does steps 2 to 4 (`plan.refresh`) and begins it, and says it in
+  `next_sprint_begins` (`added`, `moved_later`, `rest`). Steps 1, 5 and 6 are due at once, by the agent that sees it. Past the last day with work left, first
   `plan.py <root> refresh --apply`, then `close-sprint --to`.
 - **None planned**, in place of the steps 5 and 6 below: `plan.py <root> start --goal "…" --notes-file F --ideas-file F --lang it`. It creates the sprint now,
   with the judged bugs and the issues that come from `tasks.md`, closes the finished one, and leaves the ideas on an issue for the user. Any other issue stays out,
@@ -63,6 +85,8 @@ The planning itself is not a choice. These are:
 | The guess of how much fits, until a sprint has finished | `meta.json#scrum.velocity_target` | none: the user is asked |
 | The longest a sprint may last | `meta.json#scrum.cadence_weeks` | 2 |
 | Stages: after which sprint the work waits for the user's yes | the PRD's *Stages*, then `plan.py stage` (§Stages) | none |
+| When the forecast after a sprint is an alert: a version late by this many sprints, a project grown by more than this | `meta.json#scrum.forecast_alerts`: `{"version_sprints": 1, "growth_percent": 20}` (`sprint-end.md` §The forecast) | 1 sprint, 20% |
+| How far the plan made at the start goes: the first version, or every version and stage | `meta.json#scrum.plan_scope`: `first_version` or `full` (`prd-from-idea` question 6b, `github.md` §The rules) | `first_version` |
 
 ## Stages
 

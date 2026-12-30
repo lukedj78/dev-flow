@@ -81,8 +81,10 @@ setting would change for other people too (a Linear team with more members).
    record-issues --mapping '{"<task_key>": "<KEY>"}'`. **Then pack the sprints** (`scrum-model.md`: by priority band
    and capacity **in points**, a guess in `scrum.velocity_target` until a sprint has finished, spare capacity kept at the end of a release) and assign each issue to its sprint — on GitHub
    `gh issue edit <n> --milestone "<Sprint N — goal>"`, with the plan in `.workflow/sprints.md`, and there the versions too (`references/project-page.md`). Never every task into
-   Sprint 1. The plan is a forecast: each sprint has its planning before it begins (`references/planning.md`). **The PRD's stages**, if it has
-   any: one issue each, `plan.py <root> stage --after <milestone> --question "…"`, and a line under `## Stages` in `sprints.md` (`planning.md` §Stages).
+   Sprint 1. Every sprint of the plan is made now: the first version, or the whole project with `scrum.plan_scope: full` (the PRD's *— forecast*
+   stories). The plan is a forecast: each sprint has its planning before it begins, and the rest follows it (`references/planning.md`). **The PRD's
+   stages**, if it has any: one issue each, `plan.py <root> stage --after <milestone> --question "…"`, and a line under `## Stages` in `sprints.md`
+   (`planning.md` §Stages). Last, the first forecast, the base the later ones are set beside: `plan.py <root> forecast --write`.
 5. **The issue format**: when `.workflow/issue-format.md` is missing, `references/issue-format.md` — read the signals,
    ask what is left in one go, one yes on two samples, save the file. When it exists, ask nothing. Then write the bodies
    to it, by the rules of `references/issue-standard.md`.
@@ -107,9 +109,12 @@ setting would change for other people too (a Linear team with more members).
 - **Tell the issues what changed in `tasks.md`**, before pushing new tasks: `scripts/changed.py <root> check`, then
   `apply` on GitHub. A comment always; the description only where the old words still stand; people's text never
   (`flow.md` §A requirement that changes).
+- **Review and retrospective of the sprint whose work is done**, first (`references/sprint-end.md`): the user is shown what was done
+  and says if it is right; the agents say what slowed them down and propose changes. No answer holds anything back.
+- **Then the planning of the next sprint**, which starts from them, from the open bugs and from the velocity just measured
+  (`references/planning.md`). With the yes, every sprint after it follows, to the last (§The rest of the plan), and the forecast is
+  made again: `plan.py <root> forecast --write` (`sprint-end.md` §The forecast), its alerts in the same message.
 - **Close the sprint whose goal is reached**, or whose last day has passed, and start the next **after its planning** (`flow.md` §A sprint). With its features done and the next one planned and approved, `check --apply` has closed it and begun the next; `sprint_to_plan` asks for the planning; `stage_waits` for the user's answer at a stage.
-- **Review and retrospective of the sprint just closed**, last, once the next is planned (`references/sprint-end.md`): the user
-  is shown what was done and says if it is right; the agents say what slowed them down and propose changes. No answer holds anything back.
 - **Push new tasks**: each `tasks.md` line whose `task_key` is not in `issue_map` (GitHub: `github_sync.py` does
   exactly this; `--milestone` puts that run's new issues straight into the current sprint). Never push an existing
   issue again — the tracker owns status, ordering, estimates.
@@ -140,7 +145,7 @@ The user says so, or everything is done and they agree: `references/flow.md` §T
 ## Definition of Done (per run)
 
 - **Setup**: the tracker lists the pushed issues; `meta.json#tracker` populated; a re-run creates **no duplicates**.
-- **Sync**: the board matches the pull requests, no sprint is open past its end, the sprint holds planned issues up to the velocity target, and a report was given; the last closed sprint has its review and retrospective in `.workflow/sprints.md`; no issue asks for something `tasks.md` no longer says.
+- **Sync**: the board matches the pull requests, no sprint is open past its end, the sprint holds planned issues up to the velocity target, and a report was given; the last closed sprint has its review and retrospective in `.workflow/sprints.md`, and the forecast at its top; no issue asks for something `tasks.md` no longer says.
 - Scripts green: `cd scrum/scripts && python3 -m unittest discover -p 'test_*.py'`.
 
 ## What this skill does NOT do
