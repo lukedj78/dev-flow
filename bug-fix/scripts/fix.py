@@ -646,6 +646,9 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
         asks["rules"] = "the second agent says it changes a business rule"
     elif seen["verdict"] == "no":
         fix.append("the second agent refused it: read its comment")
+    elif not door and door_after_review(p):   # in `watch` it stops nobody, and what it found was lost with the merge
+        review.append("the door, on trial, sent this commit back after the second agent read it: read its comment. It is right: fix it. "
+                      "It is wrong: the second agent checks what it says and records the verdict again (`fix.py review`)")
     if looks and not (seen or {}).get("screens") and (seen or {}).get("verdict") != "no":
         review.append(f"it changes how a page looks ({', '.join(looks[:3])}), and nobody says on which screens it was tried: the second agent opens it "
                       "wide and narrow, with the text at 100% and 200%, and records it with `fix.py review … --screens \"…\"` (review.md)")
@@ -706,6 +709,17 @@ def door_on(p: Pull, flow: dict | None) -> bool:
     if not flow or p.private or p.base != flow.get("develop", "develop"):
         return False
     return (p.file(DOOR) or {}).get("mode") == "on"
+
+
+def door_after_review(p: Pull) -> bool:
+    """Whether the door sent this commit back later than the last verdict of a second agent on it."""
+    if door_said(p) not in ("fix", "stop"):
+        return False
+    when = lambda c: c.get("updated_at") or c.get("created_at") or ""   # the door keeps one comment and writes it again
+    door = max((when(c) for c in p.comments if (c.get("body") or "").startswith("<!-- door ")), default="")
+    read = max((c.get("created_at") or "" for c in p.comments
+                if any(m.get("kind") == "review" and m.get("sha") == p.sha for m in marks_in([c]))), default="")
+    return door > read
 
 
 def door_said(p: Pull) -> str | None:

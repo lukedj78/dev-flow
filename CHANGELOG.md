@@ -9,6 +9,11 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — what the door finds on trial is no longer lost
+
+- **`bug-fix`'s gate reads the door in `watch` too**: a commit it sent back after the second agent's verdict waits until a second agent has read its comment and says again whether it is ok. Until now a real
+  fault it had found could be merged unread.
+
 ### Fixed — a feature waits for its second agent also where the door is on
 
 - **`feature-build` opens a draft where the door is on**: the door merges whatever is not a draft as soon as its checks pass, read or not. `build.py ready` accepts the draft, and once everything is there

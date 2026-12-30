@@ -733,6 +733,24 @@ class Gate(unittest.TestCase):
             self.expect(verdict, "the door")
             self.assertNotIn("not a draft", "\n".join(fix.gate(self.t, 9)[1]))
 
+    def test_on_trial_what_the_door_sent_back_waits_for_an_answer(self):
+        self.door("watch", draft=False)
+        self.expect("merge")
+        for said, sha, later, verdict in (("fix", "abc", True, "review"), ("stop", "abc", True, "review"), ("merge", "abc", True, "merge"),
+                                          ("user", "abc", True, "merge"), ("fix", "old", True, "merge"), ("fix", "abc", False, "merge")):
+            with self.subTest(said=said, sha=sha, later=later):
+                self.hub.say(9, f'door {{"sha": "{sha}", "said": "{said}"}}')
+                self.hub.comments[9][-1]["updated_at"] = "2099-01-01T00:00:00Z" if later else "2000-01-01T00:00:00Z"
+                self.assertEqual(fix.gate(self.t, 9)[0], verdict)
+                self.hub.comments[9].pop()
+        # the second agent looks at it and says it again
+        self.hub.say(9, 'door {"sha": "abc", "said": "fix"}')
+        self.hub.comments[9][-1]["updated_at"] = "2098-01-01T00:00:00Z"
+        self.expect("review", "sent this commit back")
+        again = next(c for c in self.hub.comments[9] if '"review"' in c["body"])
+        self.hub.comments[9].append({**again, "id": 999, "created_at": "2099-01-01T00:00:00Z"})
+        self.expect("merge")
+
     def test_open_for_the_door_with_something_missing(self):
         self.door(draft=False)
         self.hub.runs = [{"id": 1, "name": "test", "status": "in_progress", "conclusion": None}]   # the door waits for this one too
