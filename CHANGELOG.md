@@ -16,6 +16,7 @@ What a bump means here:
 - **It names the files dev-flow copied into the project that are not the same any more** (`gitflow.py`, the `registry-intake` hook, the write-time guard, the two lint scripts) and the workflows that download
   dev-flow at an older commit. Files generated for a project are not compared. It changes nothing: updating a project is still a pull request there.
 - **`install.sh` records the commit it installed** in `.dev-flow-version`. Skills installed before this have no record: the check says so until the next `./install.sh`.
+- The command it gives names the skills folder that is behind: a computer can have two for one runtime (`~/.codex/skills` and `~/.codex/dev-flow-skills`), and only the default one was updated.
 - `scrum` and `feature-build` ask for it only through `dev-flow` for now: two open pull requests are changing them.
 
 ### Fixed — tasks left out in silence, and two smaller errors
