@@ -19,11 +19,12 @@ Exit 0 done, 1 GitHub refused, 2 missing input, 3 the step is refused and the me
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import subprocess
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -40,6 +41,7 @@ WORK_BASES = {"main", "master", "develop"}
 WAITS = re.compile(r"^\W*(?:waits for|aspetta)[\s*_]*:[\s*_]*(.+)$", re.I | re.M)
 DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 PLAN_LABEL, PLAN_AHEAD = "sprint plan", 2   # the proposal is written two days before the last one
+PLAN_RULE = ".github/next-sprint.json"
 PLAN_MARK = re.compile(r"\A<!-- sprint-plan (\{.*?\}) -->")
 PR_PAGES = 3   # the 300 pull requests updated last
 BLOCK = re.compile(r"<!-- BEGIN:scrum-flow -->.*?<!-- END:scrum-flow -->\n?", re.S)
@@ -112,8 +114,15 @@ def expected(prs: list[dict], provider: str, prefixes: set[str], bases: set[str]
 
 
 class Board:
+    bug_label, weeks = "bug", 2   # the project's own, from meta.json: `of_project`
+
     def __init__(self, repo: str, api=gh_api) -> None:
         self.repo, self.api = repo, api
+
+    def of_project(self, meta: dict) -> Board:
+        scrum = meta.get("scrum") or {}
+        self.bug_label, self.weeks = str(scrum.get("bug_label") or "bug").lower(), int(scrum.get("cadence_weeks") or 2)
+        return self
 
     def call(self, method: str, path: str, body: dict | None = None):
         return self.api(method, f"repos/{self.repo}{path}", body)
@@ -183,6 +192,28 @@ def can_write(board: Board, said: dict) -> bool:
     return known[who]
 
 
+def at_default(board: Board, path: str) -> dict:
+    """A JSON file as it is on the default branch: a pull request cannot change the rule it is held to."""
+    try:
+        got = board.call("GET", f"/contents/{path}")
+    except RuntimeError as e:
+        if "404" in str(e):
+            return {}
+        raise
+    try:
+        out = json.loads(base64.b64decode(got["content"]))
+    except ValueError as e:
+        raise Refused(f"{path} is not valid JSON: {e}") from e
+    if not isinstance(out, dict):
+        raise Refused(f"{path} is not an object")
+    return out
+
+
+def starts_alone(board: Board) -> bool:
+    """Has the user said that bugs and decided features go into the next sprint without asking? `plan.py rule` writes it."""
+    return at_default(board, PLAN_RULE).get("decided_work") == "starts"
+
+
 def plans(board: Board) -> list[dict]:
     """The proposals of a sprint, open and closed, by somebody who can write to the repository: plan.py's issues, with the sprint each comes after."""
     out = []
@@ -190,7 +221,8 @@ def plans(board: Board) -> list[dict]:
         m = PLAN_MARK.match(i.get("body") or "")
         if m and not i.get("pull_request") and can_write(board, i):
             try:
-                out.append({"number": i["number"], "state": i["state"], "after": json.loads(m.group(1)).get("after")})
+                state = json.loads(m.group(1))
+                out.append({"number": i["number"], "state": i["state"], "after": state.get("after"), "only_ideas": bool(state.get("only_ideas"))})
             except (ValueError, AttributeError):
                 continue
     return out
@@ -198,21 +230,74 @@ def plans(board: Board) -> list[dict]:
 
 def last_sprint(board: Board) -> dict | None:
     """The one that ends last. A proposal is for the sprint after it."""
-    return max((m for m in board.pages("/milestones?state=all") if m.get("due_on")), key=lambda m: m["due_on"], default=None)
+    return max((m for m in board.pages("/milestones?state=all") if m.get("due_on")), key=lambda m: (m["due_on"], m["number"]), default=None)
 
 
-def to_plan(board: Board, today: str) -> dict | None:
-    """The sprint about to end, or ended, with no next one and no proposal yet. One proposal for each: a refused one is an answer."""
+def is_bug(issue: dict, label: str = "bug") -> bool:
+    return any(x["name"].lower() == label or x["name"].lower().startswith("severity:") for x in issue["labels"])
+
+
+def finished(board: Board, sprint: dict) -> bool:
+    """Whatever its last day: closed, or everything in it is. One with nothing done in it has not begun. Bugs run beside the sprints, from
+    `bug-triage` to `bug-fix`: one still open does not hold the next back, and goes along with it."""
+    if sprint["state"] == "closed" or not sprint.get("closed_issues"):
+        return sprint["state"] == "closed"
+    return not sprint["open_issues"] or all(i.get("pull_request") or is_bug(i, board.bug_label)
+                                            for i in board.pages(f"/issues?milestone={sprint['number']}&state=open"))
+
+
+def ending(board: Board, sprint: dict, today: str) -> bool:
+    return finished(board, sprint) or (date.fromisoformat(sprint["due_on"][:10]) - date.fromisoformat(today)).days <= PLAN_AHEAD
+
+
+def advance(board: Board, apply: bool, today: str, top_up=None) -> dict | None:
+    """Every issue of the running sprint is closed and the next is planned already: it begins now, whatever the dates. The user approved it
+    with the plan, so nobody is asked. Early, this sprint and the ones after it move forward by the same days. `top_up` fills its free room with the work decided since."""
+    dated = sorted((m for m in board.pages("/milestones?state=open") if m.get("due_on")), key=lambda m: (m["due_on"], m["number"]))
+    if not dated or not finished(board, dated[0]):
+        return None
+    after = next((m for m in dated[1:] if m["open_issues"]), None)
+    if not after:
+        return None
+    starts = date.fromisoformat(after["due_on"][:10]) - timedelta(days=7 * board.weeks - 1)
+    early = max((starts - date.fromisoformat(today)).days, 0)
+    if apply:
+        close_sprint(board, dated[0]["number"], after["number"])
+        for m in dated[dated.index(after):] if early else []:
+            if m is after or re.match(r"sprint\b", m["title"], re.I):   # a milestone can stand for something else
+                due = date.fromisoformat(m["due_on"][:10]) - timedelta(days=early)
+                board.call("PATCH", f"/milestones/{m['number']}", {"due_on": f"{due}T00:00:00Z"})
+    return {"finished": dated[0]["title"], "begins": after["title"], "days_early": early, "added": top_up(after) if top_up else []}
+
+
+def come_back(board: Board, apply: bool) -> list[str]:
+    """Reopened after its sprint was closed, by the tester or a person: it goes to the running one, or nobody would take it."""
+    dated = [m for m in board.pages("/milestones?state=open") if m.get("due_on")]
+    if not dated:
+        return []
+    out, to = [], min(dated, key=lambda m: (m["due_on"], m["number"]))["number"]
+    for i in board.pages("/issues?state=open"):
+        if not i.get("pull_request") and i.get("state_reason") == "reopened" and (i.get("milestone") or {}).get("state") == "closed":
+            if apply:
+                board.call("PATCH", f"/issues/{i['number']}", {"milestone": to})
+            out.append(f"#{i['number']}")
+    return out
+
+
+def to_plan(board: Board, today: str, work=None) -> dict | None:
+    """The sprint about to end, ended, or with all its work done, with no next one and no proposal yet. One proposal for each: a refused one
+    is an answer. Only ideas were proposed: then the decided work that has arrived since, `work()`, still starts one."""
     last = last_sprint(board)
-    if not last or (date.fromisoformat(last["due_on"][:10]) - date.fromisoformat(today)).days > PLAN_AHEAD:
+    if not last or not ending(board, last, today):
         return None
-    if any(p.get("after") == last["number"] for p in plans(board)):
+    said = [p for p in plans(board) if p["after"] == last["number"]]
+    if said and not (work and all(p["only_ideas"] for p in said) and work()):
         return None
-    return {"after": last["title"], "ends": last["due_on"][:10]}
+    return {"after": last["title"], "ends": last["due_on"][:10], "finished": finished(board, last), "starts_alone": starts_alone(board)}
 
 
 def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: str, label: str = "blocked",
-          found: dict | None = None) -> dict:
+          found: dict | None = None, work=None, top_up=None) -> dict:
     default = board.call("GET", "")["default_branch"]
     prs = board.pages("/pulls?state=all&sort=updated&direction=desc", PR_PAGES)
     want = expected(prs, provider, prefixes, WORK_BASES | {default})
@@ -256,13 +341,14 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
             for i in board.pages(f"/issues?state=open&labels={l.replace(' ', '%20')}")}
     stalled = [{"issue": f"#{n}", "since": i["updated_at"][:10]} for n, i in sorted(held.items())
                if str(n) not in want and not i.get("pull_request")]
-    out = {"applied": apply, "moves": moves, "labels_off": tidied, "look_at": look, "in_progress_without_a_pull_request": stalled,
+    began, back = advance(board, apply, today, top_up), come_back(board, apply)
+    out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "back_in_the_sprint": back, "labels_off": tidied, "look_at": look, "in_progress_without_a_pull_request": stalled,
            "blocked": recheck(board, label, apply, today),
            "requirements_to_tell": untold(board, found) if found else [],
-           "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today),
+           "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today, work),
            "proposals_waiting": [f"#{p['number']}" for p in plans(board) if p["state"] == "open"]}
-    out["needs_an_agent"] = bool(look or out["blocked"]["to_judge"] or out["requirements_to_tell"]
-                                 or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or tidied or out["blocked"]["unblocked"]))
+    out["needs_an_agent"] = bool(look or began or out["blocked"]["to_judge"] or out["requirements_to_tell"]
+                                 or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or tidied or back or out["blocked"]["unblocked"]))
     return out
 
 
@@ -439,7 +525,7 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
                 if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*-\d+", str(v))}
     if project.get("project_key"):
         prefixes.add(str(project["project_key"]).upper())
-    board = Board(repo, api)
+    board = Board(repo, api).of_project(meta)
     try:
         if a.op == "start":
             print(start(board, a.number))
@@ -450,7 +536,10 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
         else:
             today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
             found = tasks_file.changes(a.root, tracker) if provider == "github" else None
-            print(json.dumps(check(board, provider, prefixes, a.apply, today, label, found), indent=2,
+            import plan   # it imports this file
+            work = lambda: starts_alone(board) and bool(plan.decided_work(board, a.root, meta))  # noqa: E731
+            top_up = lambda sprint: plan.top_up(board, a.root, meta, sprint, a.apply)  # noqa: E731
+            print(json.dumps(check(board, provider, prefixes, a.apply, today, label, found, work, top_up), indent=2,
                              ensure_ascii=False))
     except Refused as err:
         print(err, file=sys.stderr)

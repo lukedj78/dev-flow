@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import re
@@ -36,6 +37,7 @@ class Hub:
         self.writes: list[tuple] = []
         self.comments: dict[int, list[dict]] = {}
         self.blocked_by: dict[int, list[int]] = {}
+        self.files: dict[str, dict] = {}
 
     def comment(self, n, body, who="OWNER"):
         self.comments.setdefault(n, []).append({"body": body, "author_association": who, "user": {"login": "x"}})
@@ -47,6 +49,11 @@ class Hub:
 
     def names(self, n):
         return {x["name"] for x in self.issues[n]["labels"]}
+
+    def seen(self, i):
+        """As GitHub answers: an issue holds its whole milestone, not the number that was written."""
+        n = i["milestone"]
+        return json.loads(json.dumps({**i, "milestone": {"title": "", "state": "open", **self.milestones.get(n, {}), "number": n} if isinstance(n, int) else n}))
 
     def __call__(self, method, path, body=None):
         u = urlsplit(path)
@@ -71,6 +78,10 @@ class Hub:
             return [m for m in self.milestones.values() if m["state"] == "open" or q.get("state") == "all"]
         if m := re.fullmatch(r"/collaborators/(.+)/permission", path):
             return {"permission": "read" if m[1] == "reader" else "write"}
+        if path.startswith("/contents/"):
+            if path[10:] not in self.files:
+                raise RuntimeError("HTTP 404")
+            return {"content": base64.b64encode(json.dumps(self.files[path[10:]]).encode()).decode()}
         if path == "/issues/events":
             return []
         if m := re.fullmatch(r"/milestones/(\d+)", path):
@@ -81,9 +92,9 @@ class Hub:
                 n = max(self.issues, default=0) + 1
                 self.issue(n, *body["labels"], title=body["title"], body=body["body"], author_association="OWNER", user={"login": "x"}, created_at="2026-01-02T00:00:00Z")
                 return self.issues[n]
-            return [i for i in self.issues.values() if (i["state"] == "open" or q.get("state") == "all")
+            return [self.seen(i) for i in self.issues.values() if (i["state"] == "open" or q.get("state") == "all")
                     and ("labels" not in q or q["labels"] in self.names(i["number"]))
-                    and ("milestone" not in q or i["milestone"] == int(q["milestone"]))]
+                    and ("milestone" not in q or (self.seen(i)["milestone"] or {}).get("number") == int(q["milestone"]))]
         n, rest = re.fullmatch(r"/issues/(\d+)(.*)", path).groups()
         if int(n) not in self.issues:
             raise RuntimeError("HTTP 404")
@@ -100,7 +111,7 @@ class Hub:
             issue["labels"] = [x for x in issue["labels"] if x["name"] != rest.split("/", 2)[2]]
         elif body:
             issue.update(body)
-        return json.loads(json.dumps(issue))
+        return self.seen(issue)
 
 
 class Flow(unittest.TestCase):
@@ -172,6 +183,29 @@ class Flow(unittest.TestCase):
         self.assertEqual((got["labels_off"], got["needs_an_agent"]), (["#1"], False))
         self.assertEqual((self.hub.names(1), self.hub.issues[1]["state"]), ({"area: catalog"}, "closed"))
         self.assertEqual(self.check("--apply")["labels_off"], [])
+
+    def test_the_next_planned_sprint_begins_when_the_work_is_done(self) -> None:
+        sprint = lambda n, left, done=0: {"number": n, "title": f"Sprint {n}", "state": "open", "due_on": f"2026-02-{n:02}T00:00:00Z",  # noqa: E731
+                                          "open_issues": left, "closed_issues": done}
+        self.hub.milestones = {n: sprint(n, 2) for n in (3, 17)} | {18: {**sprint(18, 1), "title": "Launch"}, 28: sprint(28, 1)}
+        self.hub.issue(7, milestone={"number": 3})
+        board, go = flow.Board("o/r", self.hub), lambda apply: flow.advance(board, apply, "2026-01-30")  # noqa: E731
+        self.assertIsNone(go(True))
+        self.hub.milestones[3] = sprint(3, 1, 4)
+        self.assertIsNone(go(True))
+        self.hub.issue(7, "bug", milestone={"number": 3})           # it goes along, and holds nothing back
+        want = {"finished": "Sprint 3", "begins": "Sprint 17", "days_early": 5, "added": []}
+        self.assertEqual(go(False), want)
+        self.assertEqual(self.hub.writes, [])
+        self.assertEqual(go(True), want)
+        self.assertEqual((self.hub.milestones[3]["state"], self.hub.issues[7]["milestone"]), ("closed", 17))
+        self.assertEqual([self.hub.milestones[n]["due_on"][:10] for n in (17, 18, 28)], ["2026-02-12", "2026-02-18", "2026-02-23"])
+        self.hub.milestones = {3: self.hub.milestones[3], 4: {**sprint(4, 2), "due_on": "2099-01-01T00:00:00Z"}}
+        self.hub.issue(1, reason="reopened", milestone={"number": 3, "state": "closed"})
+        self.hub.issue(2, milestone={"number": 3, "state": "closed"})
+        got = self.check("--apply")
+        self.assertEqual((got["next_sprint_begins"], got["back_in_the_sprint"]), (None, ["#1"]))
+        self.assertEqual(self.hub.issues[1]["milestone"], 4)
 
     def test_a_reopened_issue_is_never_closed_again(self) -> None:
         self.hub.issue(1, reason="reopened")

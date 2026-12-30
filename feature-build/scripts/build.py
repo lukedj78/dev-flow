@@ -20,7 +20,6 @@ Exit 0 done, 1 GitHub refused, 2 missing input, 3 a rule said no and the message
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import re
 import sys
@@ -47,25 +46,8 @@ MARK = re.compile(r"\A<!-- feature-build (\{.*?\}) -->")
 BAD = ("failure", "timed_out", "cancelled", "action_required", "stale", "startup_failure")
 
 
-def at_default(board: flow.Board, path: str) -> dict:
-    """A JSON file as it is on the default branch: a pull request cannot change the rule it is held to."""
-    try:
-        got = board.call("GET", f"/contents/{path}")
-    except RuntimeError as e:
-        if "404" in str(e):
-            return {}
-        raise
-    try:
-        out = json.loads(base64.b64decode(got["content"]))
-    except ValueError as e:
-        raise Refused(f"{path} is not valid JSON: {e}") from e
-    if not isinstance(out, dict):
-        raise Refused(f"{path} is not an object")
-    return out
-
-
 def config(board: flow.Board) -> dict:
-    got = at_default(board, CONFIG)
+    got = flow.at_default(board, CONFIG)
     n = got.get("at_once", AT_ONCE)
     if not isinstance(n, int) or isinstance(n, bool) or n < 1:
         raise Refused(f"{CONFIG}: at_once is a number from 1")
@@ -366,7 +348,7 @@ def ready(board: flow.Board, p: int) -> str:
         left.append(f"the second agent said `{said[-1]['verdict']}`")
     if left:
         raise Refused(f"pull request {p} is not finished: " + "; ".join(left))
-    if at_default(board, DOOR).get("mode") == "on":
+    if flow.at_default(board, DOOR).get("mode") == "on":
         return f"finished. The door judges and merges pull request {p}: do not merge it"
     return f"finished. The user merges pull request {p}: give them the link and one line on what it does. Do not merge it"
 

@@ -106,7 +106,7 @@ setting would change for other people too (a Linear team with more members).
 - **Tell the issues what changed in `tasks.md`**, before pushing new tasks: `scripts/changed.py <root> check`, then
   `apply` on GitHub. A comment always; the description only where the old words still stand; people's text never
   (`flow.md` §A requirement that changes).
-- **Close the sprint whose last day has passed**, and start the next (`flow.md` §A sprint).
+- **Close the sprint whose last day has passed**, and start the next (`flow.md` §A sprint). Its features done before that day: `check --apply` has begun the next one, or `planning.md` when none is planned.
 - **Review and retrospective of the sprint just closed**, last, once the next is planned (`references/sprint-end.md`): the user
   is shown what was done and says if it is right; the agents say what slowed them down and propose changes. No answer holds anything back.
 - **Push new tasks**: each `tasks.md` line whose `task_key` is not in `issue_map` (GitHub: `github_sync.py` does
@@ -118,7 +118,7 @@ setting would change for other people too (a Linear team with more members).
   as waiting for the user. Bugs with no severity yet: run `bug-triage` first.
 - **Put the backlog in order before planning**, once per sprint: priorities, risk (a second agent reads it for the sprint), issues too big for a sprint, the old ones.
   Taking something out is always the user's answer (`references/backlog.md`).
-- **Plan the sprint**: propose it and wait for the user's yes (`references/planning.md`; a proposal may be there already, `proposals_waiting`), up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
+- **Plan the sprint**, when none is planned: propose it and wait for the user's yes, or start it with their standing one (`references/planning.md`; a proposal may be there already, `proposals_waiting`), up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
   and write its test book from them (`qa-testing`, if installed). New work pushed into a running sprint extends the book.
 - **Report to chat**: committed vs done, carry-over, blocked, planned work at high risk with its reason, open bugs by severity. Then make the project's page again
   (`scripts/project_page.py`, `references/project-page.md`): on time or late, roadmap, what is going on, bugs, burndown, velocity. Its link goes in the report.
