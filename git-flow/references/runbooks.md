@@ -76,6 +76,8 @@ git merge origin/develop && git push                                            
 
 - Both options, never `--force`: together they refuse when someone else pushed in the meantime (`everyday-git.md`). Refused
   means the branch is shared: look at their commits, and merge instead.
+- Stopped on `.workflow/meta.json`, which every branch that records a step touches: `python3 <dev-flow>/scripts/meta_merge.py .` joins it
+  (`dev-flow/references/merge-conflicts.md`).
 - Test again afterwards: green before the update says nothing about the two together.
 - An environment that does not allow a force-push: merge.
 - **A conflict in `.workflow/meta.json`** is usually two entries added at the same time: keep every `history` entry of both sides, in order of `ran_at`, and
