@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the agents' own identity on GitHub, asked when a project is created
+
+- **`project-infra-setup` asks once, right after the repository exists, whether the agents should work at night too**, and guides the user to their GitHub App: a new one for this project (two buttons,
+  GitHub's page is already filled in) or one they have, with a key of its own for this project. `show_state.py` keeps the step in sight until it is answered; nobody has to find a page.
+- **`agents_app.py`** takes the key from GitHub to the project's secrets in memory, where only jobs of the default branch can read it, and refuses an App that could change the protections. It starts nothing:
+  the jobs have a yes of their own. Tried on a made-up GitHub; no App was created with it yet.
+
 ### Changed — the automatic jobs belong to `dev-flow`
 
 - **`jobs.py` and its two pages move from `bug-triage` to `dev-flow`** (`scripts/jobs.py`, `references/jobs.md`, `references/schedulers.md`): they were about bugs when they were born, and now they also

@@ -444,6 +444,35 @@ def jobs_line(meta: dict, root: Path) -> str | None:
     return f"Automatic jobs: {left}" if left else None
 
 
+APP_SCRIPT = Path(__file__).resolve().parents[2] / "project-infra-setup" / "scripts" / "agents_app.py"
+
+
+def night_line(meta: dict, root: Path) -> str | None:
+    """Once the repository is on GitHub: should the agents work at night too, and their App until it is connected. A project that has
+    code already is not asked here: the question comes when somebody speaks of the night. Never a block."""
+    phase, record = routing_phase(meta.get("phase")), root / ".github" / "agents-app.json"
+    if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("tasks_split") or not APP_SCRIPT.is_file():
+        return None
+    if not record.is_file():
+        tracker = meta.get("tracker") if isinstance(meta.get("tracker"), dict) else {}   # the features are built from GitHub's issues only
+        if tracker.get("provider", "github") != "github" or phases.PHASES.index(phase) >= phases.PHASES.index("page_generated"):
+            return None
+        try:
+            if "github.com" not in (root / ".git" / "config").read_text(encoding="utf-8"):
+                return None
+        except (OSError, ValueError):
+            return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("agents_app", APP_SCRIPT)
+    app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(app)
+    try:
+        left = app.todo(root)
+    except app.Refused as e:
+        left = str(e)
+    return f"Work at night: {left}" if left else None
+
+
 def settings_line(chosen: dict, root: Path) -> str | None:
     """The repository's settings on GitHub, until `git_flow.py repo` has read them back. Reads files only: a remote on
     GitHub, whoever created it, and an installed gate older than the settings."""
@@ -865,6 +894,9 @@ def main() -> int:
         print(note)
         print()
     if (note := levels_line(meta)):
+        print(note)
+        print()
+    if (note := night_line(meta, root)):
         print(note)
         print()
     if (note := jobs_line(meta, root)):

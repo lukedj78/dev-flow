@@ -447,17 +447,20 @@
       "name": "project-infra-setup",
       "family": "core",
       "role": "operative",
-      "description": "Set up a project's third-party environments from the command line: the GitHub repo, the Vercel project (region, environment variables, Git link), marketplace connectors (Neon Postgres, Blob storage, Resend email), DNS records and domains, secrets handled without ever pasting them in chat, and the su...",
+      "description": "Set up a project's third-party environments from the command line: the GitHub repo, the Vercel project (region, environment variables, Git link), marketplace connectors (Neon Postgres, Blob storage, Resend email), DNS records and domains, the GitHub App with which the agents work at night, secrets h...",
       "skill_file": "project-infra-setup/SKILL.md",
       "references": [
+        "agents-app.md",
         "contracts.md",
         "provisioning.md"
       ],
       "scripts": [
+        "agents_app.py",
         "make_issues.py",
+        "test_agents_app.py",
         "test_project_infra_setup.py"
       ],
-      "skill_md_lines": 40,
+      "skill_md_lines": 41,
       "bundle": "dist/project-infra-setup.skill"
     },
     {

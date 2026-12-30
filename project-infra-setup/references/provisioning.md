@@ -34,6 +34,8 @@ python3 <skills>/dev-flow/scripts/git_flow.py repo <root> --repo <owner>/<name> 
 - **A repository that already exists**: the same command. It changes only what differs.
 - `show_state.py` names this step on every project whose remote is GitHub, until it has been read back.
 
+**Then the question on the work at night**, while the user is there: `agents-app.md`.
+
 The issues come next, from the `scrum` skill's Setup on the chosen tracker (on GitHub `scrum/scripts/github_sync.py`, which records each issue in `meta.json#tracker.issue_map` and migrates an old `.workflow/github-issues.json` first, so nothing is created twice). The old `make_issues.py` command still works and runs it. A comma breaks a GitHub label (HTTP 422), so area labels strip commas from the epic name (`Epic: Search, filters` → `area: search filters`).
 
 ## Issues and sprints
