@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -135,6 +137,36 @@ class Changed(unittest.TestCase):
         self.assertIn("merged", self.apply()["look_at"][0]["why"])
         self.assertEqual(json.loads(self.run_cli("check", tool=flow)[1])["requirements_to_tell"], [])
         self.assertEqual((self.hub.issues[1]["body"], self.hub.comments.get(1)), (BODY, None))
+
+    def test_the_check_sees_new_work_in_a_task_whose_issue_is_closed(self) -> None:
+        """fitness game, 2026-12-30: the choice of Git flow changed the task of an issue closed already, and no step said so."""
+        self.hub.issue(1, body=BODY, state="closed", reason="completed")
+        self.hub.issue(2, "status: in testing", body="ends the session")
+        self.tasks(LOGIN.replace("shows an error", "locks the account") + LOGOUT.replace("session", "session everywhere"))
+        got = json.loads(self.run_cli("check", tool=flow)[1])
+        self.assertEqual([(x["issue"], x["state"]) for x in got["changed_after_done"]], [("#1", "closed"), ("#2", "merged")])
+        self.assertIn("- Acceptance: wrong password locks the account", got["changed_after_done"][0]["now"])
+        self.assertEqual((got["requirements_to_tell"], "changed_after_done" in got["an_agent_is_for"]), ([], True))
+        with mock.patch.dict(os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}):   # a person says whether it is new work: no agent every morning for it
+            got = json.loads(self.run_cli("check", tool=flow)[1])
+        self.assertEqual((len(got["changed_after_done"]), "changed_after_done" in got["an_agent_is_for"]), (2, False))
+        self.run_cli("told", "1", "2")
+        self.assertEqual(json.loads(self.run_cli("check", tool=flow)[1])["changed_after_done"], [])
+
+    def test_a_change_of_form_in_a_closed_issue_is_no_new_work(self) -> None:
+        self.hub.issue(1, body=BODY, state="closed", reason="completed")
+        self.tasks("- [ ] **Login** — The form signs a **user** in.\n  - Acceptance: wrong password shows “an error”;\n  - Estimated: 4h\n" + LOGOUT)
+        self.assertEqual(json.loads(self.run_cli("check", tool=flow)[1])["changed_after_done"], [])
+        got = self.apply()
+        self.assertEqual((got["look_at"], got["told"], self.hub.writes), ([], [], []))
+        self.assertEqual(json.loads(self.run_cli("check")[1])["changed"], [])   # recorded: it does not come back
+
+    def test_what_is_only_form(self) -> None:
+        same = tasks_file.only_form
+        self.assertTrue(same(["a user, in", "- Acceptance: x", "- Acceptance: y"], ["A `user` in.", "- Acceptance: y", "- Acceptance: x"]))
+        self.assertTrue(same(["one line cut", "in two"], ["one line cut in two"]))
+        for was, now in ((["at most 5"], ["at most 6"]), (["< 5"], ["> 5"]), (["1.5 s"], ["15 s"]), (["-5"], ["5"]), (["a"], ["a", "- Acceptance: b"]), (None, ["a"])):
+            self.assertFalse(same(was, now), (was, now))
 
     def test_a_cut_task_leaves_its_sprint_with_the_reason(self) -> None:
         self.hub.issues[2]["milestone"] = {"number": 3}

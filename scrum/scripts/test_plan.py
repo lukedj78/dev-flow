@@ -418,10 +418,10 @@ class PlannedAhead(Case):
 
     def test_a_stage_holds_the_planning_until_the_users_yes(self) -> None:
         code, out = self.run_it("stage", "--after", 1, "--question", "Does the test hold?", "--lang", "it")
-        self.assertEqual((code, out.strip()), (0, "#8 opened"))
+        self.assertEqual((code, out.splitlines()[0]), (0, "#8 opened"))
         issue = self.hub.issues[8]
-        self.assertEqual((issue["title"], self.hub.names(8)), ("Tappa dopo Sprint 1 — Shop: Does the test hold?", {"stage", "needs decision"}))
-        self.assertEqual(self.run_it("stage", "--after", 1, "--question", "Do people come back after the first week?")[1].strip(), "#8 updated")
+        self.assertEqual((issue["title"], self.hub.names(8)), ("Tappa dopo lo Sprint 1: Does the test hold?", {"stage", "needs decision"}))
+        self.assertEqual(self.run_it("stage", "--after", 1, "--question", "Do people come back after the first week?")[1].splitlines()[0], "#8 updated")
         board = flow.Board("o/r", self.hub)
         self.assertIsNone(flow.to_plan(board, "2026-01-05"))
         self.run_it("propose", "--goal", "Orders", "--post")
@@ -474,6 +474,133 @@ class PlannedAhead(Case):
         self.assertEqual(self.hub.issues[5]["milestone"], 3)
         del self.hub.files[flow.PLAN_RULE]
         self.assertEqual(self.run_it("refresh")[0], 3)
+
+
+class LastDays(PlannedAhead):
+    """An open sprint with no last day is skipped by every list ordered by it: until 2026-12-30 the plan was made as if it were not there."""
+
+    def days(self) -> list:
+        return [(self.hub.milestones[n]["due_on"] or "")[:10] for n in (1, 2, 3)]
+
+    def test_nothing_is_planned_while_one_is_missing(self) -> None:
+        self.run_it("propose", "--goal", "Orders", "--post")
+        for lost in (2, 3):
+            kept, self.hub.milestones[lost]["due_on"] = self.hub.milestones[lost]["due_on"], None
+            self.hub.files[flow.PLAN_RULE] = {"decided_work": "starts"}
+            self.hub.writes.clear()
+            for args in (("propose",), ("apply", 8, "--user-said", "yes"), ("refresh", "--apply"), ("forecast",), ("start", "--goal", "x")):
+                code, out = self.run_it(*args)
+                self.assertEqual((code, self.hub.milestones[lost]["title"] in out, "plan.py <root> dates" in out), (3, True, True), (args, out))
+            self.assertEqual(self.hub.writes, [])
+            self.hub.milestones[lost]["due_on"] = kept
+
+    def test_the_check_begins_nothing_and_says_which(self) -> None:
+        self.hub.files[flow.PLAN_RULE] = {"decided_work": "starts"}
+        self.hub.milestones[2]["due_on"] = None
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(flow.main([str(self.root), "check", "--apply"], self.hub), 0)
+        got = json.loads(out.getvalue())
+        self.assertEqual((got["sprints_without_a_last_day"], got["next_sprint_begins"], got["sprint_to_plan"]), (["Sprint 2 — Orders"], None, None))
+        self.assertIn("sprints_without_a_last_day", got["an_agent_is_for"])
+        self.assertEqual(self.hub.milestones[1]["state"], "open")
+        self.hub.milestones[1]["due_on"], self.hub.milestones[2]["due_on"] = None, "2026-01-24T00:00:00Z"
+        with self.assertRaises(flow.Refused):                       # the next one would begin with no planning
+            flow.close_sprint(flow.Board("o/r", self.hub), 1, None)
+
+    def test_the_missing_ones_are_shown_then_written(self) -> None:
+        self.hub.milestones[4] = {"number": 4, "title": "Launch", "state": "open", "due_on": None, "open_issues": 0}   # not a sprint
+        self.hub.milestones[2]["due_on"] = None
+        code, out = self.run_it("dates")
+        self.assertEqual((code, json.loads(out)["to_change"], self.hub.writes),
+                         (0, [{"sprint": "Sprint 2 — Orders", "last_day": "2026-01-24", "was": None}], []))
+        self.assertEqual(json.loads(self.run_it("dates", "--apply")[1])["as_they_were"], ["Sprint 1 — Shop", "Sprint 3 — Search"])
+        self.assertEqual((self.days(), self.hub.milestones[4]["due_on"]), (["2026-01-10", "2026-01-24", "2026-02-07"], None))
+        self.assertEqual(json.loads(self.run_it("dates")[1])["to_change"], [])
+        self.assertEqual(self.run_it("propose")[0], 0)
+
+    def test_with_none_left_and_from_a_day(self) -> None:
+        meta, board = {"scrum": {"cadence_weeks": 1}}, flow.Board("o/r", self.hub)
+        for m in self.hub.milestones.values():
+            m["due_on"] = None
+        plan.dates(board, meta, date(2026, 1, 5), "", True)
+        self.assertEqual(self.days(), ["2026-01-11", "2026-01-18", "2026-01-25"])
+        self.hub.milestones[2]["due_on"], self.hub.milestones[3]["due_on"] = "2026-01-20T00:00:00Z", None   # a day that still comes after the one before it stays, and the next follows
+        plan.dates(board, meta, date(2026, 1, 5), "", True)
+        self.assertEqual(self.days(), ["2026-01-11", "2026-01-20", "2026-01-27"])
+        self.hub.milestones[1]["due_on"] = None                      # counted back from the next one
+        self.assertEqual(plan.dates(board, meta, date(2026, 1, 5), "", False)["to_change"][0]["last_day"], "2026-01-13")
+        plan.dates(board, meta, date(2026, 1, 5), "2026-03-01", True)
+        self.assertEqual(self.days(), ["2026-03-01", "2026-03-08", "2026-03-15"])
+        self.assertEqual(self.run_it("dates", "--first", "1/3/2026")[0], 3)
+
+
+class StageLine(PlannedAhead):
+    """The stage's line in `sprints.md`, and a stage in place of a stop made by hand."""
+
+    def text(self) -> str:
+        return (self.root / ".workflow/sprints.md").read_text()
+
+    def test_the_line_is_in_the_projects_language_and_is_read_back(self) -> None:
+        path = self.root / ".workflow/sprints.md"
+        path.write_text("# Piano\n\n## Versioni\n- **0.1.0** — la prova (Sprint 1)\n")
+        code, out = self.run_it("stage", "--after", 2, "--question", "Regge  la prova\ndella #7?")
+        self.assertEqual((code, self.hub.issues[8]["title"].startswith("Tappa dopo lo Sprint 2: ")), (0, True), out)
+        self.assertIn("Chi decide: l'utente.", self.hub.issues[8]["body"])
+        self.assertTrue(self.text().endswith("(Sprint 1)\n\n## Tappe\n\n- **Dopo lo Sprint 2** — Regge la prova della 7? (decide l'utente)\n"), self.text())
+        self.assertEqual(plan.written_order(self.root), {})
+        self.run_it("stage", "--after", 1, "--question", "Piace?", "--who", "Anna")
+        self.run_it("stage", "--after", 2, "--question", "Regge?")    # written again: the same line
+        got = plan.project_state.stages(self.text())
+        self.assertEqual(got, [{"after": 1, "text": "Piace? (decide Anna)"}, {"after": 2, "text": "Regge? (decide l'utente)"}])
+
+    def test_the_line_stays_out_of_the_forecast_and_replaces_a_wrapped_one(self) -> None:
+        path = self.root / ".workflow/sprints.md"
+        path.write_text("## Stages\n- **After Sprint 1** — a long\n  question\n\n<!-- dev-flow:forecast {} -->\n## Forecast\n<!-- /dev-flow:forecast -->\n")
+        self.run_it("stage", "--after", 2, "--question", "Again?")
+        self.run_it("stage", "--after", 1, "--question", "Short?")
+        self.assertEqual(self.text(), "## Stages\n- **After Sprint 1** — Short? (the user decides)\n- **After Sprint 2** — Again? (the user decides)\n\n"
+                                      "<!-- dev-flow:forecast {} -->\n## Forecast\n<!-- /dev-flow:forecast -->\n")
+
+    def test_the_language_when_sprints_md_does_not_say(self) -> None:
+        meta = {"stack": {"locales": ["en", "it"]}}
+        self.assertEqual(plan.project_language(self.root, meta), "en")
+        (self.root / ".workflow/tasks.md").write_text("- [ ] **Pagare** — il totale della spesa è nella pagina\n")
+        self.assertEqual(plan.project_language(self.root, meta), "it")
+
+    def test_it_takes_the_place_of_a_stop_made_by_hand(self) -> None:
+        self.work(20, "needs decision", title="Go on after Sprint 2?")
+        for n, sprint, *labels in ((21, 3), (22, 3), (23, 3), (24, 3), (25, 3), (26, 2), (27, None), (28, 3, "bug"), (29, 3), (30, 3)):
+            self.work(n, "blocked", *labels, milestone=sprint)
+        for n, why in {21: "#20", 22: "#20, #7", 23: "#20 and the designer's files", 24: "#7", 26: "#20", 27: "#20, #7", 28: "#20", 30: "#20, the owner's yes"}.items():
+            self.hub.comment(n, f"**Waits for:** {why}")
+        self.hub.blocked_by = {29: [20]}
+        code, out = self.run_it("stage", "--after", 2, "--question", "Does it hold?", "--replaces", 20, "--free", 30, 22, 5)
+        self.assertEqual(code, 0, out)
+        got, new = json.loads(out[out.index("{\n"):]), "#31"
+        self.assertEqual((got["freed"], got["waits_for_the_stage"], got["not_freed"]), (["#21", "#29", "#30"], ["#26", "#27", "#28"], ["#5"]))
+        self.assertEqual([x["issue"] for x in got["still_blocked"]], ["#22", "#23", "#24", "#25"])   # 22: another issue, whatever --free says
+        for n in range(21, 31):
+            self.assertEqual("blocked" in self.hub.names(n), n not in (21, 29, 30), n)
+        self.assertEqual(self.hub.comments[27][-1]["body"], f"**Waits for:** {new}, #7")
+        self.assertEqual((self.hub.issues[20]["state"], self.hub.issues[20]["state_reason"], self.hub.names(20)), ("closed", "completed", set()))
+        self.assertIn(new, self.hub.comments[20][-1]["body"])
+        # the check that follows frees nothing the stage does not hold
+        found = flow.recheck(flow.Board("o/r", self.hub), "blocked", True, "2026-01-05")
+        self.assertEqual((found["unblocked"], found["to_judge"]), ([], []))
+        code, out = self.run_it("stage", "--after", 2, "--question", "Does it hold?", "--replaces", 20, "--free", 23, 25)   # read since
+        self.assertEqual((code, json.loads(out[out.index("{\n"):])["freed"]), (0, ["#23", "#25"]), out)
+
+    def test_what_it_cannot_replace_is_refused_before_anything_is_written(self) -> None:
+        self.work(20, "needs decision")
+        self.run_it("stage", "--after", 1, "--question", "One?")
+        self.hub.writes.clear()
+        self.assertEqual(self.run_it("stage", "--after", 2, "--question", "Two?", "--replaces", 21)[0], 3)    # itself a stage
+        self.assertEqual(self.run_it("stage", "--after", 2, "--question", "Two?", "--free", 5)[0], 3)
+        self.hub.milestones[3]["due_on"] = None
+        self.assertEqual(self.run_it("stage", "--after", 2, "--question", "Two?", "--replaces", 20)[0], 3)
+        self.assertEqual(self.hub.writes, [])
+
 
 class Forecast(Case):
     """Sprint 1 runs; Sprints 2 and 3 were planned at Setup. The forecast packs the work left again, at what fits."""
@@ -600,6 +727,15 @@ class TheRestFollows(Case):
         self.assertEqual((got["moved_later"][0]["issue"], got["rest"]["new_sprints"], got["rest"]["stages"]),
                          ("#5", ["Sprint 5", "Sprint 6"], [{"stage": "#11", "after": "Sprint 3"}]))
         self.assertEqual(self.hub.issues[9]["milestone"], max(self.hub.milestones))
+
+    def test_stopped_halfway_no_work_is_left_before_a_stage_it_comes_after(self) -> None:
+        for was, to, first in ((2, 3, "/issues/6"), (3, 2, "/issues/11")):   # later: the issues, then the stage; earlier: the stage, then the issues
+            self.hub.issues[11]["body"] = f'<!-- dev-flow:stage {{"after": {was}}} -->\nAfter Sprint {was}'
+            self.hub.writes.clear()
+            plan.move_rest(flow.Board("o/r", self.hub), None, {"_do": {"made": [], "emptied": [], "spans": {}, "order": [], "moves": [
+                {"issue": 6, "to": "Sprint 4"}], "stages": [{"stage": {"number": 11, "after": was}, "to": self.hub.milestones[to]}]}})
+            self.assertEqual([p for _, p, _ in self.hub.writes], sorted(["/issues/6", "/issues/11"], key=lambda p: p != first))
+            self.assertEqual(flow.stages(flow.Board("o/r", self.hub))[0]["after"], to)
 
     def test_with_room_the_work_comes_earlier_and_a_sprint_is_no_longer_needed(self) -> None:
         self.scrum(velocity_target=13)

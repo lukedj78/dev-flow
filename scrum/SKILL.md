@@ -86,7 +86,7 @@ setting would change for other people too (a Linear team with more members).
    `gh issue edit <n> --milestone "<Sprint N — goal>"`, with the plan in `.workflow/sprints.md`, and there the versions too (`references/project-page.md`). Never every task into
    Sprint 1. Every sprint of the plan is made now: the first version, or the whole project with `scrum.plan_scope: full` (the PRD's *— forecast*
    stories). The plan is a forecast: each sprint has its planning before it begins, and the rest follows it (`references/planning.md`). **The PRD's
-   stages**, if it has any: one issue each, `plan.py <root> stage --after <milestone> --question "…"`, and a line under `## Stages` in `sprints.md`
+   stages**, if it has any: one issue each, `plan.py <root> stage --after <milestone> --question "…"`, which writes its line in `sprints.md` too
    (`planning.md` §Stages). Last, the first forecast, the base the later ones are set beside: `plan.py <root> forecast --write`.
 5. **The issue format**: when `.workflow/issue-format.md` is missing, `references/issue-format.md` — read the signals,
    ask what is left in one go, one yes on two samples, save the file. When it exists, ask nothing. Then write the bodies
