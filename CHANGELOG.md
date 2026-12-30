@@ -9,18 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
-### Fixed — a refused merge cannot go through because nobody read the refusal
+### Fixed — a choice of the user is asked, recorded with its question, and read back to them
 
-- **On mini shop an agent merged a pull request that `gitflow.py ready` had refused**, because it changed the check itself. The output went through
-  `| tail`: the exit code was lost and the reason was not on the last line. Reproduced with the installed version before the change.
-- **`gitflow.py merge`, new: it checks and merges in the same run**, on the exact commit. It is now the only way an agent merges. `ready` stays, and
-  only checks. Both end a refusal with one line that is enough by itself, with the link when only the user may merge.
-- **The agent hook refuses the other ways**: `gh pr merge`, the merge API, GraphQL, `curl`, and the merge tools of a GitHub MCP server, which
-  it did not see before. A command that names another repository keeps the older rule: it must name the commit.
-- **What is guaranteed and what is not** is in `git-flow/references/enforcement.md` §Who merges a change to the checks. With agents on the user's own
-  GitHub account no GitHub rule can tell the two apart.
-- **Projects**: git-flow version 8, by `git-flow` §Updating a project. It touches the check, so the user merges it on GitHub. Until then the
-  skill's own copy of `gitflow.py merge` works from inside the project.
+- **The answer to another question no longer counts as a choice.** On a real project "free" was recorded for Git with the answer to a card about GitHub and Vercel. `git_flow.py decide` and `protections`,
+  `ui_library.py decide` and `agents_app.py decide` now want the question as the user read it (`--asked`) and refuse an answer that was not among the options. `eve_integrations.py` refuses a pick that is not in the list shown.
+- **The questions that nobody asked are seen at the start** (`dev-flow/scripts/choices.py`). The same project had seven planned questions never asked, and nothing said so. `show_state.py` now prints every choice from the idea on:
+  asked, assumed, left to the agent, skipped with its reason, or missing.
+- **The first code waits for the user's yes on the recap**: question, options, answer and their words for each choice. No script can tell whether a question was really asked; the user can.
+- **On an existing project** nothing is blocked and every recorded choice stays valid. Who calls those four commands must add `--asked` and the options. `choices.py recap <root>` shows what was recorded, and the first
+  `choices.py record` or `skip` puts the project on the list like a new one.
+- Not covered yet: `jobs.py`, `levels.py` and the approvals (merge, release, canvas), which still keep only the user's words.
 
 ### Added — the rest of the plan follows each planning, and the forecast against the first plan
 
@@ -68,6 +66,19 @@ What a bump means here:
 - **`flow.py cancel-sprint`**, with the user's words: its open issues back to the backlog with the reason, the milestone closed and left out of the velocity.
 - **A spike before an unknown** that could double an estimate: 3 points at most, one question, a written answer (`scrum-model.md` §Estimates).
 - Tried on a made-up GitHub only; no real project has begun a sprint with it yet.
+
+### Fixed — a refused merge cannot go through because nobody read the refusal
+
+- **On mini shop an agent merged a pull request that `gitflow.py ready` had refused**, because it changed the check itself. The output went through
+  `| tail`: the exit code was lost and the reason was not on the last line. Reproduced with the installed version before the change.
+- **`gitflow.py merge`, new: it checks and merges in the same run**, on the exact commit. It is now the only way an agent merges. `ready` stays, and
+  only checks. Both end a refusal with one line that is enough by itself, with the link when only the user may merge.
+- **The agent hook refuses the other ways**: `gh pr merge`, the merge API, GraphQL, `curl`, and the merge tools of a GitHub MCP server, which
+  it did not see before. A command that names another repository keeps the older rule: it must name the commit.
+- **What is guaranteed and what is not** is in `git-flow/references/enforcement.md` §Who merges a change to the checks. With agents on the user's own
+  GitHub account no GitHub rule can tell the two apart.
+- **Projects**: git-flow version 8, by `git-flow` §Updating a project. It touches the check, so the user merges it on GitHub. Until then the
+  skill's own copy of `gitflow.py merge` works from inside the project.
 
 ### Fixed — wireframe comments in the project's language
 

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """How the project uses Git, chosen by the user at the stack decision and recorded with their words.
 
-    git_flow.py decide <root> --model git-flow|free --user-said "<the user's own words>" [--main main] [--develop develop]
+    git_flow.py decide <root> --model git-flow|free --user-said "<the user's own words>"
+                       --asked "<the question>" --option git-flow="<as shown>" --option free="<as shown>"
+                       [--main main] [--develop develop]
                        [--protections agent|user]                # required with git-flow
     git_flow.py decide <root> --model free --assumed "<why>"     # autonomous run: nobody to ask, listed as an assumption
     git_flow.py protections <root> --by agent|user --user-said "<their words>"   # a project that chose before this was asked
+                       --asked "<the question>" --option agent="<as shown>" --option user="<as shown>"
     git_flow.py repo   <root> --repo <owner/name> [--apply]      # the GitHub repository as the choice needs it: at its
                                                                  # creation, on an existing one, again at any time
     git_flow.py verified <root> --repo <owner/name>              # the same as `repo` without --apply
@@ -16,6 +19,7 @@ what enforces it. `free`: nothing is installed or enforced; dev-flow's habit sta
 request to the default branch. The answer lives in `meta.json#stack_config.git_flow`; `git_flow_gate.py` refuses the
 first phase with code without it.
 
+`--asked` and `--option` are what the user read (asked.py): a choice that was not among the options is refused.
 `--protections` is who turns GitHub's rules on once the setup is merged: `agent` (nobody is asked again) or `user`
 (the agent hands over the command). It is part of the same question, and `show_state.py` shows it until `verified`.
 
@@ -35,6 +39,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asked  # noqa: E402
 import git_flow_gate  # noqa: E402
 import meta_io  # noqa: E402
 
@@ -42,6 +47,8 @@ import meta_io  # noqa: E402
 SETTINGS = {"git-flow": {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
                          "allow_rebase_merge": False},
             "free": {"delete_branch_on_merge": True}}
+GIT_FLOW = r"git[\s_-]*flow"  # in the question or an option: a card about GitHub is not this one
+BY = ("agent", "user")
 BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 
 
@@ -49,6 +56,9 @@ def cmd_decide(a: argparse.Namespace) -> int:
     said, assumed = (a.user_said or "").strip(), (a.assumed or "").strip()
     if bool(said) == bool(assumed):
         print("give either --user-said (the user's own words) or --assumed (an autonomous run)", file=sys.stderr)
+        return 1
+    if assumed and (a.asked or a.option):
+        print("--assumed is for a run where nobody was asked: --asked and --option go with --user-said", file=sys.stderr)
         return 1
     if a.delegated is not None and not (said and a.delegated.strip()):
         print("--delegated is why you chose this one, next to the words with which the user left it to you (--user-said)", file=sys.stderr)
@@ -75,11 +85,18 @@ def cmd_decide(a: argparse.Namespace) -> int:
     if not path.is_file():
         print(f"No .workflow/meta.json at {a.root}", file=sys.stderr)
         return 2
+    try:
+        shown = asked.shown(a.asked, a.option, a.model, git_flow_gate.MODELS, GIT_FLOW) if said else None
+    except ValueError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
     now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     record: dict = {"model": a.model}
     if a.model == "git-flow":
         record.update(main=a.main, develop=a.develop)
     record.update({"user_said": said} if said else {"assumed": assumed})
+    if shown:
+        record["asked"] = shown
     if a.delegated:
         record["delegated"] = a.delegated.strip()
     record["decided_at"] = now
@@ -131,7 +148,12 @@ def cmd_protections(a: argparse.Namespace) -> int:
         print("those words left you the choice of git-flow. Who turns the protections on is another question: ask it, and quote that answer",
               file=sys.stderr)
         return 1
-    code = _update(a.root, lambda _, now: {"by": a.by, "user_said": said, "decided_at": now})
+    try:
+        shown = asked.shown(a.asked, a.option, a.by, BY)
+    except ValueError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    code = _update(a.root, lambda _, now: {"by": a.by, "user_said": said, "asked": shown, "decided_at": now})
     if code == 0:
         print(f"protections: turned on by the {a.by}. If git-flow is already installed, run its setup again and merge "
               "the pull request: the choice counts once it is in .github/git-flow/config.json")
@@ -253,16 +275,18 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("root", type=Path)
     d.add_argument("--model", required=True, choices=git_flow_gate.MODELS)
     d.add_argument("--user-said", help="the user's choice, quoted")
+    asked.add_arguments(d, git_flow_gate.MODELS)
     d.add_argument("--delegated", metavar="WHY", help="the user left the choice to you: why this one")
     d.add_argument("--assumed", help="why `free` was taken without asking (autonomous runs only)")
     d.add_argument("--main", default="main")
     d.add_argument("--develop", default="develop")
-    d.add_argument("--protections", choices=("agent", "user"), help="who turns GitHub's rules on (git-flow only)")
+    d.add_argument("--protections", choices=BY, help="who turns GitHub's rules on (git-flow only)")
     d.set_defaults(func=cmd_decide)
     p = sub.add_parser("protections")
     p.add_argument("root", type=Path)
-    p.add_argument("--by", required=True, choices=("agent", "user"))
+    p.add_argument("--by", required=True, choices=BY)
     p.add_argument("--user-said", required=True, help="the user's choice, quoted")
+    asked.add_arguments(p, BY)
     p.set_defaults(func=cmd_protections)
     u = sub.add_parser("unavailable")
     u.add_argument("root", type=Path)

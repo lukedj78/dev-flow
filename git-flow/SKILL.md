@@ -34,7 +34,7 @@ in the wild.
 
 On a dev-flow project the user usually chose already, before the scaffold: read `meta.json#stack_config.git_flow` and
 do not ask again. Otherwise recommend one with its reason, wait for the user's words, and record them with
-`dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"` (git-flow: plus
+`dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`, with `--asked` and `--option` for what they were shown (git-flow: plus
 `--protections agent|user`, asked in the same question); `setup` refuses a
 dev-flow project without that record. In an autonomous run take `free` with `--assumed`. For `free`, stop here:
 install nothing; GitHub flow is the habit to suggest, with `main` protected (`docs/loop-engineering.md` §2).
