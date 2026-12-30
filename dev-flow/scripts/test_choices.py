@@ -248,6 +248,29 @@ class Choices(unittest.TestCase):
         self.assertNotIn("minimum-age", self.left())
         self.assertIn("Still to settle, before anybody can sign up", self.run_("recap").stdout)
 
+    def test_every_sentence_has_its_other_answers_beside(self) -> None:
+        """2026-12-30: `stages` was in the recap with the user's sentence and nothing to compare it with."""
+        self.change(lambda m: m["stack"].update(auth="better-auth"))
+        for c, (_, keys, _) in choices.CHOICES.items():
+            if not keys:
+                self.assertIn(c, choices.ALSO)
+                self.run_("record", "--choice", c, "--answer", "18", "--user-said", "una frase intera di prova", "--unprompted", "https://x.y/z")
+        out = self.run_("recap").stdout
+        self.assertEqual(out.count("It could also be: "), len(choices.ALSO))
+        self.assertIn("no stop at all", out)
+
+    def test_an_answer_outside_the_list_has_a_place(self) -> None:
+        for bad in ("rimborsi", "other: ", "other: a, b", "other: minimum age", "other: Git"):
+            self.assertNotEqual(self.record(bad, "x"), 0, bad)
+        self.settle()
+        self.assertEqual(self.record("other: rimborsi", "entro 14 giorni", said="sì, 14 giorni"), 0)
+        self.assertNotEqual(self.run_("skip", "--choice", "other: rimborsi", "--why", "no").returncode, 0)
+        self.assertIn("other: rimborsi: entro 14 giorni — asked", self.run_("list").stdout)
+        self.assertIn("### Rimborsi: entro 14 giorni", self.run_("recap").stdout)
+        self.run_("confirm", "--user-said", "ok")
+        self.record("other: rimborsi", "entro 30 giorni", said="meglio 30")        # changed after the yes: the user sees it again
+        self.assertIn("after the user confirmed", choices.verify(self.root, self.meta())[1])
+
     def test_the_moment_of_an_answer_is_not_lost(self) -> None:
         at = lambda: self.meta()["stack_config"]["choices"]["tracker"]["decided_at"]
         self.record("tracker", "github", "github", "linear", said="il primo")

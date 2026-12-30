@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — every sentence in the recap has the other possible answers beside it
+
+- **`choices.py recap` left them out for the choices without fixed options** (`services`, `scope-rule`, `stages`, `velocity`, `minimum-age`) when the answer came from a sentence of the user.
+- **`choices.py record --choice "other: <what it decides>"`** keeps an important answer that the list does not have. It was refused and had no place. It is in the recap,
+  the user confirms it, and it is never required.
+
 ### Added — the minimum age to sign up is asked
 
 - **A product with accounts now has the question** (`minimum-age` on the list of choices, `prd-from-idea` 8e). "No data of minors" was recorded while anybody could sign up, and
