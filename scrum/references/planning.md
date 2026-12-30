@@ -70,7 +70,7 @@ A project can go by stages: a trial first, and the rest only if the user says ye
 or version, the question, who decides. At Setup, once the sprints exist, each stage becomes one issue:
 
 ```bash
-plan.py <root> stage --after <milestone of the sprint before it> --question "Does the squat test hold?" --lang it
+plan.py <root> stage --after <milestone of the sprint before it> --question "Do people come back after the first week?" --lang it
 ```
 
 It carries the labels `stage` and `needs decision`, and holds every sprint after it: `check --apply` does not begin the next one, `start` and `apply`
@@ -85,7 +85,7 @@ In `.workflow/sprints.md` a stage is a line of its own, which the project's page
 
 ```markdown
 ## Stages
-- **After Sprint 1** — Does the squat test hold? (Luca decides)
+- **After Sprint 1** — Do people come back after the first week? (the owner decides)
 ```
 
 **A project that built the stop by hand** (no milestone after the stage, or its issues `blocked` on a decision issue): `plan.py stage` on the sprint

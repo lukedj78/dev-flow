@@ -391,8 +391,8 @@ class State(unittest.TestCase):
                          [("1.0.0", "comprare", [1, 2], "2026-06-14"), ("1.1.0", "", [], None)])
 
     def test_stages_come_from_their_own_section(self):
-        text = "- **After Sprint 9** — no\n## Tappe\n- **Dopo lo Sprint 1** — La prova regge? (decide Luca)\n- **After Sprint 3**: go on?\n## Sprint 1\n"
-        self.assertEqual(st.stages(text), [{"after": 1, "text": "La prova regge? (decide Luca)"}, {"after": 3, "text": "go on?"}])
+        text = "- **After Sprint 9** — no\n## Tappe\n- **Dopo lo Sprint 1** — La prova regge? (decide la titolare)\n- **After Sprint 3**: go on?\n## Sprint 1\n"
+        self.assertEqual(st.stages(text), [{"after": 1, "text": "La prova regge? (decide la titolare)"}, {"after": 3, "text": "go on?"}])
 
     def test_what_was_not_read_is_never_a_yes(self):
         version, rows = {"name": "1.0.0", "sprints": [1]}, [{"name": "Sprint 1", "features": {"A": [{"state": "done"}]}}]

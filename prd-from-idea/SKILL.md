@@ -420,7 +420,7 @@ right one.
 
 <Only when the work goes by stages (question 7c); otherwise leave the section out.>
 
-- **After <US-2, or version 0.1.0>**: <the question, e.g. "Does the squat test count the repetitions well enough to build the rest?"> — decides: <the user, or who>
+- **After <US-2, or version 0.1.0>**: <the question, e.g. "Do people order a second time, enough to build the rest?"> — decides: <the user, or who>
 
 ## Technical constraints
 

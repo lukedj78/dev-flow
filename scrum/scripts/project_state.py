@@ -102,7 +102,7 @@ STAGE = re.compile(r"^\s*[-*]\s+\*\*(?:after|dopo)(?:\s+lo)?\s+sprint\s+(\d+)\*\
 
 
 def stages(sprints_md: str) -> list[dict]:
-    """`- **After Sprint 4** — Does the trial hold? (Luca decides)`, under `## Stages`: where the work waits for the user's yes (planning.md §Stages)."""
+    """`- **After Sprint 4** — Does the trial hold? (the owner decides)`, under `## Stages`: where the work waits for the user's yes (planning.md §Stages)."""
     out, inside = [], False
     for line in sprints_md.splitlines():
         if line.startswith("#"):

@@ -395,7 +395,7 @@ class PlannedAhead(Case):
         self.assertEqual((code, out.strip()), (0, "#8 opened"))
         issue = self.hub.issues[8]
         self.assertEqual((issue["title"], self.hub.names(8)), ("Tappa dopo Sprint 1 — Shop: Does the test hold?", {"stage", "needs decision"}))
-        self.assertEqual(self.run_it("stage", "--after", 1, "--question", "Does the squat test hold?")[1].strip(), "#8 updated")
+        self.assertEqual(self.run_it("stage", "--after", 1, "--question", "Do people come back after the first week?")[1].strip(), "#8 updated")
         board = flow.Board("o/r", self.hub)
         self.assertIsNone(flow.to_plan(board, "2026-01-05"))
         self.run_it("propose", "--goal", "Orders", "--post")
