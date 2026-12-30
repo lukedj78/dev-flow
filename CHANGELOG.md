@@ -13,6 +13,7 @@ What a bump means here:
 
 - **The integrations tour** (`eve-agent/references/integrations-tour.md`): as soon as a project opts into eve, and always before the agent is created, `eve-agent` looks at the ready-made channels, connections, extensions
   and memory and gives the user a short list, with what each item would do in that project. Only what the user picks is installed.
+- **The list starts from a recommended set**: one tool to see what the agent does (Langfuse or Sentry), the place where people reach it, and four more only when the project needs them. Advice, checked by no gate.
 - **It is skipped only with a reason.** `dev-flow/scripts/eve_integrations.py` records the choice or the skip; `set-phase` refuses `scaffolded` without one. A project already past it is told, not stopped.
 - `eve-registry-porting` no longer names evex, which closed in November. `dev-flow/references/resources.md` keeps the note.
 
