@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — parallel pull requests and `.workflow/meta.json`
+
+- **`dev-flow/scripts/meta_merge.py` resolves a conflict in `meta.json` with one command.** Two branches that each recorded a step always conflicted, and the JSON was joined by hand at every pull request. Now both histories stay whole,
+  what one side changed is kept, and the digest is written again. **A field changed to two values stops it**, with nothing written: the user picks, and `--take <field>=ours|theirs` records the side.
+- It needs no setup in the clone and does not change the contract: projects already started use it as they are. GitHub still shows the conflict until the branch is updated.
+- **A script that finds `meta.json` in conflict says to run it.** It used to suggest `git checkout`, which in a merge throws away what the other branch recorded.
+
 ### Fixed — wireframe comments in the project's language
 
 - **`wireframe-canvas`: `wireframes.py comments` no longer writes in English on an Italian project.** The language is that of `tasks.md`, then of the PRD, then the first of `stack.locales`; the plan it prints says which,
