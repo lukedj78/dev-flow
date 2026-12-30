@@ -13,6 +13,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import jobs  # noqa: E402
 
 BOTH = ["triage", "fix"]
+SHOWN = {"question": "Accendo i lavori automatici?", "options": ["yes=Sì, tutto", "yes=Solo i bug", "later=Più avanti", "no=No"]}
+
+
+def decide(*a, **k) -> str:
+    return jobs.decide(*a, **{**SHOWN, **k})
+
+
 YES = {"where": "claude", "at": "02:07", "tz": "Europe/Rome"}
 
 
@@ -32,7 +39,7 @@ class Jobs(unittest.TestCase):
         self.addCleanup(rules.stop)
 
     def test_the_level_of_a_job_and_the_model_the_project_chose(self):
-        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
+        decide(self.root, "yes", "sì", jobs=BOTH, **YES)
         self.assertEqual([(x["level"], x["model"], x["effort"]) for x in jobs.show(self.root, "o/r")], [("standard", "inherit", "default")] * 2)
         (self.root / ".workflow").mkdir()
         row = {"standard": {"model": "model-a", "effort": "medium"}}
@@ -48,22 +55,29 @@ class Jobs(unittest.TestCase):
         self.assertIn("never asked", jobs.todo(self.root))
         for answer, extra in ((None, {}), ("no", {}), ("later", {"until": "the trial"})):
             if answer:
-                jobs.decide(self.root, answer, "parole", **extra)
+                decide(self.root, answer, "parole", **extra)
             with self.assertRaises(jobs.Refused):
                 jobs.show(self.root, "o/n")
             with self.assertRaises(jobs.Refused):
                 jobs.created(self.root, "triage", "x", ["schedule"])
 
+    def test_an_answer_that_was_not_offered_is_refused(self):
+        for bad in ({"question": " "}, {"options": []}, {"options": ["yes=Sì"]}, {"options": ["later=Dopo", "no=No"]}, {"question": "a@b.it?"}):
+            with self.subTest(bad=bad), self.assertRaises(jobs.Refused):
+                decide(self.root, "yes", "sì", jobs=BOTH, **YES, **bad)
+        decide(self.root, "yes", "sì", jobs=BOTH, **YES)
+        self.assertEqual(self.record()["shown"]["question"], SHOWN["question"])
+
     def test_no_is_silent_and_later_is_not(self):
-        jobs.decide(self.root, "no", "no")
+        decide(self.root, "no", "no")
         self.assertIsNone(jobs.todo(self.root))
         with self.assertRaises(jobs.Refused):
-            jobs.decide(self.root, "later", "dopo")
-        jobs.decide(self.root, "later", "dopo", until="the ten-bug trial")
+            decide(self.root, "later", "dopo")
+        decide(self.root, "later", "dopo", until="the ten-bug trial")
         self.assertIn("the ten-bug trial", jobs.todo(self.root))
 
     def test_a_yes_stays_open_until_every_trigger_exists(self):
-        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
+        decide(self.root, "yes", "sì", jobs=BOTH, **YES)
         self.assertIn("triage (new-issue, schedule); fix (schedule, urgent)", jobs.todo(self.root))
         jobs.created(self.root, "triage", "link", ["schedule"])
         self.assertIn("triage (new-issue)", jobs.todo(self.root))
@@ -72,22 +86,22 @@ class Jobs(unittest.TestCase):
         jobs.created(self.root, "fix", "link", ["schedule", "urgent"])
         self.assertIsNone(jobs.todo(self.root))
         # the same answer again keeps them; another hour means they have to be changed
-        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
+        decide(self.root, "yes", "sì", jobs=BOTH, **YES)
         self.assertIsNone(jobs.todo(self.root))
-        jobs.decide(self.root, "yes", "alle tre", jobs=BOTH, **{**YES, "at": "03:07"})
+        decide(self.root, "yes", "alle tre", jobs=BOTH, **{**YES, "at": "03:07"})
         self.assertIn("still to create", jobs.todo(self.root))
 
     def test_where_comes_from_the_tool_or_from_the_user(self):
         with self.assertRaises(jobs.Refused):
-            jobs.decide(self.root, "yes", "sì", jobs=BOTH, at="02:07", tz="Europe/Rome")
+            decide(self.root, "yes", "sì", jobs=BOTH, at="02:07", tz="Europe/Rome")
         os.environ["CLAUDECODE"] = "1"
-        jobs.decide(self.root, "yes", "sì", jobs=BOTH, at="02:07", tz="Europe/Rome")
+        decide(self.root, "yes", "sì", jobs=BOTH, at="02:07", tz="Europe/Rome")
         self.assertEqual(self.record()["where"], "claude")
-        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "codex"})
+        decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "codex"})
         self.assertEqual(self.record()["where"], "codex")
 
     def test_the_jobs(self):
-        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "at": "23:30"})
+        decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "at": "23:30"})
         triage, fix = jobs.show(self.root, "o/n")
         self.assertEqual((triage["cron"], fix["cron"]),
                          ("CRON_TZ=Europe/Rome 30 23 * * *", "CRON_TZ=Europe/Rome 30 0 * * *"))
@@ -103,11 +117,11 @@ class Jobs(unittest.TestCase):
     def test_another_tracker(self):
         (self.root / ".workflow").mkdir()
         (self.root / ".workflow" / "meta.json").write_text('{"tracker": {"provider": "linear"}}')
-        jobs.decide(self.root, "yes", "sì", jobs=["triage"], new_issues=False, **YES)
+        decide(self.root, "yes", "sì", jobs=["triage"], new_issues=False, **YES)
         (triage,) = jobs.show(self.root, "o/n")
         self.assertEqual((triage["also_on"], triage["environment"]), (None, ["LINEAR_API_KEY"]))
         (self.root / ".workflow" / "meta.json").write_text('{"tracker": {"provider": "jira"}}')
-        jobs.decide(self.root, "yes", "sì", jobs=["triage"], **YES)
+        decide(self.root, "yes", "sì", jobs=["triage"], **YES)
         self.assertIn("Jira Automation", jobs.show(self.root, "o/n")[0]["also_on"])
         self.assertIn("triage (new-issue, schedule)", jobs.todo(self.root))
         text = jobs.workflow(self.root, "triage", "i", "a --only-read", "KEY", "a --nothing")
@@ -127,16 +141,16 @@ class Jobs(unittest.TestCase):
         self.assertIn("the night test of the app", jobs.todo(self.root))
         (self.root / ".workflow" / "meta.json").write_text("{}")
         with self.assertRaisesRegex(jobs.Refused, "not offered here: board"):
-            jobs.decide(self.root, "yes", "sì", jobs=["board"], **YES)
+            decide(self.root, "yes", "sì", jobs=["board"], **YES)
         with self.assertRaises(jobs.Refused):
-            jobs.decide(self.root, "yes", "sì", **YES)
+            decide(self.root, "yes", "sì", **YES)
         with self.assertRaises(jobs.Refused):
-            jobs.decide(self.root, "no", "no", jobs=["triage"])
+            decide(self.root, "no", "no", jobs=["triage"])
 
     def test_the_hours_follow_the_triage(self):
         self.board()
         self.installed = ("board", "test")
-        jobs.decide(self.root, "yes", "sì", jobs=["test", "board", "fix", "triage"], **{**YES, "at": "01:07"})
+        decide(self.root, "yes", "sì", jobs=["test", "board", "fix", "triage"], **{**YES, "at": "01:07"})
         got = {x["job"]: x for x in jobs.show(self.root, "o/n")}
         self.assertEqual({k: x["cron"].split()[2] for k, x in got.items()}, {"test": "23", "triage": "1", "fix": "2", "board": "6"})
         self.assertIn("scrum/SKILL.md", got["board"]["prompt"])
@@ -154,19 +168,19 @@ class Jobs(unittest.TestCase):
         self.assertEqual(jobs.todo(self.root).split(".")[0], "never asked: the morning check of the board")
         with self.assertRaises(jobs.Refused):                        # not a yes for it
             jobs.created(self.root, "board", "link", ["schedule"])
-        jobs.decide(self.root, "yes", "sì", jobs=[*BOTH, "board"], **YES)
+        decide(self.root, "yes", "sì", jobs=[*BOTH, "board"], **YES)
         self.assertIn("claude: board (schedule).", jobs.todo(self.root))      # what already runs is not created again
-        jobs.decide(self.root, "yes", "no, la board no", jobs=BOTH, **YES)
+        decide(self.root, "yes", "no, la board no", jobs=BOTH, **YES)
         self.assertIsNone(jobs.todo(self.root))
         self.installed = ("board", "test")
         self.assertIn("night test", jobs.todo(self.root))
-        jobs.decide(self.root, "no", "basta")
+        decide(self.root, "no", "basta")
         self.assertIsNone(jobs.todo(self.root))
 
     def test_the_board_and_the_test_cannot_push(self):
         self.board("linear")
         self.installed = ("board", "test")
-        jobs.decide(self.root, "yes", "sì", jobs=["board", "test"], **{**YES, "where": "github-actions"})
+        decide(self.root, "yes", "sì", jobs=["board", "test"], **{**YES, "where": "github-actions"})
         board, test = (jobs.workflow(self.root, x, "i", 'a "$PROMPT"', "KEY") for x in ("board", "test"))
         for text in (board, test):
             self.assertIn("  contents: read\n  issues: write\n", text)
@@ -188,15 +202,15 @@ class Jobs(unittest.TestCase):
                 config.write_text(text)
             self.assertNotIn("build", jobs.offered(self.root))
             with self.assertRaises(jobs.Refused):
-                jobs.decide(self.root, "yes", "sì", jobs=["build"], **YES)
+                decide(self.root, "yes", "sì", jobs=["build"], **YES)
         config.write_text('{"mode": "on"}')
         self.assertIn("planned issues", jobs.todo(self.root))
-        jobs.decide(self.root, "yes", "sì", jobs=["triage", "build"], **YES)
+        decide(self.root, "yes", "sì", jobs=["triage", "build"], **YES)
         got = {x["job"]: x for x in jobs.show(self.root, "o/n")}["build"]
         self.assertEqual((got["name"], got["cron"]), ("night-build o/n", "CRON_TZ=Europe/Rome 7 4 * * *"))
         self.assertIn("feature-build/SKILL.md", got["prompt"])
         self.assertIn("Never merge", got["prompt"])
-        jobs.decide(self.root, "yes", "sì", jobs=["triage", "build"], **{**YES, "where": "github-actions"})
+        decide(self.root, "yes", "sì", jobs=["triage", "build"], **{**YES, "where": "github-actions"})
         self.assertIn("agents' own App", {x["job"]: x for x in jobs.show(self.root, "o/n")}["build"]["blocked"])
         with self.assertRaisesRegex(jobs.Refused, "agents_app.py"):
             jobs.workflow(self.root, "build", "i", "a", "KEY")
@@ -210,7 +224,7 @@ class Jobs(unittest.TestCase):
     def test_with_the_app_bugs_and_features_work_in_the_same_place(self):
         self.installed = ("build",)
         self.app()
-        jobs.decide(self.root, "yes", "sì", jobs=["triage", "fix", "build"], **{**YES, "where": "github-actions"})
+        decide(self.root, "yes", "sì", jobs=["triage", "fix", "build"], **{**YES, "where": "github-actions"})
         self.assertFalse([x["job"] for x in jobs.show(self.root, "o/n") if "blocked" in x])
         try:
             import yaml
@@ -247,7 +261,7 @@ class Jobs(unittest.TestCase):
         self.board()
         self.installed = ("security",)
         self.assertIn("nightly security review", jobs.todo(self.root))
-        jobs.decide(self.root, "yes", "sì", jobs=["triage", "security"], **{**YES, "where": "github-actions"})
+        decide(self.root, "yes", "sì", jobs=["triage", "security"], **{**YES, "where": "github-actions"})
         got = {x["job"]: x for x in jobs.show(self.root, "o/n")}["security"]
         self.assertEqual((got["cron"].split()[2], got["also_on"]), ("23", None))
         self.assertIn("app-security/SKILL.md", got["prompt"])
@@ -259,24 +273,24 @@ class Jobs(unittest.TestCase):
         self.assertIn("persist-credentials: false", text)
         self.installed = ()
         with self.assertRaises(jobs.Refused):
-            jobs.decide(self.root, "yes", "sì", jobs=["security"], **YES)
+            decide(self.root, "yes", "sì", jobs=["security"], **YES)
 
     def test_the_published_version_is_proposed_once_there_is_one(self):
         (self.root / ".workflow").mkdir()
         path = self.root / ".workflow" / "meta.json"
         path.write_text('{"phase": "module_added"}')
-        jobs.decide(self.root, "yes", "sì", jobs=["triage"], new_issues=False, **YES)
+        decide(self.root, "yes", "sì", jobs=["triage"], new_issues=False, **YES)
         jobs.created(self.root, "triage", "link", ["schedule"])
         self.assertIsNone(jobs.todo(self.root))
         path.write_text('{"phase": "deployed"}')
         self.installed = ("live",)
         self.assertIn("never asked: the check of the published version", jobs.todo(self.root))
-        jobs.decide(self.root, "yes", "no, è un prototipo", jobs=["triage"], new_issues=False, **YES)
+        decide(self.root, "yes", "no, è un prototipo", jobs=["triage"], new_issues=False, **YES)
         self.assertIsNone(jobs.todo(self.root))
 
     def test_every_job_can_have_its_own_hours(self):
         self.installed = ("live",)
-        go = lambda **when: jobs.decide(self.root, "yes", "sì", jobs=[*BOTH, "live"], when=when, **YES)  # noqa: E731
+        go = lambda **when: decide(self.root, "yes", "sì", jobs=[*BOTH, "live"], when=when, **YES)  # noqa: E731
         cron = lambda: {x["job"]: x["cron"].split(" ", 1)[1] for x in jobs.show(self.root, "o/n")}  # noqa: E731
         go()
         self.assertEqual(cron(), {"triage": "7 2 * * *", "fix": "7 3 * * *", "live": "7 1 * * *"})
@@ -293,7 +307,7 @@ class Jobs(unittest.TestCase):
                 with self.assertRaises(jobs.Refused, msg=bad):
                     go(live=bad)
         with self.assertRaises(jobs.Refused):
-            jobs.decide(self.root, "yes", "sì", jobs=["triage"], when={"live": "07:15"}, **YES)
+            decide(self.root, "yes", "sì", jobs=["triage"], when={"live": "07:15"}, **YES)
 
     def test_the_production_workflow_has_no_agent(self):
         go = lambda **x: jobs.live_workflow(self.root, **{**dict(  # noqa: E731
@@ -301,7 +315,7 @@ class Jobs(unittest.TestCase):
             secrets=["LIVE_PASSWORD"]), **x})
         with self.assertRaises(jobs.Refused):
             go()
-        jobs.decide(self.root, "yes", "sì", jobs=["live"], at="02:07", tz="Europe/Rome")
+        decide(self.root, "yes", "sì", jobs=["live"], at="02:07", tz="Europe/Rome")
         self.assertEqual(self.record()["where"], "github-actions")
         self.assertNotIn("ref:", go())
         self.board("linear")
@@ -319,7 +333,7 @@ class Jobs(unittest.TestCase):
                 go(**bad)
 
     def test_the_second_agent_has_its_own_command_and_each_outcome_says_who(self):
-        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
+        decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
         a, b = "standard:claude/m[x=1]/medium", "deep:claude/big/high"
         text = jobs.workflow(self.root, "triage", "i", "a --files", "KEY", "a --nothing", second="a --big", by=a, second_by=b)
         self.assertEqual((text.count("a --big <"), text.count("a --files <")), (1, 1))
@@ -335,7 +349,7 @@ class Jobs(unittest.TestCase):
     def test_who_reads_an_issue_holds_no_token_and_who_holds_one_runs_no_agent(self):
         with self.assertRaises(jobs.Refused):
             jobs.workflow(self.root, "triage", "i", "a", "KEY", "a")
-        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
+        decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
         try:
             import yaml  # noqa: F401
         except ImportError:
@@ -370,11 +384,11 @@ class Jobs(unittest.TestCase):
         self.assertIn("--urgent", fix)
         self.assertNotIn("fix.py merge", fix)
         self.assertIn("cron: '7 3 * * *'\n      timezone: \"Europe/Rome\"", fix)
-        jobs.decide(self.root, "yes", "sì, solo di notte", jobs=BOTH, urgent=False, **{**YES, "where": "github-actions"})
+        decide(self.root, "yes", "sì, solo di notte", jobs=BOTH, urgent=False, **{**YES, "where": "github-actions"})
         self.assertNotIn("workflow_run", jobs.workflow(self.root, "fix", "i", "a", "KEY"))
 
     def test_an_agent_with_its_limits_taken_away_is_refused(self):
-        jobs.decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
+        decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
         for bad in ("claude --dangerously-skip-permissions", "claude --permission-mode bypassPermissions", "codex exec --yolo",
                     "codex exec --sandbox danger-full-access", 'a "$PROMPT"', "a\nb"):
             with self.assertRaises(jobs.Refused):
@@ -388,12 +402,12 @@ class Jobs(unittest.TestCase):
     def test_refusals(self):
         for bad in ({"at": "2"}, {"at": "24:00"}, {"tz": None}):
             with self.assertRaises(jobs.Refused):
-                jobs.decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, **bad})
+                decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, **bad})
         with self.assertRaises(jobs.Refused):
-            jobs.decide(self.root, "no", "no, scrivi a a@b.it")
+            decide(self.root, "no", "no, scrivi a a@b.it")
         os.environ["BUG_TRIAGE_UNATTENDED"] = "1"
         with self.assertRaises(jobs.Refused):
-            jobs.decide(self.root, "yes", "sì", jobs=BOTH, **YES)
+            decide(self.root, "yes", "sì", jobs=BOTH, **YES)
 
     def test_the_board_job_says_that_nobody_is_there(self):   # any scheduler: plan.py apply refuses only when it is told
         self.assertIn("BUG_TRIAGE_UNATTENDED=1", jobs.PROMPTS["board"])
@@ -401,11 +415,11 @@ class Jobs(unittest.TestCase):
     def test_the_record_a_project_already_has_is_read_and_renamed_at_the_next_answer(self):
         old = self.root / ".github" / "bug-jobs.json"
         old.parent.mkdir()
-        jobs.decide(self.root, "yes", "sì", jobs=["triage"], new_issues=False, **YES)
+        decide(self.root, "yes", "sì", jobs=["triage"], new_issues=False, **YES)
         jobs.created(self.root, "triage", "link", ["schedule"])
         (self.root / jobs.RECORD).rename(old)
         self.assertIsNone(jobs.todo(self.root))                      # what runs goes on running, nobody is asked again
-        jobs.decide(self.root, "yes", "anche le correzioni", jobs=BOTH, new_issues=False, **YES)
+        decide(self.root, "yes", "anche le correzioni", jobs=BOTH, new_issues=False, **YES)
         self.assertFalse(old.exists())
         self.assertEqual(self.record()["created"], {"triage": {"ref": "link", "on": ["schedule"]}})
 

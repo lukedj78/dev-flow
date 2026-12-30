@@ -51,9 +51,12 @@ each project**; a yes given elsewhere, or silence, is not one. Record the words:
 
 ```bash
 python3 <skills>/dev-flow/scripts/jobs.py decide --answer yes --jobs triage,fix,test,board \
-    --where <claude|github-actions|…> --at 02:07 --tz Europe/Rome --user-said "<their words>"      # --no-new-issues: only the fixed hour; --no-urgent: fixes only at night
-python3 <skills>/dev-flow/scripts/jobs.py decide --answer later --until "<what has to happen>" --user-said "…"
+    --where <claude|github-actions|…> --at 02:07 --tz Europe/Rome --user-said "<their words>" \
+    --asked "<the question>" --option yes="<as shown>" --option later="<as shown>" --option no="<as shown>"      # --no-new-issues: only the fixed hour; --no-urgent: fixes only at night
+python3 <skills>/dev-flow/scripts/jobs.py decide --answer later --until "<what has to happen>" --user-said "…" --asked "…" --option …
 ```
+
+One `--option` for each answer shown, also when several are a yes; an answer that was not among them is refused.
 
 A `no` is never asked again. Pick a minute off the hour: jobs set on the hour start late.
 

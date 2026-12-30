@@ -88,6 +88,7 @@ Read `meta.json#stack.data_residency` before wiring anything (`dev-flow/referenc
 - **`"eu"` / `"eu-sovereign"`** — set the provider's **EU region explicitly** in the config you write (a region left to the vendor default is usually a US one), using the ids in the reference's service table. Under `"eu-sovereign"`, offer the European alternative from that table first and note when the chosen vendor is US-controlled.
 - **The provider has no EU region, or the user keeps a non-EU option** — do not refuse and do not stop. Say it in one line, wire it, and record it with its transfer basis (DPF, SCC, adequacy, or `unknown`) — the register flags it for `compliance-audit`.
 - **Always** add or update the row: `python3 <dev-flow>/scripts/data_residency.py add <root> --name <vendor> --service <what it does> --data <personal data it receives> --region <region> --transfer <basis> [--dpa <url>] [--eu-alternative <name>] [--us-controlled] --by module-add`. A library that keeps data in the app's own database (better-auth, Drizzle) adds no sub-processor — the database provider is the row.
+- **`meta.json#stack_config.service_picks`** has the service already: the user picked that provider and region. Wire that one and do not ask again; if it cannot be wired, say why and ask.
 - **`null`** — the decision was skipped: ask the four questions now (`data_residency.py decide`) instead of guessing a region.
 
 ### Step 2 — Read the variant reference
