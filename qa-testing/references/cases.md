@@ -47,6 +47,7 @@ For each line of *Contents*, ask these and keep what can really happen:
 | **Someone else** | another role, another customer's address pasted in, signed out |
 | **By the other door** | who registers instead of signing in, who arrives from a link: do they end where the others end? |
 | **Another device** | a small phone, the other language up to signing out, the keyboard only |
+| **An agent**, only where the pages can be used by one | it buys, and the person has the last word: `agent-bridge.md` says how to tell and gives the case |
 | **A bug that was fixed** | the steps of its issue, and its closest neighbour |
 
 Two to five cases for a story are normal; one is enough for a small change. A book that takes a day is a book nobody runs.
