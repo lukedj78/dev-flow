@@ -19,6 +19,7 @@ comes after too: a missing review is named even while something is still to fix.
 | Proof on this commit, when there is code or a test. A file that is only moved, or that is not text, is code too | `fix` |
 | Where the page was tried (`--screens`), when the change is in styles or in the classes of a page | `review` |
 | Second agent's verdict on this commit | `review`; `rules` → `user`; `no` → `fix` |
+| Door on trial (`"mode": "watch"`): its readers refused this commit, or could not tell, and no second agent has answered (`fix.py review … --door "why it does not hold"`). A door that has not spoken yet is not waited for | `review` |
 | Every check finished and green; the `checks` you named must have run and passed | `fix` |
 | No conflict, not a draft | `fix` |
 
@@ -44,7 +45,7 @@ there, for functions and bugs alike. `gate` then answers `door` instead of `merg
   more than 40 lines. So do the project's papers (`PRD.md`, `DESIGN.md`, the pages of `verify-<app>`) unless a reader finds a new rule in them, a test that reaches outside or reads a
   secret, and a picture. Tell the user this before they turn it on.
 - `user` because **the door asks**: its question is in its comment, and the user answers there. Do not push meanwhile: a new commit starts it again.
-- A release, a hotfix and a security fix do not pass there: everything above holds for them as it is. In `watch` nothing changes.
+- A release, a hotfix and a security fix do not pass there: everything above holds for them as it is. In `watch` only the row about it above.
 
 ## What a change does
 

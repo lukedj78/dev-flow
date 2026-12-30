@@ -67,6 +67,9 @@ not repeat it. For a security bug that nobody published yet there is no pull req
 on the private issue. If someone pushed while you were reading, it is refused: read what changed first. Checks still running are not a reason to
 wait or to refuse: the gate looks at them.
 
+**git-flow's door, on trial, may have sent this commit back**: its comment is on the pull request, and `fix.py review` refuses an `ok` that does not answer it. Check what it says as you
+check the fix, by running it. It is right: `no`. It is not: `--door "<why it does not hold>"`. On a private issue nothing reminds you: look at the pull request yourself.
+
 When the fix is unsound and also changes a rule, the verdict is `no`: name the rule in the text, so that it is not found only later.
 
 A doubt you can settle by running something is not a verdict: run it. In a dev-flow project a diff over 60 lines of
