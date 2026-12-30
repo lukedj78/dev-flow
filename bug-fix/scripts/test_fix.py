@@ -743,19 +743,25 @@ class Gate(unittest.TestCase):
     def test_on_trial_what_the_door_sent_back_waits_for_an_answer(self):
         self.door("watch", draft=False)
         self.expect("merge")
-        for said, sha, later, verdict in (("fix", "abc", True, "review"), ("stop", "abc", True, "review"), ("merge", "abc", True, "merge"),
-                                          ("user", "abc", True, "merge"), ("fix", "old", True, "merge"), ("fix", "abc", False, "merge")):
-            with self.subTest(said=said, sha=sha, later=later):
-                self.hub.say(9, f'door {{"sha": "{sha}", "said": "{said}"}}')
-                self.hub.comments[9][-1]["updated_at"] = "2099-01-01T00:00:00Z" if later else "2000-01-01T00:00:00Z"
+        for state, verdict in (({"sha": "abc", "said": "fix", "back": ["abc"]}, "review"), ({"sha": "abc", "said": "stop", "back": ["abc", "old"]}, "review"),
+                               ({"sha": "abc", "said": "fix", "back": [], "open": ["abc"]}, "review"), ({"sha": "abc", "said": "merge", "back": ["old"]}, "merge"),
+                               ({"sha": "abc", "said": "user", "back": []}, "merge"), ({"sha": "abc", "said": "fix", "back": []}, "merge")):
+            with self.subTest(state=state):
+                self.hub.say(9, "door " + json.dumps(state))
                 self.assertEqual(fix.gate(self.t, 9)[0], verdict)
+                self.hub.comments[9][-1].update(author_association="NONE")   # a stranger writes the same
+                self.assertEqual(fix.gate(self.t, 9)[0], "merge")
                 self.hub.comments[9].pop()
-        # the second agent looks at it and says it again
-        self.hub.say(9, 'door {"sha": "abc", "said": "fix"}')
-        self.hub.comments[9][-1]["updated_at"] = "2098-01-01T00:00:00Z"
-        self.expect("review", "sent this commit back")
-        again = next(c for c in self.hub.comments[9] if '"review"' in c["body"])
-        self.hub.comments[9].append({**again, "id": 999, "created_at": "2099-01-01T00:00:00Z"})
+        # said before the second agent's verdict or after, it is answered by name
+        self.hub.comments[9].insert(0, {"id": 1, "body": '<!-- door {"sha": "abc", "said": "fix", "back": ["abc"]} -->\n**Back**: words are lost', "created_at": AT,
+                                        "author_association": "NONE", "user": {"type": "Bot", "login": "github-actions[bot]"}})
+        self.expect("review", "no second agent has answered it")
+        self.assertIn("words are lost", fix.door_refused(fix.Pull(self.t, 9)))
+        self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "rules"}')
+        got = "\n".join(fix.gate(self.t, 9)[1])
+        self.assertIn("sent this commit back", got)
+        self.assertIn("business rule", got)
+        self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok", "door": true}')
         self.expect("merge")
 
     def test_open_for_the_door_with_something_missing(self):
@@ -885,7 +891,7 @@ class Refused(unittest.TestCase):
     """The verdict of the second agent says whether the fix is finished or work again."""
 
     def closing_after(self, verdict, proof):
-        pull = mock.Mock(sha="abc1234", **{"mark.return_value": proof, "bugs.return_value": [1]})
+        pull = mock.Mock(sha="abc1234", private=None, comments=[], **{"mark.return_value": proof, "bugs.return_value": [1]})
         with tempfile.TemporaryDirectory() as d, mock.patch.object(fix, "Pull", return_value=pull), \
                 mock.patch.object(fix, "moved", return_value=""), mock.patch.object(fix.turns, "closing") as closing, \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -898,6 +904,27 @@ class Refused(unittest.TestCase):
         self.assertFalse(self.closing_after("no", {"sha": "abc1234"}))
         self.assertTrue(self.closing_after("ok", {"sha": "abc1234"}))
         self.assertFalse(self.closing_after("ok", None))
+
+    def test_an_ok_answers_the_door_that_sent_the_commit_back(self):
+        door = {"body": '<!-- door {"sha": "abc1234", "said": "fix", "back": ["abc1234"]} -->\nwords are lost', "user": {"type": "Bot"}}
+        for mode, verdict, more, want in (("watch", "ok", [], None), ("watch", "rules", [], None), ("watch", "no", [], False),
+                                          ("watch", "ok", ["--door", "it is only a guess"], True), ("on", "ok", [], False)):
+            pull = mock.Mock(sha="abc1234", private=None, comments=[door], base="develop", **{"bugs.return_value": []})
+            pull.file.side_effect = {fix.DOOR: {"mode": mode}, ".github/git-flow/config.json": {"develop": "develop"}}.get
+            err = io.StringIO()
+            with self.subTest(mode=mode, verdict=verdict, more=more), tempfile.TemporaryDirectory() as d, mock.patch.object(fix, "Pull", return_value=pull), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                Path(d, "why.md").write_text("read")
+                code = fix.main(["review", "9", "--repo", "o/r", "--sha", "abc1234", "--verdict", verdict, "--text-file", str(Path(d, "why.md")), *more])
+                if want is None:
+                    self.assertEqual(code, 2)
+                    self.assertIn("words are lost", err.getvalue())
+                    pull.say.assert_not_called()
+                else:
+                    self.assertEqual(code, 0)
+                    state, text = pull.say.call_args.args
+                    self.assertEqual(state.get("door", False), want)
+                    self.assertEqual("only a guess" in text, want)
 
 
 class Private(unittest.TestCase):

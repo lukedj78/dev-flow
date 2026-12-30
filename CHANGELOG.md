@@ -21,8 +21,8 @@ What a bump means here:
 
 ### Fixed — what the door finds on trial is no longer lost
 
-- **`bug-fix`'s gate reads the door in `watch` too**: a commit it sent back after the second agent's verdict waits until a second agent has read its comment and says again whether it is ok. Until now a real
-  fault it had found could be merged unread.
+- **`bug-fix`'s gate reads the door in `watch` too**: a commit its readers refused waits until a second agent has answered it. `fix.py review` shows what the door wrote and refuses an `ok` without
+  `--door "why it does not hold"`. Until now a real fault it had found could be merged unread. What the door says after the merge, and `feature-build`, are as before.
 
 ### Fixed — a feature waits for its second agent also where the door is on
 
