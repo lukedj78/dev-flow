@@ -19,6 +19,14 @@ What a bump means here:
 - Without a tester, and on Linear and Jira, a merge is Done as before. The rules in a project's `AGENTS.md` have to be written again: `flow.py install --check` says so.
   Tried on made-up answers of GitHub, and read-only on Mini Shop, where nothing old would move; not on a real merge yet.
 
+### Fixed — a feature waits for its second agent also where the door is on
+
+- **`feature-build` opens a draft where the door is on**: the door merges whatever is not a draft as soon as its checks pass, read or not. `build.py ready` accepts the draft, and once everything is there
+  says to take it out; open too early, it says to make it a draft again.
+- **A change of look is tried in `feature-build` too**, by who builds and by the second agent: four widths, with the text at its normal size and at twice that.
+- `scrum` `flow.py check`: the `Waits for:` line counts only by who can write to the repository, a member who can only read no longer passes. The block for `AGENTS.md` says that `fix: in progress` is taken too.
+- `bug-fix` says that `--harmless` is refused with nobody there. Browser tests with a port of their own no longer wait for one another.
+
 ### Changed — the sprint goes on while a pull request waits for its merge
 
 - **`feature-build`: a finished pull request frees its place.** One at a time is now one being built: when `build.py ready` says yes, the next issue can begin, from

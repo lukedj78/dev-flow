@@ -26,7 +26,7 @@ What takes the place of a person here:
 `BUG_TRIAGE_UNATTENDED=1` in front of every script: `--user-asked` and `setup` are then refused, `git-flow`'s `ready` takes neither `--yes` nor
 `--harmless`, and the night's issues are counted.
 
-1. `scrum/scripts/flow.py <root> check --apply`, then `build.py next`. First what a run before this one left: a claim of the last night with no sign of life, by its branch; a pull request that now conflicts.
+1. `scrum/scripts/flow.py <root> check --apply`, then `build.py next`. First what a run before this one left: a claim of the last night with no sign of life, by its branch; a pull request that now conflicts (a draft again before the push, where the door is on).
 2. The loop, one issue after the other. A finished pull request frees the place, so the run does not wait for a merge.
 3. **It ends** when `next` has nothing to take or says `nothing_new`: `a_night` issues begun (3 unless the project says otherwise, finished
    or not), or three finished pull requests that wait for their merge.
