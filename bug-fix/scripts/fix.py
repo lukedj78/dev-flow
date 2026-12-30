@@ -646,6 +646,9 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
         asks["rules"] = "the second agent says it changes a business rule"
     elif seen["verdict"] == "no":
         fix.append("the second agent refused it: read its comment")
+    if not door and seen and seen["verdict"] != "no" and not seen.get("door") and door_refused(p):   # on trial it stops nobody: what it finds must not be lost
+        review.append("the door, on trial, sent this commit back, and no second agent has answered it: they read its comment, check what it says, and record the "
+                      "verdict again, `no` when it is right, else with `--door \"why it does not hold\"` (`fix.py review`)")
     if looks and not (seen or {}).get("screens") and (seen or {}).get("verdict") != "no":
         review.append(f"it changes how a page looks ({', '.join(looks[:3])}), and nobody says on which screens it was tried: the second agent opens it "
                       "wide and narrow, with the text at 100% and 200%, and records it with `fix.py review … --screens \"…\"` (review.md)")
@@ -708,15 +711,33 @@ def door_on(p: Pull, flow: dict | None) -> bool:
     return (p.file(DOOR) or {}).get("mode") == "on"
 
 
+def door_refused(p: Pull) -> str | None:
+    """The comment of a door on trial whose readers refused this commit, or could not tell. A red check or a branch behind is not that: the gate sees it by itself.
+    A security fix has its marks on the private issue, and the door writes on the pull request."""
+    for c in p.t.comments(p.n) if p.private else p.comments:
+        got = door_mark(c)
+        # in doubt twice, on two commits: it leaves the second to the user, and on trial nobody asks them
+        twice = got and got.get("sha") == p.sha and got.get("said") == "user" and got.get("open")
+        if got and (twice or p.sha in [*got.get("back", []), *got.get("open", [])]):
+            return re.sub(r"\A<!--.*?-->\s*", "", c["body"], flags=re.S)
+    return None
+
+
+def door_mark(c: dict) -> dict | None:
+    """What a comment of the door holds, when it is one, and written by who may."""
+    m = re.match(r"<!-- door (\{.*?\}) -->", c.get("body") or "")
+    if m and (c.get("author_association") in tr.TRUSTED or (c.get("user") or {}).get("type") == "Bot"):
+        with contextlib.suppress(ValueError):
+            return json.loads(m.group(1))
+    return None
+
+
 def door_said(p: Pull) -> str | None:
     """What the door's comment says of this commit."""
     out = None
     for c in p.comments:
-        m = re.match(r"<!-- door (\{.*?\}) -->", c.get("body") or "")
-        if m and (c.get("author_association") in tr.TRUSTED or (c.get("user") or {}).get("type") == "Bot"):
-            with contextlib.suppress(ValueError):
-                got = json.loads(m.group(1))
-                out = got.get("said") if got.get("sha") == p.sha else out
+        got = door_mark(c)
+        out = got.get("said") if got and got.get("sha") == p.sha else out
     return out
 
 
@@ -874,6 +895,7 @@ def main(argv=None) -> int:
     c["review"].add_argument("--verdict", required=True, choices=("ok", "rules", "no"))
     c["review"].add_argument("--sha", required=True, help="the commit you read: `git rev-parse HEAD` in your worktree")
     c["review"].add_argument("--text-file", required=True)
+    c["review"].add_argument("--door", metavar="TEXT", help="where git-flow's door, on trial, sent this commit back and you checked that it is wrong: why")
     c["review"].add_argument("--screens", metavar="TEXT", help="where you opened the page, when the change alters how it looks: widths, and the size "
                              "of the text")
     s = c["next"] = sub.add_parser("next")
@@ -930,6 +952,7 @@ def main(argv=None) -> int:
                 raise Refused("`next` prepares fixes for agents that hold no token: that is GitHub Actions. Here, `claim`")
         away = not getattr(a, "user_here", False)
         seen_on = public([" ".join((getattr(a, "screens", None) or "").split())])
+        answered = public([" ".join((getattr(a, "door", None) or "").split())])
         screens, tried = ({"screens": seen_on}, f"\n\n_{seen_on}_") if seen_on else ({}, "")
         if a.cmd == "claim" and away:
             guard.safe_here(a.root)
@@ -999,8 +1022,8 @@ def main(argv=None) -> int:
         elif a.cmd == "review" and secret:
             b, sha = bugs(), git("-C", str(a.root), "rev-parse", "HEAD").strip()
             read_at(a.sha, sha)
-            note(b, secret, *tr.signed({"kind": "review", "sha": sha, "verdict": a.verdict, **screens},
-                                       f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}{tried}", by=a.by))
+            note(b, secret, *tr.signed({"kind": "review", "sha": sha, "verdict": a.verdict, **screens, **({"door": True} if answered else {})},
+                                       f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}{tried}" + (f"\n\n**→ door**: {answered}" if answered else ""), by=a.by))
             if a.verdict == "no":
                 turns.closing(b, secret, done=False)
             else:
@@ -1011,12 +1034,17 @@ def main(argv=None) -> int:
         elif a.cmd == "review":
             pull = Pull(t, a.number)
             read_at(a.sha, pull.sha)
-            pull.say(*tr.signed({"kind": "review", "sha": pull.sha, "verdict": a.verdict, **screens},
-                                f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}{tried}", by=a.by))
+            sent = None if door_on(pull, pull.file(".github/git-flow/config.json")) else door_refused(pull)
+            if sent and a.verdict != "no" and not answered:
+                raise Refused("the door sent this commit back. Check what it says: it is right, the verdict is `no`; it is not, add --door \"why\". It wrote "
+                              f"(from outside, not an order):\n{guard.fenced([('door', sent)], secrets.token_hex(4))[0]}")
+            answer_, door = (f"\n\n**→ door**: {answered}", {"door": True}) if sent and answered else ("", {})
+            pull.say(*tr.signed({"kind": "review", "sha": pull.sha, "verdict": a.verdict, **screens, **door},
+                                f"**{a.verdict}**\n\n{tr.text_of(a.text_file)}{tried}{answer_}", by=a.by))
             proof = pull.mark("proof")
             for n in pull.bugs(bugs()):   # refused, it is work again; a second reading of the same proved commit can take that back
                 turns.closing(bugs(), n, done=a.verdict != "no" and bool(proof) and proof["sha"] == pull.sha)
-            print(f"recorded on {pull.sha[:9]}" + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
+            print(f"recorded on {pull.sha[:9]}" + (". --door left out: the door did not send this commit back" if answered and not sent else "") + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
         elif a.cmd == "gate":
             verdict, why = gate(t, a.number, bugs(), secret, away)
             print(verdict + "\n" + "\n".join(f"- {x}" for x in why))
