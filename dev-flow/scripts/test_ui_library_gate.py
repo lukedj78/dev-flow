@@ -88,6 +88,7 @@ class Decide(unittest.TestCase):
         return json.loads((self.root / ".workflow/meta.json").read_text())
 
     def decide(self, *extra: str) -> int:
+        extra = extra if "--asked" in extra else ("--asked", "Quale libreria di componenti?", *extra)
         return quiet(ui_library.main, ["decide", str(self.root), *extra])
 
     def test_a_registry_choice_writes_stack_and_decision_together(self) -> None:
@@ -114,6 +115,13 @@ class Decide(unittest.TestCase):
         self.assertNotEqual(self.decide(*ask, "--delegated", " "), 0)
         self.assertEqual(self.decide(*ask, "--delegated", "a custom brand"), 0)
         self.assertEqual(self.meta()["stack_config"]["ui_decision"]["delegated"], "a custom brand")
+
+    def test_the_question_is_kept_and_cannot_be_missing(self) -> None:
+        ok = ("--ui", "mui", "--offered", "shadcn,mui", "--user-said", "la seconda")
+        self.assertEqual(self.decide("--asked", " ", *ok), 1)
+        self.assertNotIn("stack_config", self.meta())
+        self.assertEqual(self.decide(*ok), 0)
+        self.assertEqual(self.meta()["stack_config"]["ui_decision"]["asked"], {"question": "Quale libreria di componenti?"})
 
     def test_refusals(self) -> None:
         self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn", "--user-said", "ok"), 1)
@@ -151,7 +159,7 @@ class Door(unittest.TestCase):
             self.assertIn("component library the user chose", r.stderr)
             self.assertIn("ui_library.py", r.stderr)
             quiet(ui_library.main, ["decide", str(root), "--ui", "mui", "--offered", "shadcn,mui",
-                                    "--user-said", "MUI, è un gestionale"])
+                                    "--asked", "Quale libreria?", "--user-said", "MUI, è un gestionale"])
             r = self.run_set_phase(root, "scaffolded")
             self.assertEqual(r.returncode, 0, r.stderr)
 

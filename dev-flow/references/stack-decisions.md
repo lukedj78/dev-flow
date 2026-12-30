@@ -21,6 +21,37 @@ When transitioning out of `prd_drafted` and into scaffolding, the user has to ch
 
 Ask the user the project type, propose the bundle, let them override individual choices. Don't ask 6 separate questions when one ("what kind of app?") plus a confirmation gets you there.
 
+### The list of choices — every one asked, then read back (a gate since 2026-12-30)
+
+A question that a skill forgets leaves a default behind, and the user finds out when the product is built. So the choices that are theirs are
+a list, `dev-flow/scripts/choices.py`: what is being built, the agent and its shape, where the data lives, the tracker, how people sign in,
+the services, the CMS, measurement, the form library, what lets a new feature in, whether the whole project is planned, the stages, how much fits in the first sprint, and Git and the component library, which keep
+their own scripts. Each is **answered**, **skipped with a reason**, or **missing**: never silent.
+
+```bash
+C=dev-flow/scripts/choices.py
+python3 $C list <root>
+python3 $C record <root> --choice tracker --answer github --asked "Dove gestiamo il lavoro?" \
+  --option github="GitHub (consigliato)" --option linear="Linear" --option jira="Jira" --user-said "<their words>"
+python3 $C skip <root> --choice forms --why "no story has a form"
+python3 $C recap <root>
+python3 $C confirm <root> --user-said "<their words>"
+```
+
+- **Record right after the answer**, with the question and the options copied as the user read them, first the value in its own place (`stack`,
+  `meta_tracker.py`, `data_residency.py`), then here. The words quoted answer *that* question: an answer to another card is not a choice.
+- **What was not on the list of options is refused.** If the user answered something else, ask again with it among the options.
+- **This adds no question.** One that the project does not need is skipped, and the reason is about the project ("no account in any story"),
+  never about time. One that they already answered in their brief is recorded with those words, and as the question the one they answer.
+- **With the user there, nothing is assumed.** `--assumed` is for a run where nobody can answer.
+- **Before the first code, show the whole recap**, in their language, with every `⚠` line, and ask if it is right. Do not shorten it: a script
+  cannot tell whether a question was really asked, and the user can. What they correct is recorded again, then `confirm`. A choice changed
+  after their yes asks for it again.
+
+**Enforced:** `set-phase` refuses the first phase with code while one is missing, differs from the project's files, or the recap has no yes.
+`show_state.py` prints the whole list from the idea on. A project that began before this list is told and never stopped; the first `record` or
+`skip` puts it on the list like the others.
+
 ### The component library — asked, never defaulted (a gate since 2026-12-19)
 
 The `ui` column above is a **proposal to put in front of the user, never a value to write**. On cpq-platform
@@ -42,7 +73,7 @@ canvas is drawn** — the boards draw that library's primitives:
 2. **Recommend one, with its reason** — and wait for the answer. A brief that copies the dev-flow default
    bundle is not an answer: it is the default, written down.
 3. **Record it with the user's words:** `python3 dev-flow/scripts/ui_library.py decide <root> --ui <choice>
-   --offered <every option shown> --user-said "<their words>"` (a registry adds `--registry-namespace`,
+   --offered <every option shown> --asked "<the question>" --user-said "<their words>"` (a registry adds `--registry-namespace`,
    `--registry-url`, `--ui-sdk-version`). It writes `stack.ui` (or `stack.monorepo.web.ui`),
    `stack.ui_registry` and `stack_config.ui_decision` together.
 
@@ -85,7 +116,8 @@ turn on is free and the agent's. Never propose a paid plan. The two options abov
 Between the two Git flow options, put the first ahead when the agents already work with the user's own GitHub account
 (they are admins anyway), the second when agents have an identity without admin rights, which is the safer setup.
 
-Record it: `python3 dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"`, with
+Record it: `python3 dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"
+--asked "<the question>" --option git-flow="<as shown>" --option free="<as shown>"` (one `--option` for each shown, both Git flow ones too), with
 `--protections agent|user` for git-flow, which is refused without it. **The protections are never a second question**:
 what the answer lets an agent do, and what it does not, is in `git-flow/references/enforcement.md` §The user's yes.
 **Neither are the repository's settings**: the same yes covers them, and `git_flow.py repo <root> --repo <owner/name>
@@ -93,7 +125,7 @@ what the answer lets an agent do, and what it does not, is in `git-flow/referenc
 `show_state.py` names the step until that command has read them back.
 **Nor who merges**: with git-flow the agent merges ordinary work into `develop` when it is green, and asks in chat for
 money, personal data, the database, product rules and releases (`git-flow/SKILL.md` §Who merges). Say it with the option. A project that chose git-flow
-earlier is asked once: `git_flow.py protections <root> --by agent|user --user-said "<their words>"`.
+earlier is asked once: `git_flow.py protections <root> --by agent|user --user-said "<their words>" --asked "<the question>" --option agent="…" --option user="…"`.
 It writes `stack_config.git_flow`. In an autonomous run take **free** with `--assumed "<why>"` and list it among the
 assumptions; git-flow is never assumed.
 
@@ -173,9 +205,10 @@ For mobile profiles (`framework: "expo-rn"`), see `references/stack-expo-rn.md` 
 "Fai tu", "decidi tu", "come preferisci" is an answer, and a different one from silence. **It is not a yes to an option, and it is not an
 assumption**: the user knows that you chose. Take the option you recommended, say in one line which and why, go on, and record both halves:
 
-- `ui_library.py decide` and `git_flow.py decide`: `--user-said "<their words>" --delegated "<why this one>"`. With git-flow, who turns the
+- `ui_library.py decide` and `git_flow.py decide`: `--user-said "<their words>" --delegated "<why this one>"`, with the question and options as always. With git-flow, who turns the
   protections on is still theirs to say: it gives access away. `--protections user` until they do. The words
   quoted must answer *that* question, not the choice of git-flow.
+- `choices.py record`: the same `--delegated`. The recap shows it to them again.
 - In the PRD: `> Delegated: <choice> — because <why> (the user, <date>: "<their words>")`, where the choice is, not in a list at the end.
 - A later choice is asked again: one "fai tu" covers the question it answers, unless they say that it covers the rest.
 
