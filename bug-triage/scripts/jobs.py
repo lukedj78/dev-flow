@@ -286,7 +286,7 @@ def show(root: Path, repo: str) -> list:
                        AFTER_TRIAGE if "urgent" in wanted(r, job) else None,
             "connectors": [], "environment": SECRETS.get(tracker, []), **served(root, job, r["where"]),
             **({"blocked": APART} if job == "fix" and r["where"] != "github-actions" else
-               {"blocked": BY_USER} if job == "build" and r["where"] == "github-actions" else
+               {"blocked": BY_USER} if job == "build" and "github" in r["where"].lower() else
                {"agent": "`jobs.py workflow`, references/untrusted-text.md"} if job in ALWAYS and r["where"] == "github-actions" else
                {"prompt": PROMPTS[job].format(repo=repo) + FALLBACK.format(source=SOURCE, skill=skill)}),
             "created": (r.get("created") or {}).get(job)})

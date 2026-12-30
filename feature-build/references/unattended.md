@@ -10,6 +10,8 @@ Recommend it after a sprint built with the user there.
 **Only where the job acts as the user**, such as Claude's scheduled tasks: the checks of GitHub start on what it opens, as for a session by day. On GitHub Actions
 `jobs.py` refuses it: a pull request opened with the workflow's own token starts no check until a person approves it, and one agent would read
 the issue, write the code and hold the token. An identity of its own for the agents (a GitHub App) would open that road too; it is not built.
+**The fixes run in the other place**: `fix` only on GitHub Actions, `build` never there, and a project has one `where`. One of the two stays with the user's sessions: say
+which in the question.
 
 What takes the place of a person here:
 
@@ -21,9 +23,10 @@ What takes the place of a person here:
 
 ## The run
 
-`BUG_TRIAGE_UNATTENDED=1` in front of every script: `--user-asked` and `setup` are then refused, and the night's issues are counted.
+`BUG_TRIAGE_UNATTENDED=1` in front of every script: `--user-asked` and `setup` are then refused, `git-flow`'s `ready` takes neither `--yes` nor
+`--harmless`, and the night's issues are counted.
 
-1. `build.py next`. First what a run before this one left: a claim of the last night with no sign of life, by its branch; a pull request that now conflicts.
+1. `scrum/scripts/flow.py <root> check --apply`, then `build.py next`. First what a run before this one left: a claim of the last night with no sign of life, by its branch; a pull request that now conflicts.
 2. The loop, one issue after the other. A finished pull request frees the place, so the run does not wait for a merge.
 3. **It ends** when `next` has nothing to take or says `nothing_new`: `a_night` issues begun (3 unless the project says otherwise, finished
    or not), or three finished pull requests that wait for their merge.

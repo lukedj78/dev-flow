@@ -330,7 +330,7 @@ class Finished(Case):
     def setUp(self):
         super().setUp()
         self.hub.issue(2)
-        self.run_it("claim", 2)
+        self.run_it("claim", 2, "--files", "x.ts")
         self.hub.pull(40, 2)
         self.hub.runs = [{"name": "ci", "status": "completed", "conclusion": "success"}]
 
@@ -428,6 +428,7 @@ class NextWhileItWaits(Case):
 
     def finish(self, n, p):
         self.hub.pull(p, n)
+        self.run_it("files", n, "--files", f"{n}.ts")
         self.assertEqual(self.read(p, "ok")[0], 0)
         self.assertEqual(self.run_it("ready", p)[0], 0)
 
@@ -439,7 +440,7 @@ class NextWhileItWaits(Case):
         self.finish(2, 40)
         got = self.next()
         self.assertEqual((got["free_places"], got["being_built"]), (1, []))
-        self.assertEqual(got["wait_for_the_merge"], [{"issue": 2, "pr": 40, "files": ["a.ts"]}])
+        self.assertEqual(got["wait_for_the_merge"], [{"issue": 2, "pr": 40, "files": ["2.ts", "a.ts"]}])
         code, out = self.run_it("claim", 3, "--files", "a.ts")
         self.assertEqual((code, "#2 has changed a.ts" in out), (3, True), out)
         self.assertEqual(self.run_it("claim", 3, "--files", "b.ts")[0], 0)
@@ -455,6 +456,44 @@ class NextWhileItWaits(Case):
         self.assertEqual(self.run_it("claim", 3)[0], 3)
         self.finish(2, 40)
         self.assertEqual(self.run_it("claim", 3)[0], 0)
+
+    def test_finished_is_said_of_one_commit(self):
+        self.hub.issue(3)
+        self.finish(2, 40)
+        self.assertEqual(self.next()["free_places"], 1)
+        self.hub.pull(40, 2, sha="b" * 40)   # pushed again: nobody has read this one
+        self.assertEqual([c["issue"] for c in self.next()["being_built"]], [2])
+        self.assertEqual(self.run_it("claim", 3)[0], 3)
+        self.assertEqual(self.read(40, "ok", sha="b" * 40)[0], 0)
+        self.assertEqual(self.run_it("ready", 40)[0], 0)
+        self.assertEqual(self.next()["free_places"], 1)
+        self.hub.pull(40, 2, sha="b" * 40, state="closed")   # closed and not merged: the work is still to do
+        self.assertEqual(self.next()["free_places"], 0)
+        self.hub.pull(40, 2, sha="b" * 40, state="closed", merged_at="2026-12-30T10:00:00Z")   # the board has not seen it yet
+        got = self.next()
+        self.assertEqual((got["free_places"], got["being_built"], got["wait_for_the_merge"]), (1, [], []))
+        self.assertNotIn(2, [x["issue"] for x in got["take"]])   # done, not to be built again
+
+    def test_a_check_that_turns_red_takes_the_place_back(self):
+        self.hub.issue(3)
+        self.finish(2, 40)
+        self.hub.runs = [{"name": "ci", "status": "completed", "conclusion": "failure"}]
+        self.assertEqual(self.run_it("ready", 40)[0], 3)
+        self.assertEqual(self.run_it("claim", 3)[0], 3)
+        self.hub.runs = [{"name": "ci", "status": "completed", "conclusion": "success"}]
+        self.assertEqual(self.run_it("ready", 40)[0], 0)
+        self.assertEqual(self.run_it("claim", 3)[0], 0)
+
+    def test_a_stranger_does_not_take_the_place_back(self):
+        self.finish(2, 40)
+        mark = json.dumps({"kind": "review", "sha": "a" * 40, "verdict": "no"})
+        self.hub.say(40, f"<!-- feature-build {mark} -->", who="NONE")
+        self.assertEqual(self.next()["free_places"], 1)
+
+    def test_what_it_changes_is_said_before_it_waits(self):
+        self.assertEqual(self.read(40, "ok")[0], 0)
+        code, out = self.run_it("ready", 40)
+        self.assertEqual((code, "which files" in out), (3, True), out)
 
     def test_what_comes_after_still_waits_for_the_merge(self):
         self.hub.issue(3, body=BODY % "#2")
@@ -495,6 +534,21 @@ class Night(Case):
             self.assertEqual((code, "`a_night`" in out), (3, True), out)
         with mock.patch.object(build, "timedelta", return_value=build.timedelta(seconds=-10**9)):   # another night
             self.assertEqual(self.run_it("claim", 4)[0], 0)
+
+    def test_two_runs_do_not_begin_one_too_many(self):
+        self.turn_on(at_once=2, a_night=1)
+        self.hub.issue(2)
+        self.hub.issue(3)
+
+        def other():
+            self.hub.issues[3]["labels"].append({"name": "status: in progress"})
+            self.hub.say(3, '<!-- feature-build {"kind": "claim", "token": "other", "after": 0, "night": true} -->\nx')
+        self.hub.before_comment = other
+        os.environ["BUG_TRIAGE_UNATTENDED"] = "1"
+        with mock.patch.object(build, "timedelta", return_value=build.timedelta(days=36500)):
+            code, out = self.run_it("claim", 2)
+        self.assertEqual((code, "begun tonight" in out), (3, True), out)
+        self.assertNotIn("status: in progress", self.labels(2))
 
     def test_nobody_is_there_to_ask_or_to_turn_it_on(self):
         self.hub.issue(2)

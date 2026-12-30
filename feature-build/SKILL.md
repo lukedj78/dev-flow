@@ -86,7 +86,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
    `scrum/scripts/flow.py <root> say N --pr P --decision "<merge it? and what it does>"`, so that the board shows it. `git-flow`'s
    `ready` runs too, and on a migration or another risky change it stops: tell the user its reason. `--yes` takes only the words they then write
    about this pull request, never yours and never an earlier yes.
-8. **Take the next one now**, without waiting for the merge: `ready` has freed the place. It starts from the integration branch, never from
+8. **Take the next one now**, without waiting for the merge: `ready` has freed the place, as long as its last commit is the one
+   that was read: a push, a `no`, or a `ready` that now refuses puts it back to work, before anything new. The next one starts from the integration branch, never from
    the branch that waits; an issue that needs it is left out by `next` until the merge (`comes after`). `nothing_new` says when to end instead.
 9. **After each merge**, before going on: the branch goes, the issue is Done, the tester tries it (`qa-testing` §One finished issue): what fails
    reopens it, and it comes back in `next`. A pull request that now conflicts: merge the integration branch into it, push, a new reading, `ready`.

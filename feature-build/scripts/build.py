@@ -109,13 +109,21 @@ def held(board: flow.Board, issue: dict, said: list) -> dict | None:
     for c, s in said:
         if s.get("kind") == "claim" and (not claim or s.get("after", 0) >= claim["id"]):   # of two written together the first holds
             claim = {"issue": issue["number"], "id": c["id"], "since": c["created_at"], "token": s.get("token"),
-                     "finished": None, "files": set(s.get("files") or [])}
+                     "finished": None, "merged": False, "files": set(s.get("files") or [])}
         elif s.get("kind") in ("stopped", "dropped"):
             claim = None
         elif s.get("kind") == "files" and claim:
             claim["files"] |= set(s.get("files") or [])
-        elif s.get("kind") in ("finished", "again") and claim:
-            claim["finished"] = s.get("pr") if s["kind"] == "finished" else None
+        elif s.get("kind") == "finished" and claim:
+            claim["finished"], sha = s.get("pr"), s.get("sha")
+        elif s.get("kind") == "again" and claim:
+            claim["finished"] = None
+    if claim and claim["finished"]:   # true of that commit only, and until somebody closes or merges it
+        pr = board.call("GET", f"/pulls/{claim['finished']}")
+        claim["merged"] = bool(pr.get("merged_at"))
+        said_no = [s for _, s in records(board, claim["finished"]) if s.get("kind") == "review" and s.get("sha") == sha][-1:]
+        if not claim["merged"] and (pr["state"] != "open" or pr["head"]["sha"] != sha or (said_no and said_no[0]["verdict"] != "ok")):
+            claim["finished"] = None
     return claim
 
 
@@ -127,7 +135,7 @@ def at_work(board: flow.Board, also: dict | None = None) -> list[dict]:
             if not i.get("pull_request"):
                 seen.setdefault(i["number"], i)
     found = [held(board, i, records(board, n)) for n, i in seen.items()]
-    return sorted((c for c in found if c), key=lambda c: c["id"])
+    return sorted((c for c in found if c and not c["merged"]), key=lambda c: c["id"])
 
 
 def places(working: list[dict]) -> list[dict]:
@@ -278,6 +286,9 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
     if token not in first:
         give_back(board, n, "dropped", "Another build took the last place a moment before.", branch)
         raise Refused("another build took the last place a moment before")
+    if unattended() and (begun := tonight(board)) > cfg["a_night"]:
+        give_back(board, n, "dropped", "Another run began the last issue of the night a moment before.", branch)
+        raise Refused(f"{begun} issues begun tonight, one more than `a_night` in {CONFIG}: end here")
     tell(board, n, meta, "claim")
     return brief(board, issue, branch)
 
@@ -333,13 +344,10 @@ def review(board: flow.Board, meta: dict, p: int, sha: str, verdict: str, text: 
     if not text.strip():
         raise Refused("say what was checked, or what is wrong and where")
     n = finishes(board, pr)
-    mine = mine_now(board, n)
-    since = mine["since"]
+    since = mine_now(board, n)["since"]
     title = {"ok": "Second agent: yes", "no": "Second agent: to correct", "rules": "Second agent: a rule of the product changes"}[verdict]
     say(board, p, {"kind": "review", "sha": pr["head"]["sha"], "verdict": verdict, **({"by": by} if by else {})},
         f"**{title}**\n\n{text.strip()}" + (f"\n\n_{by}_" if by else ""))
-    if verdict != "ok" and mine["finished"]:
-        say(board, n, {"kind": "again", "pr": p}, f"#{p} is not finished any more: it is being corrected.")
     issue = board.call("GET", f"/issues/{n}")
     if not pr.get("draft") and board.state(issue) == "in_progress":
         board.move(issue, "in_review")   # whoever opened it may have forgotten the board
@@ -407,10 +415,14 @@ def ready(board: flow.Board, p: int) -> str:
         left.append("no second agent has read the last commit")
     elif said[-1]["verdict"] != "ok":
         left.append(f"the second agent said `{said[-1]['verdict']}`")
+    if not mine["files"]:
+        left.append(f"nobody said which files it changes, and the next issue has to keep off them: `files {n} --files …`")
     if left:
+        if mine["finished"] == p:
+            say(board, n, {"kind": "again", "pr": p}, f"#{p} is not finished any more: " + "; ".join(left))
         raise Refused(f"pull request {p} is not finished: " + "; ".join(left))
     if mine["finished"] != p:
-        say(board, n, {"kind": "finished", "pr": p}, f"#{p} is finished and waits for its merge: the next issue can begin.")
+        say(board, n, {"kind": "finished", "pr": p, "sha": sha}, f"#{p} is finished and waits for its merge: the next issue can begin.")
     if flow.at_default(board, DOOR).get("mode") == "on":
         return f"finished. The door judges and merges pull request {p}: do not merge it, take the next issue"
     return (f"finished. The user merges pull request {p}: give them the link and one line on what it does. Do not merge it, "
