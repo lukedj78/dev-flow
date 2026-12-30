@@ -523,7 +523,7 @@ def git_line(meta: dict, root: Path) -> str | None:
         state = f"GitHub enforced it on {str(p['verified_at'])[:10]}; gitflow.py verify --repo <owner/name> says whether it still does"
     elif p.get("unavailable"):
         state = (f"a CONVENTION, GitHub blocks nothing here ({(p['unavailable'] or {}).get('why')}): merge only "
-                 "when gitflow.py ready --pr <n> exits 0; when the plan or the visibility changes, git-flow §Step 2.6")
+                 "with gitflow.py merge --pr <n>; when the plan or the visibility changes, git-flow §Step 2.6")
     elif p.get("by") == "agent":
         state = ("protections NOT confirmed on GitHub: the user gave you this step, so do it without asking — git-flow "
                  "§Step 2.6")
@@ -812,6 +812,8 @@ def main() -> int:
         print("⚑ Wireframes approved but the screenshots are not on the issues yet:")
         print("  render every artboard to docs/wireframes/png/, comment them on each issue whose story maps")
         print("  to the screen (wireframe-canvas §After approval), then: wireframes.py posted <root>")
+        if wf.get('amendments'):
+            print("  The canvas changed after its approval: rewrite the comments already there, `wireframes.py comments … --update`.")
         print()
 
     # `stack.test` was free text until 2026-10-10 and drifted into four spellings across eleven

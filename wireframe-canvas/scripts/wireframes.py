@@ -5,12 +5,16 @@
     wireframes.py argument <root>                      the public area's page argument is complete (or not needed)
     wireframes.py approve  <root> --canvas-url <url> --user-said "<their words>" [--artboards N]
                            [--no-argument "<reason>"]  public screens need docs/wireframes/page-argument.md
+    wireframes.py approve  <root> --amend --screens A2,B1 --user-said "<their words>"
+                                                       a change approved after the first approval, which stays recorded
     wireframes.py skip     <root> --reason "..."       explicit opt-out, kept in meta.json
     wireframes.py pngs     <root>                      which docs/wireframes/png/<ID>-{desktop,phone}.png are missing
     wireframes.py targets  <root>                      story -> screens -> PNGs, as JSON
     wireframes.py comments <root> --repo O/N --ref <sha> --out <dir> [--map .workflow/github-issues.json] [--lang it]
                                                        one comment body per issue whose story maps to a screen,
                                                        in the language of the issues
+    wireframes.py comments <root> --repo O/N --ref <new sha> --out <dir> --update [--apply] [--adopt ID,ID]
+                                                       GitHub: rewrite the comments already posted; --apply does it
     wireframes.py posted   <root>                      record wireframes.screenshots_posted_at
 
 `approve` and `skip` write `meta.json#wireframes`, which `dev-flow/scripts/update_meta.py set-phase` checks
@@ -22,7 +26,9 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -45,12 +51,23 @@ SCREEN_ID = re.compile(r"^[A-Z]{1,3}\d{1,3}[a-z]?$")
 # Words that one language has and the others our users write in do not: "per" is English too, "la" and "un" are French.
 SPOKEN = {"it": re.compile(r"\b(?:che|della|delle|degli|dei|dello|nella|nel|alla|gli|sono|è|di)\b", re.I),
           "en": re.compile(r"\b(?:the|and|of|with|is|are|when|from|that)\b", re.I)}
+# The first line of a comment posted on GitHub: how `comments --update` knows its own.
+MARK = "<!-- dev-flow:wireframes -->"
+# Changing a text here? Keep the old one in GENERATED below, or the comments already posted are no longer recognised.
 COMMENT = {
     "en": {"intro": "**Wireframes** — approved canvas, the screens this issue's user story touches.",
            "desktop": "desktop", "phone": "phone", "attach": "attach", "inventory": "Inventory"},
     "it": {"intro": "**Wireframe** — canvas approvato: le schermate toccate dalla user story di questa issue.",
            "desktop": "desktop", "phone": "telefono", "attach": "da allegare", "inventory": "Inventario delle schermate"},
 }
+
+# A whole comment as `comment_body` writes it, with the mark or, before 2026-12-30, without. Every line has to match:
+# all of them are posted with the user's own account, so a comment where a person added or changed a line is theirs.
+GENERATED = re.compile(
+    rf"(?:{re.escape(MARK)}\n)?(?:{'|'.join(re.escape(w['intro']) for w in COMMENT.values())})\n\n"
+    rf"(?:### [^\n]+\n\n(?:!\[[^\]\n]*\]\(https://github\.com/[^)\s]+/{re.escape(PNG_DIR)}/[^)\s]+\?raw=true\)\n){{2}}\n)+"
+    rf"(?:{'|'.join(w['inventory'] for w in COMMENT.values())}): \[`{re.escape(INVENTORY)}`\]\(https://github\.com/[^)\s]+\)")
+TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}   # as in scrum's flow.py: on a public repository anyone comments
 
 
 def now_iso() -> str:
@@ -236,14 +253,45 @@ def drawn_on(meta: dict) -> dict | None | bool:
     return {"ui": decision["ui"], "registry": decision.get("registry")}
 
 
+def amended(a: argparse.Namespace, wf: dict, rows: list[dict]) -> dict | None:
+    """The record of a change approved later, or None when it is refused. It names screens, so it says nothing of the
+    others: approving a project one stage at a time (issue 166) can sit beside it."""
+    named = list(dict.fromkeys(x for x in re.split(r"[\s,]+", a.screens or "") if x))
+    wrong = [x for x in named if not SCREEN_ID.match(x)]
+    if wf.get("approved_by_user") is not True:
+        print("Refused: --amend changes an approved canvas, and this one is not approved yet.", file=sys.stderr)
+    elif not named or wrong:
+        print(f"Refused: --amend needs --screens with the IDs the user approved again{': not an ID: ' + ', '.join(wrong) if wrong else ''}.",
+              file=sys.stderr)
+    else:
+        there = {r["id"] for r in rows}
+        entry = {"approved_at": now_iso(), "approval_quote": a.user_said.strip(), "screens": [x for x in named if x in there]}
+        gone = [x for x in named if x not in there]
+        return {**entry, "removed": gone} if gone else entry
+    return None
+
+
 def cmd_approve(a: argparse.Namespace) -> int:
+    before: dict = {}
+    if a.amend:
+        before = load(a.root)[1].get("wireframes") or {}
+        a.inventory = before.get("inventory") or a.inventory
+    elif a.screens:
+        print("Refused: --screens goes with --amend; a first approval is for the whole canvas.", file=sys.stderr)
+        return 1
+    elif not a.canvas_url:
+        print("Refused: --canvas-url is missing.", file=sys.stderr)
+        return 1
     rows, problems = coverage(a.root, a.inventory)
     if problems:
         print("Refused: the inventory is not complete, so the canvas cannot be.", file=sys.stderr)
         for p in problems:
             print(f"  ✗ {p}", file=sys.stderr)
         return 1
-    artboards = a.artboards if a.artboards is not None else 2 * len(rows)
+    artboards = a.artboards
+    if artboards is None:   # an amendment keeps the artboards drawn for the states, and counts the screens added or gone
+        extra = max(0, (before.get("artboards") or 0) - 2 * (before.get("screens") or 0))
+        artboards = 2 * len(rows) + extra
     if artboards < 2 * len(rows):
         print(f"Refused: {artboards} artboards for {len(rows)} screens — each needs desktop 1440 and phone 390.",
               file=sys.stderr)
@@ -251,8 +299,13 @@ def cmd_approve(a: argparse.Namespace) -> int:
     if not a.user_said.strip():
         print("Refused: --user-said must quote the user's approval.", file=sys.stderr)
         return 1
+    amendment = amended(a, before, rows) if a.amend else None
+    if a.amend and amendment is None:
+        return 1
     argument: object = None
-    if public_rows(rows):
+    if a.amend and isinstance(before.get("argument"), dict) and a.no_argument is None:
+        argument = before["argument"]   # the exception the user already accepted
+    elif public_rows(rows):
         if a.no_argument is not None:
             if not a.no_argument.strip():
                 print("Refused: --no-argument needs a reason.", file=sys.stderr)
@@ -275,8 +328,13 @@ def cmd_approve(a: argparse.Namespace) -> int:
               "decide — a default is not a choice.", file=sys.stderr)
         return 1
     wf = {k: v for k, v in (meta.get("wireframes") or {}).items() if k not in ("skipped", "reason")}
-    wf.update({"canvas_url": a.canvas_url, "inventory": a.inventory, "screens": len(rows), "artboards": artboards,
-               "approved_at": now_iso(), "approved_by_user": True, "approval_quote": a.user_said.strip()})
+    wf.update({"canvas_url": a.canvas_url or wf.get("canvas_url"), "inventory": a.inventory, "screens": len(rows), "artboards": artboards})
+    if amendment:   # the first approval and its words stay; the screenshots on the issues are from before the change
+        wf["amendments"] = [*(wf.get("amendments") or []), amendment]
+        wf["screenshots_posted_at"] = None
+    else:
+        wf.pop("amendments", None)   # they changed the approval this one replaces
+        wf.update({"approved_at": now_iso(), "approved_by_user": True, "approval_quote": a.user_said.strip()})
     if argument is not None:
         wf["argument"] = argument
     if library:
@@ -284,7 +342,12 @@ def cmd_approve(a: argparse.Namespace) -> int:
     wf.setdefault("screenshots_posted_at", None)
     meta["wireframes"] = wf
     save(path, meta)
-    print(f"wireframes approved: {len(rows)} screens, {artboards} artboards, {a.canvas_url}")
+    if amendment:
+        print(f"change approved: {', '.join(amendment['screens']) or 'no screen redrawn'}"
+              + (f"; not in the inventory any more: {', '.join(amendment['removed'])}" if amendment.get("removed") else "")
+              + f". {len(rows)} screens, {artboards} artboards. Next: the new PNGs, then `comments --update`, then `posted`.")
+        return 0
+    print(f"wireframes approved: {len(rows)} screens, {artboards} artboards, {wf['canvas_url']}")
     return 0
 
 
@@ -349,8 +412,8 @@ def comment_body(screens: list[dict], repo: str | None, ref: str | None, lang: s
     """On GitHub the PNGs are linked at a pinned commit; elsewhere (Linear, Jira) the body names the files, and the
     agent attaches them with the tracker's own upload."""
     w = COMMENT[lang]
-    lines = [w["intro"], ""]
     base = f"https://github.com/{repo}/blob/{ref}" if repo and ref else None
+    lines = [*([MARK] if base else []), w["intro"], ""]   # Linear and Jira would show the mark as text
     for r in screens:
         lines += [f"### {r['id']} · {r['screen']}", ""]
         for v in ("desktop", "phone"):
@@ -373,7 +436,79 @@ def _task_key():
     return mod.task_key
 
 
+def gh_api(method: str, path: str, body: dict | None = None):
+    cmd = ["gh", "api", "-X", method, path] + (["--input", "-"] if body is not None else [])
+    r = subprocess.run(cmd, input=json.dumps(body) if body is not None else None, capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        raise RuntimeError(f"gh api {method} {path}: {r.stderr.strip() or r.stdout.strip()}")
+    return json.loads(r.stdout) if r.stdout.strip() else None
+
+
+def not_at_ref(repo: str, ref: str, plan: list[dict]) -> list[str]:
+    """The PNGs the new comments would link that are not in that pushed commit."""
+    there = {f["name"] for f in gh_api("GET", f"repos/{repo}/contents/{PNG_DIR}?ref={ref}")}
+    return sorted({f"{s}-{v}.png" for p in plan for s in p["screens"] for v in ("desktop", "phone")} - there)
+
+
+def update_comments(plan: list[dict], repo: str, apply: bool, adopt: set[int], pause: float = 1.0) -> tuple[dict, str]:
+    """(what was found and done, the error that stopped it). Reads every issue first, then writes.
+    The newest comment of ours on an issue is rewritten; an older one is the history, and is only named."""
+    out: dict = {"updated" if apply else "to_update": [], "unchanged": [], "to_post": [], "left_alone": [], "older": []}
+    writes, seen = [], set()
+    for p in plan:
+        if p["issue"] in seen:   # two tasks on one issue: `comments` writes one body for it, the last
+            continue
+        seen.add(p["issue"])
+        number = p["issue"].lstrip("#")
+        new = Path(p["body"]).read_text(encoding="utf-8").strip()
+        own, others, page = [], [], 1
+        while True:
+            got = gh_api("GET", f"repos/{repo}/issues/{number}/comments?per_page=100&page={page}")
+            for c in got:
+                text = (c.get("body") or "").replace("\r\n", "\n").strip()
+                trusted = c.get("author_association") in TRUSTED or (c.get("user") or {}).get("type") == "Bot"
+                looks = text.startswith((MARK, "**Wireframe")) and f"/{PNG_DIR}/" in text
+                if trusted and (GENERATED.fullmatch(text) or (looks and c["id"] in adopt)):
+                    own.append((c, text))
+                elif looks:
+                    others.append({"issue": p["issue"], "comment": c["id"], "url": c.get("html_url"),
+                                   "why": "a person changed it" if trusted else "not written by the project"})
+            if len(got) < 100:
+                break
+            page += 1
+        out["left_alone"] += others
+        if own:
+            c, text = own[-1]
+            entry = {"issue": p["issue"], "comment": c["id"], "url": c.get("html_url")}
+            out["older"] += [{"issue": p["issue"], "comment": o["id"], "url": o.get("html_url")} for o, _ in own[:-1]]
+            if text == new:
+                out["unchanged"].append(entry)
+            else:
+                writes.append((entry, new))
+        elif not any(o["why"] == "a person changed it" for o in others):
+            out["to_post"].append({"issue": p["issue"], "body": p["body"]})
+    if not apply:
+        out["to_update"] = [e for e, _ in writes]
+        return out, ""
+    for i, (entry, new) in enumerate(writes):
+        if i:
+            time.sleep(pause)   # GitHub slows down who writes in bursts
+        try:
+            gh_api("PATCH", f"repos/{repo}/issues/comments/{entry['comment']}", {"body": new + "\n"})
+        except RuntimeError as e:
+            return out, f"{e}\n{len(writes) - i} comments not rewritten; run the same command again, the ones already done are left as they are."
+        out["updated"].append(entry)
+    return out, ""
+
+
 def cmd_comments(a: argparse.Namespace) -> int:
+    if (a.apply or a.adopt) and not a.update:
+        print("Refused: --apply and --adopt go with --update.", file=sys.stderr)
+        return 1
+    adopt = [x for x in re.split(r"[\s,]+", a.adopt or "") if x]
+    if not all(x.isdigit() for x in adopt):
+        print("Refused: --adopt takes the comment numbers printed under `left_alone`.", file=sys.stderr)
+        return 1
     rows, _ = coverage(a.root, a.inventory)
     by_story: dict[str, list[dict]] = {}
     for r in rows:
@@ -400,6 +535,12 @@ def cmd_comments(a: argparse.Namespace) -> int:
         print("Refused: on GitHub the images are linked — pass --repo and --ref (a commit SHA).", file=sys.stderr)
         return 1
     text = tasks_path.read_text(encoding="utf-8")
+    if a.update and not links:
+        print("Refused: --update rewrites comments on GitHub. On Linear and Jira edit them with the tracker's connector.", file=sys.stderr)
+        return 1
+    if a.update and not re.fullmatch(r"[0-9a-f]{7,40}", a.ref):
+        print("Refused: --ref must be a commit SHA: a branch moves, and the images with it.", file=sys.stderr)
+        return 1
     tasks, unread = task_lines.read(text)
     if unread:
         print(f"Refused, fix {a.tasks} first:\n  " + "\n  ".join(task_lines.complaints(unread)), file=sys.stderr)
@@ -425,6 +566,26 @@ def cmd_comments(a: argparse.Namespace) -> int:
         (out / f"{name}.md").write_text(comment_body(screens, a.repo if links else None, a.ref if links else None, lang),
                                        encoding="utf-8")
         plan.append({"issue": key, "title": t["title"], "screens": [r["id"] for r in screens], "body": str(out / f"{name}.md")})
+    if a.update:
+        unnumbered = sorted({p["issue"] for p in plan if not p["issue"].lstrip("#").isdigit()})
+        if unnumbered:
+            print(f"Refused: no issue number for {', '.join(unnumbered)}: record the issues in meta.json#tracker.issue_map first "
+                  "(scrum's meta_tracker.py record-issues), or pass --map.", file=sys.stderr)
+            return 1
+        try:
+            missing = not_at_ref(a.repo, a.ref, plan) if plan else []
+            if missing:
+                print(f"Refused: not in {a.ref} on {a.repo}: {', '.join(missing)}. Commit and push the PNGs first.", file=sys.stderr)
+                return 1
+            issues = (tracker.get("project") or {}).get("repo") or a.repo   # the issues may be in another repository
+            done, error = update_comments(plan, issues, a.apply, {int(x) for x in adopt})
+        except RuntimeError as e:
+            print(f"Nothing was rewritten. {e}", file=sys.stderr)
+            return 1
+        print(json.dumps({"language": lang, **done, "tasks_without_an_issue": unmapped}, indent=2, ensure_ascii=False))
+        if error:
+            print(error, file=sys.stderr)
+        return 1 if error else 0
     print(json.dumps({"language": lang, "comments": plan, "tasks_without_an_issue": unmapped}, indent=2, ensure_ascii=False))
     return 0
 
@@ -459,7 +620,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("root", type=Path)
         p.add_argument("--inventory", default=INVENTORY)
         if name == "approve":
-            p.add_argument("--canvas-url", required=True)
+            p.add_argument("--canvas-url", help="required, except with --amend")
+            p.add_argument("--amend", action="store_true", help="a change the user approved after the first approval")
+            p.add_argument("--screens", metavar="IDS", help="with --amend: the screens changed, added or removed, e.g. A2,B1")
             p.add_argument("--user-said", required=True, help="the user's approval, quoted")
             p.add_argument("--artboards", type=int, default=None)
             p.add_argument("--no-argument", default=None, metavar="REASON",
@@ -471,6 +634,9 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--tasks", default=".workflow/tasks.md")
             p.add_argument("--map", default=None, help="an old task title -> issue number file; omitted, the issues "
                                                        "come from meta.json#tracker.issue_map (scrum), else titles")
+            p.add_argument("--update", action="store_true", help="GitHub: compare the comments already posted with the new bodies")
+            p.add_argument("--apply", action="store_true", help="with --update: rewrite them")
+            p.add_argument("--adopt", metavar="IDS", help="with --update: comments a person changed that the user agreed to overwrite")
             p.add_argument("--lang", choices=sorted(COMMENT), default=None,
                            help="the language of the comments; omitted, the one tasks.md is written in")
         if name == "skip":

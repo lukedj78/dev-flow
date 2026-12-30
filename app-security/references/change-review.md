@@ -129,7 +129,7 @@ first reviewer, reads it like the first and its reply goes in `<out>/replies/ver
 longer stops the merge, and stays in the report with the reason.
 
 **What stops the merge.** The outcome is written in one comment of the pull request, `security-review`, with the exact commit. Both ways an agent merges, git-flow's
-`ready` and bug-fix's `fix.py merge`, refuse anything that is not a success. They also refuse when there is no outcome at all: a
+`gitflow.py merge` and bug-fix's `fix.py merge`, refuse anything that is not a success. They also refuse when there is no outcome at all: a
 review nobody started, or **a commit pushed after it**, a rebase and a merge of `develop` included. Where
 `.github/security-review.json` exists that holds for every pull request; elsewhere for those whose file names give them away. So the last push comes first and the
 review after; then `start` again if anything is pushed. Without git-flow, run `change_review.py check --repo … --pr …` before the

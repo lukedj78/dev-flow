@@ -198,6 +198,64 @@ class Project(Fixture):
         self.assertEqual(code, 1)
         self.assertIn(f"door.yml — {self.first[:7]}, 1 commit behind main", out)
 
+    def door(self) -> Path:
+        """A door that loads a module, that loads another, in other skills; and the project's workflow, fixed at that commit."""
+        self.put(self.origin / vc.DOOR, 'S = ("bug-fix",)\nM = "door.yml"\ndef f():\n    import fix\n')
+        self.put(self.origin / "git-flow/assets/door.yml", "a\n")
+        self.put(self.origin / "bug-fix/scripts/fix.py", 'from deep import x\nP = "loaded.py"\n')
+        for f in ("deep", "loaded", "unused"):
+            self.put(self.origin / f"bug-fix/scripts/{f}.py", "x = 1\n")
+        pin = self.commit()
+        flow = self.app / ".github/workflows/door.yml"
+        self.put(flow, f"run: git fetch https://github.com/lukedj78/dev-flow {pin}\nrun: python3 dev-flow/{vc.DOOR} decide\n")
+        return flow
+
+    def test_a_door_is_behind_only_when_a_file_it_uses_changed(self) -> None:
+        flow = self.door()
+        for depth in ([], ["--depth", "1"]):                 # with the old commit here, and without
+            self.put(self.origin / "bug-fix/scripts/unused.py", f"x = {len(depth)}2\n")
+            self.put(self.origin / "git-flow/SKILL.md", f"{depth}\n")
+            self.commit()
+            there = self.tmp / f"suite{len(depth)}"
+            git(self.tmp, "clone", "-q", *depth, f"file://{self.origin}", str(there))
+            code, out = self.report(there, f"file://{self.origin}")
+            self.assertEqual((code, "door.yml" in out), (0, False), out)
+        for f in (vc.DOOR, "git-flow/assets/door.yml", "bug-fix/scripts/fix.py", "bug-fix/scripts/deep.py", "bug-fix/scripts/loaded.py"):
+            with self.subTest(f):
+                before = (self.origin / f).read_text()
+                self.put(self.origin / f, before + "# new\n")
+                self.commit()
+                there = self.tmp / f.replace("/", "-")
+                git(self.tmp, "clone", "-q", str(self.origin), str(there))
+                code, out = self.report(there)
+                self.assertEqual(code, 1)
+                self.assertIn(f"changed for the door since: {f}", out)
+                self.put(self.origin / f, before)
+                self.commit()
+        # a workflow that runs something else too: an agent there may read any page
+        flow.write_text(flow.read_text() + "run: python3 dev-flow/bug-triage/scripts/triage.py tidy\n")
+        git(self.clone, "pull", "-q")
+        self.assertIn("behind main", self.report(self.clone)[1])
+
+    def test_a_door_that_cannot_be_compared_is_named(self) -> None:
+        self.door()
+        self.commit()
+        git(self.clone, "pull", "-q")
+        with mock.patch.object(vc, "changed", return_value=None):
+            code, out = self.report(self.clone)
+        self.assertEqual(code, 1)
+        self.assertIn("whether the door changed was NOT checked", out)
+
+    def test_the_real_door_and_what_python_really_loads(self) -> None:
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import door; "
+                "print('\\n'.join(m.__file__ for m in list(sys.modules.values()) if getattr(m, '__file__', None)))")
+        r = subprocess.run([sys.executable, "-c", code, str(vc.SUITE / "git-flow/scripts")], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        loaded = {str(Path(p).resolve().relative_to(vc.SUITE)) for p in r.stdout.split("\n")
+                  if p and vc.SUITE in Path(p).resolve().parents}
+        self.assertGreater(len(loaded), 5)
+        self.assertEqual(loaded - set(vc.door_files(vc.SUITE)), set())
+
     def test_every_file_in_the_list_exists_in_dev_flow(self) -> None:
         for _, source, _ in vc.COPIED:
             self.assertTrue((vc.SUITE / source).is_file(), source)

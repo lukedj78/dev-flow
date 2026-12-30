@@ -1,6 +1,6 @@
 # The door — a program merges, not the agent that wrote the code
 
-`scripts/door.py`, optional, one integration branch per project. Without it the agent merges after `ready` (`SKILL.md` §Who merges), and what
+`scripts/door.py`, optional, one integration branch per project. Without it the agent merges with `gitflow.py merge` (`SKILL.md` §Who merges), and what
 holds it is a rule it follows. With it the merge needs a check, `door`, that a GitHub Actions workflow gives after reading the change again.
 
 | Weight | Read from | Goes in |
