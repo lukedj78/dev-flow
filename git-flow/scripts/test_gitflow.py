@@ -347,6 +347,37 @@ class Hooks(Repo):
         'gh search prs merge', 'gh api -X PUT repos/o/r/pulls/5/update-branch', 'gh $CMD', 'xargs -n1 gh pr view < l',
     )
 
+    WRAPPED = (
+        'env A=/x/git git push origin main', 'env GH=/usr/bin/gh gh pr merge 5 --merge', 'sudo -u git gh pr merge 5',
+        'exec -a git gh pr merge 5', 'timeout $T gh pr merge 5', 'env --chdir=/x/git git push origin main',
+        'sudo --user=git gh pr merge 5', 'flock /x/git git push origin main', 'find . -name git -exec gh pr merge 5 \\;',
+        "env -S 'gh pr merge 5'", "env -S'gh pr' merge 5", "env --split-string='A=1 gh pr merge 5'", "su me -c 'gh pr merge 5'",
+        "script -qc 'gh pr merge 5' /dev/null", 'strace -f gh pr merge 5', 'busybox env gh pr merge 5', 'watch gh "pr merge" 5',
+        "echo 'gh pr merge 5' | xargs -I{} sh -c '{}'", 'echo gh pr merge 5 | xargs env', 'A[0]=1 gh pr merge 5',
+        "command trap 'gh pr merge 5' EXIT", 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git push',
+        'env GIT_CONFIG_KEY_0=core.hooksPath git commit -m x', 'export GIT_CONFIG_KEY_0=core.hooksPath; git push',
+        'GIT_CONFIG_PARAMETERS="\'core.hooksPath=/x\'" git commit -m x', 'git --config-env=core.hooksPath=X commit -m x',
+        'git --config-env core.hooksPath=X commit -m x', 'git --namespace x push origin main', 'git -c alias.p=push p origin main',
+        'env A=1 git push origin main', 'env A=/x/git env B=/x/gh timeout 5 gh pr merge 5', 'xargs -a /x/git gh pr merge',
+        'time env A=/x/python3 gh pr merge 5', 'nice -n 5 env -u git gh pr merge 5',
+    )
+    NOT_WRAPPED = (
+        'env A=/x/git git push origin feature/x', 'timeout 5 git commit -m "see gh pr merge 5"', 'env A=1 npm test', 'find . -name gh',
+        'npx tsc', 'sudo apt install gh', 'env GH=/usr/bin/gh gh pr view 5', 'ls | xargs grep git', 'watch gh pr checks 5',
+        "X='gh pr merge 5' env npm test", 'env "NOTE=see gh pr merge 5" npm test', 'nohup git push origin feature/x &',
+        'git -c user.name=x commit -m y', 'GIT_CONFIG_GLOBAL=/dev/null git status', 'time git log --grep gh',
+        'git ls-files | xargs git add', 'xargs -I{} git show {} < l', 'A[0]=1', 'npx prettier --write git',
+    )
+
+    def test_the_program_after_a_wrapper_is_found_whatever_the_words_before_it_look_like(self) -> None:
+        self.g("switch", "-q", "-c", "feature/x")
+        for c in self.WRAPPED:
+            with self.subTest(c):
+                self.assertTrue(self.why(c))
+        for c in self.NOT_WRAPPED:
+            with self.subTest(c):
+                self.assertEqual(self.why(c), [])
+
     def test_a_merge_is_recognised_however_it_is_written_and_ordinary_work_passes(self) -> None:
         (self.r / "read.graphql").write_text("query { viewer { login } }")
         (self.r / "m.graphql").write_text("mutation { mergePullRequest(input: {}) { clientMutationId } }")
@@ -712,6 +743,54 @@ class Server(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(got)
 
+    def test_before_the_setup_only_documents_go_in(self) -> None:
+        """Fitness game, 2026-12-30: with no config every pull request was refused, and agents merged by other means."""
+        def ask(*files: object, runs: tuple = (), installed: str = "", fork: bool = False, said: str = "", moves: bool = False, cmd: str = "merge", **pr: object) -> tuple:
+            wrote, reads = [], []
+
+            def gh(path: str, method: str = "GET", body: dict | None = None):
+                if method != "GET":
+                    wrote.append(body)
+                    return {"sha": "c" * 40}
+                if "/contents/" in path:
+                    if installed and path.endswith(f"ref={installed}"):
+                        return {"content": ""}
+                    raise gf.CannotCheck("HTTP 404")
+                if "/comments?" in path:
+                    return [{"body": f'<!-- security-review {{"sha": "{"a" * 40}", "state": "{said}"}} -->', "author_association": "OWNER",
+                             "user": {"login": "o"}}] if said else []
+                if "/files?" in path:
+                    return [f if isinstance(f, dict) else {"filename": f} for f in files]
+                if "/pulls/" in path:
+                    reads.append(path)
+                    sha = "b" * 40 if moves and len(reads) > 2 else "a" * 40
+                    return {"state": "open", "base": {"ref": "main"}, "head": {"sha": sha, "ref": "docs/prd", "repo": {"full_name": "x/r" if fork else "o/r"}}, **pr}
+                if path.endswith("/status?per_page=100"):
+                    return {"statuses": []}
+                if "/check-runs" in path:
+                    return {"total_count": len(runs), "check_runs": [{"id": i, "name": f"c{i}", "conclusion": c, "status": "in_progress"} for i, c in enumerate(runs)]}
+                return {"default_branch": "main"}
+            out = io.StringIO()
+            with mock.patch.object(gf, "gh", gh), mock.patch.object(gf, "git", lambda *a, **k: tempfile.gettempdir()), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                code = gf.main([cmd, "--repo", "o/r", "--pr", "3"])
+            return code, wrote, out.getvalue()
+        papers = (".workflow/PRD.md", ".workflow/meta.json", ".workflow/wireframes/home.html", "docs/brief.pdf", "README.md")
+        code, wrote, _ = ask(*papers, runs=("success", "skipped"))
+        self.assertEqual((code, wrote), (0, [{"sha": "a" * 40, "merge_method": "merge"}]))
+        self.assertEqual(ask(*papers, cmd="ready")[:2], (0, []))
+        for name, got in {**{f: ask("README.md", f) for f in ("app/page.tsx", "package.json", ".github/workflows/ci.yml", gf.CONFIG, "AGENTS.md", "docs/AGENTS.md",
+                                                             ".claude/settings.json", ".workflow/run.py", "docs/.env.json", "docs/../a.md", "a.md")},
+                          "moved": ask({"filename": "docs/a.md", "previous_filename": "app/a.ts"}), "red": ask(*papers, runs=("failure",)),
+                          "running": ask(*papers, runs=(None,)), "fork": ask(*papers, fork=True), "draft": ask(*papers, draft=True),
+                          "review": ask(*papers, said="failure"), "installed": ask(*papers, installed="main"),
+                          "installed on develop": ask(*papers, installed="develop"), "changed meanwhile": ask(*papers, moves=True)}.items():
+            with self.subTest(name):
+                self.assertNotEqual(got[0], 0)
+                self.assertEqual(got[1], [])
+                self.assertIn("NO, #3", got[2])
+        self.assertIn("Run `setup`", ask("app/page.tsx")[2])
+
     def test_ready_stops_on_any_red_or_running_check(self) -> None:
         def ask(*runs: tuple, statuses: tuple = ()) -> list[str]:
             def gh(path: str):
@@ -953,7 +1032,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (9, "9bd5619af2b6a09e"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (10, "fa4c9a92229fadb0"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

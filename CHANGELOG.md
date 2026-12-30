@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — documents can be merged before git-flow is installed
+
+- **`gitflow.py merge` refused every pull request before `setup`**, those with only the PRD or the wireframes too, and agents merged them another way (found by fitness game, 2026-12-30). Now documents
+  go in when nothing is red. Everything else is refused with what to do: `setup` first, which does not need the scaffold. GitHub is asked whether git-flow is there, not the folder.
+- **The agent hook reads commands with something in front of them better**: it judges the program that really runs, and
+  ordinary commands pass as before.
+- **For a project that uses git-flow**: it goes to version 10, taken with `setup` as always. Nothing changes where it is installed.
+
 ### Fixed — every sentence in the recap has the other possible answers beside it
 
 - **`choices.py recap` left them out for the choices without fixed options** (`services`, `scope-rule`, `stages`, `velocity`, `minimum-age`) when the answer came from a sentence of the user.
@@ -21,6 +29,7 @@ What a bump means here:
   rest goes in the owner's private repository, as `bug-triage` does. In doubt it is private. With no private place the door says so and lets nothing in.
 - **For a project with a door**: write `.github/workflows/door.yml` again with `door.py workflow`; changing only the commit is refused on public code. Public code also needs the private repository and the
   secret `DOOR_REPORTS_TOKEN` (`git-flow/references/door.md` §What it says in public). The user does both, and merges the pull request.
+- **Pause the old door before you push the new one**: it runs from the integration branch, so the old one would read that pull request. The steps are in `git-flow/references/door.md` §Change the door of a project that has one.
 
 ### Fixed — a requirement no longer sends the whole test book back, and a release can be decided without the private reports
 

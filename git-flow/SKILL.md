@@ -41,6 +41,11 @@ install nothing; GitHub flow is the habit to suggest, with `main` protected (`do
 
 ## Step 2 — Set it up
 
+**When**: as soon as the choice is made and the repository exists, the scaffold not needed; at the latest before the first pull request with code. Until then
+`gitflow.py merge`, this skill's copy, lets in only pull requests of documents (`.workflow/`, `docs/`, the README) with nothing red, and refuses the rest. A CI
+job that comes later is added to `required_checks` in `config.json`, in a pull request that the user merges. **A refusal is never a reason to merge another way**: it
+says what is missing.
+
 Read `references/enforcement.md` first: it says what each layer stops and what it cannot. Then find out whether GitHub
 can enforce the rules here, and tell the user before any work. Expect the answer to be no: a private repository on the free plan is the normal case.
 

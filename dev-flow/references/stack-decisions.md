@@ -146,8 +146,8 @@ It writes `stack_config.git_flow`. In an autonomous run take **free** with `--as
 assumptions; git-flow is never assumed.
 
 **Enforced:** `update_meta.py` refuses the first phase with code (`monorepo_initialized` / `scaffolded`) without the
-choice, and, when it is git-flow, refuses `page_generated` and later until the gate is installed: right after the
-scaffold is committed, run the `git-flow` skill's setup. A project scaffolded before this question existed is not
+choice, and, when it is git-flow, refuses `page_generated` and later until the gate is installed: run the `git-flow` skill's setup
+as soon as the repository exists, at the latest right after the scaffold is committed. Before it only documents can be merged (`git-flow/SKILL.md` §Step 2). A project scaffolded before this question existed is not
 stopped; it can choose later by asking for git-flow. Going from free to git-flow is one command and one pull request;
 the way back is a reviewed pull request.
 

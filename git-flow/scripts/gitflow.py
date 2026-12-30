@@ -64,7 +64,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 9
+VERSION = 10
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -75,6 +75,10 @@ BEGIN, END = "<!-- BEGIN:git-flow -->", "<!-- END:git-flow -->"
 
 class CannotCheck(Exception):
     """The answer is unknown. Never a pass."""
+
+
+class NotInstalled(CannotCheck):
+    """This folder has no git-flow config."""
 
 
 class NotOnThisPlan(CannotCheck):
@@ -110,7 +114,7 @@ def revs(*args: str, cwd: Path | None = None) -> set[str]:
 def load_config(root: Path) -> dict:
     p = root / CONFIG
     if not p.is_file():
-        raise CannotCheck(f"{CONFIG} not found: this project has not opted in to git-flow")
+        raise NotInstalled(f"{CONFIG} not found: this project has not opted in to git-flow")
     return {**DEFAULTS, **json.loads(p.read_text(encoding="utf-8"))}
 
 
@@ -366,11 +370,14 @@ UNKNOWN = "\0"
 FROM_FILE = re.compile(r"\0<([^\0]*)\0")   # what a file holds: it can still be read
 KEYWORDS = {"", "if", "then", "elif", "else", "while", "until", "do", "{", "!", "function"}
 WRAPPERS = {"sudo", "doas", "env", "command", "builtin", "exec", "time", "timeout", "nohup", "nice", "ionice", "stdbuf", "setsid", "xargs",
-            "parallel", "find", "watch", "flock", "caffeinate", "coproc", "function"}
+            "parallel", "find", "watch", "flock", "caffeinate", "coproc", "function", "su", "runuser", "pkexec", "chroot", "unshare",
+            "nsenter", "systemd-run", "strace", "ltrace", "script", "unbuffer", "taskset", "chrt", "setarch", "busybox", "gtimeout", "genv",
+            "xvfb-run", "dbus-run-session", "fakeroot", "direnv", "mise", "npx"}
+TAKE_A_LINE = {"watch", "parallel", "flock", "su", "runuser", "script"}   # one of their words can be a whole command line
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
 WEB = {"curl", "wget", "http", "https", "xh"}
 CODE = re.compile(r"python[\d.]*|node|deno|bun|ruby|perl|php")
-KNOWN = {"git", "gh", "hub", "eval", "rm", "mv", "sed", "tee", "cp", "truncate"} | SHELLS | WEB
+KNOWN = {"git", "gh", "hub", "eval", "alias", "trap", "rm", "mv", "sed", "tee", "cp", "truncate"} | SHELLS | WEB
 
 
 class Command:
@@ -379,6 +386,7 @@ class Command:
         self.before = before              # the command that writes into this one, through a pipe
         self.fed: str | None = None       # a here-document or a here-string
         self.writes: list[str] = []
+        self.sets: list[str] = []         # the variables set for this command alone
 
 
 class Reader:
@@ -406,8 +414,9 @@ class Reader:
                 cur.fed = f"\0<{w}\0"
             elif was:
                 cur.writes.append(w)
-            elif not cur.words and re.match(r"\w+\+?=", w):
+            elif not cur.words and re.match(r"\w+(\[[^\]]*\])?\+?=", w):
                 name, _, value = w.partition("=")
+                cur.sets.append(w)
                 self.learn(name, value)
             elif bare and re.fullmatch(r"\{[^{}]*,[^{}]*\}", w):
                 cur.words += w[1:-1].split(",")
@@ -417,7 +426,7 @@ class Reader:
         def end_command(pipe: bool = False) -> None:
             nonlocal cur
             end_word()
-            if cur.words or cur.writes:
+            if cur.words or cur.writes or cur.sets:
                 if cur.words[:1] and cur.words[0] in ("export", "declare", "local", "readonly", "typeset"):
                     for w in cur.words[1:]:
                         if "=" in w:
@@ -603,27 +612,51 @@ def fed(c: Command) -> str | None:
     return c.fed if c.fed is not None else output(c.before) if c.before else None
 
 
+def starts(words: list[str]) -> list[int]:
+    return [n for n, w in enumerate(words) if Path(w).name.lower() in KNOWN or w[:1] == UNKNOWN or CODE.fullmatch(Path(w).name)]
+
+
+def unwrapped(c: Command) -> list[Command]:
+    """The command without what stands in front of it. After a wrapper (`env`, `timeout`…) the program can be any of the words, because an
+    option or a variable can look like one too: each is judged, not only the first."""
+    words, out = c.words, []
+    while words and words[0] in KEYWORDS:
+        words = words[1:]
+    c.words = words
+    prog = Path(words[0]).name if words else ""
+    if prog not in WRAPPERS:
+        return [c]
+    if prog in ("env", "genv"):   # -S hands over several words in one
+        for n, w in enumerate(words):
+            m = re.match(r"(?:-[a-zA-Z0]*S|--split-string(?:=|$))(.*)$", w, re.S)
+            if m:
+                line = [m.group(1)] if m.group(1) else words[n + 1:n + 2]
+                words = words[:n] + re.sub(r"[\"']", "", " ".join(line)).split() + words[n + 1 + (not m.group(1)):]
+                break
+    if prog in TAKE_A_LINE:
+        out += [x for a in words[1:] if re.search(r"\s", a) for x in simple(a)]
+    if prog in ("watch", "parallel"):   # they join their words and hand them to a shell
+        out += simple("command " + " ".join(words[1:]))
+    at = starts(words[1:])
+    if prog in ("xargs", "parallel"):
+        given = fed(c) or UNKNOWN
+        if UNKNOWN not in given:
+            words = [w.replace("{}", given) for w in words]
+        more = given.split()
+        at += [len(words) - 1 + n for n in starts(more[:50])] if UNKNOWN not in given else []
+        words = words + more
+    for n in at:
+        one = Command(c.before)
+        one.words, one.fed, one.writes, one.sets = words[n + 1:], c.fed, c.writes, c.sets + words[1:n + 1]
+        out.append(one)
+    return out or [c]
+
+
 def simple(text: str) -> list[Command]:
     """The commands in a shell line that matter here, without what stands in front of them, and the ones handed to another shell."""
     out = []
-    for c in commands(text):
+    for c in [one for c in commands(text) for one in unwrapped(c)]:
         words = c.words
-        while words:
-            prog = Path(words[0]).name
-            if words[0] in KEYWORDS:
-                words = words[1:]
-            elif prog in WRAPPERS:
-                if prog in ("watch", "parallel", "flock"):
-                    out += [x for a in words[1:] if re.search(r"\s", a) for x in simple(a)]
-                at = next((n for n, w in enumerate(words) if n and (Path(w).name.lower() in KNOWN or w[:1] == UNKNOWN or CODE.fullmatch(Path(w).name))), 0)
-                if prog in ("xargs", "parallel") and at:
-                    words = words + (fed(c) or UNKNOWN).split()
-                if not at:
-                    break
-                words = words[at:]
-            else:
-                break
-        c.words = words
         out.append(c)
         if not words:
             continue
@@ -841,6 +874,8 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
     if any(ENFORCEMENT.search(w) for w in written):
         no.append("those files are the git-flow enforcement: the user changes them, not an agent.")
     for c in found:
+        if any(re.match(r"GIT_CONFIG\w*=.*core\.hookspath", x, re.I | re.S) for x in c.sets + c.words):
+            no.append("core.hooksPath is not overridden: the hooks are part of the flow.")
         if not c.words:
             continue
         w = c.words
@@ -852,9 +887,12 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
             while args and args[0].startswith("-"):
                 if args[0] == "-C" and len(args) > 1:
                     where = where / args[1]
-                if args[0] == "-c" and len(args) > 1 and args[1].lower().startswith("core.hookspath"):
+                setting = args[0].partition("=")[2] or (args + [""])[1] if re.match(r"-c$|--config-env(=|$)", args[0]) else ""
+                if setting.lower().startswith("alias."):
+                    no.append("no alias inside a command: a short name hides what runs.")
+                if setting.lower().startswith("core.hookspath"):
                     no.append("core.hooksPath is not overridden: the hooks are part of the flow.")
-                args = args[2:] if args[0] in ("-C", "-c", "--git-dir", "--work-tree") else args[1:]
+                args = args[2:] if args[0] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source") else args[1:]
             if not args:
                 continue
             sub, rest = args[0], args[1:]
@@ -1140,6 +1178,46 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
                       "it says by itself when a change does not need it.")
         elif said not in (None, "success"):
             no.append(f"'{SECURITY}' is {said} on {sha[:7]}: `app-security`, change-review.md.")
+    return no, sha
+
+
+# What a project has before its code: papers. Not what an agent obeys, nor what a program runs
+PAPER = re.compile(r"^(\.workflow/|docs/)([\w-][^/]*/)*[^/.][^/]*\.(md|json|html|png|jpe?g|webp|svg|pdf)$|^(README|CHANGELOG|LICENSE)(\.md)?$", re.I)
+OBEYED = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$", re.I)
+
+
+def before_setup(repo: str, number: int) -> tuple[list[str], str]:
+    """As `ready`, for a project where git-flow is not installed yet: only papers go in, with nothing red on them. GitHub is asked whether that is so,
+    not this folder: a copy that is behind, or a deleted file, opens nothing."""
+    pr = gh(f"repos/{repo}/pulls/{number}")
+    base, sha, no = pr["base"]["ref"], pr["head"]["sha"], []
+    for ref in dict.fromkeys((base, gh(f"repos/{repo}")["default_branch"], DEFAULTS["develop"])):
+        for name in (CONFIG, SCRIPT):
+            try:
+                gh(f"repos/{repo}/contents/{name}?ref={ref}")
+            except CannotCheck as e:
+                if "404" in str(e):
+                    continue
+                raise
+            raise CannotCheck(f"git-flow is installed on {ref} and this folder does not have it: update the folder, then run this again")
+    if pr.get("state") != "open" or pr.get("draft"):
+        no.append(f"#{number} is not an open pull request ready for review.")
+    if ((pr["head"].get("repo") or {}).get("full_name") or "").lower() != repo.lower():
+        no.append("it comes from a fork: the user reads it and merges it.")
+    names = {n for f in changed(repo, {"number": number, **pr}) for n in (f["filename"], f.get("previous_filename") or "") if n}
+    if other := sorted(n for n in names if not PAPER.match(n) or OBEYED.search(n)):
+        no.append(f"git-flow is not installed here yet, and until then only documents go in ({', '.join(other[:3])}{'…' if len(other) > 3 else ''}). Run `setup` "
+                  "now (the git-flow skill, step 2), before the scaffold too: the user merges its pull request, then this one goes in with this same command.")
+    runs = gh(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
+    if runs["total_count"] > len(runs["check_runs"]):
+        raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")
+    last = {((r.get("app") or {}).get("id"), r["name"]): r for r in sorted(runs["check_runs"], key=lambda r: r["id"])}
+    states = [(name, r.get("conclusion") or r.get("status")) for (_, name), r in last.items()]
+    states += [(x["context"], x["state"]) for x in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", [])]
+    no += [f"'{name}' is {state} on {sha[:7]}." for name, state in states if state not in ("success", "neutral", "skipped")]
+    said = security_said(repo, number, sha)
+    if said not in (None, "success"):
+        no.append(f"'{SECURITY}' is {said} on {sha[:7]}: `app-security`, change-review.md.")
     return no, sha
 
 
@@ -1649,7 +1727,21 @@ def main(argv: list[str] | None = None) -> int:
         root = Path(__file__).resolve().parents[2]
         if not (root / CONFIG).is_file():
             root = Path(git("rev-parse", "--show-toplevel"))
-        cfg = load_config(root)
+        try:
+            cfg = load_config(root)
+        except NotInstalled:
+            if a.cmd not in ("ready", "merge"):
+                raise
+            base = gh(f"repos/{a.repo}/pulls/{a.pr}")["base"]["ref"]
+            no, sha = before_setup(a.repo, a.pr)
+            if no:
+                report(no, "")
+                print(refusal(a.repo, a.pr, no))
+                return 1
+            print("git-flow is not installed yet: only documents, and nothing red. A rule of the product that the user did not ask for still needs their yes")
+            if a.cmd == "merge":
+                return report([], f"#{a.pr} is merged into {base} as {merge(a.repo, a.pr, sha, base)[:9]}")
+            return report([], f"#{a.pr} may be merged: the same command with `merge`")
         if a.cmd == "gate":
             return report(gate(a.base, a.head, a.head_ref or f"refs/remotes/origin/{a.head}",
                                a.same_repo == "true", cfg), f"{a.head} → {a.base}")
