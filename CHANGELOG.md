@@ -26,6 +26,11 @@ What a bump means here:
 - Without a tester, and on Linear and Jira, a merge is Done as before. The rules in a project's `AGENTS.md` have to be written again: `flow.py install --check` says so.
   Tried on made-up answers of GitHub, and read-only on Mini Shop, where nothing old would move; not on a real merge yet.
 
+### Fixed — what the door finds on trial is no longer lost
+
+- **`bug-fix`'s gate reads the door in `watch` too**: a commit its readers refused waits until a second agent has answered it. `fix.py review` shows what the door wrote and refuses an `ok` without
+  `--door "why it does not hold"`. Until now a real fault it had found could be merged unread. What the door says after the merge, and `feature-build`, are as before.
+
 ### Fixed — a feature waits for its second agent also where the door is on
 
 - **`feature-build` opens a draft where the door is on**: the door merges whatever is not a draft as soon as its checks pass, read or not. `build.py ready` accepts the draft, and once everything is there
