@@ -398,9 +398,10 @@ def ready(board: flow.Board, p: int) -> str:
     n = finishes(board, pr)
     mine = mine_now(board, n)
     since, sha, left = mine["since"], pr["head"]["sha"], []
+    door = flow.at_default(board, DOOR).get("mode") == "on"
     if pr["base"]["ref"] not in {board.call("GET", "")["default_branch"], "develop"}:
         left.append(f"it goes into {pr['base']['ref']}, not where the work goes")
-    if pr.get("draft"):
+    if pr.get("draft") and not door:
         left.append("it is a draft")
     if pr.get("mergeable") is False:
         left.append("it conflicts with its base")
@@ -421,10 +422,15 @@ def ready(board: flow.Board, p: int) -> str:
     if left:
         if mine["finished"] == p:
             say(board, n, {"kind": "again", "pr": p}, f"#{p} is not finished any more: " + "; ".join(left))
-        raise Refused(f"pull request {p} is not finished: " + "; ".join(left))
+        raise Refused(f"pull request {p} is not finished: " + "; ".join(left)
+                      + (". It is not a draft, and the door merges it as soon as its checks pass: make it a draft again now "
+                         f"(`gh pr ready {p} --undo`, or the tool you have)" if door and not pr.get("draft") else ""))
     if mine["finished"] != p:
         say(board, n, {"kind": "finished", "pr": p, "sha": sha}, f"#{p} is finished and waits for its merge: the next issue can begin.")
-    if flow.at_default(board, DOOR).get("mode") == "on":
+    if door and pr.get("draft"):
+        return (f"finished. Take pull request {p} out of draft now (`gh pr ready {p}`, or the tool you have): the door then judges and merges it. "
+                "Do not merge it, take the next issue")
+    if door:
         return f"finished. The door judges and merges pull request {p}: do not merge it, take the next issue"
     return (f"finished. The user merges pull request {p}: give them the link and one line on what it does. Do not merge it, "
             "and do not wait: take the next issue")

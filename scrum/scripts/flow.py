@@ -459,7 +459,7 @@ def recheck(board: Board, label: str, apply: bool, today: str) -> dict:
         if issue.get("pull_request"):
             continue
         n = issue["number"]
-        said = [m.group(1).strip() for c in board.pages(f"/issues/{n}/comments") if ours(c)
+        said = [m.group(1).strip() for c in board.pages(f"/issues/{n}/comments") if can_write(board, c)
                 for m in WAITS.finditer(c.get("body") or "")]
         why = said[-1] if said else ""
         try:
@@ -544,6 +544,7 @@ The board says what is happening now. Move the issue in the same step as the wor
 
 - **Before the first change**, a new feature as much as a bug: In Progress{shown["in_progress"]}. It is the first step, not one to
   catch up on with the pull request: the user looks there to see who is on what. Already in progress by someone else: take another.
+  A bug that `bug-fix` has taken carries `fix: in progress`, which counts the same.
 - **Pull request opened**: In Review{shown["in_review"]}, with {ref}. A part of the work: `Refs` instead.
 - **Then say where it stands**, in one comment on the issue that is rewritten at each step, never a new one{how}: the pull request, what
   is missing, what has to be decided. When a person has to choose, the merge included, also the label `needs decision`; off with the answer.

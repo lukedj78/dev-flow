@@ -39,8 +39,8 @@ class Hub:
         self.blocked_by: dict[int, list[int]] = {}
         self.files: dict[str, dict] = {}
 
-    def comment(self, n, body, who="OWNER"):
-        self.comments.setdefault(n, []).append({"id": sum(map(len, self.comments.values())) + 1, "body": body, "author_association": who, "user": {"login": "x"}})
+    def comment(self, n, body, who="OWNER", login="x"):
+        self.comments.setdefault(n, []).append({"id": sum(map(len, self.comments.values())) + 1, "body": body, "author_association": who, "user": {"login": login}})
 
     def issue(self, n, *labels, state="open", reason=None, milestone=None, **more):
         self.issues[n] = {"number": n, "state": state, "state_reason": reason, "labels": [{"name": x} for x in labels],
@@ -301,6 +301,7 @@ class Flow(unittest.TestCase):
             if why:
                 self.hub.comment(n, f"**Waits for:** {why}")
         self.hub.comment(2, "Waits for: #8", who="NONE")   # an outsider's word frees nothing
+        self.hub.comment(2, "Waits for: #8", who="MEMBER", login="reader")   # nor a member's who can only read
         got = self.check("--apply")["blocked"]
         self.assertEqual({x["issue"] for x in got["to_judge"]}, {"#1", "#3", "#6"})
         self.assertEqual({x["issue"] for x in got["waiting"]}, {"#2", "#4", "#5"})

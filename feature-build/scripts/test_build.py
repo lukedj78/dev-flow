@@ -347,6 +347,19 @@ class Finished(Case):
         self.hub.file(build.DOOR, {"mode": "on"})
         self.assertIn("The door judges", self.run_it("ready", 40)[1])
 
+    def test_with_the_door_on_it_is_a_draft_until_it_is_read_and_green(self):
+        self.hub.file(build.DOOR, {"mode": "on"})
+        code, out = self.run_it("ready", 40)
+        self.assertEqual((code, "no second agent" in out, "make it a draft again" in out), (3, True, True), out)
+        self.hub.pull(40, 2, draft=True)
+        code, out = self.run_it("ready", 40)
+        self.assertEqual((code, "no second agent" in out, "draft" in out), (3, True, False), out)
+        self.read(40, "ok")
+        code, out = self.run_it("ready", 40)
+        self.assertEqual((code, "out of draft now" in out), (0, True), out)
+        self.hub.file(build.DOOR, {"mode": "watch"})   # with the door that only looks, a draft is not finished
+        self.assertEqual(self.run_it("ready", 40)[0], 3)
+
     def test_the_label_follows_the_work(self):
         self.assertIn("status: in progress", self.labels(2))
         self.read(40, "no")
