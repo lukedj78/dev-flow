@@ -5,12 +5,14 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import re
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qs, unquote, urlsplit
 
 HERE = Path(__file__).resolve().parent
@@ -204,13 +206,14 @@ class Flow(unittest.TestCase):
         sprint = lambda n, left, done=0: {"number": n, "title": f"Sprint {n}", "state": "open", "due_on": f"2026-02-{n:02}T00:00:00Z",  # noqa: E731
                                           "open_issues": left, "closed_issues": done}
         self.hub.milestones = {n: sprint(n, 2) for n in (3, 17)} | {18: {**sprint(18, 1), "title": "Launch"}, 28: sprint(28, 1)}
+        self.hub.files[flow.PLAN_RULE] = {"decided_work": "starts"}    # the standing yes: its planning is done as it begins
         self.hub.issue(7, milestone={"number": 3})
         board, go = flow.Board("o/r", self.hub), lambda apply: flow.advance(board, apply, "2026-01-30")  # noqa: E731
         self.assertIsNone(go(True))
         self.hub.milestones[3] = sprint(3, 1, 4)
         self.assertIsNone(go(True))
         self.hub.issue(7, "bug", milestone={"number": 3})           # it goes along, and holds nothing back
-        want = {"finished": "Sprint 3", "begins": "Sprint 17", "days_early": 5, "added": []}
+        want = {"finished": "Sprint 3", "begins": "Sprint 17", "days_early": 5, "days_late": 0, "added": [], "moved_later": []}
         self.assertEqual(go(False), want)
         self.assertEqual(self.hub.writes, [])
         self.assertEqual(go(True), want)
@@ -224,17 +227,85 @@ class Flow(unittest.TestCase):
         self.assertEqual((got["next_sprint_begins"], got["back_in_the_sprint"]), (None, ["#1"]))
         self.assertEqual(self.hub.issues[1]["milestone"], 4)
 
-    def test_a_sprint_closes_when_its_work_is_done_even_with_no_next_one(self) -> None:
+    def planned_ahead(self) -> flow.Board:
+        """Sprint 1 is done; Sprints 2 and 3 were planned at Setup."""
+        self.hub.milestones = {n: {"number": n, "title": f"Sprint {n}", "state": "open", "due_on": due, "open_issues": int(n > 1), "closed_issues": int(n == 1)}
+                               for n, due in ((1, "2026-01-10T00:00:00Z"), (2, "2026-01-24T00:00:00Z"), (3, "2026-02-07T00:00:00Z"))}
+        self.hub.issue(5, milestone=2)
+        self.hub.issue(6, milestone=3)
+        return flow.Board("o/r", self.hub)
+
+    def test_a_sprint_planned_ahead_begins_only_after_its_planning(self) -> None:
+        board = self.planned_ahead()
+        self.assertIsNone(flow.advance(board, True, "2026-01-05"))
+        self.assertEqual(flow.to_plan(board, "2026-01-05"), {"after": "Sprint 1", "ends": "2026-01-10", "finished": True, "starts_alone": False,
+                                                           "planned": "Sprint 2"})
+        code, _, err = self.run_cli("close-sprint", "1", "--to", "2")
+        self.assertEqual((code, "planning" in err, self.hub.writes), (3, True, []))
+        got = self.check("--apply")
+        self.assertEqual((got["next_sprint_begins"], got["sprint_goal_reached"], got["needs_an_agent"]), (None, None, True))
+        mark = lambda state: '<!-- sprint-plan ' + json.dumps(state) + ' -->\nThe proposal'  # noqa: E731
+        self.hub.issue(9, flow.PLAN_LABEL, body=mark({"after": 1, "issues": [5]}), author_association="OWNER", user={"login": "x"})
+        self.assertIsNone(flow.to_plan(board, "2026-01-05"))        # proposed: it waits for the answer
+        self.assertIsNone(flow.advance(board, True, "2026-01-05"))
+        self.hub.issue(9, flow.PLAN_LABEL, state="closed", body=mark({"after": 1, "issues": [5], "yes": "2026-01-05"}), author_association="OWNER",
+                       user={"login": "x"})
+        got = flow.advance(board, True, "2026-01-05")
+        self.assertEqual((got["begins"], got["days_early"], self.hub.milestones[1]["state"]), ("Sprint 2", 6, "closed"))
+        self.assertEqual([self.hub.milestones[n]["due_on"][:10] for n in (2, 3)], ["2026-01-18", "2026-02-01"])
+
+    def test_a_sprint_that_begins_late_keeps_its_length(self) -> None:
+        board = self.planned_ahead()
+        self.hub.files[flow.PLAN_RULE] = {"decided_work": "starts"}
+        got = flow.advance(board, True, "2026-01-14")
+        self.assertEqual((got["days_early"], got["days_late"]), (0, 3))
+        self.assertEqual([self.hub.milestones[n]["due_on"][:10] for n in (2, 3)], ["2026-01-27", "2026-02-10"])
+
+    def test_no_sprint_begins_past_a_stage_the_user_has_not_said_yes_to(self) -> None:
+        board = self.planned_ahead()
+        self.hub.files[flow.PLAN_RULE] = {"decided_work": "starts"}
+        stage = lambda answer=None, who="OWNER": self.hub.issue(  # noqa: E731
+            8, flow.STAGE_LABEL, "needs decision", body='<!-- dev-flow:stage ' + json.dumps({"after": 1, **({"answer": answer} if answer else {})}) + ' -->\nGo on?',
+            author_association=who, user={"login": "x" if who == "OWNER" else "z"})
+        stage(who="NONE")                                           # a stranger's is not a stage
+        self.assertIsNotNone(flow.advance(board, False, "2026-01-05"))
+        stage()
+        self.assertIsNone(flow.advance(board, True, "2026-01-05"))
+        got = self.check("--apply")
+        self.assertEqual((got["stage_waits"], got["sprint_to_plan"], got["needs_decision"]),
+                         ({"stage": "#8", "after": "Sprint 1", "answer": "none yet"}, None, ["#8"]))
+        self.assertEqual(self.run_cli("close-sprint", "1", "--to", "2")[0], 3)
+        stage("no")
+        self.assertIsNone(flow.advance(board, True, "2026-01-05"))
+        stage("yes")
+        self.assertEqual(flow.advance(board, True, "2026-01-05")["begins"], "Sprint 2")
+
+    def test_a_sprint_whose_goal_is_dropped_is_cancelled_with_the_users_words(self) -> None:
+        self.planned_ahead()
+        self.assertEqual(self.run_cli("cancel-sprint", "3", "--reason", "the test said no", "--user-said", " ")[0], 3)
+        with mock.patch.dict(os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}):
+            self.assertEqual(self.run_cli("cancel-sprint", "3", "--reason", "the test said no", "--user-said", "stop")[0], 3)
+        self.assertEqual(self.hub.writes, [])
+        code, out, _ = self.run_cli("cancel-sprint", "3", "--reason", "the test said no", "--user-said", "stop there")
+        self.assertEqual((code, out.strip()), (0, "Sprint 3 cancelled: 1 back in the backlog"))
+        self.assertEqual((self.hub.issues[6]["milestone"], self.hub.milestones[3]["state"]), (None, "closed"))
+        self.assertIn("the test said no", self.hub.comments[6][0]["body"])
+        self.assertIn(flow.CANCELLED, self.hub.milestones[3]["description"])
+        self.assertEqual(self.run_cli("cancel-sprint", "3", "--reason", "again", "--user-said", "stop")[0], 3)
+
+    def test_a_sprint_whose_work_is_done_with_no_next_one_waits_for_its_review_and_planning(self) -> None:
         self.hub.milestones = {3: {"number": 3, "title": "Sprint 3", "state": "open", "due_on": "2099-02-03T00:00:00Z", "open_issues": 1, "closed_issues": 4}}
         self.hub.issue(7, milestone={"number": 3})
-        self.assertIsNone(self.check("--apply")["sprint_closed"])
+        self.assertIsNone(self.check("--apply")["sprint_goal_reached"])
         self.hub.issue(7, "bug", milestone={"number": 3})
-        got = self.check()
-        self.assertEqual((got["sprint_closed"], self.hub.writes), ("Sprint 3", []))
-        got = self.check("--apply")
-        self.assertEqual((got["sprint_closed"], got["needs_an_agent"], got["sprint_to_plan"]["after"]), ("Sprint 3", True, "Sprint 3"))
+        got = self.check("--apply")              # its end comes now, but the review, the retrospective and the planning come first
+        self.assertEqual((got["sprint_goal_reached"], got["needs_an_agent"], got["sprint_to_plan"]["after"]), ("Sprint 3", True, "Sprint 3"))
+        self.assertEqual((self.hub.milestones[3]["state"], self.hub.issues[7]["milestone"]), ("open", {"number": 3}))
+        self.assertEqual(self.hub.writes, [])
+        code, out, _ = self.run_cli("close-sprint", "3")   # after them: the open bug leaves it
+        self.assertEqual((code, out.strip()), (0, "Sprint 3 closed, 1 open bug(s) left it for bug-fix"))
         self.assertEqual((self.hub.milestones[3]["state"], self.hub.issues[7]["milestone"]), ("closed", None))
-        self.assertIsNone(self.check("--apply")["sprint_closed"])
+        self.assertIsNone(self.check("--apply")["sprint_goal_reached"])
 
     def test_a_reopened_issue_is_never_closed_again(self) -> None:
         self.hub.issue(1, reason="reopened")

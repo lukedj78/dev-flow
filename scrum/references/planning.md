@@ -1,31 +1,95 @@
-# The next sprint — planned at the start, or proposed when it is time
+# The next sprint — its planning, every time
 
-The user's rule (2026-12-30): from the idea to the last sprint the work goes on by itself as much as it can. **The normal case needs nothing from this page**: Setup
-puts every task of `tasks.md` in its sprint, and when the work of one is done `flow.py check --apply` begins the next (`flow.md` §A sprint).
-This page is for the rest: no next sprint is planned, or work was decided after the plan.
+Two rules of the user (2026-12-30). From the idea to the last sprint the work goes on by itself as much as it can. And **every sprint has its planning
+before it begins**, also one planned at Setup: the plan made at the start is a forecast, and each planning adapts the next sprint to what really
+happened. This is dev-flow's rule, the same in every project; what a project chooses is below (§What a project chooses).
 
 | The work | How it enters |
 |---|---|
-| Planned at Setup | it is in its sprint already |
-| A feature born on the way | the user approves it (`prd-from-idea/references/scope-check.md`), it becomes a task and an issue; then, with the standing yes below, the first sprint that begins with room takes it. More urgent than that: the user says which sprint |
+| Planned at Setup | it is in its sprint, as a forecast. At that sprint's planning it stays, moves to the sprint after because it does not fit, or comes earlier because there is room |
+| A feature born on the way | the user approves it (`prd-from-idea/references/scope-check.md`), it becomes a task and an issue; then the first planning with room takes it. More urgent than that: the user says which sprint |
 | A bug | its own way, beside the sprints: `bug-triage`, then `bug-fix`. An open one holds no sprint back, and alone it starts none |
 | An idea | never by itself: the user judges it first (below) |
 
-## When there is no next sprint
+## The planning of a sprint
 
-**As soon as the features of the last one are done**, whatever its last day, or two days before that day: `flow.py check` says `sprint_to_plan`.
-Whoever sees it does it: the agent that merged the last issue, the morning run (`unattended.md`), a Sync. **Once for each sprint**: a proposal the
-user closed is a no, and nobody writes another unless they ask.
+**When**: as soon as the features of the running sprint are done, whatever its last day, or two days before that day: `flow.py check` says
+`sprint_to_plan`. With a next sprint planned already, `planned` names it. Whoever sees it does it: the agent that merged the last issue, the
+morning run (`unattended.md`), a Sync. **Once for each sprint**: a proposal the user closed is a no, and nobody writes another unless they ask.
+
+**What it does**, the same with a sprint planned ahead or none:
+
+1. **The backlog in order** (`backlog.md`): the issues in no sprint, and those of the next `scrum.refine_ahead` sprints planned already (`backlog.py`
+   gives both). Too big, no criteria, no estimate, a priority that changed: fixed now, not when the sprint has begun.
+2. **How much fits**: the average of the last sprints that had enough work; before one has finished, the project's guess in `scrum.velocity_target`
+   (`scrum-model.md` §Sprint planning).
+3. **What goes in**: a sprint planned ahead keeps its issues up to what fits. **What does not fit moves to the sprint after it**, the lowest priority
+   first and never one already begun; with no sprint after it, to the backlog. Room left takes the work decided since (the accepted actions of the
+   last review and retrospective too, which are tasks by now), the serious bugs outside the count, then the first issues of the sprint after.
+4. **The risk read again** by a second agent, on everything that goes in (`scrum-model.md` §Risk).
+5. **The goal** in a few words, and the sprint's **test book** from the criteria (`qa-testing` §Draft).
+6. **The yes**: the user's to the proposal, or their standing yes (below).
+
+Moving decided work later, or earlier, asks nothing: it is still the same work. **Taking work out is always the user's.**
+
+**A sprint planned ahead does not begin before its planning**: `flow.py check --apply` begins it only after the user's yes to its proposal, or with
+their standing yes, and `close-sprint` refuses to begin it before. It never begins past a stage that waits (§Stages).
 
 ## The standing yes
 
 Ask once, in the project: do bugs and features already decided enter the next sprint without asking? Yes: `plan.py <root> rule --user-said "<their words>"`
 writes `.github/next-sprint.json`, in a pull request **they** merge; it counts from the default branch. `--ask` goes back. No file: every sprint is proposed.
 
-With it (`starts_alone: true`), in place of the steps 5 and 6 below: `plan.py <root> start --goal "…" --notes-file F --ideas-file F --lang it`. It creates the sprint now,
-with the judged bugs and the issues that come from `tasks.md`, closes the finished one, and leaves the ideas on an issue for the user. Any other issue stays out,
-as *undecided*. Only ideas: no sprint, the issue waits, and decided work that arrives later still starts one. Tell the user what began and what waits for them;
-one they do not want comes out of the milestone when they say so. The building has its own yes (`feature-build`, `bug-fix`).
+With it the planning is done by itself, and its summary goes in the report: the goal, how much fits, what went in, what moved on.
+
+- **A sprint planned ahead**: when the work of the running one is done, `check --apply` does steps 2 and 3 (`plan.refresh`) and begins it, and says it in
+  `next_sprint_begins` (`added`, `moved_later`). Steps 1, 4 and 5 are due at once, by the agent that sees it. Past the last day with work left, first
+  `plan.py <root> refresh --apply`, then `close-sprint --to`.
+- **None planned**, in place of the steps 5 and 6 below: `plan.py <root> start --goal "…" --notes-file F --ideas-file F --lang it`. It creates the sprint now,
+  with the judged bugs and the issues that come from `tasks.md`, closes the finished one, and leaves the ideas on an issue for the user. Any other issue stays out,
+  as *undecided*. Only ideas: no sprint, the issue waits, and decided work that arrives later still starts one.
+
+Tell the user what began and what waits for them; one they do not want comes out of the milestone when they say so. The building has its own yes
+(`feature-build`, `bug-fix`).
+
+## What a project chooses
+
+The planning itself is not a choice. These are:
+
+| | Where | Default |
+|---|---|---|
+| Who says yes to each sprint: the user every time, or their standing yes | `.github/next-sprint.json` (`plan.py rule`) | every time |
+| How many sprints planned ahead are put in order at each planning | `meta.json#scrum.refine_ahead` | 2 |
+| The guess of how much fits, until a sprint has finished | `meta.json#scrum.velocity_target` | none: the user is asked |
+| The longest a sprint may last | `meta.json#scrum.cadence_weeks` | 2 |
+| Stages: after which sprint the work waits for the user's yes | the PRD's *Stages*, then `plan.py stage` (§Stages) | none |
+
+## Stages
+
+A project can go by stages: a trial first, and the rest only if the user says yes. The PRD says it (`prd-from-idea`, *Stages*): after which sprint
+or version, the question, who decides. At Setup, once the sprints exist, each stage becomes one issue:
+
+```bash
+plan.py <root> stage --after <milestone of the sprint before it> --question "Do people come back after the first week?" --lang it
+```
+
+It carries the labels `stage` and `needs decision`, and holds every sprint after it: `check --apply` does not begin the next one, `start` and `apply`
+refuse, and `check` says `stage_waits` once the sprint before it is done. Then ask the user the question, with what that sprint showed. Their answer, in
+their words: `plan.py <root> stage-answer <n> --user-said "…"` (`--no` for a no). Closing the issue by hand says nothing.
+
+- **Yes**: the next sprint has its planning, as above.
+- **No**: the sprints after it keep waiting. Ask what follows: something else to try, or the plan ends there, and then the sprints after it are
+  cancelled (`flow.md` §A sprint).
+
+In `.workflow/sprints.md` a stage is a line of its own, which the project's page draws on the roadmap:
+
+```markdown
+## Stages
+- **After Sprint 1** — Do people come back after the first week? (the owner decides)
+```
+
+**A project that built the stop by hand** (no milestone after the stage, or its issues `blocked` on a decision issue): `plan.py stage` on the sprint
+before it, then take off the `blocked` put only for the stop, and close the old decision issue with a link to the new one.
 
 ## The proposal (GitHub)
 
@@ -34,7 +98,8 @@ one they do not want comes out of the milestone when they say so. The building h
    A `null` title is by somebody outside the project: unattended, do not open that issue, name its number.
 2. `plan.py <root> propose` prints it: what the current sprint leaves open, the serious bugs outside the count, then the backlog by
    priority with what each issue waits for in front, up to what the last three sprints that had enough work finished on average. What stays out has its reason. With enough
-   measured issues it also says how long the work should take (`scrum-model.md` §Real times).
+   measured issues it also says how long the work should take (`scrum-model.md` §Real times). **With a sprint planned ahead** it is that sprint, its
+   name and milestone: its issues first, then the room as in §The planning of a sprint, step 3. Its issues that do not fit say where they move.
 3. **Read it as the user would.** Does it make one thing somebody can use? Is an issue left out only because it has no criteria or no estimate,
    when the PRD already has them? With the user there, write them and propose again. Unattended, a line in the notes.
 4. The goal: what a user gets from this sprint, in a few words, never a list. The notes, five lines at most: what is at high risk and why, what is
@@ -67,8 +132,9 @@ Each is two lines: what a user gets, why now, about how many points, what the us
 **Silence is not a yes**, nor is a comment on the issue by the account the agents use too: GitHub shows the same name for both. The words are those said
 to an agent, in a conversation.
 
-`apply` creates the milestone, puts the issues in it and closes the proposal with their words. An issue of the sprint still running stays there:
-`flow.py close-sprint --to` brings it over if it is not finished. A sprint with its work done is closed now, by `flow.md` §A sprint: the same yes covers it. Then, in one small pull request: the sprint in `.workflow/sprints.md`, with its
+`apply` creates the milestone, or uses the one planned ahead (renamed when the goal changed), puts the issues in it, moves on what does not fit, and closes the
+proposal with their words, which it keeps as the yes. An issue of the sprint still running stays there: `flow.py close-sprint --to` brings it over if it is not
+finished. A sprint with its work done is closed now, by `flow.md` §A sprint: the same yes covers it, and `check --apply` begins the new one. Then, in one small pull request: the sprint in `.workflow/sprints.md`, with its
 goal, dates and the issues **in the order printed** (`feature-build` follows it), and its test book (`qa-testing` §Draft).
 
 Then the building: `feature-build` works alone only where the user turned it on. Off, say that the sprint is ready and what the first issue is.
@@ -76,4 +142,5 @@ Then the building: `feature-build` works alone only where the user turned it on.
 ## Linear and Jira
 
 No script: the same steps with the tracker's tools (`linear.md`, `jira.md`), the proposal in the chat, or, in an unattended run, in one issue
-labelled `sprint plan`. The next cycle or sprint gets its issues only after the yes.
+labelled `sprint plan`. The next cycle or sprint gets its issues only after the yes, also when they were planned there at Setup. A stage is the same
+issue with the label `stage`, and the agent does not start the cycle or sprint after it before the user's yes.

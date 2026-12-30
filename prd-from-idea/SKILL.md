@@ -217,6 +217,10 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    the evidence that lets a feature in, what never enters before launch whatever the evidence, who decides). With no
    answer, propose one ("three test users hit the same wall, or a story cannot be completed without it") and mark it
    as your proposal. On the founder path it is not asked: the evidence and the exclusions come from Playbook §12, and `Who decides` is the founder.
+7c. **Il lavoro va a tappe?** — a trial first, and the rest only if the user then says yes (a prototype to see if the idea holds, a pilot with
+   one customer). Ask it when the user spoke of a test, a trial or a first step, or the idea has one part whose success decides the rest; otherwise do not.
+   Each stage is one line of the PRD's `## Stages`: after which story or version, the question that is answered there, who answers it. `scrum` turns
+   each into an issue that holds the sprints after it until that yes (`scrum/references/planning.md` §Stages). No stages: leave the section out.
 8. **What technical constraints exist?** (must use Postgres, must be GDPR-compliant, must integrate with X, etc. — `null` is a fine answer)
 8b. **Dove gestiamo il lavoro: GitHub, Linear o Jira?** — the project's tracker, where `scrum` will run the sprints.
    🔴 **Ask it, with `AskUserQuestion`, like every other closed choice** (`contracts.md` §Asking the user). Measured
@@ -411,6 +415,12 @@ right one.
 - **A new feature enters the MVP when**: <the evidence, e.g. "three test users hit the same wall", "a story cannot be completed without it">
 - **Not before launch, whatever the evidence**: <e.g. "a second payment provider", "an admin panel">
 - **Who decides**: <the user, or the named owner>
+
+## Stages
+
+<Only when the work goes by stages (question 7c); otherwise leave the section out.>
+
+- **After <US-2, or version 0.1.0>**: <the question, e.g. "Do people order a second time, enough to build the rest?"> — decides: <the user, or who>
 
 ## Technical constraints
 

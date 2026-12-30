@@ -79,9 +79,10 @@ setting would change for other people too (a Linear team with more members).
    `Priority:` hint, area and risk from theirs (`scrum-model.md` §Risk), labels. GitHub: `scripts/github_sync.py <root> --repo O/N` (it migrates an older map first and
    names the tasks with no priority). Linear and Jira: the reference's tools, then `meta_tracker.py <meta>
    record-issues --mapping '{"<task_key>": "<KEY>"}'`. **Then pack the sprints** (`scrum-model.md`: by priority band
-   and capacity, spare capacity kept at the end of a release) and assign each issue to its sprint — on GitHub
+   and capacity **in points**, a guess in `scrum.velocity_target` until a sprint has finished, spare capacity kept at the end of a release) and assign each issue to its sprint — on GitHub
    `gh issue edit <n> --milestone "<Sprint N — goal>"`, with the plan in `.workflow/sprints.md`, and there the versions too (`references/project-page.md`). Never every task into
-   Sprint 1.
+   Sprint 1. The plan is a forecast: each sprint has its planning before it begins (`references/planning.md`). **The PRD's stages**, if it has
+   any: one issue each, `plan.py <root> stage --after <milestone> --question "…"`, and a line under `## Stages` in `sprints.md` (`planning.md` §Stages).
 5. **The issue format**: when `.workflow/issue-format.md` is missing, `references/issue-format.md` — read the signals,
    ask what is left in one go, one yes on two samples, save the file. When it exists, ask nothing. Then write the bodies
    to it, by the rules of `references/issue-standard.md`.
@@ -106,7 +107,7 @@ setting would change for other people too (a Linear team with more members).
 - **Tell the issues what changed in `tasks.md`**, before pushing new tasks: `scripts/changed.py <root> check`, then
   `apply` on GitHub. A comment always; the description only where the old words still stand; people's text never
   (`flow.md` §A requirement that changes).
-- **Close the sprint whose goal is reached**, or whose last day has passed, and start the next (`flow.md` §A sprint). With its features done `check --apply` has closed it and begun the next one; `planning.md` when none is planned.
+- **Close the sprint whose goal is reached**, or whose last day has passed, and start the next **after its planning** (`flow.md` §A sprint). With its features done and the next one planned and approved, `check --apply` has closed it and begun the next; with no next one it closes nothing and says `sprint_goal_reached`: the sprint's end, then `close-sprint`; `sprint_to_plan` asks for the planning; `stage_waits` for the user's answer at a stage.
 - **Review and retrospective of the sprint just closed**, last, once the next is planned (`references/sprint-end.md`): the user
   is shown what was done and says if it is right; the agents say what slowed them down and propose changes. No answer holds anything back.
 - **Push new tasks**: each `tasks.md` line whose `task_key` is not in `issue_map` (GitHub: `github_sync.py` does
@@ -116,9 +117,9 @@ setting would change for other people too (a Linear team with more members).
 - **Place the triaged bugs** (read the severity, never set it): S1/S2 into the current sprint, outside the velocity
   target; S3 raised at the next sprint planning; S4 in the backlog. One that still has `triage: to confirm` is reported
   as waiting for the user. Bugs with no severity yet: run `bug-triage` first.
-- **Put the backlog in order before planning**, once per sprint: priorities, risk (a second agent reads it for the sprint), issues too big for a sprint, the old ones.
+- **Put the backlog in order before planning**, once per sprint, with the next sprints planned ahead (`scrum.refine_ahead`): priorities, risk (a second agent reads it for the sprint), issues too big for a sprint, the old ones.
   Taking something out is always the user's answer (`references/backlog.md`).
-- **Plan the sprint**, when none is planned: propose it and wait for the user's yes, or start it with their standing one (`references/planning.md`; a proposal may be there already, `proposals_waiting`), up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
+- **Plan the sprint**, every time, also one planned at Setup: propose it and wait for the user's yes, or let their standing one do it (`references/planning.md`; a proposal may be there already, `proposals_waiting`), up to what fits (`scrum-model.md` §Sprint planning), only with issues that have acceptance criteria,
   and write its test book from them (`qa-testing`, if installed). New work pushed into a running sprint extends the book.
 - **Say where the issues in review stand**: the ones in `status_to_write` (`flow.md` §Where it stands).
 - **Report to chat**: first what `needs_decision` names, then committed vs done, carry-over, the real times with **the wait for the user on its own** (`scrum-model.md` §Real times), blocked, planned work at high risk with its reason, open bugs by severity. Then make the project's page again
