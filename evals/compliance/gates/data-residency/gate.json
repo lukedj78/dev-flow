@@ -21,7 +21,9 @@
         "--residency",
         "eu",
         "--reason",
-        "EU customers; no sector residency law"
+        "EU customers; no sector residency law",
+        "--assumed",
+        "a fixture: nobody to ask"
       ]
     },
     {

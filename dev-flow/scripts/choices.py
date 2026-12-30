@@ -103,6 +103,8 @@ def problems(meta: dict) -> list:
     out, got = [], records(meta)
     for c in applies(meta):
         r = got.get(c)
+        if c == "services" and part(part(meta, "stack_config"), "service_picks"):
+            continue   # chosen one by one: data_residency.py pick
         if not isinstance(r, dict) or not (r.get("skipped") or r.get("answer") and (r.get("assumed") or r.get("user_said") and r.get("asked"))):
             out.append(f"{c}: {CHOICES[c][0]} — never asked")
         elif r.get("answer") and (why := differs(meta, c, r["answer"])):
@@ -126,6 +128,9 @@ def all_records(meta: dict) -> dict:
     if ui := part(config, "ui_decision"):
         out["ui"] = {**{k: ui[k] for k in ("user_said", "asked", "delegated", "offered") if k in ui},
                      "answer": str(ui.get("ui")) + (f" from {ui['registry']}" if ui.get("registry") else "")}
+    for service, r in part(config, "service_picks").items():
+        if isinstance(r, dict):
+            out[f"service: {service}"] = {**r, "answer": f"{r.get('name')} ({r.get('region')})"}
     return out
 
 
@@ -136,11 +141,11 @@ def digest(meta: dict) -> str:
 
 def recap(meta: dict) -> str:
     got, lines = all_records(meta), []
-    for c in [*CHOICES, "git", "ui"]:
+    for c in [*CHOICES, *(x for x in got if x not in CHOICES)]:
         r = got.get(c)
         if not r:
             continue
-        what = {"git": "how the project uses Git", "ui": "the component library"}.get(c) or CHOICES[c][0]
+        what = {"git": "how the project uses Git", "ui": "the component library"}.get(c) or (CHOICES[c][0] if c in CHOICES else c)
         lines.append(f"### {what[0].upper()}{what[1:]}: {r.get('answer') or 'not needed'}")
         shown = part(r, "asked")
         if r.get("skipped"):

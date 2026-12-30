@@ -54,7 +54,12 @@ What a bump means here:
 - **The first code waits for the user's yes on the recap**: question, options, answer and their words for each choice. No script can tell whether a question was really asked; the user can.
 - **On an existing project** nothing is blocked and every recorded choice stays valid. Who calls those four commands must add `--asked` and the options. `choices.py recap <root>` shows what was recorded, and the first
   `choices.py record` or `skip` puts the project on the list like a new one.
-- Not covered yet: `jobs.py`, `levels.py` and the approvals (merge, release, canvas), which still keep only the user's words.
+- **`jobs.py decide` and `levels.py decide` want the same**: `--asked` and one `--option` for each answer shown. What is recorded already stays valid, and the jobs that run are not touched.
+- **The four questions on where the data lives have their words**, with options and consequences, and a proposal taken from the PRD. The eleven categories are all named to the user, never grouped inside a card's options;
+  `data_residency.py decide --not-present` keeps the ones they said no to, and the script names those that nobody mentioned.
+- **`data_residency.py decide` wants the question and the words of each of the four answers** (`--asked`, `--user-said`, once per question), or `--assumed`. What is recorded already stays valid.
+- **`data_residency.py pick`** records the provider chosen for a service before `module-add` wires it, among those shown.
+- Not covered: the approvals (merge, release, canvas), which are a yes to one thing and not a choice among options. They still keep only the user's words.
 
 ### Added — the rest of the plan follows each planning, and the forecast against the first plan
 

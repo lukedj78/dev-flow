@@ -35,4 +35,5 @@ def remedy(root: Path) -> str:
     script = Path(__file__).resolve().parent / "data_residency.py"
     return (f"  Fix: python3 {script} decide {root} --eu-subjects yes|no --categories <list> "
             "--residency-obligations yes|no --avoid-cloud-act yes|no\n"
+            "         --asked <question>=\"…\" --user-said <question>=\"<their words>\"   (once for each)\n"
             "  The questions and what each answer implies: dev-flow/references/eu-data-sovereignty.md")
