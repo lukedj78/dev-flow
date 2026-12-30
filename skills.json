@@ -646,7 +646,7 @@
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 171,
+      "skill_md_lines": 176,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {

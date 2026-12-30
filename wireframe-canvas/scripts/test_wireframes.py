@@ -328,6 +328,31 @@ class Screenshots(Fixture):
         self.assertEqual(rc, 1)
         self.assertFalse((self.root / "c2").exists())
 
+    def test_comments_are_in_the_language_of_the_issues(self) -> None:
+        def body(tasks: str, prd: str, locales: object, *extra: str) -> str:
+            (self.root / ".workflow/tasks.md").write_text(tasks, encoding="utf-8")
+            (self.root / ".workflow/PRD.md").write_text(prd, encoding="utf-8")
+            self.meta_path.write_text(json.dumps({"stack": {"locales": locales}}))
+            rc, out = run("comments", str(self.root), "--out", "c", *extra)
+            self.assertEqual(rc, 0, out)
+            text = Path(json.loads(out)["comments"][0]["body"]).read_text(encoding="utf-8")
+            self.assertEqual(json.loads(out)["language"], "it" if "canvas approvato" in text else "en")
+            return text
+
+        italian = "## Epic: Accesso (US-2)\n\n- [ ] **Pagina di accesso** — il modulo della `the page of the app`\n"
+        english = "## Epic: Auth (US-2)\n\n- [ ] **Sign-in page** — the form, with the errors\n"
+        mute = "## Epic: Login (US-2)\n\n- [ ] **Login**\n"
+        text = body(italian, PRD, ["en", "it"])   # the default locales say English, and are the app's
+        for word in ("telefono: da allegare", "Inventario delle schermate:"):
+            self.assertIn(word, text)
+        for word in ("approved", "attach ", "Inventory:"):
+            self.assertNotIn(word, text)
+        self.assertIn("approved canvas", body(english, "Le storie di chi viaggia", ["it", "en"]))
+        self.assertIn("canvas approvato", body(mute, "Le storie di chi viaggia", ["en", "it"]))   # the PRD, then the locales
+        self.assertIn("canvas approvato", body(mute, "US-2", ["it", "en"]))
+        self.assertIn("approved canvas", body(mute, "US-2", None))
+        self.assertIn("approved canvas", body(italian, PRD, ["it"], "--lang", "en"))
+
     def test_posted_needs_approval_and_every_png(self) -> None:
         self.assertEqual(run("posted", str(self.root))[0], 1)
         self.approve()
