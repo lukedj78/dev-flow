@@ -15,6 +15,8 @@
     release-page      the same by hand: one link with tag, title and description filled in, for a person to press Publish
     ready             may this pull request be merged, and by whom? The only stop left where GitHub cannot enforce the
                       rules. --yes "<the user's words>" when it needs them, --harmless "<why>" when only a name did
+    merge             the same check, and the merge itself, in one command: how an agent merges. A refusal here cannot get lost on
+                      the way, in a pipe or in somebody's reading, because nothing else has to be run after it
     verify            read the settings and the rulesets back from GitHub and say whether the flow is really enforced
 
 Exit codes: 0 allowed / clean, 1 refused / findings, 2 usage or could-not-check (also "block" for a hook),
@@ -62,7 +64,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 7
+VERSION = 8
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -350,6 +352,23 @@ ENFORCEMENT = re.compile(r"(^|/)(\.github/(git-flow/|workflows/git-flow\.yml|COD
                          r"\.claude/settings(\.local)?\.json|\.husky/pre-push|\.githooks/pre-push)")
 
 
+MERGE_TOOLS = r"mcp__.*__(merge_pull_request|enable_pr_auto_merge)"
+MATCHER_7 = "Bash|Write|Edit|MultiEdit|NotebookEdit"  # what version 7 and older installed
+MATCHER = f"^({MATCHER_7}|{MERGE_TOOLS})$"
+
+
+def another_repo(text: str, cwd: Path) -> bool:
+    """The command names a repository that is not this project's: this project's rules are not the ones for it. In doubt, it is this one."""
+    named = re.search(r"(?:\brepos/|(?:--repo|-R)[= ]|github\.com/(?!repos/))([\w.-]+/[\w.-]+)(?=[/ ]|$)", text)
+    home = Path(__file__).resolve().parents[2]
+    try:
+        url = git("remote", "get-url", "origin", cwd=home if (home / CONFIG).is_file() else cwd)
+    except (CannotCheck, OSError):
+        return False
+    ours = re.search(r"([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
+    return bool(named and ours) and named.group(1).lower() != ours.group(1).lower()
+
+
 def segments(command: str) -> list[list[str]]:
     """The simple commands in a shell line, quotes respected. Best effort: this layer advises, GitHub decides."""
     lex = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
@@ -386,10 +405,15 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
         if ENFORCEMENT.search(path):
             return [f"{path} is part of the git-flow enforcement: the user changes it, not an agent."]
         return []
-    if tool != "Bash":
-        return []
     no: list[str] = []
     cwd = Path(payload.get("cwd") or ".")
+    through = (f"an agent merges only with: python3 {SCRIPT} merge --repo <owner/name> --pr <n>. It checks and merges in one step. "
+               "If it refuses, the pull request is not merged another way.")
+    if re.fullmatch(MERGE_TOOLS, tool):
+        there = f"--repo {data.get('owner')}/{data.get('repo')}"
+        return [] if another_repo(there, cwd) else [through]
+    if tool != "Bash":
+        return []
     for w in segments(str(data.get("command", ""))):
         prog, args = Path(w[0]).name, w[1:]
         if prog == "git":
@@ -437,18 +461,23 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
                     no.append("--admin merges past the rules. Wait for the checks and the review.")
                 if {"--squash", "-s", "--rebase", "-r"} & set(args):
                     no.append("merge with --merge: a squash or rebase breaks the ancestry the back-merge relies on.")
-                if "--disable-auto" not in args and not any(x.startswith("--match-head-commit") for x in args):
-                    no.append(f"ask first: python3 {SCRIPT} ready --repo <owner/name> --pr <n>. It checks that "
-                              "everything is green and prints the merge command to use.")
+                if "--disable-auto" not in args and not another_repo(text, cwd):
+                    no.append(through)
+                elif "--disable-auto" not in args and not any(x.startswith("--match-head-commit") for x in args):
+                    no.append("name the commit you checked: --match-head-commit <sha>.")
             write = any(re.fullmatch(r"(-X|--method)=?(POST|PUT|PATCH|DELETE)?", a, re.I) or
                         re.fullmatch(r"-X(POST|PUT|PATCH|DELETE)", a, re.I) or
                         a in ("-f", "-F", "--field", "--raw-field", "--input") for a in args)
             if args[:1] == ["api"] and write and re.search(r"/rulesets|/protection|/git/refs|/merges\b", text):
                 no.append("the rules and the refs are not changed through the API by an agent.")
-            if args[:1] == ["api"] and write and re.search(r"/pulls/[^/ ]+/merge\b", text) and not (
-                    re.search(r"\bsha=\w", text) and "merge_method=merge" in text):
-                no.append(f"ask first: python3 {SCRIPT} ready --repo <owner/name> --pr <n>, then merge with "
-                          "-f merge_method=merge -f sha=<the commit it checked>.")
+            if args[:1] == ["api"] and write and re.search(r"/pulls/[^/ ]+/(\S*auto_)?merge\b", text) and \
+                    not re.search(r"(-X|--method)[= ]?DELETE\b", text, re.I):
+                if not another_repo(text, cwd):
+                    no.append(through)
+                elif not (re.search(r"\bsha=\w", text) and "merge_method=merge" in text):
+                    no.append("merge with -f merge_method=merge -f sha=<the commit you checked>.")
+            if args[:2] == ["api", "graphql"] and re.search(r"mergePullRequest|enablePullRequestAutoMerge", text):
+                no.append(through)
             if args[:2] == ["repo", "edit"]:
                 no.append("repository settings are the user's to change.")
         elif w[0].endswith("gitflow.py") or any(a.endswith("gitflow.py") for a in args[:2]):
@@ -457,6 +486,9 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
                           "the command.")
             elif "--apply" in args and "--agent" not in args:
                 no.append("add --agent: it applies the rules only as merged, and never loosens them.")
+        elif prog in ("curl", "wget") and re.search(r"/pulls/[^/ ]+/merge\b", " ".join(args)) and \
+                re.search(r"\bPUT\b", " ".join(args)) and not another_repo(" ".join(args), cwd):
+            no.append(through)
         if prog in ("rm", "mv", "sed", "tee", "cp", "truncate") and any(ENFORCEMENT.search(a) for a in args):
             no.append("those files are the git-flow enforcement: the user changes them, not an agent.")
     return list(dict.fromkeys(no))
@@ -639,6 +671,9 @@ def users_call(repo: str, number: int, cfg: dict) -> tuple[list[str], list[str]]
     return must, look
 
 
+OWN = "it changes the check that judges it"
+
+
 def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
     """(reasons not to merge, the commit they were checked on). A check that is missing or running is a reason."""
     pr = gh(f"repos/{repo}/pulls/{number}")
@@ -651,7 +686,7 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
     files = changed(repo, {"number": number, **pr})
     own = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if ENFORCEMENT.search(n)})
     if own:
-        no.append(f"it changes the check that judges it ({', '.join(own[:3])}): the user reads it and merges it.")
+        no.append(f"{OWN} ({', '.join(own[:3])}): the user reads it and merges it. No --yes settles this.")
     runs = gh(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
     if runs["total_count"] > len(runs["check_runs"]):
         raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")
@@ -694,6 +729,22 @@ def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
         elif said not in (None, "success"):
             no.append(f"'{SECURITY}' is {said} on {sha[:7]}: `app-security`, change-review.md.")
     return no, sha
+
+
+def refusal(repo: str, number: int, no: list[str]) -> str:
+    """The last line of a refusal. It stands alone: who runs this through `| tail -1` loses the exit code and the lines above."""
+    who = (f"it changes the check itself, so no agent merges it, not even with the user's yes: the user presses Merge on "
+           f"https://github.com/{repo}/pull/{number}" if any(x.startswith(OWN) for x in no) else
+           f"{len(no)} reason{'s' if len(no) > 1 else ''} above" if no else "the check could not run, and that is not a yes")
+    return f"✗ NO, #{number} is not to be merged: {who}"
+
+
+def merge(repo: str, number: int, sha: str, base: str) -> str:
+    """GitHub merges the commit that was just checked, or nothing. `ready` has said yes in this same run."""
+    now = gh(f"repos/{repo}/pulls/{number}")
+    if (now["head"]["sha"], now["base"]["ref"]) != (sha, base):
+        raise CannotCheck(f"#{number} changed while it was being checked: start again")
+    return gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"sha": sha, "merge_method": "merge"})["sha"]
 
 
 def security_said(repo: str, number: int, sha: str) -> str | None:
@@ -975,12 +1026,15 @@ def agents_block(cfg: dict) -> str:
 - A fix needed on another line is moved with `git cherry-pick -x`, never by merging `{d}` down.
 - A refusal from the gate, a hook or GitHub is answered by fixing the branch. No `--no-verify`, no `--admin`, no
   edit to `{PROJECT_DIR}/`, the workflow, the hooks or the rulesets: if a rule looks wrong, stop and ask the user.
-- Before merging any pull request: `python3 {SCRIPT} ready --repo <owner/name> --pr <n>`, and merge only when it
-  exits 0, with the command it prints. Where GitHub enforces nothing, this is what stops a bad merge.
-- {"Merge ordinary work into `" + d + "` yourself once `ready` exits 0, without asking, and say so in one line." if cfg.get("merges", "agent") == "agent" else "Every merge needs the user's yes, in chat."}
+- Merge a pull request only with `python3 {SCRIPT} merge --repo <owner/name> --pr <n>`: it checks and merges in one
+  step, and merges nothing when it refuses. `ready`, same options, only checks. Never `gh pr merge`, the API, a GitHub tool or the
+  website instead: where GitHub enforces nothing, this is what stops a bad merge.
+- When it says that the pull request changes the check itself, the user presses Merge on GitHub. Their yes in chat does not
+  let an agent do it: give them the link.
+- {"Merge ordinary work into `" + d + "` yourself once it is green, without asking, and say so in one line." if cfg.get("merges", "agent") == "agent" else "Every merge needs the user's yes, in chat."}
   Ask first, in chat, when it changes money, personal data or access, the database or a rule of the product, and for
-  every release. `ready` stops on what it recognises by name; a product rule only you can recognise. In doubt, ask.
-- Right after the merge, delete the branch: `ready` also prints that command, or why the branch stays. `{m}`, `{d}` and
+  every release. `merge` stops on what it recognises by name; a product rule only you can recognise. In doubt, ask.
+- Right after the merge, delete the branch: `merge` also prints that command, or why the branch stays. `{m}`, `{d}` and
   `support/*` are never deleted; `release/*` and `hotfix/*` only once tagged and back-merged; a branch another open
   pull request is based on only after that one points elsewhere.
 - Turning the rulesets on: {"an agent may, only with `" + SCRIPT + " protect --repo <owner/name> --apply --agent`" if cfg.get("protections") == "agent" else "the user does it"}.
@@ -1058,13 +1112,16 @@ def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
                      "user: it reads the ones that touch access, personal data or payments, in about a minute")
 
     added = False
-    for event, matcher, cmd, more in (("PreToolUse", "Bash|Write|Edit|MultiEdit|NotebookEdit", "hook", {"onFailure": "block"}),
+    for event, matcher, cmd, more in (("PreToolUse", MATCHER, "hook", {"onFailure": "block"}),
                                       ("SessionStart", "startup|resume|clear", "session", {})):
         entries = data.setdefault("hooks", {}).setdefault(event, [])
         if not any("gitflow.py" in h.get("command", "") for e in entries for h in e.get("hooks", [])):
             entries.append({"matcher": matcher, "hooks": [{
                 "type": "command", "command": f'python3 -I "$CLAUDE_PROJECT_DIR/{SCRIPT}" {cmd}', "timeout": 10, **more}]})
             added = True
+        for e in entries:   # ours, as an older version wrote it: a matcher somebody changed is left alone
+            if e.get("matcher") == MATCHER_7 and any("gitflow.py" in h.get("command", "") for h in e.get("hooks", [])):
+                e["matcher"], added = MATCHER, True
     if added:
         settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
@@ -1149,11 +1206,12 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--repo", required=True, help="owner/name")
     b.add_argument("--sha", required=True, help="the merge commit on main or on a support line")
     b.add_argument("--base", required=True, help="the branch it is on")
-    m = sub.add_parser("ready")
-    m.add_argument("--repo", required=True, help="owner/name")
-    m.add_argument("--pr", required=True, type=int)
-    m.add_argument("--yes", default="", metavar="WORDS", help="the user's own words, for this pull request")
-    m.add_argument("--harmless", default="", metavar="WHY", help="the diff was read: only the name is sensitive, and why")
+    for name in ("ready", "merge"):
+        m = sub.add_parser(name)
+        m.add_argument("--repo", required=True, help="owner/name")
+        m.add_argument("--pr", required=True, type=int)
+        m.add_argument("--yes", default="", metavar="WORDS", help="the user's own words, for this pull request")
+        m.add_argument("--harmless", default="", metavar="WHY", help="the diff was read: only the name is sensitive, and why")
     for name in ("protect", "verify"):
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True, help="owner/name")
@@ -1203,7 +1261,8 @@ def main(argv: list[str] | None = None) -> int:
             return report(*release_page(a.repo, a.version, a.base or cfg["main"], cfg))
         if a.cmd == "publish":
             return report(*publish(a.repo, a.sha, a.base, cfg))
-        if a.cmd == "ready":
+        if a.cmd in ("ready", "merge"):
+            base = gh(f"repos/{a.repo}/pulls/{a.pr}")["base"]["ref"]
             no, sha = ready(a.repo, a.pr, cfg)
             must, look = users_call(a.repo, a.pr, cfg)
             if (must or look) and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
@@ -1217,12 +1276,18 @@ def main(argv: list[str] | None = None) -> int:
             if not no and (must or look):
                 print("write in the pull request: " + (f"the user said \"{a.yes.strip()}\"" if a.yes.strip()
                                                        else f"merged without asking, because {a.harmless.strip()}"))
-            if not no:
-                print(f"after the merge: {after_merge(a.repo, a.pr, cfg)}")
-            if not no:
-                print(f"where `gh pr` is refused (cloud sessions): gh api -X PUT repos/{a.repo}/pulls/{a.pr}/merge "
-                      f"-f merge_method=merge -f sha={sha}")
-            return report(no, f"gh pr merge {a.pr} --repo {a.repo} --merge --match-head-commit {sha}")
+            if no:
+                report(no, "")
+                print(refusal(a.repo, a.pr, no))
+                return 1
+            after = f"after the merge: {after_merge(a.repo, a.pr, cfg)}"  # asked before: GitHub may delete the branch
+            if a.cmd == "merge":
+                done = merge(a.repo, a.pr, sha, base)
+                print(after)
+                return report([], f"#{a.pr} is merged into {base} as {done[:9]}")
+            print(after)
+            said = "".join(f" --{k} {shlex.quote(v)}" for k, v in (("yes", a.yes.strip()), ("harmless", a.harmless.strip())) if v)
+            return report([], f"#{a.pr} may be merged, with: python3 {SCRIPT} merge --repo {a.repo} --pr {a.pr}{said}")
         if a.cmd == "protect":
             if not a.apply:
                 print(json.dumps(rulesets(cfg), indent=2))
@@ -1240,11 +1305,14 @@ def main(argv: list[str] | None = None) -> int:
                       f"give the user these commands, then run `verify`:\n\n{handover(a.repo, cfg)}", file=sys.stderr)
                 return 2
         return report(verify(a.repo, cfg), "enforced by GitHub, with no bypass")
-    except NotOnThisPlan as e:
-        print(f"settings in place, rules not available: {e}", file=sys.stderr)
-        return 3  # not a failure: everything this plan offers is on
     except (CannotCheck, ValueError, KeyError) as e:
+        if isinstance(e, NotOnThisPlan) and a.cmd not in ("ready", "merge"):
+            print(f"settings in place, rules not available: {e}", file=sys.stderr)
+            return 3  # not a failure: everything this plan offers is on
         print(f"NOT CHECKED: {e}", file=sys.stderr)
+        if a.cmd in ("ready", "merge"):
+            sys.stderr.flush()
+            print(refusal(a.repo, a.pr, []) + (". Look on GitHub that it is still open before trying again" if a.cmd == "merge" else ""))
         return 2
 
 
