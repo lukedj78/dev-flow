@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""choices.py — the choices that are the user's before there is code: which are missing, and what was recorded for each.
+
+    choices.py list    <root>                    every choice, answered or not (exit 1 while one is missing)
+    choices.py record  <root> --choice app --answer web --asked "<the question>" --option web="<as shown>" --option …
+                       --user-said "<their words>" [--delegated "<why this one>"]
+    choices.py record  <root> --choice app --answer web --assumed "<why>"      an autonomous run: nobody to ask
+    choices.py skip    <root> --choice access --why "no story needs an account"    the question does not apply here
+    choices.py recap   <root>                    question, options, answer and words of each, to show to the user whole
+    choices.py confirm <root> --user-said "<their words on the recap>" | --assumed "<nobody there>"
+
+A skill that forgets a question used to leave a default behind, and nobody saw it until the product was built. Here a
+choice is answered, skipped with a reason, or missing: never silent. Git and the component library keep their own
+scripts (git_flow.py, ui_library.py) and are read from there; this one writes the record, not the value in `stack`,
+and refuses an answer that differs from it.
+
+No script can tell whether a question was really asked. The user can: that is what the recap is for, and a choice
+recorded or changed after their yes asks for it again. `set-phase` refuses the first phase with code until then
+(`verify`), on projects that `init_workflow.py` started with `stack_config.choices`. An older one is only told, until
+the first `record` or `skip` puts it on the list too.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asked  # noqa: E402
+import git_flow_gate  # noqa: E402
+import meta_io  # noqa: E402
+import ui_library_gate  # noqa: E402
+
+KEY, CONFIRMED = "choices", "choices_confirmed"
+# choice: (what it decides, the keys of its answers, may it be skipped with a reason?). Only `access` takes more than one key.
+CHOICES = {
+    "app": ("what is being built", ("web", "mobile", "both", "agent"), False),
+    "agent": ("an AI agent inside the product", ("eve", "none"), False),
+    "shape": ("where the agent lives", ("single-app", "one-app-monorepo", "separate-apps", "agent-only"), False),
+    "residency": ("where the data lives", ("eu", "eu-sovereign", "none"), False),
+    "tracker": ("where the work is managed", ("github", "linear", "jira"), False),
+    "access": ("how people sign in", ("password", "email-code", "passkey", "social"), True),
+    "services": ("login, database, payments and hosting", (), True),
+    "cms": ("content edited by people who do not program", ("sanity", "none"), True),
+    "measurement": ("measuring how the product is used", ("yes", "no"), True),
+    "scope-rule": ("what lets a new feature in before launch", (), True),
+    "plan-scope": ("planning the first version only, or the whole project", ("first_version", "full"), True),
+    "stages": ("the points where the work waits for the user's yes", (), True),
+    "velocity": ("how much work fits in the first sprint", (), True),
+    "forms": ("the form library", ("tanstack-form", "react-hook-form"), True),
+}
+FRAMEWORKS = {"web": ("next", "monorepo"), "mobile": ("expo-rn", "monorepo"), "both": ("monorepo",), "agent": ("agent",)}
+
+
+def part(meta: dict, key: str) -> dict:
+    got = meta.get(key)
+    return got if isinstance(got, dict) else {}
+
+
+def records(meta: dict) -> dict:
+    return part(part(meta, "stack_config"), KEY)
+
+
+def strict(meta: dict) -> bool:
+    """Did the project start with this list? One that started before is never stopped by it."""
+    return KEY in part(meta, "stack_config")
+
+
+def applies(meta: dict) -> list:
+    stack = part(meta, "stack")
+    web = stack.get("framework") in ("next", "monorepo")
+    return [c for c in CHOICES if not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)]
+
+
+def value(meta: dict, choice: str) -> object:
+    """What the project's files say today, where the choice has a place of its own; None elsewhere."""
+    stack = part(meta, "stack")
+    if choice == "tracker":
+        return part(meta, "tracker").get("provider")
+    if choice == "plan-scope":
+        return part(meta, "scrum").get("plan_scope") or "first_version"
+    if choice == "agent":
+        return stack.get("agent") or "none"
+    return stack.get({"app": "framework", "residency": "data_residency", "forms": "forms"}.get(choice, ""))
+
+
+def differs(meta: dict, choice: str, answer: str) -> str | None:
+    now = value(meta, choice)
+    if choice not in ("app", "agent", "residency", "tracker", "forms", "plan-scope"):
+        return None
+    if choice == "forms" and now is None:
+        now = part(part(part(meta, "stack"), "monorepo"), "web").get("forms")
+    if now in (FRAMEWORKS[answer] if choice == "app" else (answer,)):
+        return None
+    return f"{choice}: the user's answer is {answer!r}, the project says {now or 'nothing yet'!r}"
+
+
+def problems(meta: dict) -> list:
+    """One line for each choice that is missing or contradicted."""
+    out, got = [], records(meta)
+    for c in applies(meta):
+        r = got.get(c)
+        if not isinstance(r, dict) or not (r.get("skipped") or r.get("answer") and (r.get("assumed") or r.get("user_said") and r.get("asked"))):
+            out.append(f"{c}: {CHOICES[c][0]} — never asked")
+        elif r.get("answer") and (why := differs(meta, c, r["answer"])):
+            out.append(why)
+    if git_flow_gate.decision(meta).get("model") not in git_flow_gate.MODELS:
+        out.append("git: git-flow or free — never asked (git_flow.py decide)")
+    passed, why = ui_library_gate.verify(Path("."), meta)
+    if not passed:
+        out.append(f"ui: {why.splitlines()[0]} (ui_library.py decide)")
+    return out
+
+
+def all_records(meta: dict) -> dict:
+    """Every recorded choice, with the two that live elsewhere, in one shape."""
+    config, out = part(meta, "stack_config"), {c: r for c, r in records(meta).items() if c in CHOICES and isinstance(r, dict)}
+    if git := git_flow_gate.decision(meta):
+        by = part(git, "protections")
+        # what changes later on GitHub (verified_at, repository) is not part of the user's choice
+        out["git"] = {**{k: git[k] for k in ("user_said", "asked", "assumed", "delegated") if k in git},
+                      "answer": str(git.get("model")) + (f", protections turned on by the {by['by']}" if by.get("by") else "")}
+    if ui := part(config, "ui_decision"):
+        out["ui"] = {**{k: ui[k] for k in ("user_said", "asked", "delegated", "offered") if k in ui},
+                     "answer": str(ui.get("ui")) + (f" from {ui['registry']}" if ui.get("registry") else "")}
+    return out
+
+
+def digest(meta: dict) -> str:
+    rows = {c: {k: v for k, v in r.items() if k != "decided_at"} for c, r in all_records(meta).items()}
+    return hashlib.sha256(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def recap(meta: dict) -> str:
+    got, lines = all_records(meta), []
+    for c in [*CHOICES, "git", "ui"]:
+        r = got.get(c)
+        if not r:
+            continue
+        what = {"git": "how the project uses Git", "ui": "the component library"}.get(c) or CHOICES[c][0]
+        lines.append(f"### {what[0].upper()}{what[1:]}: {r.get('answer') or 'not needed'}")
+        shown = part(r, "asked")
+        if r.get("skipped"):
+            lines.append(f"- ⚠ Not asked, because: {r['skipped']}")
+        elif r.get("assumed"):
+            lines.append(f"- ⚠ Decided by the agent, nobody was asked: {r['assumed']}")
+        else:
+            lines.append(f"- Question: {shown['question']}" if shown.get("question") else "- ⚠ The question was not recorded: is this what you chose?")
+            labels = [str(o.get("label")) for o in shown.get("options") or [] if isinstance(o, dict)] or [str(x) for x in r.get("offered") or []]
+            if labels:
+                lines.append("- Options shown: " + " · ".join(labels))
+            lines.append(f"- Your words: «{r.get('user_said')}»")
+            if r.get("delegated"):
+                lines.append(f"- ⚠ You left it to the agent, which chose this because: {r['delegated']}")
+        lines.append("")
+    left = problems(meta)
+    if left:
+        lines += ["### Still missing", *(f"- {x}" for x in left), ""]
+    return "\n".join(lines).rstrip() or "nothing recorded yet"
+
+
+def verify(root: Path, meta: dict) -> tuple[bool, str]:
+    if not strict(meta):
+        return True, "a project older than this list"
+    left = problems(meta)
+    if left:
+        return False, "\n".join(left)
+    ok = part(part(meta, "stack_config"), CONFIRMED)
+    if ok.get("digest") != digest(meta):
+        return False, ("a choice was recorded or changed after the user confirmed the recap." if ok else
+                       "the user has not seen the recap of their choices.")
+    return True, "every choice answered, and the recap confirmed"
+
+
+def remedy(root: Path) -> str:
+    me = f"python3 {Path(__file__).resolve()}"
+    return (f"  Fix: ask what is missing (dev-flow/references/stack-decisions.md §The list of choices) and record each with\n"
+            f"       {me} record {root} --choice <name> --answer <key> --asked \"<the question>\" --option <key>=\"<as shown>\" … --user-said \"<their words>\"\n"
+            f"       or {me} skip {root} --choice <name> --why \"<why it does not apply>\"\n"
+            f"       then show the user the whole of `{me} recap {root}` and record their yes:\n"
+            f"       {me} confirm {root} --user-said \"<their words>\"")
+
+
+def listing(meta: dict) -> str:
+    """Every choice with its state: asked, assumed, left to the agent, skipped, or missing."""
+    lines = []
+    for c, r in all_records(meta).items():
+        state = (f"skipped: {r['skipped']}" if r.get("skipped") else
+                 f"{r.get('answer')} — " + ("ASSUMED, nobody was asked" if r.get("assumed") else "left to the agent" if r.get("delegated") else
+                                             "asked" if r.get("asked") else "the user's words, their question was not recorded"))
+        lines.append(f"  ✓ {c}: {state}")
+    return "\n".join(lines + [f"  ✗ {x}" for x in problems(meta)])
+
+
+def note(meta: dict, code: bool) -> str | None:
+    """For show_state.py. Before there is code, the whole list: a missing question is seen while it is cheap to ask.
+    After, only a recap that nobody has read yet."""
+    if part(part(meta, "stack_config"), CONFIRMED).get("assumed"):
+        return "Choices: confirmed by nobody, an autonomous run — show the user the whole of `choices.py recap` as soon as they are there"
+    if code or strict(meta) and verify(Path("."), meta)[0]:
+        return None
+    return (("Choices: the first code is refused until all are settled and the user has confirmed the recap. Ask now, not at the scaffold"
+             if strict(meta) else "Choices: this project began before they were recorded one by one. Nothing is blocked; ask what was never asked")
+            + " (dev-flow/references/stack-decisions.md §The list of choices)\n" + listing(meta))
+
+
+def change(root: Path, edit) -> dict:
+    path = root / ".workflow" / "meta.json"
+    if not path.is_file():
+        raise ValueError(f"no .workflow/meta.json in {root}")
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    with meta_io.locked(path.parent):
+        meta = meta_io.load_or_exit(path)
+        edit(meta, now)
+        meta["updated_at"] = now
+        meta_io.write_json(path, meta)
+    return meta
+
+
+def either(said: str, assumed: str) -> None:
+    if bool(said) == bool(assumed):
+        raise ValueError("give either --user-said (the user's own words) or --assumed (nobody to ask), never both")
+
+
+def record(a: argparse.Namespace) -> str:
+    said, assumed, keys = a.user_said.strip(), a.assumed.strip(), CHOICES[a.choice][1]
+    either(said, assumed)
+    answers = [x.strip() for x in a.answer.split(",") if x.strip()] if a.choice == "access" else [a.answer.strip()]
+    if not answers or not all(answers) or keys and set(answers) - set(keys):
+        raise ValueError(f"--answer {a.answer!r}: one of {', '.join(keys)}" if keys else "--answer is empty")
+    row: dict = {"answer": ", ".join(answers)}
+    if assumed:
+        if a.asked or a.option or a.delegated:
+            raise ValueError("--assumed is for a run where nobody was asked: no --asked, --option or --delegated with it")
+        row["assumed"] = assumed
+    else:
+        if keys and a.choice != "residency":
+            row["asked"] = [asked.shown(a.asked, a.option, x, keys) for x in answers][0]
+        else:   # an open question, or four with a yes or a no: what was shown is kept as it was
+            options = [{"key": k.strip(), "label": " ".join(v.split())} for k, _, v in (o.partition("=") for o in a.option)]
+            if any(not o["key"] or not o["label"] for o in options):
+                raise ValueError('--option: write KEY="the option as the user read it"')
+            row["asked"] = {"question": asked.question(a.asked), "options": options}
+        row["user_said"] = said
+        if a.delegated:
+            row["delegated"] = a.delegated.strip()
+
+    def edit(meta: dict, now: str) -> None:
+        why = differs(meta, a.choice, row["answer"])
+        if why:
+            raise ValueError(f"{why}. Write the value first, or correct the answer")
+        meta.setdefault("stack_config", {}).setdefault(KEY, {})[a.choice] = {**row, "decided_at": now}
+    change(a.root, edit)
+    return f"{a.choice}: {row['answer']}" + (" — assumed, nobody was asked" if assumed else "")
+
+
+def skip(a: argparse.Namespace) -> str:
+    if not CHOICES[a.choice][2]:
+        raise ValueError(f"{a.choice} applies to every project that has it on the list: ask it")
+    if not a.why.strip():
+        raise ValueError("--why is empty: the user reads it in the recap")
+    change(a.root, lambda meta, now: meta.setdefault("stack_config", {}).setdefault(KEY, {}).__setitem__(
+        a.choice, {"skipped": a.why.strip(), "decided_at": now}))
+    return f"{a.choice}: not needed — {a.why.strip()}"
+
+
+def confirm(a: argparse.Namespace) -> str:
+    said, assumed = a.user_said.strip(), a.assumed.strip()
+    either(said, assumed)
+
+    def edit(meta: dict, now: str) -> None:
+        if assumed and any(r.get("user_said") for r in all_records(meta).values()):
+            raise ValueError("the user has answered other questions of this project, so they are there: show them the recap and record their words")
+        if left := problems(meta):
+            raise ValueError("not everything is settled:\n  " + "\n  ".join(left))
+        meta.setdefault("stack_config", {})[CONFIRMED] = {**({"user_said": said} if said else {"assumed": assumed}), "digest": digest(meta), "at": now}
+    change(a.root, edit)
+    return "recap " + ("confirmed by the user" if said else "not seen by anybody: show it to the user as soon as they are there")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = {x: sub.add_parser(x) for x in ("list", "record", "skip", "recap", "confirm")}
+    for p in c.values():
+        p.add_argument("root", type=Path)
+    for x in ("record", "skip"):
+        c[x].add_argument("--choice", required=True, choices=tuple(CHOICES))
+    c["record"].add_argument("--answer", required=True, help="the key of the answer; for access, more than one separated by commas")
+    c["record"].add_argument("--asked", default="", metavar="QUESTION", help="the question, as the user read it")
+    c["record"].add_argument("--option", action="append", default=[], metavar="KEY=LABEL", help="once for each option shown, as the user read it")
+    c["record"].add_argument("--delegated", default="", metavar="WHY", help="the user left the choice to you: why this one")
+    c["skip"].add_argument("--why", required=True)
+    for x in ("record", "confirm"):
+        c[x].add_argument("--user-said", default="")
+        c[x].add_argument("--assumed", default="", help="autonomous run: why nobody was asked")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd in ("record", "skip", "confirm"):
+            print({"record": record, "skip": skip, "confirm": confirm}[a.cmd](a))
+            return 0
+        path = a.root / ".workflow" / "meta.json"
+        if not path.is_file():
+            raise ValueError(f"no .workflow/meta.json in {a.root}")
+        meta = meta_io.load_or_exit(path)
+        if a.cmd == "recap":
+            print(recap(meta))
+            return 0
+        print(listing(meta))
+        return 1 if problems(meta) else 0
+    except ValueError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -141,7 +141,7 @@ attracts an interview more strongly than five abstract questions do. So:
    - **A library or registry the user's documents name is a signal** for the fifth option, alongside the two above:
      run `dev-flow/scripts/ui_library.py signals <root>` and read the mentions back with the question (cpq-platform,
      2026-12-19: the PRD named ui-agent's Knowledge Graph, nobody asked whether the whole UI came from ui-agent).
-   - **Record the answer only with `dev-flow/scripts/ui_library.py decide`** (`--offered`, `--user-said`), never by
+   - **Record the answer only with `dev-flow/scripts/ui_library.py decide`** (`--asked`, `--offered`, `--user-said`), never by
      editing `stack.ui`: the wireframe approval and every phase with code refuse a web project without it
      (`dev-flow/references/stack-decisions.md` §The component library).
 
@@ -212,11 +212,20 @@ Downstream skills (`prd-to-tasks`, `dev-flow` routing, `design-md-to-app`, `rn-b
 For `PRD.md`, after `PROJECT.md` is in place, ask:
 
 6. **What are the 3–5 user stories that define an MVP?** (in `As a … I want … so that …` form; if user gives more, ask which 3–5 are non-negotiable)
+6b. **Pianifichiamo solo la prima versione, o tutto il progetto?** — ask it when the user spoke of seeing the whole project from the start: its size,
+   its length, whether it stays manageable. Map the answer → `meta.json#scrum.plan_scope`: `first_version` (the default, also with no answer) or
+   `full`. **Full**: after the MVP's stories, the stories of every later version or stage, a few each, in the same form; the 3–5 rule holds for each
+   version, not for the project. The first is detailed as always; the later ones are a forecast, detailed again at their own planning
+   (`scrum/references/planning.md`).
 7. **What is explicitly out of scope?** (forces clarity)
 7b. **Quale prova ti farebbe aggiungere una funzione prima del lancio?** — the PRD's `## Scope rules` (three lines:
    the evidence that lets a feature in, what never enters before launch whatever the evidence, who decides). With no
    answer, propose one ("three test users hit the same wall, or a story cannot be completed without it") and mark it
    as your proposal. On the founder path it is not asked: the evidence and the exclusions come from Playbook §12, and `Who decides` is the founder.
+7c. **Il lavoro va a tappe?** — a trial first, and the rest only if the user then says yes (a prototype to see if the idea holds, a pilot with
+   one customer). Ask it when the user spoke of a test, a trial or a first step, or the idea has one part whose success decides the rest; otherwise do not.
+   Each stage is one line of the PRD's `## Stages`: after which story or version, the question that is answered there, who answers it. `scrum` turns
+   each into an issue that holds the sprints after it until that yes (`scrum/references/planning.md` §Stages). No stages: leave the section out.
 8. **What technical constraints exist?** (must use Postgres, must be GDPR-compliant, must integrate with X, etc. — `null` is a fine answer)
 8b. **Dove gestiamo il lavoro: GitHub, Linear o Jira?** — the project's tracker, where `scrum` will run the sprints.
    🔴 **Ask it, with `AskUserQuestion`, like every other closed choice** (`contracts.md` §Asking the user). Measured
@@ -232,7 +241,7 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    as `Assumed:`.
 8c. **Come lavoriamo su Git: Git flow o liberi?** — ask it with `AskUserQuestion`, right after the tracker. The
    options (Git flow comes in two, by who turns GitHub's protections on, so that it is never asked later), which one to recommend and why: `dev-flow/references/stack-decisions.md` §How the project uses Git. Record
-   it with `dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"` (git-flow:
+   it with `dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"` plus `--asked` and one `--option` for each option shown (git-flow:
    plus `--protections agent|user`); the scaffold
    is refused without it. On an autonomous run: `--model free --assumed "<why>"`, listed as `Assumed:`.
 
@@ -242,6 +251,11 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    people come back often: no password to lose. Write the answer in the PRD, in the story that signs in, with what happens when it fails.
    `module-add auth` wires it (`module-add/references/module-auth.md`). On an autonomous run: the code by email, as `Assumed:`.
 
+**Record every answer as it comes, and read them all back.** Each of these is on the list of `dev-flow/scripts/choices.py`: `record` it with the
+question and the options as shown, or `skip` it with the reason when the project does not need it. Before handing off, `choices.py list` must name
+nothing missing that belongs to this interview; what comes later (`velocity`, `services`, `ui`) may wait. The user's yes on the whole recap comes before the
+first code (`dev-flow/references/stack-decisions.md` §The list of choices).
+
 If the user pastes a long brief, parse it and ask only the unanswered questions. Don't make them re-state things they already wrote.
 
 #### Autonomous runs — nobody to interview
@@ -250,7 +264,7 @@ When no one can answer — a background or `claude -p` session, a batch rebuild 
 
 1. Answer each question **from the brief**: the pasted idea, the converted document under `.workflow/_source/`, a transcript. Prefer the source's own words; cite the section, page or timestamp that decided it.
 2. Where the brief is silent, take the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → **no default**: write `needs a human: component library` (the gate refuses the wireframe approval and the scaffold without the user's choice); Q8 → `"tanstack-form"`; Q9 → `null`; 8c → `free`; 8d → the code by email; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
-3. Record every derived or defaulted answer in **`PRD.md` §Open questions** as `Assumed: <answer> — because <source | contract default>`, and in the `history` entry as `inputs.assumptions`. That list *is* the interview, deferred: the user reviews it instead of answering live.
+3. Record every derived or defaulted answer in **`PRD.md` §Open questions** as `Assumed: <answer> — because <source | contract default>`, and in the `history` entry as `inputs.assumptions`. That list *is* the interview, deferred: the user reviews it instead of answering live. The same answers go in `choices.py record … --assumed`, then `confirm --assumed`.
 4. **No measurement without an explicit request.** If the brief does not ask to measure usage, leave `## Measurement` out and `stack.analytics` unset; do not record it as an open question.
 5. **Never derive the topology shape** when Q9 is `eve` (single app / monorepo / agent-only): write `needs a human: shape`, draft everything in the PRD that does not depend on it, and hand off.
 
@@ -345,6 +359,13 @@ without this product? Use a concrete scenario.>
 
 (3–5 stories. If the user listed more, mark the rest as "Post-MVP" in a separate section.)
 
+<With `scrum.plan_scope: full` (question 6b), one more section for each later version or stage, in order:>
+
+## User stories (<version 0.2.0, or the stage after the trial>) — forecast
+
+- **US-6.** As a <persona>, I want to <action>, so that <outcome>.
+  - Acceptance: <what is known today; detailed at the planning of its first sprint>
+
 ## Measurement
 
 <Only if the user chose to measure; otherwise leave the whole section out.>
@@ -411,6 +432,12 @@ right one.
 - **A new feature enters the MVP when**: <the evidence, e.g. "three test users hit the same wall", "a story cannot be completed without it">
 - **Not before launch, whatever the evidence**: <e.g. "a second payment provider", "an admin panel">
 - **Who decides**: <the user, or the named owner>
+
+## Stages
+
+<Only when the work goes by stages (question 7c); otherwise leave the section out.>
+
+- **After <US-2, or version 0.1.0>**: <the question, e.g. "Do people order a second time, enough to build the rest?"> — decides: <the user, or who>
 
 ## Technical constraints
 

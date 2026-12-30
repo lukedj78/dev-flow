@@ -91,7 +91,7 @@ def measure(issues: list[dict], sprint: dict, now: datetime, by_points: bool) ->
             "closed": sprint["closed"] and sprint["closed"].date().isoformat(),
             "state": "closed" if sprint["closed"] else "active", "committed": sum(map(weight, first.values())),
             "done": sum(weight(last[k]) for k in done), "carried": carried,
-            "unestimated": sum(1 for s in last.values() if s["points"] is None), "days": days}
+            "unestimated": sum(1 for s in last.values() if s["points"] is None), "days": days, **({"cancelled": True} if sprint.get("cancelled") else {})}
 
 
 def place(name: str, start: date | None, end: date | None, closed: bool, now: datetime) -> dict:
@@ -114,7 +114,7 @@ def usual(sprints: list[dict]) -> tuple[list[dict], list[dict]]:
     it can raise the average, never lower it. The first one has nothing to be compared with, and counts."""
     held, small = [], []
     for s in sprints:
-        if s["state"] != "closed" or not s["done"]:
+        if s["state"] != "closed" or not s["done"] or s.get("cancelled"):   # its goal was dropped: what it did says nothing of what fits
             continue
         last = held[-3:]
         (small if ran_out(s) and last and s["done"] < sum(x["done"] for x in last) / len(last) else held).append(s)
@@ -160,7 +160,8 @@ def github(board, weeks: int, now: datetime, blocked: str = "blocked") -> dict:
         if not end:
             continue
         sprints.append({"id": m["number"], "name": m["title"], "end": end, "start": start,
-                        "closed": moment(m["closed_at"]) if m["state"] == "closed" and m.get("closed_at") else None})
+                        "closed": moment(m["closed_at"]) if m["state"] == "closed" and m.get("closed_at") else None,
+                        **({"cancelled": True} if "<!-- dev-flow:cancelled -->" in (m.get("description") or "") else {})})
     started = sorted((s for s in sprints if s["start"] <= now.date()), key=lambda s: s["start"])[-SHOWN:]
     since = datetime.combine(started[0]["start"], datetime.min.time(), UTC) if started else now
     issues, items, told = {}, [], {}
