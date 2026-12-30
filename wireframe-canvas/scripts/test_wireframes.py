@@ -355,6 +355,10 @@ class Screenshots(Fixture):
         self.assertIn("approved canvas", body(mute, "US-2", None))
         self.assertIn("approved canvas", body(italian, PRD, ["it"], "--lang", "en"))
 
+    @staticmethod
+    def png(path: Path, width: int) -> None:
+        path.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + width.to_bytes(4, "big") + (900).to_bytes(4, "big"))
+
     def test_posted_needs_approval_and_every_png(self) -> None:
         self.assertEqual(run("posted", str(self.root))[0], 1)
         self.approve()
@@ -363,10 +367,19 @@ class Screenshots(Fixture):
         png.mkdir(parents=True)
         for i in ("A1", "A2"):
             for v in ("desktop", "phone"):
-                (png / f"{i}-{v}.png").write_bytes(b"\x89PNG")
+                self.png(png / f"{i}-{v}.png", 1440 if v == "desktop" else 780)   # a phone at twice the density
         self.assertEqual(run("pngs", str(self.root))[0], 0)
+        self.png(png / "A1-phone.png", 1440)
+        (png / "A2-phone.png").write_bytes(b"\xff\xd8\xff")
+        rc, out = run("pngs", str(self.root))
+        self.assertEqual(rc, 1)
+        self.assertIn("A1-phone.png is 1440 px wide, not 390", out)
+        self.assertIn("A2-phone.png is not a PNG", out)
+        run("approve", str(self.root), "--amend", "--screens", "A1", "--user-said", "ok")
         self.assertEqual(run("posted", str(self.root))[0], 0)
-        self.assertTrue(self.meta()["wireframes"]["screenshots_posted_at"])
+        w = self.meta()["wireframes"]
+        self.assertEqual(w["amendments"][0]["posted_at"], w["screenshots_posted_at"])
+        self.assertEqual(wf.waiting(w), [])
 
 
 class Amend(Fixture):
@@ -388,7 +401,8 @@ class Amend(Fixture):
         self.assertEqual((change["approval_quote"], change["screens"], change["removed"]), ("ok il nuovo viaggio", ["A3"], ["B1"]))
         run("approve", str(self.root), "--amend", "--screens", "A1", "--user-said", "va bene")
         self.assertEqual(len(self.meta()["wireframes"]["amendments"]), 2)
-        self.approve()   # the whole canvas again: a new approval
+        self.approve("--replace")   # the whole canvas again: a new approval
+        self.assertEqual(self.meta()["wireframes"]["artboards"], 8)
         self.assertNotIn("amendments", self.meta()["wireframes"])
 
     def test_what_amend_refuses(self) -> None:
@@ -402,6 +416,19 @@ class Amend(Fixture):
         self.assertEqual(self.approve("--screens", "A1")[0], 1)   # not a way to approve half a canvas
         self.assertEqual(run("approve", str(self.root), "--user-said", "sì")[0], 1)
         self.assertEqual(self.meta(), before)
+
+
+    def test_a_second_plain_approval_does_not_erase_the_first(self) -> None:
+        self.approve("--artboards", "72")
+        before = self.meta()
+        rc, out = run("approve", str(self.root), "--canvas-url", "https://claude.ai/artifact/x", "--user-said", "ok le due nuove")
+        self.assertEqual((rc, self.meta()), (1, before))
+        self.assertIn("--amend", out)
+        self.assertEqual(self.approve("--replace", "--amend", "--screens", "A1")[0], 1)
+        meta = self.meta()   # a project that opted out, and then drew the canvas
+        meta["wireframes"] = {"skipped": True, "reason": "x"}
+        self.meta_path.write_text(json.dumps(meta))
+        self.assertEqual(self.approve()[0], 0)
 
 
 class Update(Fixture):
@@ -492,6 +519,24 @@ class Update(Fixture):
         self.assertEqual(run("comments", str(self.root), "--repo", "o/n", "--ref", "main", "--out", "c", "--map", "map.json", "--update")[0], 1)
         self.assertEqual(run("comments", str(self.root), "--repo", "o/n", "--ref", self.NEW, "--out", "c", "--map", "map.json", "--apply")[0], 1)
         self.assertEqual(self.written, [])
+
+    def test_only_the_comments_with_a_changed_screen_are_rewritten(self) -> None:
+        self.approve()
+        self.say(12, 1, self.body(12, self.OLD))
+        self.say(14, 2, self.body(14, self.OLD))
+        self.assertEqual(self.update("--changed", "--apply")[0], 1)   # nothing changed yet
+        self.assertEqual(self.update("--screens", "Z9", "--apply")[0], 1)
+        run("approve", str(self.root), "--amend", "--screens", "A2", "--user-said", "ok")
+        done = self.update("--changed", "--apply")[1]
+        self.assertEqual((self.written, done["other_screens"]), ([1], ["14"]))
+        self.said[14] = []
+        self.assertEqual([c["issue"] for c in self.update("--changed")[1]["to_post"]], ["14"])   # never had one: said anyway
+        self.say(14, 3, self.body(14, self.OLD).replace("### A1 · Home", "### B7 · Old home"))
+        run("approve", str(self.root), "--amend", "--screens", "B7", "--user-said", "via la B7")
+        self.update("--changed", "--apply")   # a screen removed is only in the old comment
+        self.assertEqual(self.written, [1, 3])
+        rc, out = run("comments", str(self.root), "--repo", "o/n", "--ref", self.NEW, "--out", "c", "--map", "map.json", "--screens", "A1")
+        self.assertEqual([c["issue"] for c in json.loads(out)["comments"]], ["14"])   # Linear and Jira: the bodies to edit
 
     def test_a_failure_halfway_says_so_and_the_same_command_goes_on(self) -> None:
         self.say(12, 1, self.body(12, self.OLD))

@@ -129,9 +129,9 @@ python3 wireframe-canvas/scripts/wireframes.py skip <root> --reason "<why this p
 
 1. **Render a PNG of every artboard** at its native width (1440 / 390), by screenshotting the canvas in
    a browser, into `docs/wireframes/png/<ID>-desktop.png` and `<ID>-phone.png`.
-   `wireframes.py pngs <root>` lists what is missing; it must print none.
+   `wireframes.py pngs <root>` lists what is missing or has another width (2 or 3 times it is fine); it must print none.
 2. **Commit them by name** (`git add docs/wireframes/`, never `git add -A`) and push. Note the commit SHA:
-   the image links are pinned to it, so a later edit of a PNG does not rewrite an old comment.
+   the image links are pinned to it, so a comment shows a later PNG only once it is rewritten (below).
 3. **Write the comment bodies** — one per issue whose user story (the `Stories` column, matched through the
    task's epic heading, its `### US-N` heading or its own text in `tasks.md`) maps to a screen:
 
@@ -160,19 +160,24 @@ A new screen after approval is a new inventory row and a new artboard pair first
 
 1. Show it, and record the user's yes beside the first approval, which stays as it was:
    `wireframes.py approve <root> --amend --screens A2,B1 --user-said "<their words>"` (the IDs changed, added or
-   removed; `--canvas-url` only if it moved).
+   removed; `--canvas-url` only if it moved). A plain `approve` is refused by now, because it would erase the first
+   words; `--replace` is for when the user looked at the whole canvas and approved it again.
 2. Render, commit and push the changed PNGs, and note the new SHA.
 3. **On GitHub, rewrite the comments already posted**, do not add a second one:
 
    ```bash
    python3 wireframe-canvas/scripts/wireframes.py comments <root> --out .workflow/wireframe-comments \
-       --repo <owner>/<name> --ref <new sha> --update            # says what it would do; --apply does it
+       --repo <owner>/<name> --ref <new sha> --update --changed   # says what it would do; --apply does it
    ```
+
+   `--changed` rewrites only the comments with a screen of step 1; `--screens A2,B1` names them by hand, and without
+   either it is every comment (a new language). `other_screens` are the issues it had no reason to touch.
 
    It recognises its own comments, also those posted before they carried a hidden mark, when every line is as the
    script wrote it. `left_alone` are the ones a person changed: never overwrite them unasked. Show them; for those the
    user agrees to lose, `--adopt <comment>,<comment>`. `to_post` are the issues with no comment yet: post those bodies
-   as in Step 4. On **Linear** and **Jira** edit the comments with the tracker's connector.
+   as in Step 4. On **Linear** and **Jira** run it without `--update`: `--changed` writes only the bodies to
+   edit there with the tracker's connector.
 4. `wireframes.py posted <root>` again: `--amend` had cleared it.
 
 `screenshot-to-page` and `rn-add-screen` take the approved artboard PNG as their input, and verify the page
