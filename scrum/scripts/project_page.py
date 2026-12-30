@@ -56,7 +56,7 @@ WORDS = {
         "left_out": "Not in the average, because the work ran out before the time did: {n}.",
         "roadmap": "Roadmap", "r_say": "The sprints in order, the features in each and how many of their issues are done. Open one to see its issues.",
         "past": "Earlier sprints", "later": "Later", "later_say": "Planned, in no sprint yet", "running_now": "now", "bugs_f": "Fixes", "other": "Other work",
-        "nothing": "Nothing here yet.", "out": "out since {d}", "next": "next version", "planned_v": "planned",
+        "nothing": "Nothing here yet.", "out": "out since {d}", "next": "next version", "planned_v": "planned", "stage": "Stage",
         "now": "Now", "wait_you": "Waiting for you", "doing": "In progress", "stuck": "Blocked", "nobody": "Nothing.", "waits": "Waits for: {w}", "no_reason": "No reason written.",
         "s_done": "done", "s_todo": "to do", "s_in_progress": "in progress", "s_in_review": "in review", "s_in_testing": "in testing", "s_blocked": "blocked", "secret": "A security problem",
         "unjudged": "A bug nobody has judged yet",
@@ -107,7 +107,7 @@ WORDS = {
         "left_out": "Fuori dalla media, perché il lavoro è finito prima del tempo: {n}.",
         "roadmap": "Roadmap", "r_say": "Gli sprint in ordine, le funzionalità di ognuno e quante delle loro issue sono chiuse. Aprine una per vedere le issue.",
         "past": "Sprint precedenti", "later": "Più avanti", "later_say": "Previsto, ancora in nessuno sprint", "running_now": "adesso", "bugs_f": "Correzioni", "other": "Altro lavoro",
-        "nothing": "Ancora niente.", "out": "pubblicata il {d}", "next": "prossima versione", "planned_v": "prevista",
+        "nothing": "Ancora niente.", "out": "pubblicata il {d}", "next": "prossima versione", "planned_v": "prevista", "stage": "Tappa",
         "now": "Adesso", "wait_you": "Aspettano te", "doing": "In corso", "stuck": "Bloccate", "nobody": "Niente.", "waits": "Aspetta: {w}", "no_reason": "Il motivo non è scritto.",
         "s_done": "chiusa", "s_todo": "da fare", "s_in_progress": "in corso", "s_in_review": "in revisione", "s_in_testing": "in prova", "s_blocked": "bloccata", "secret": "Un problema di sicurezza",
         "unjudged": "Un bug ancora da valutare",
@@ -219,7 +219,7 @@ def step_of(i: dict, w: dict) -> str:
     return w["s_done"] if i["state"] == "done" else w["s_blocked"] if i["blocked"] else w[f"s_{i['step']}"]
 
 
-def roadmap(rows: list[dict], versions: list[dict], w: dict, lang: str) -> str:
+def roadmap(rows: list[dict], versions: list[dict], w: dict, lang: str, stops: list[dict] = ()) -> str:
     def sprint(s: dict) -> str:
         parts = []
         for name, held in s["features"].items():
@@ -240,6 +240,10 @@ def roadmap(rows: list[dict], versions: list[dict], w: dict, lang: str) -> str:
         text = f" · {v['text']}" if v["text"] else ""
         at = max((n for n, s in enumerate(rows) if s["name"] and state.number_in(s["name"]) in v["sprints"]), default=len(rows) - 1)
         marks[at] = marks.get(at, "") + f'<p class="mark"><b>{esc(v["name"])}</b><span>{esc(said + text)}</span></p>'
+    for stop in stops:   # the work waits there for the user's yes
+        at = next((n for n, s in enumerate(rows) if s["name"] and state.number_in(s["name"]) == stop["after"]), None)
+        if at is not None:
+            marks[at] = marks.get(at, "") + f'<p class="mark"><b>{w["stage"]}</b><span>{esc(stop["text"])}</span></p>'
     drawn = [sprint(s) + marks.get(n, "") for n, s in enumerate(rows)]
     old = max(0, sum(s["state"] == "closed" for s in rows) - 2)   # the last two closed ones stay in sight
     past = f'<details><summary>{w["past"]}</summary>{"".join(drawn[:old])}</details>' if old else ""
@@ -360,7 +364,7 @@ def render(project: str, provider: str, repo: str | None, data: dict, sprints_md
         top, reason = verdict(more["pace"], unit, w, lang)
         burn = f"<h2>{esc(finding)}</h2><p>{esc(say)}</p>" + burn
         following = next((v for v in more["versions"] if not v["published"]), None)
-        sections = {"roadmap": roadmap(more["rows"], more["versions"], w, lang), "now": now_section(more["items"], w),
+        sections = {"roadmap": roadmap(more["rows"], more["versions"], w, lang, more.get("stages") or []), "now": now_section(more["items"], w),
                     "quality": quality(more["items"], following, more["checks"], w), "times": times_section(more["times"], w, lang)}
         links = [(k, w[k]) for k in ("roadmap", "now", "quality", "times")]
     links += [("velocity", w["velocity"])] * bool(sprints) + [("reports", w["reports"])]
@@ -391,7 +395,7 @@ def render(project: str, provider: str, repo: str | None, data: dict, sprints_md
             "burn": {**{k: shown[k] for k in ("start", "end", "committed", "days")}, "length": length} if shown and shown["days"] else None,
             "velocity": [{**{k: s[k] for k in ("name", "committed", "done", "carried")}, "short": short(s["name"], i + 1)} for i, s in enumerate(sprints)]}
     fill = {"lang": lang, "title": esc(w["title"].format(p=project)), "search": esc(w["search"]), "project": esc(project),
-            "sample": f'<p class="sample">{w["sample"]}</p>' if sample else "", "finding": esc(top), "say": esc(reason), "nav": nav, **sections,
+            "sample": f'<p class="sample">{w["sample"]}</p>' if sample else "", "finding": esc(top), "say": esc(reason) + "".join(f'</p><p class="say"><b>{esc(a)}</b>' for a in (more or {}).get("alerts") or []), "nav": nav, **sections,
             "burndown": burn, "figures": figures, "velocity": velocity, "reports": told,
             "footer": "".join(f"<p>{esc(x)}</p>" for x in notes),
             "data": json.dumps(page, ensure_ascii=False).replace("<", "\\u003c")}
@@ -438,7 +442,7 @@ def gather(root: Path, meta: dict, data: dict, sprints_md: str, now: datetime, r
     versions = state.versions(sprints_md, data["published"] if "published" in data else state.published(root, repo, call))
     following = next((v for v in versions if not v["published"]), None)
     times = state.times(items, data["sprints"], now)
-    return {"items": items, "rows": rows, "versions": versions, "times": times,
+    return {"items": items, "rows": rows, "versions": versions, "times": times, "stages": state.stages(sprints_md), "alerts": state.forecast_alerts(sprints_md),
             "pace": state.pace(items, data["calendar"], data["sprints"], data["unit"], now.date(), times["forecast"]),
             "checks": (data.get("checks") or state.checks(root, following, rows, repo, call)) if following else None}
 
