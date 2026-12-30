@@ -126,10 +126,10 @@ In this order, each for a reason:
      installing anything. ⚠️ **And it is small.** Measured the day it was added: **twelve registries
      on the index**, no API, no sitemap, no licence stated, one maintainer, "not affiliated with
      shadcn". **Zero of the twelve are registries we use** — pdfcn, audiocn, gauge-ui, Logoforge,
-     `@coss`, agentcn, emailcn and evex are all absent. So it is a *second* lookup, never the first:
+     `@coss`, agentcn and emailcn are all absent. So it is a *second* lookup, never the first:
      **our own `resources.md` first**, then shadcn's own 471 items (`shadcn search @shadcn --query`),
      then the registry's own site, and only then a catalogue. Reading it as the inventory of what
-     exists would have told us none of the eight registries we actually install from exist.
+     exists would have told us none of the seven registries we actually install from exist.
 2. **Reddit**, because it is where people say what did not work. The post tells the success story,
    the comments tell the rest: open the thread, never stop at the title.
 3. **X**, because it is where builders show last week's work. On these topics an eighteen-month-old

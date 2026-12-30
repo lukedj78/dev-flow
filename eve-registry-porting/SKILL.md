@@ -2,10 +2,10 @@
 name: eve-registry-porting
 description: >-
   Port a tool, connection or skill from a public eve/Flue agent registry — atomeve.dev,
-  evex.sh, agentcn, eveagents.dev, the "shadcn for agents" registries — into a multi-tenant
+  agentcn, eveagents.dev, the "shadcn for agents" registries — into a multi-tenant
   eve app WITHOUT adopting the registry's standalone-agent runtime model. Its core is the
   conformance checklist that makes third-party eve code tenant-safe. Use when the user wants
-  to "install / use / borrow an agent from atomeve (or evex / agentcn / eveagents)", "add a
+  to "install / use / borrow an agent from atomeve (or agentcn / eveagents)", "add a
   Stripe/PostHog/Sentry/GitHub tool or connection from a registry", "reuse a skill from a
   shadcn-for-agents registry", or asks whether a registry agent is usable and how to adapt it.
   Not for: scaffolding a fresh tool/connection/skill slot (use `eve-agent`), building the
@@ -28,7 +28,7 @@ agent-as-a-runtime**, and rewrite each one to be tenant-safe.
 
 Porting is **third choice**, not first. Before vendoring third-party source, prefer a maintained option higher up the list:
 
-1. **eve's official integrations** — discover + install from the CLI: **`eve registry search <cap>`** → **`eve add <kind>/<name>`** (catalog at <https://eve.dev/integrations> — 50+ MCP/OpenAPI connections, 11+ channels, official extensions). If the service is there, install and stop — don't port. (`eve-agent` → §Install from the registry FIRST / Connection / Channel.)
+1. **eve's official integrations** — discover + install from the CLI: **`eve registry search <cap>`** → **`eve add <kind>/<name>`** (catalog at <https://eve.dev/integrations> — over 140 entries on 2026-12-30: channels, connections, extensions, memory, instrumentation). If the service is there, install and stop — don't port. (`eve-agent` → §Install from the registry FIRST / Connection / Channel.)
 2. **Install a third-party registry as a source** — the community registries below are **shadcn-registry format**, so you can register one as an eve source (**`eve registry add @name=https://…/r/{name}.json`**, stored in `package.json#registries`) and pull with **`eve add @name/<slug>`**. That's an *install* (files written, dep tracked) — prefer it over porting whenever you **don't** need to own/modify the source. **The mechanism is verified** against `eve@0.45.0`'s own docs: *"eve stores the mapping in
 `package.json#registries`. The `{name}` placeholder becomes the integration name, so `@acme/analytics`
 resolves to `https://registry.acme.com/r/analytics.json`."* Narrow a query to one source with
@@ -58,29 +58,29 @@ Go down a rung only when the one above has nothing. Porting trades "no dependenc
 
 ## The registries
 
-| Registry | URL | Install | Registry endpoint (checked 2026-08-26, all four re-checked 2026-11-05) |
+| Registry | URL | Install | Registry endpoint (checked 2026-11-05; agentcn again 2026-12-30) |
 |---|---|---|---|
 | Atom Eve | https://www.atomeve.dev | `npx atom-eve create my-agent --agent <slug>` · `npx atom-eve add <slug>` | **no `/r/registry.json`** — own CLI only |
-| ~~**evex**~~ | ~~https://www.evex.sh~~ | — | ⛔ **GONE, re-checked 2026-11-05.** Both apexes return Vercel's `DEPLOYMENT_NOT_FOUND`, not a 404 page — the deployment itself no longer exists, and no GitHub repository or npm package carries it on. It served `/r/registry.json` with 13 items on 2026-08-26 and 23 on 2026-10-03, which is the detail worth keeping: **it was still growing three weeks before it vanished**, so an active registry is not evidence of a durable one |
-| agentcn | https://agentcn.vercel.app | `npx shadcn add <url>` | `/r/registry.json`, 76 items — but **no `$schema` declared**, and item names are namespaced (`eve/claw` → `/r/eve/claw.json`, *not* `/r/claw.json`) |
-| eveagents | https://www.eveagents.dev | `npx @bergside/eveagents install <slug>` | not reachable at check time (HTTP 429) — own CLI anyway |
+| agentcn | https://www.agentcn.run (`agentcn.vercel.app` redirects its pages there) | `npx shadcn add <url>` | `/r/registry.json`, 19 of its recipes for eve. An item now declares `$schema`, and item names are namespaced (`eve/claw` → `/r/eve/claw.json`, *not* `/r/claw.json`) |
+| eveagents | https://www.eveagents.dev | `npx @bergside/eveagents install <slug>` | HTTP 429 on 2026-11-05; its pages could be read on 2026-12-30 — own CLI anyway |
 
-⚠️ **This paragraph used to end at evex, and evex is gone.** It said *"only evex declares the shadcn registry
-schema, which makes it the one that slots cleanly in"* — true on 2026-08-26, and by 2026-11-05 there was nothing
-at the URL. Re-checked the same day, the other three answer exactly as they did 71 days ago: **agentcn still
-serves 76 items**, Atom Eve still has no `/r/registry.json`, and eveagents still returns **429** — the same
-rate-limit, which at this distance reads as a door that stays shut rather than a bad moment. So the shape of this
-table held and its recommendation did not. agentcn serves registry-shaped JSON without
-declaring the schema *and* nests item names, so the `{name}` placeholder does not expand the way the
-table above would suggest — install it by URL. The other two ship their own installers, which is a
-decision they made, not an oversight to route around.
+None of the three slots cleanly into `eve registry add`. agentcn nests its item names, so the `{name}`
+placeholder does not expand the way the table above would suggest: install it by URL. The other two ship their own
+installers, which is a decision they made, not an oversight to route around.
+
+A community registry can disappear between two looks (one did, in November 2026, while it was still growing). That is
+why a project installs from `registry-intake`'s hashed snapshot and never from the live URL.
 
 All community projects, not official Vercel. Framework source of truth:
 https://github.com/vercel/eve.
 
 ## When this skill applies
 
-- The user names a registry (atomeve / evex / agentcn / eveagents) or "shadcn
+Not the place to look around: what a project could use is the **integrations tour**
+(`eve-agent/references/integrations-tour.md`), done before the agent is created. This skill starts when something
+has been picked and has to be rewritten.
+
+- The user names a registry (atomeve / agentcn / eveagents) or "shadcn
   for agents" and wants to use something from it.
 - The user wants a capability (Stripe metrics, PostHog, Sentry triage, GitHub
   PRs, website QA) and a registry has an eve implementation to borrow.
@@ -121,7 +121,8 @@ cannot judge — tenant derivation from the session, per-tenant secrets, the tes
 
 ⚠️ **Verified 2026-09-15: agentcn's eve tools do not load on eve.** All 30 declare
 `needsApproval: always()/never()`; eve's key is `approval`, and its loader throws on unknown keys
-(eve 0.34, 0.51, 0.55). Porting one means renaming the key **and** re-deciding the gate: the five with
+(eve 0.34, 0.51, 0.55). Read again 2026-12-30: `google-sheets` still
+declares it. Porting one means renaming the key **and** re-deciding the gate: the five with
 `always()` (`post_message`, `update_range`, `write_file`, `run_shell`, `generate_image`) are exactly
 the ones that must ask, and `claw/run_shell` runs `node:child_process` on the host, not in eve's sandbox.
 
