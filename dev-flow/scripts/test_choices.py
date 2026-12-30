@@ -118,10 +118,61 @@ class Choices(unittest.TestCase):
 
     def test_a_web_project_has_its_forms_and_its_library(self) -> None:
         self.change(lambda m: m["stack"].update(framework="next", agent=None))
-        left = "\n".join(choices.problems(self.meta()))
+        left = "\n".join(choices.problems(self.meta(), self.root))
         self.assertIn("forms: ", left)
         self.assertIn("ui: ", left)
         self.assertNotIn("shape: ", left)
+
+    def web(self, **stack) -> None:
+        """A web project on ui-sdk with no agent yet, everything answered."""
+        ui = {"ui": "ui-sdk", "registry": None, "offered": ["shadcn", "ui-sdk"], "user_said": "la seconda"}
+        self.change(lambda m: (m["stack"].update({"framework": "next", "agent": None, "ui": "ui-sdk", "forms": "tanstack-form", **stack}),
+                               m["stack_config"].update(ui_decision=ui)))
+        for c, answer, *keys in (("app", "web", "web", "mobile"), ("agent", "none", "eve", "none"), ("residency", "eu"), ("tracker", "github", "github", "linear"),
+                                 ("agent-authority", "none", "ours", "none"), ("forms", "tanstack-form", "tanstack-form", "react-hook-form"), ("services", "neon")):
+            self.assertEqual(self.record(c, answer, *keys), 0, c)
+        for c in ("access", "cms", "measurement", "scope-rule", "plan-scope", "stages", "velocity"):
+            self.run_("skip", "--choice", c, "--why", "non serve qui")
+
+    def left(self) -> str:
+        return "\n".join(choices.problems(self.meta(), self.root))
+
+    def test_what_an_agent_may_do_is_asked_with_ui_sdk(self) -> None:
+        """2026-12-30: the PRD said that no agent operates the interface. The agent had written it, and nobody was asked."""
+        self.web()
+        self.assertEqual(self.left(), "")
+        self.change(lambda m: m["stack_config"]["choices"].pop("agent-authority"))
+        self.assertIn("agent-authority: ", self.left())
+        self.assertEqual(self.record("agent-authority", "ours", "ours", "visitors", "none"), 0)
+        self.assertIn("has no action in it", self.left())
+        prd = self.root / ".workflow/PRD.md"
+        prd.write_text("## Agent authority\n\n| Action | An agent may | Sentence |\n|---|---|---|\n\n## Next\n\n| a | b |\n| c | d |\n| e | f |\n")
+        self.assertIn("has no action in it", self.left())
+        prd.write_text("## Agent authority\n\n| Action | An agent may | Sentence |\n|---|---|---|\n| delete | never | — |\n")
+        self.assertEqual(self.left(), "")
+        self.change(lambda m: (m["stack"].update(ui="shadcn"), m["stack_config"]["ui_decision"].update(ui="shadcn")))
+        self.change(lambda m: m["stack_config"]["choices"].pop("agent-authority"))
+        self.assertEqual(self.left(), "")                                  # no other library has the bridge
+
+    def test_an_agent_chosen_later_opens_the_questions_it_changes(self) -> None:
+        self.web()
+        self.run_("confirm", "--user-said", "ok")
+        self.change(lambda m: m["stack"].update(agent="eve"))
+        self.record("agent", "eve", "eve", "none")
+        for text in ("shape: ", "agent-authority: whose agent may use the interface, and what it may do — ask again: agent was none, now it is eve",
+                     "services: login, database, payments and hosting — ask again"):
+            self.assertIn(text, self.left())
+        self.assertNotIn("access: ", self.left())
+        self.assertEqual(self.record("services", "neon e AI Gateway"), 0)
+        self.assertNotIn("services: ", self.left())
+        self.change(lambda m: m["stack_config"].update(service_picks={"database": {"name": "neon"}}))
+        self.assertIn("eve needs an AI provider", self.left())
+        self.change(lambda m: m["stack_config"]["service_picks"].update(ai={"name": "gateway"}))
+        self.assertNotIn("services: ", self.left())
+        self.change(lambda m: m.update(phase="module_added"))              # with code it is said, and stops nothing
+        out = self.call("show_state.py", self.root).stdout
+        self.assertIn("Nothing is blocked", out)
+        self.assertIn("agent-authority: ", out)
 
     def test_an_older_project_is_not_stopped(self) -> None:
         self.change(lambda m: m["stack_config"].pop("choices"))

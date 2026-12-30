@@ -865,7 +865,7 @@ def main() -> int:
     if phase_norm != "empty":
         import choices
 
-        if (note := choices.note(meta, phase_norm not in PRE_CODE_PHASES or bool(behind))):
+        if (note := choices.note(meta, root, phase_norm not in PRE_CODE_PHASES or bool(behind))):
             print(note)
             print()
     if (note := tracker_line(meta, root)):

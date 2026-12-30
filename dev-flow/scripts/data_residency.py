@@ -418,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--user-said", action="append", default=[], metavar="KEY=WORDS", help="once per question, the user's own words")
     s.add_argument("--assumed", default="", help="autonomous run: why nobody was asked")
     s = sub.add_parser("pick"); s.add_argument("root", type=Path)
-    s.add_argument("--service", required=True, help="hosting, database, ai, email, payments…")
+    s.add_argument("--service", required=True, help="hosting, database, ai (the model's provider), email, payments…")
     s.add_argument("--name", required=True, help="the provider chosen, as in one --option")
     s.add_argument("--region", default="")
     s.add_argument("--asked", default="", metavar="QUESTION")

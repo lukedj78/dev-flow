@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — what an agent may do is asked, and a later choice opens the questions it changes
+
+- **With `ui-sdk`, nothing noticed that the Agent authority questions were never asked.** A PRD said "no agent operates the interface", written by the
+  agent, unmarked. Now `agent-authority` is on the list of choices: it needs the user's answer, and rows in the PRD when an agent may act.
+- **An agent chosen later opens again what was answered without it**: the services (the AI provider) and Agent authority. A change in what is being
+  built opens the services, the agent's shape, the sign-in and the CMS. Before the first code it is part of the same gate; after, `show_state.py` says it
+  and nothing is blocked. Answers recorded before this version stay valid.
+
 ### Fixed — two screens redrawn no longer cost the approval of all the others
 
 - **`wireframes.py approve` on a canvas already approved is refused.** It replaced the first approval's words and date and lowered the count of the artboards. `--amend --screens` records what changed; `--replace` is for a whole
