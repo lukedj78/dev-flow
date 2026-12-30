@@ -52,6 +52,13 @@ What a bump means here:
 - **A spike before an unknown** that could double an estimate: 3 points at most, one question, a written answer (`scrum-model.md` §Estimates).
 - Tried on a made-up GitHub only; no real project has begun a sprint with it yet.
 
+### Added — a project with eve looks at what exists before it builds
+
+- **The integrations tour** (`eve-agent/references/integrations-tour.md`): as soon as a project opts into eve, and always before the agent is created, `eve-agent` looks at the ready-made channels, connections, extensions
+  and memory and gives the user a short list, with what each item would do in that project. Only what the user picks is installed.
+- **It is skipped only with a reason.** `dev-flow/scripts/eve_integrations.py` records the choice or the skip; `set-phase` refuses `scaffolded` without one. A project already past it is told, not stopped.
+- `eve-registry-porting` no longer names evex, which closed in November. `dev-flow/references/resources.md` keeps the note.
+
 ### Changed — sprints are forecast from the time issues really take
 
 - **Points are difficulty and uncertainty, not hours.** `prd-to-tasks` writes `Estimated: 3 — <why>`; the hours in an older `tasks.md` still become points.
