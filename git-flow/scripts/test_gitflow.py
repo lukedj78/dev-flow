@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -263,6 +264,107 @@ class Hooks(Repo):
     def why(self, command: str) -> list[str]:
         return gf.hook_reasons({"tool_name": "Bash", "cwd": str(self.r), "tool_input": {"command": command}}, CFG)
 
+    MERGES = (
+        'gh api -X PUT repos/o/other/../r/pulls/5/merge -f sha=a -f merge_method=merge', 'gh pr --body x merge 5',
+        'gh --body x pr merge 5', 'gh --method PUT api repos/o/r/pulls/5/merge', 'gh api graphql -f query="mutation { $M }"',
+        'gh api graphql -f query="$OP { x }"', 'gh api graphql --input - <<E\n{"query": "$Q"}\nE', "watch 'gh pr merge 5'",
+        "trap 'gh pr merge 5' EXIT", "alias m='gh pr merge'; m 5", "echo 'gh pr merge 5' > go.sh", 'a=(gh pr merge 5); "${a[@]}"',
+        'case x in x) gh pr merge 5;; esac', 'm() { gh pr $1 5; }; m merge',
+        'curl -X PUT https://api.github.com/repos/o/r/pulls/$N/merge', 'curl -d@m.json https://api.github.com/graphql',
+        'curl -X PUT "https://api.github.com/repos/o/r/pulls/5/merge#/repos/o/other/"', 'coproc gh pr merge 5',
+        'gh api -X PUT "repos/o/r/pulls/$(echo 5)/merge"', 'gh api -X "$(echo PUT)" repos/o/r/pulls/5/merge', 'GH=gh\n${GH} pr merge 5',
+        'gh pr merge 5 --repo github.com/o/r', 'gh pr merge 5 --repo https://github.com/o/r --match-head-commit a',
+        "gh api -X PUT repos/o/r/pulls/5/merge -f sha=a -f commit_message='was -X DELETE'",
+        'curl -XPUT https://api.github.com/repos/o/r/pulls/5/merge',
+        "gh api -f query='mutation{mergePullRequest(input:{}){clientMutationId}}' graphql", 'gh api graphql -F query=@m.graphql',
+        'gh api graphql --input m.json', 'cat m.graphql | gh api graphql -F query=@-', 'gh api graphql -f query="$(cat m.graphql)"',
+        'gh api graphql --input - <<\'EOF\'\n{"query": "mutation { mergePullRequest }"}\nEOF', 'gh api graphql --input missing.json',
+        "cat > read.graphql <<'E'\nmutation { mergePullRequest }\nE\ngh api graphql -F query=@read.graphql",
+        'Q=\'mutation { mergePullRequest }\'; gh api graphql -f query="$Q"',
+        "gh api /graphql -f query='mutation { enablePullRequestAutoMerge }'", 'gh pr -R o/r merge 5', 'gh pr merge 5 -Ro/r',
+        'gh pr merge 5 --repo=o/r', 'gh pr merge https://github.com/o/r/pull/5 --repo o/other --match-head-commit a',
+        'gh pr merge 5 --repo o/other -R o/r --match-head-commit a', "gh pr merge 5 -b '--disable-auto'",
+        'gh pr merge 5 --disable-auto=false', "gh pr merge 5 -b 'see --repo o/other' --match-head-commit a",
+        "gh pr merge 5 -b 'github.com/o/other/pull/1' --match-head-commit a", 'gh api -XPUT repos/o/r/pulls/5/merge',
+        'gh api --method=PUT repos/o/r/pulls/5/merge', 'gh api -iXPUT /repos/o/r/pulls/5/merge',
+        'gh api repos/o/r/pulls/5/merge --method put', 'gh api -X PUT https://api.github.com/repos/o/r/pulls/5/merge',
+        'gh api -X PUT repos/o/r/pulls/5/mer%67e', "gh api -X PUT 'repos/{owner}/{repo}/pulls/5/merge'",
+        "gh api -X PUT repos/o/r/pulls/5/merge -H 'X: repos/o/other/x' -f sha=a -f merge_method=merge",
+        "gh api -H 'X: repos/o/other/x' -X PUT repos/o/r/pulls/5/merge -f sha=a -f merge_method=merge",
+        'M=PUT; gh api -X $M repos/o/r/pulls/5/merge', 'gh api -X "$M" repos/o/r/pulls/5/merge',
+        'U=repos/o/r/pulls/5/merge; gh api -X PUT $U', 'gh api -X PUT "$URL"', 'gh api -X PUT repos/o/r/pulls/$N/merge',
+        'curl -sXPUT https://api.github.com/repos/o/r/pulls/5/merge',
+        'curl --request PUT --url=https://api.github.com/repos/o/r/pulls/5/merge',
+        'curl -T b.json https://api.github.com/repos/o/r/pulls/5/merge',
+        'curl --request=PUT https://api.github.com/repos/o/r/pulls/5/merge',
+        'wget --method=PUT https://api.github.com/repos/o/r/pulls/5/merge', 'http PUT https://api.github.com/repos/o/r/pulls/5/merge',
+        'curl https://api.github.com/graphql -d \'{"query":"mutation { mergePullRequest }"}\'',
+        'curl https://api.github.com/graphql -d @m.json', 'true && gh pr merge 5', 'true;gh pr merge 5', 'true\ngh pr merge 5',
+        '(gh pr merge 5)', '{ gh pr merge 5; }', 'if true; then gh pr merge 5; fi', 'for n in 5 6; do gh pr merge $n; done',
+        'gh pr merge 5 &', 'x="$(gh pr merge 5)"', 'echo "`gh pr merge 5`"', 'x=${Y:-$(gh pr merge 5)}', 'gh pr \\\n  merge 5',
+        'g\\h pr merge 5', '\'gh\' "pr" merge 5', '/usr/bin/gh pr merge 5', '> /tmp/x gh pr merge 5', '2>/dev/null gh pr merge 5',
+        'timeout 60 gh pr merge 5', 'nohup gh pr merge 5', 'sudo -u me gh pr merge 5', 'env -i A=1 gh pr merge 5', 'time gh pr merge 5',
+        'echo 5 | xargs gh pr merge', 'echo pr merge 5 | xargs gh', "xargs -I{} sh -c 'gh pr merge {}' < l", "bash -c 'gh pr merge 5'",
+        'bash -lc "gh pr merge 5"', "bash <<< 'gh pr merge 5'", "bash <<'E'\ngh pr merge 5\nE", "echo 'gh pr merge 5' | bash",
+        'cat <<E | sh\ngh pr merge 5\nE', 'eval gh pr merge 5', 'eval "gh pr" merge 5', 'G=gh; $G pr merge 5', "C='gh pr merge'; $C 5",
+        '$G pr merge 5', 'm() { gh pr merge 5; }; m', "cat > go.sh <<'E'\ngh pr merge 5\nE", "gh alias set m 'pr merge'",
+        "gh $'pr' merge 5", '{gh,pr,merge,5}', 'diff <(gh pr merge 5) x', 'M=GET; M=PUT; gh api -X $M repos/o/r/pulls/5/merge',
+        'python3 -c "import requests; requests.put(\'https://api.github.com/repos/o/r/pulls/5/merge\')"',
+        "python3 - <<'E'\nimport subprocess\nsubprocess.run(['gh','pr','merge','5'])\nE",
+        'git commit -m "$(cat <<\'E\'\ndon\'t\nE\n)" && gh pr merge 5', "echo it is # don't\ngh pr merge 5",
+        'python3 .github/git-flow/gitflow.py protect --repo o/r --appl', 'GH_REPO=o/other gh pr merge 5',
+        'gh api -X PUT repositories/12/pulls/5/merge', 'gh api -X POST repos/o/r/merges -f base=develop',
+        "gh api graphql -f query='mutation { mergeBranch }'", 'echo x > .github/git-flow/config.json',
+    )
+    NOT_MERGES = (
+        'curl -X PUT "$UPLOAD_URL" -T a.zip', 'curl -X PUT -d "$BODY" https://example.com/x',
+        'gh api graphql -f query="mutation { addComment(input: {body: \\"$B\\"}) { clientMutationId } }"',
+        'gh api graphql -f query="query { repository(owner: \\"$O\\") { id } }"', "echo 'see gh pr merge 5' > notes.md", 'command -v gh',
+        'gh pr --repo o/other view 5', 'gh pr checks 5 --watch', 'gh pr create --base develop --body "$(cat body.md)"',
+        'gh pr comment 5 --body "$X"', 'gh pr merge 5 --disable-auto', 'gh pr merge --help', 'gh api repos/o/r/pulls/5/merge',
+        'gh api -X GET repos/o/r/pulls/5/merge', 'gh api -X DELETE repos/o/r/pulls/5/ccr/auto_merge',
+        'curl -s https://api.github.com/repos/o/r/pulls/5/merge', 'curl -s -X GET https://api.github.com/repos/o/r/pulls/5/merge',
+        'gh pr merge 5 --repo o/other --match-head-commit a', 'gh pr merge 5 --repo github.com/o/other --match-head-commit a',
+        'gh pr -R o/other merge 5 --match-head-commit a', 'gh api -X PUT repos/o/other/pulls/5/merge -f merge_method=merge -f sha=a',
+        'curl -X PUT https://api.github.com/repos/o/other/pulls/5/merge', 'gh pr view 5',
+        "gh pr create --title 'merge' --body 'then gh pr merge 5'", 'gh pr comment 5 --body "never gh pr merge; ask"',
+        "gh pr comment 5 --body-file - <<'E'\ngh pr merge 5\nmergePullRequest\nE", 'gh pr list --search merge',
+        "grep -rn 'gh pr merge' docs", 'rg mergePullRequest', 'echo gh pr merge 5',
+        'git commit -m "$(cat <<\'E\'\ndon\'t use\ngh pr merge 5\nE\n)"', "gh api graphql -f query='query { viewer { login } }'",
+        'gh api graphql -F query=@read.graphql', 'gh api graphql -f query="$(cat read.graphql)"',
+        "gh api graphql -F owner=o -f query='query($owner: String!) { repository(owner: $owner) { id } }'",
+        'cat read.graphql | gh api graphql -F query=@-',
+        'gh api graphql -f query=\'mutation { addComment(input: {body: "x"}) { clientMutationId } }\'',
+        "gh api repos/o/r/issues/5/comments -f body='PUT repos/o/r/pulls/5/merge'",
+        'gh api -X POST "repos/$R/issues/$N/comments" -f body=x', 'gh api -X PUT "repos/o/r/contents/$P" -f message=x',
+        'gh api -X PATCH repos/o/r/pulls/5 -f base=develop', "gh api repos/o/r/pulls/5/commits --paginate -q '.[].sha'",
+        "python3 .github/git-flow/gitflow.py merge --repo o/r --pr 5 --yes 'sì: gh pr merge 5' | tail -1",
+        'python3 .github/git-flow/gitflow.py ready --repo o/r --pr 5 2>&1', 'python3 .github/git-flow/gitflow.py verify --repo o/r',
+        "cat > notes.md <<'E'\ngh pr merge 5\nE", 'python3 -c "print(\'/pulls/5/merge\')"', 'for n in 1 2; do gh pr view $n; done',
+        'gh run watch 5 && gh pr checks 5', 'npm test 2>&1 | tail -5', 'git push -u origin feature/x', 'git merge origin/develop',
+        'git switch -c feature/merge-pr', "gh alias set co 'pr checkout'", 'curl -XPOST https://example.com/x -d @m.json',
+        'curl -s https://example.com/graphql -d \'{"query":"{a}"}\'', 'ls; # gh pr merge 5', 'gh pr edit 5 --add-label merge',
+        'gh search prs merge', 'gh api -X PUT repos/o/r/pulls/5/update-branch', 'gh $CMD', 'xargs -n1 gh pr view < l',
+    )
+
+    def test_a_merge_is_recognised_however_it_is_written_and_ordinary_work_passes(self) -> None:
+        (self.r / "read.graphql").write_text("query { viewer { login } }")
+        (self.r / "m.graphql").write_text("mutation { mergePullRequest(input: {}) { clientMutationId } }")
+        (self.r / "m.json").write_text('{"query": "mutation { \\u006dergePullRequest }"}')
+        (self.r / "body.md").write_text("then gh pr merge 5")
+        self.g("switch", "-q", "-c", "feature/x")
+        for c in self.MERGES:
+            with self.subTest(c):
+                self.assertTrue(self.why(c))
+        for c in self.NOT_MERGES:
+            with self.subTest(c):
+                self.assertEqual(self.why(c), [])
+
+    def test_a_long_command_is_read_in_time(self) -> None:   # the hook has ten seconds
+        text, start = "a line about gh pr merge, isn't it\n" * 20000, time.monotonic()
+        self.assertEqual(self.why(f"cat > notes.md <<'E'\n{text}E\n"), [])
+        self.assertLess(time.monotonic() - start, 5)
+
     def test_a_merge_in_another_repository_only_names_its_commit(self) -> None:
         for c in ("gh pr merge 3 --repo o/other --merge", "gh pr merge https://github.com/o/other/pull/3 --merge"):
             self.assertIn("commit you checked", " ".join(self.why(c)))
@@ -278,6 +380,8 @@ class Hooks(Repo):
             for repo, refused in (("r", True), ("other", False)):
                 got = gf.hook_reasons({"tool_name": tool, "cwd": str(self.r), "tool_input": {"owner": "o", "repo": repo}}, CFG)
                 self.assertEqual(bool(got), refused, (tool, repo))
+        self.assertTrue(gf.hook_reasons({"tool_name": settings[0], "cwd": str(self.r), "tool_input": {}}, CFG))   # no name: this one
+        self.assertEqual(gf.hook_reasons({"tool_name": "mcp__x__get_pull_request_merge_status", "tool_input": {}}, CFG), [])
         for tool in ("Bash", "Edit"):
             self.assertRegex(tool, gf.MATCHER)
         self.assertNotRegex("mcp__github__get_pull_request", gf.MATCHER)
@@ -849,7 +953,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (8, "5c6570da906f75e8"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (9, "9bd5619af2b6a09e"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
@@ -949,7 +1053,7 @@ class Setup(Repo):
         data = json.loads(path.read_text())
         [ours] = data["hooks"]["PreToolUse"]
         self.assertEqual(ours["matcher"], gf.MATCHER)
-        for before, after in ((gf.MATCHER_7, gf.MATCHER), ("Bash", "Bash")):
+        for before, after in (*((m, gf.MATCHER) for m in gf.MATCHERS_BEFORE), ("Bash", "Bash")):
             ours["matcher"] = before
             path.write_text(json.dumps(data))
             self.run_setup()

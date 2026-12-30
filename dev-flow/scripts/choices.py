@@ -46,6 +46,7 @@ CHOICES = {
     "residency": ("where the data lives", ("eu", "eu-sovereign", "none"), False),
     "tracker": ("where the work is managed", ("github", "linear", "jira"), False),
     "access": ("how people sign in", ("password", "email-code", "passkey", "social"), True),
+    "minimum-age": ("the minimum age to sign up", (), True),   # a number, `none`, or `open` until somebody who knows the law answers
     "services": ("login, database, payments and hosting", (), True),
     "cms": ("content edited by people who do not program", ("sanity", "none"), True),
     "measurement": ("measuring how the product is used", ("yes", "no"), True),
@@ -81,9 +82,10 @@ def strict(meta: dict) -> bool:
 def applies(meta: dict) -> list:
     stack = part(meta, "stack")
     web = stack.get("framework") in ("next", "monorepo")
+    accounts = part(records(meta), "access").get("answer") or stack.get("auth") not in (None, "", "none")
     bridge = web and ui_library_gate.web_ui(stack) == "ui-sdk"   # the only library whose interface an agent can operate
     return [c for c in CHOICES if not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)
-            and not (c == "agent-authority" and not bridge)]
+            and not (c == "agent-authority" and not bridge) and not (c == "minimum-age" and not accounts)]
 
 
 def given(meta: dict, choice: str) -> dict:
@@ -230,6 +232,8 @@ def recap(meta: dict, root: Path) -> str:
             continue
         what = {"git": "how the project uses Git", "ui": "the component library"}.get(c) or (CHOICES[c][0] if c in CHOICES else c)
         lines.append(f"### {what[0].upper()}{what[1:]}: {r.get('answer') or 'not needed'}")
+        if c == "minimum-age" and r.get("answer") == "open":
+            lines.append("- ⚠ Still to settle, before anybody can sign up: the age the law asks for changes from country to country")
         shown = part(r, "asked")
         if r.get("skipped"):
             lines.append(f"- ⚠ Not asked, because: {r['skipped']}")
@@ -367,6 +371,8 @@ def record(a: argparse.Namespace) -> str:
     answers = [x.strip() for x in a.answer.split(",") if x.strip()] if a.choice == "access" else [a.answer.strip()]
     if not answers or not all(answers) or keys and set(answers) - set(keys):
         raise ValueError(f"--answer {a.answer!r}: one of {', '.join(keys)}" if keys else "--answer is empty")
+    if a.choice == "minimum-age" and not re.fullmatch(r"\d{1,2}|none|open", answers[0]):
+        raise ValueError(f"--answer {a.answer!r}: the age as a number, `none` when anybody can sign up, or `open` when it still has to be settled")
     row: dict = {"answer": ", ".join(answers)}
     if assumed:
         if a.asked or a.option or a.delegated or a.unprompted:

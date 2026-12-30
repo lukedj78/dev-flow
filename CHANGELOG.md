@@ -17,6 +17,12 @@ What a bump means here:
   `release-readiness.md` could never be a yes without a `security-reports` repository. It is still not a yes: the proposal says it in its own line and the user decides.
 - **For a project that uses dev-flow**: a script of yours that reads the exit code of `blockers` must know 4. The project's page already shows it as *not checked*.
 
+### Added — the minimum age to sign up is asked
+
+- **A product with accounts now has the question** (`minimum-age` on the list of choices, `prd-from-idea` 8e). "No data of minors" was recorded while anybody could sign up, and
+  neither the PRD, the tasks nor `compliance-audit` said so. The answer is an age, `none`, or `open`: dev-flow states no legal threshold, because it changes from country
+  to country. It is asked before the first code; a project that already has code is not stopped. `compliance-audit` reports a missing or open answer.
+
 ### Fixed — stories of the PRD lost without a word
 
 - **One reading of the stories, `story_lines.py`**, for `prd-from-idea`, `app-verification` and `qa-testing`. It also takes `**US-1. Title.** …`, with or without a bullet, and `### US-1 — Title`. Found on a real project, whose map
@@ -184,6 +190,13 @@ Found by fitness game on its own repository, 2026-12-30.
 - **`flow.py cancel-sprint`**, with the user's words: its open issues back to the backlog with the reason, the milestone closed and left out of the velocity.
 - **A spike before an unknown** that could double an estimate: 3 points at most, one question, a written answer (`scrum-model.md` §Estimates).
 - Tried on a made-up GitHub only; no real project has begun a sprint with it yet.
+
+### Fixed — git-flow's agent hook reads commands more strictly
+
+- **The hook now reads a command as the shell would**, instead of searching its text: which repository it is for, which method, which query. What it
+  cannot know before the command runs counts as a merge into this project, and is stopped. In return, texts that only talk about a merge pass.
+- What a hook cannot see stays written in `git-flow/references/enforcement.md`: there only a GitHub rule holds.
+- **Projects**: git-flow version 9, by `git-flow` §Updating a project. It touches the check, so the user merges it on GitHub.
 
 ### Fixed — a refused merge cannot go through because nobody read the refusal
 
