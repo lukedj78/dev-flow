@@ -457,6 +457,26 @@ class Quick(Fixture):
                 self.git("commit", "-q", "-m", what)
                 self.assertEqual(cr.differs(self.root, "HEAD", "dist/tool.skill", "tool", []) is None, equal)
 
+    def test_an_archive_that_is_a_link_or_a_program_is_not_a_copy(self):
+        self.pack({"x.py": "x"})
+        self.commit({"tool/x.py": "x"})
+        self.assertIsNone(cr.differs(self.root, "HEAD", "dist/tool.skill", "tool", []))
+        own = self.git("rev-parse", "HEAD:dist/tool.skill").strip()
+        for mode in ("120000", "100755"):
+            self.git("update-index", "--cacheinfo", f"{mode},{own},dist/tool.skill")
+            self.git("commit", "-q", "-m", mode)
+            self.assertEqual(cr.differs(self.root, "HEAD", "dist/tool.skill", "tool", []), "it is not a plain file")
+
+    def test_a_bad_archive_names_the_documents_that_changed_with_it(self):
+        self.pack({"how.md": "a"})
+        self.commit({cr.CONFIG: self.COPIES, "tool/how.md": "a"})
+        self.git("branch", "base")
+        self.pack({"how.md": "c"})
+        self.commit({"tool/how.md": "b", "lib/x.ts": "x"})
+        with self.answers(0):
+            self.run_it("start", "--base", "base", "--out", str(self.out))
+        self.assertEqual(json.loads((self.out / "state.json").read_text())["unopened"], ["dist/tool.skill", "tool/how.md"])
+
     def test_the_documents_of_an_archive_are_read_in_its_place(self):
         old = {"SKILL.md": "a", "references/how.md": "old"}
         self.pack(old)

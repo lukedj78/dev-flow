@@ -222,7 +222,10 @@ def differs(root: Path, head: str, file: str, of: str, leave_out: list[str]) -> 
             if kind != "blob" or mode == "120000":
                 return f"{path} is a link or another repository"
             want[inside] = (oid, mode == "100755")
-        oids = [git(root, "rev-parse", "--verify", f"{head}:{file}").strip(), *(oid for oid, _ in want.values())]
+        mode, kind, own = git(root, "ls-tree", "--full-tree", "-z", head, "--", file).split("\t", 1)[0].split()
+        if kind != "blob" or mode != "100644":   # a link with the same bytes would open another file
+            return "it is not a plain file"
+        oids = [own, *(oid for oid, _ in want.values())]
         got = io.BytesIO(subprocess.run(["git", "-C", str(root), "cat-file", "--batch"], input="\n".join(oids).encode(), capture_output=True, check=True).stdout)
         blobs = []
         for _ in oids:
