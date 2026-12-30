@@ -9,6 +9,11 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — wireframe comments in the project's language
+
+- **`wireframe-canvas`: `wireframes.py comments` no longer writes in English on an Italian project.** The language is that of `tasks.md`, then of the PRD, then the first of `stack.locales`; the plan it prints says which,
+  and `--lang it|en` decides. Comments already posted in English stay as they are: `SKILL.md` §Step 4 says how to edit them in place.
+
 ### Added — dev-flow says when it is behind, at the start of every job
 
 - **`dev-flow/scripts/version_check.py`** compares the dev-flow in use with `main`, and tells the user before the work: how many commits behind, and the command that updates it.

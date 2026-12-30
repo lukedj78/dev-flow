@@ -140,6 +140,11 @@ python3 wireframe-canvas/scripts/wireframes.py skip <root> --reason "<why this p
        [--repo <owner>/<name> --ref <sha>]   # GitHub: the images are linked at that pinned commit
    ```
 
+   The bodies are in the language of the issues, English or Italian: that of `tasks.md`, then of the PRD, then the
+   first of `stack.locales`. The plan says which (`language`); `--lang it|en` when it is wrong. Comments already
+   posted in the wrong language are **edited**, not posted again: write the bodies with the same `--ref`, then
+   `gh api -X PATCH repos/<owner>/<name>/issues/comments/<id> -F body=@<file>`.
+
    It prints the plan (issue → screens → body file). Show the user the count and one body, then post —
    comments are posted on the user's behalf, so confirm once for the batch:
    The issues come from `meta.json#tracker.issue_map` (the `scrum` skill's, keyed by `task_key`), so each body
