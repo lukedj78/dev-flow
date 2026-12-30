@@ -19,6 +19,11 @@ What a bump means here:
 - What is seen may be no page: the image of a shared link, a PDF, an email.
 - **For a project that uses dev-flow**: open interface bugs with no picture now appear in `check`. Give each one a picture or `no-picture N --why "…"`. Run `verify_map.py scaffold` again to get the new line in `AGENTS.md`.
 
+### Fixed — wireframe comments in the project's language
+
+- **`wireframe-canvas`: `wireframes.py comments` no longer writes in English on an Italian project.** The language is that of `tasks.md`, then of the PRD, then the first of `stack.locales`; the plan it prints says which,
+  and `--lang it|en` decides. Comments already posted in English stay as they are: `SKILL.md` §Step 4 says how to edit them in place.
+
 ### Added — dev-flow says when it is behind, at the start of every job
 
 - **`dev-flow/scripts/version_check.py`** compares the dev-flow in use with `main`, and tells the user before the work: how many commits behind, and the command that updates it.
@@ -26,6 +31,7 @@ What a bump means here:
 - **It names the files dev-flow copied into the project that are not the same any more** (`gitflow.py`, the `registry-intake` hook, the write-time guard, the two lint scripts) and the workflows that download
   dev-flow at an older commit. Files generated for a project are not compared. It changes nothing: updating a project is still a pull request there.
 - **`install.sh` records the commit it installed** in `.dev-flow-version`. Skills installed before this have no record: the check says so until the next `./install.sh`.
+- The command it gives names the skills folder that is behind: a computer can have two for one runtime (`~/.codex/skills` and `~/.codex/dev-flow-skills`), and only the default one was updated.
 - `scrum` and `feature-build` ask for it only through `dev-flow` for now: two open pull requests are changing them.
 
 ### Fixed — tasks left out in silence, and two smaller errors
