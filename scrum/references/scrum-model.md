@@ -18,6 +18,8 @@ everywhere (`scrum.states.blocked_label`), since not every tracker has the state
 Who moves an issue and when: `flow.md`.
 
 ## Sprint planning
+An agent proposes, the user says yes: `planning.md`. The rules of the choice:
+
 0. Put the backlog in order: `backlog.md`.
 1. Determine the velocity target: `meta.json#scrum.velocity_target` if set, else the average completed points of the last 2-3 cycles, else ask the user for the first cycle.
 2. Pull issues from `Todo`/`Backlog` in priority order until the sum of estimates reaches the target (don't exceed by more than the smallest remaining item). **An issue with no acceptance criteria is not ready**, and is not taken: fix the issue first (`flow.md` §Ready, and done).
@@ -52,6 +54,7 @@ means something else there, rename the old labels (the issues keep them) instead
 | `kind:` | what sort of bug | `bug-triage` |
 | `area:` | the part of the app, for planned work and bugs alike. Never a sprint, an epic or a team | `scrum`, `bug-triage` |
 | `risk:` | what planned work can break if it is built wrong: `low`, `medium`, `high`. Never on a bug | `scrum` |
+| `needs decision`, no prefix, like `blocked` | a person has to choose; the question is in the status comment (`flow.md` §Where it stands) | whoever does the work |
 | `triage:`, `fix:` | where a bug is on its way | `bug-triage`, `bug-fix` |
 
 The prefixes are dev-flow's and never change from a project to another. The values of `epic:` and `area:` are the project's, as

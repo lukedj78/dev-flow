@@ -13,6 +13,7 @@
       "copywriting-italiano",
       "dev-flow",
       "eval-skill",
+      "feature-build",
       "founder-intelligence",
       "git-flow",
       "prd-from-idea",
@@ -24,7 +25,6 @@
       "release-intelligence",
       "scrum",
       "spec-review",
-      "sprint-build",
       "wireframe-canvas"
     ],
     "web": [
@@ -157,7 +157,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 193,
+      "skill_md_lines": 196,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -338,6 +338,23 @@
       ],
       "skill_md_lines": 114,
       "bundle": "dist/eval-skill.skill"
+    },
+    {
+      "name": "feature-build",
+      "family": "core",
+      "role": "operative",
+      "description": "Build the planned issues of the current sprint without a person between one and the next: take the next one by priority, write a short plan, build it with its tests through the skill that owns the code, try each acceptance criterion on the running app, have a second agent read the change, and leave ...",
+      "skill_file": "feature-build/SKILL.md",
+      "references": [
+        "review.md",
+        "unattended.md"
+      ],
+      "scripts": [
+        "build.py",
+        "test_build.py"
+      ],
+      "skill_md_lines": 111,
+      "bundle": "dist/feature-build.skill"
     },
     {
       "name": "founder-intelligence",
@@ -537,6 +554,7 @@
         "issue-standard.md",
         "jira.md",
         "linear.md",
+        "planning.md",
         "project-page.md",
         "scrum-model.md",
         "sprint-end.md",
@@ -552,9 +570,11 @@
         "linear_setup.py",
         "meta_io.py",
         "meta_tracker.py",
+        "plan.py",
         "project_page.html",
         "project_page.py",
         "project_state.py",
+        "ready.py",
         "sprint_history.py",
         "task_key.py",
         "tasks_file.py",
@@ -565,10 +585,11 @@
         "test_jira_estimate.py",
         "test_jira_setup.py",
         "test_linear_setup.py",
+        "test_plan.py",
         "test_project_page.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 149,
+      "skill_md_lines": 150,
       "bundle": "dist/scrum.skill"
     },
     {
@@ -591,23 +612,6 @@
       ],
       "skill_md_lines": 313,
       "bundle": "dist/spec-review.skill"
-    },
-    {
-      "name": "sprint-build",
-      "family": "core",
-      "role": "operative",
-      "description": "Build the planned issues of the current sprint without a person between one and the next: take the next one by priority, write a short plan, build it with its tests through the skill that owns the code, try each acceptance criterion on the running app, have a second agent read the change, and leave ...",
-      "skill_file": "sprint-build/SKILL.md",
-      "references": [
-        "review.md",
-        "unattended.md"
-      ],
-      "scripts": [
-        "build.py",
-        "test_build.py"
-      ],
-      "skill_md_lines": 93,
-      "bundle": "dist/sprint-build.skill"
     },
     {
       "name": "wireframe-canvas",

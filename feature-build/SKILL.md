@@ -1,10 +1,10 @@
 ---
-name: sprint-build
+name: feature-build
 description: >-
   Build the planned issues of the current sprint without a person between one and the next: take the next one by priority, write a short plan, build it with its tests through the skill that owns the code, try each acceptance criterion on the running app, have a second agent read the change, and leave a finished pull request to the door or to the user. Off in every project until the user turns it on; one issue at a time by default. GitHub Issues only. Triggers: "costruisci la prossima issue", "vai avanti con lo sprint", "costruisci lo sprint", "fai la issue 12", "build the next issue", "work through the sprint", "accendi la costruzione automatica". Not for: bugs (`bug-fix`), choosing what enters a sprint or closing it (`scrum`), an idea that is not in the PRD yet (`prd-from-idea` scope check), merging and releases (`git-flow`).
 ---
 
-# sprint-build — from a planned issue to a finished pull request
+# feature-build — from a planned issue to a finished pull request
 
 `scrum` decides the order, this skill builds, the door (`git-flow/references/door.md`) or the user lets it in, `git-flow` ships it.
 It is to planned work what `bug-fix` is to bugs.
@@ -20,12 +20,12 @@ where `git-flow` lets the agent that wrote the code do it: nobody was there whil
 
 ## Off until the user turns it on
 
-`.github/sprint-build.json` on the default branch says so; no file means off. While it is off, `next` still answers, and `claim` takes only
+`.github/feature-build.json` on the default branch says so; no file means off. While it is off, `next` still answers, and `claim` takes only
 an issue the user asks for by number, with `--user-asked "<their words>"`: this is also the way to try it once.
 
 ```bash
-python3 <skills>/sprint-build/scripts/build.py <root> setup --user-said "<their words>"          # off, one at a time
-python3 <skills>/sprint-build/scripts/build.py <root> setup --on --at-once 1 --user-said "…"     # on
+python3 <skills>/feature-build/scripts/build.py <root> setup --user-said "<their words>"          # off, one at a time
+python3 <skills>/feature-build/scripts/build.py <root> setup --on --at-once 1 --user-said "…"     # on
 ```
 
 Open a pull request with the file; **they** merge it. Recommend one issue, tried and looked at together, before `--on`; then one at a
@@ -33,6 +33,17 @@ time; then `--at-once 3`. More at once is faster and uses the same tokens in les
 
 **No job starts it yet.** On, it works in a session the user opened, issue after issue. By itself at night it is not ready:
 `references/unattended.md`.
+
+## A feature that is not in the plan yet
+
+The user asks for something with no issue, or whose issue says no more than its name. First it is written, then it is built, in two pull requests:
+
+1. **The story**: `prd-from-idea`'s scope check, then `PRD.md` and `tasks.md` with its acceptance criteria; the questions only the user can answer, now.
+2. **The screens**, when it has any: `wireframe-canvas`, on the desktop and on a phone, shown to the user and approved.
+3. **The issue**: `scrum` (Sync), with criteria, estimate, risk and priority. Which sprint it enters is the user's choice.
+4. **One pull request with all of it**, the requirements and the PNGs of the screens, and no code. The user merges it: these are product rules.
+
+Only after that merge, `claim N --user-asked "<their words>"`. The branch of the code starts there, so it finds the story and the screens.
 
 ## The loop
 
@@ -59,11 +70,18 @@ With several agents, one session hands out the numbers, each agent in its own wo
    fails is unfinished work. One only a person can judge is named as such, never claimed.
 5. **Pull request**, with `Closes #N`, one issue only: what a user gets, the plan, each criterion with how it went, what needs an eye. Then the board:
    `scrum/scripts/flow.py <root> check --apply` turns `status: in progress`, which `claim` put on, into `status: in review`. After the last push, `app-security`'s read (`change_review.py start`).
-6. **Second agent**: a new one, by `references/review.md`, given the numbers of the issue and the pull request and **not your explanation**. It records
+6. **Second agent**: a new one, by `references/review.md`, given the numbers of the issue and the pull request and **not your explanation**. Prepare its place first:
+   its own worktree at the last commit, with the packages installed, its own database and its own port, started once. Browser tests whose port is fixed
+   in the project run one set at a time: wait for yours to end, or CI's. It records
    `review P --sha <commit> --verdict ok|no|rules --text-file F`. After a `no`: correct, push, a new reading. **Two corrections at most**;
    the script says when to stop. After `rules`, `stop N` with the question.
+   **What it found and did not block is yours to file**: a fault that was there before goes to `bug-triage`; an improvement is a line under *Left out* in the
+   pull request, where the user decides whether it becomes an issue. Do not push for it: a new commit needs a new reading.
 7. **`ready P`**: refuses, with the reasons, until the checks are green and the last commit was read. Then it says who merges. The door: go on with
-   other work. The user: the link, and one line on what it does.
+   other work. The user: the link, one line on what it does, and
+   `scrum/scripts/flow.py <root> say N --pr P --decision "<merge it? and what it does>"`, so that the board shows it. `git-flow`'s
+   `ready` runs too, and on a migration or another risky change it stops: tell the user its reason. `--yes` takes only the words they then write
+   about this pull request, never yours and never an earlier yes.
 8. **After the merge**, and not before when it runs one at a time, take the next. The branch goes, the issue is Done, the tester tries it
    (`qa-testing` §One finished issue): what fails reopens it, and it comes back in `next`.
 
@@ -74,7 +92,7 @@ With several agents, one session hands out the numbers, each agent in its own wo
 | A question for the user, two corrections that did not settle it, something missing (a key, an account) | `stop N --waits-for "…" --branch B` : the issue is blocked with the question, and the place is free |
 | This agent cannot go on, another could | `drop N --text "<what is done, the next step>" --branch B` |
 
-Commit and push first, or the work is lost. When the answer is on the issue, take the `blocked` label off (`scrum` Sync reads them): `next` offers it
+Commit and push first, or the work is lost. When the answer is on the issue, take the labels `blocked` and `needs decision` off (`scrum` Sync reads them): `next` offers it
 again, from its branch. **`next` lists what is being built and since when**: a claim with no sign of life for a day is a run that died; read its branch,
 then `drop` it. Two issues in a row that end in `stop` for the same cause: end there, and say the cause once.
 
@@ -90,4 +108,4 @@ them. In the project's language, a few lines.
 - Hold agents that do not ask. The claim is a comment and a label: an agent that never runs `build.py` can still work on the issue, and
   one with the user's account can record a reading nobody made. What holds is GitHub's required checks, and the door.
 
-Tests: `cd sprint-build/scripts && python3 -m unittest discover -p 'test_*.py'`.
+Tests: `cd feature-build/scripts && python3 -m unittest discover -p 'test_*.py'`.

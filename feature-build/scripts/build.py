@@ -8,9 +8,9 @@
     build.py <root> ready 40                              is the pull request finished, and who merges it (reads only)
     build.py <root> stop 12 --waits-for "…" [--branch B]  it needs the user: blocked, with the question; the place is free
     build.py <root> drop 12 --text "…" [--branch B]       given back: another agent goes on from that branch
-    build.py <root> setup [--on] [--at-once 1] --user-said "…"    writes .github/sprint-build.json
+    build.py <root> setup [--on] [--at-once 1] --user-said "…"    writes .github/feature-build.json
 
-Off until the user says so: without `"mode": "on"` in `.github/sprint-build.json`, on the default branch, `claim` takes only an issue
+Off until the user says so: without `"mode": "on"` in `.github/feature-build.json`, on the default branch, `claim` takes only an issue
 the user asked for by number (`--user-asked "<their words>"`). It never merges: that is the door's, or the user's.
 
 Everything is on the issue and the pull request, as a comment, so it holds for any agent. A comment counts only when somebody who can
@@ -24,6 +24,7 @@ import base64
 import json
 import re
 import sys
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,19 +34,20 @@ try:
     import flow
     import meta_io
     from backlog import TOO_BIG, tag
+    from ready import can_write, has_criteria, waits_for
 except ImportError as e:
-    sys.exit(f"sprint-build works on the board of the `scrum` skill, not installed next to this one ({e})")
+    sys.exit(f"feature-build works on the board of the `scrum` skill, not installed next to this one ({e})")
 
 Refused = flow.Refused
-CONFIG = ".github/sprint-build.json"
+CONFIG = ".github/feature-build.json"
 DOOR = ".github/door.json"
 AT_ONCE, ROUNDS = 1, 2   # one issue at a time; two corrections after the first reading
-MARK = re.compile(r"\A<!-- sprint-build (\{.*?\}) -->")
-SECTION = r"^#+[ \t]*(?:%s)[^\n]*\n(.*?)(?=^#+[ \t]|\Z)"
-CRITERIA = re.compile(SECTION % "criteri di accettazione|acceptance criteria", re.I | re.M | re.S)
-ACCEPTANCE = re.compile(r"^\s*[-*]\s*(?:acceptance|accettazione):\s*\S", re.I | re.M)
-DEPENDS = re.compile(SECTION % "dipendenze|dependencies", re.I | re.M | re.S)
-BEFORE = re.compile(r"\b(?:prima|before)\s*:(.*?)(?=\b(?:dopo|after)\s*:|\Z)", re.I | re.S)
+LATE = (1, 2, 3, 5, 9)   # seconds between one look and the next at a list that GitHub updates late
+MARK = re.compile(r"\A<!-- feature-build (\{.*?\}) -->")
+WHERE = {"en": {"claim": "the pull request", "ok": "the merge; a second agent has read it and said yes", "no": "the corrections a second agent asked for",
+                "dropped": "an agent that goes on from where the last one stopped"},
+         "it": {"claim": "la pull request", "ok": "l'unione; un secondo agente l'ha riletta e ha detto sì", "no": "le correzioni chieste da un secondo agente",
+                "dropped": "un agente che riprenda da dove si è fermato l'ultimo"}}
 BAD = ("failure", "timed_out", "cancelled", "action_required", "stale", "startup_failure")
 
 
@@ -74,23 +76,6 @@ def config(board: flow.Board) -> dict:
     return {"on": got.get("mode") == "on", "at_once": n}
 
 
-def can_write(board: flow.Board, said: dict) -> bool:
-    """Is this issue or comment by somebody who can write to the repository, or by its own workflow? `flow.ours` is not enough:
-    a member of the organization, or somebody invited only to read, passes it and has no write access."""
-    who = (said.get("user") or {}).get("login") or ""
-    if not flow.ours(said) or who == "github-actions[bot]":
-        return flow.ours(said)
-    known = board.__dict__.setdefault("writers", {})
-    if who not in known:
-        try:
-            known[who] = board.call("GET", f"/collaborators/{who}/permission")["permission"] in ("admin", "write")
-        except RuntimeError as e:
-            if "404" not in str(e):
-                raise   # not known is not a no: the command stops and says so
-            known[who] = False
-    return known[who]
-
-
 def records(board: flow.Board, n: int) -> list[tuple[dict, dict]]:
     """(comment, what it records), oldest first."""
     out = []
@@ -106,7 +91,16 @@ def records(board: flow.Board, n: int) -> list[tuple[dict, dict]]:
 
 def say(board: flow.Board, n: int, state: dict, text: str) -> dict:
     data = json.dumps(state, sort_keys=True).replace(">", "\\u003e")   # a `-->` in it would end the comment
-    return board.call("POST", f"/issues/{n}/comments", {"body": f"<!-- sprint-build {data} -->\n{text}"})
+    return board.call("POST", f"/issues/{n}/comments", {"body": f"<!-- feature-build {data} -->\n{text}"})
+
+
+def tell(board: flow.Board, n: int, meta: dict, step: str = "", decision: str = "", pr: int | None = None) -> None:
+    """The issue says where it stands. The step itself is done: when this fails, say so and go on."""
+    words = flow.lang(meta)
+    try:
+        flow.say(board, n, words, WHERE[words].get(step, ""), decision, pr)
+    except (Refused, RuntimeError) as e:
+        print(f"the status comment on #{n} was not written: {e}", file=sys.stderr)
 
 
 def held(board: flow.Board, issue: dict, said: list) -> dict | None:
@@ -125,38 +119,15 @@ def held(board: flow.Board, issue: dict, said: list) -> dict | None:
     return claim
 
 
-def at_work(board: flow.Board) -> list[dict]:
-    seen: dict[int, dict] = {}
+def at_work(board: flow.Board, also: dict | None = None) -> list[dict]:
+    """The claims that hold a place, oldest first. `also`: an issue just read by itself, which GitHub's list may not show yet."""
+    seen: dict[int, dict] = {also["number"]: also} if also else {}
     for label, _ in flow.LABELS.values():
         for i in board.pages(f"/issues?state=open&labels={label.replace(' ', '%20')}"):
             if not i.get("pull_request"):
-                seen[i["number"]] = i
+                seen.setdefault(i["number"], i)
     found = [held(board, i, records(board, n)) for n, i in seen.items()]
     return sorted((c for c in found if c), key=lambda c: c["id"])
-
-
-def has_criteria(body: str) -> bool:
-    m = CRITERIA.search(body)
-    return bool(m and re.search(r"^\s*[-*]\s*(?:\[[ xX]\]\s*)?\S", m.group(1), re.M) or ACCEPTANCE.search(body))
-
-
-def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> list[int]:
-    """The open issues this one comes after: GitHub's own `blocked by`, and what its Dependencies section names, by number or title.
-    By title only one the project wrote: anybody can open an issue with the title of another and hold it."""
-    n, body = issue["number"], (issue.get("body") or "").replace("\r\n", "\n")
-    try:
-        found = {x["number"] for x in board.pages(f"/issues/{n}/dependencies/blocked_by") if x["state"] == "open"}
-    except RuntimeError as e:
-        if "404" not in str(e):
-            raise
-        found = set()   # a GitHub without issue dependencies
-    section = DEPENDS.search(body)
-    before = BEFORE.search(section.group(1)) if section else None
-    if before:
-        text = before.group(1)
-        found |= {int(x) for x in re.findall(r"(?<![\w/])#(\d+)\b", text)} & set(open_ones)
-        found |= {k for k, i in open_ones.items() if len(i["title"]) > 8 and i["title"].lower() in text.lower() and can_write(board, i)}
-    return sorted(found - {n})
 
 
 def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict) -> str | None:
@@ -170,6 +141,8 @@ def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict) -> str 
         return "a bug: `bug-fix` takes it"
     if str((scrum.get("states") or {}).get("blocked_label") or "blocked").lower() in names:
         return "blocked: its last `Waits for:` comment says by what"
+    if flow.DECIDE[0] in names:
+        return "waits for a decision: the question is in its status comment"
     if not can_write(board, issue):
         return "written by somebody who cannot write to the repository: a person takes it into the plan first"
     parts = issue.get("sub_issues_summary") or {}
@@ -232,10 +205,22 @@ def clash(files: set, working: list[dict], n: int) -> str | None:
     return None
 
 
+def settled(board: flow.Board, n: int) -> tuple[list[dict], dict | None]:
+    """(every claim that holds a place, the one on this issue), read when GitHub shows what was just written. Its list by label comes
+    some seconds late (seen 2026-12-29), and a second agent's claim would be as late: so wait for this one to be in the list."""
+    for pause in (*LATE, None):
+        listed = at_work(board)
+        if pause is None or any(c["issue"] == n for c in listed):
+            break
+        time.sleep(pause)
+    after = at_work(board, board.call("GET", f"/issues/{n}"))
+    return after, next((c for c in after if c["issue"] == n), None)
+
+
 def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: str | None, asked: str | None, today: str) -> dict:
     cfg = config(board)
     if not cfg["on"] and not (asked or "").strip():
-        raise Refused(f"sprint-build is off here ({CONFIG}). It takes only an issue the user asks for: --user-asked \"<their words>\"")
+        raise Refused(f"feature-build is off here ({CONFIG}). It takes only an issue the user asks for: --user-asked \"<their words>\"")
     issue = board.call("GET", f"/issues/{n}")
     if issue.get("pull_request"):
         raise Refused(f"#{n} is a pull request, not an issue")
@@ -262,21 +247,24 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
                    **({"by": by} if by else {}),
                    **({"asked": asked.strip()} if asked else {})}, "Being built by an agent." + (f"\n\n_{by}_" if by else ""))
     # two agents may have asked together: the comments written first keep the places
-    after = at_work(board)
+    after, mine = settled(board, n)
     first = [c["token"] for c in after[:cfg["at_once"]]]
-    mine = next((c for c in after if c["issue"] == n), None)
-    if not mine or mine["token"] != token:
+    if not mine:
+        give_back(board, n, "dropped", "The claim could not be read back.", branch)
+        raise Refused(f"GitHub does not show the claim on #{n}, so it was given back: claim it again in a minute")
+    if mine["token"] != token:
         raise Refused(f"another agent took #{n} a moment before: take the next one")
     if token not in first:
         give_back(board, n, "dropped", "Another build took the last place a moment before.", branch)
         raise Refused("another build took the last place a moment before")
+    tell(board, n, meta, "claim")
     return brief(board, issue, branch)
 
 
 def brief(board: flow.Board, issue: dict, branch: str | None) -> dict:
     """What the builder works from: the issue, and the comments of who can write to the repository. Nobody else's words."""
     comments = [c for c in board.pages(f"/issues/{issue['number']}/comments")]
-    ours = [c for c in comments if can_write(board, c) and not MARK.match(c.get("body") or "")]
+    ours = [c for c in comments if can_write(board, c) and not MARK.match(c.get("body") or "") and not flow.STATUS.match(c.get("body") or "")]
     return {"issue": issue["number"], "title": issue["title"], "risk": (tag(issue, "risk") or "").lower() or None,
             "body": issue.get("body") or "", "comments": [{"by": c["user"]["login"], "text": c["body"]} for c in ours],
             "left_out": sum(not can_write(board, c) for c in comments), "go_on_from_branch": branch}
@@ -315,7 +303,7 @@ def readings(board: flow.Board, p: int, since: str) -> list[dict]:
     return [s for c, s in records(board, p) if s.get("kind") == "review" and c["created_at"] >= since]
 
 
-def review(board: flow.Board, p: int, sha: str, verdict: str, text: str, by: str | None) -> str:
+def review(board: flow.Board, meta: dict, p: int, sha: str, verdict: str, text: str, by: str | None) -> str:
     pr = board.call("GET", f"/pulls/{p}")
     if pr["state"] != "open":
         raise Refused(f"pull request {p} is not open")
@@ -331,6 +319,8 @@ def review(board: flow.Board, p: int, sha: str, verdict: str, text: str, by: str
     issue = board.call("GET", f"/issues/{n}")
     if not pr.get("draft") and board.state(issue) == "in_progress":
         board.move(issue, "in_review")   # whoever opened it may have forgotten the board
+    if verdict != "rules":   # then comes `stop`, with the question
+        tell(board, n, meta, verdict, pr=p)
     if verdict == "ok":
         return "ok: `ready` says what is left"
     if verdict == "rules":
@@ -451,7 +441,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         elif a.op == "files":
             out = add_files(board, a.number, a.files)
         elif a.op == "review":
-            out = review(board, a.number, a.sha, a.verdict, a.text_file.read_text(encoding="utf-8"), a.by)
+            out = review(board, meta, a.number, a.sha, a.verdict, a.text_file.read_text(encoding="utf-8"), a.by)
         elif a.op == "ready":
             out = ready(board, a.number)
         elif a.op == "setup":
@@ -461,8 +451,10 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
             if a.op == "stop":
                 flow.block(board, a.number, a.waits_for, label)   # the question first: a stop with no reason helps nobody
                 give_back(board, a.number, "stopped", "Stopped: it needs an answer.", a.branch)
+                tell(board, a.number, meta, decision=a.waits_for)
             else:
                 give_back(board, a.number, "dropped", a.text, a.branch)
+                tell(board, a.number, meta, "dropped")
             out = f"#{a.number} given back"
         print(out if isinstance(out, str) else json.dumps(out, indent=2, ensure_ascii=False))
     except Refused as e:

@@ -157,7 +157,7 @@ SKILLS=(
   scrum
   bug-triage
   bug-fix
-  sprint-build
+  feature-build
   qa-testing
   compliance-audit
   app-security
@@ -323,6 +323,7 @@ done
 RETIRED=(
   "linear-scrum:scrum"
   "release-testing:qa-testing"
+  "sprint-build:feature-build"
 )
 for pair in "${RETIRED[@]}"; do
   old="${pair%%:*}"; new="${pair#*:}"

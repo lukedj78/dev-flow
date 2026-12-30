@@ -28,7 +28,7 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 | Area and risk on issues made before | `github_sync.py <root> --repo O/N --fill-labels` puts them where they are missing, on open issues only. An area out of `scrum.areas` is refused |
 | Bodies | one file per task under `.workflow/issue-bodies/<slug>.md`, applied with `gh issue edit <n> --body-file <file>`, 1 s apart |
 | Move into a sprint | `gh issue edit <n> --milestone "<title>"`, sprint by sprint from `.workflow/sprints.md` |
-| States | open / closed, plus the labels `status: in progress`, `status: in review` and `blocked` (`scrum.states`) |
+| States | open / closed, plus the labels `status: in progress`, `status: in review` and `blocked` (`scrum.states`), and `needs decision` |
 | Estimate | the label `estimate: N` (Fibonacci) |
 | Comment | `gh issue comment <n> --body-file <file>` |
 | Adopt | `gh issue list --repo O/N --state all --json number,title --limit 1000`, matched by title to `tasks.md`, then `meta_tracker.py record-issues`; an old `.workflow/github-issues.json` or a title-keyed map is folded in by `meta_tracker.py migrate` |
@@ -41,8 +41,10 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 |---|---|
 | Work begins | `flow.py <root> start 12` — refused when somebody has it |
 | Review, done, dropped | `flow.py <root> check --apply`, after opening, merging or closing the pull request |
+| Where it stands | `flow.py <root> say 12 --pr 40 --missing "…"`, with `--decision "…"` when a person has to choose: one comment, rewritten, and the label `needs decision` |
 | Blocked | `flow.py <root> block 12 --waits-for "#15"`; `check --apply` takes the label off when #15 is done, and reads GitHub's own *blocked by* too |
 | A requirement changed | `changed.py <root> apply` (`--lang it` for a project in Italian) |
+| Next sprint | `plan.py <root> propose`, then `apply <n> --user-said "…"` (`planning.md`) |
 | Backlog before planning | `backlog.py <root>`, then `backlog.md`. A part of a split issue: `gh api repos/O/N/issues/12/sub_issues -F sub_issue_id=<the part's id, not its number>` |
 | Close a sprint | `flow.py <root> close-sprint 3 --to 4` (milestone numbers) — moves what is open, then closes; refused when issues are open and no next sprint is named |
 

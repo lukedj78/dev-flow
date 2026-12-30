@@ -98,7 +98,7 @@ TWINS = 5  # how many numbers back a report opened at the same time can be
 SAME_BUG_DAYS = 30  # closed longer ago than this, or before the last release: a new issue that cites it
 KEY = re.compile(r"\A<!-- bug-report (\S+) -->")
 MARK = re.compile(r"\A<!-- bug-triage (\{.*?\}) -->")
-SHOTS = re.compile(r"\A<!-- dev-flow:screenshots [0-9a-f]+ -->")  # app-verification/scripts/attach.py
+OURS = re.compile(r"\A<!-- dev-flow:(?:screenshots [0-9a-f]+|status \{.*?\}) -->")  # app-verification/scripts/attach.py, scrum/scripts/flow.py
 # an address that can be somebody's: the domains reserved for examples (RFC 2606) belong to nobody
 EMAIL = re.compile(r"[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.(?:example|test|invalid))(?![\w-]|\.\w))"
                    r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.I)
@@ -229,9 +229,9 @@ class Tracker:
                 and "duplicate" in names_of(i)]
 
     def comments(self, n: int) -> list:
-        """Not our own pictures: a screenshot added after a question is nobody's answer to it."""
+        """Not our own pictures, nor the comment that says where the issue stands: neither is an answer, or a change to what was reported."""
         return [c for c in self.pages(f"issues/{n}/comments")
-                if not (SHOTS.match(c["body"] or "") and c.get("author_association") in TRUSTED)]
+                if not (OURS.match(c["body"] or "") and c.get("author_association") in TRUSTED)]
 
     def private(self) -> bool:
         return self.api("GET", f"repos/{self.repo}")["private"]

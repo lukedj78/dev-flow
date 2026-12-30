@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — an issue in review says what it waits for
+
+- **One comment on the issue, rewritten at each step**: the pull request, what is missing, what has to be decided (`scrum` `flow.py say`). `feature-build` writes
+  it by itself; `flow.py check` names the ones older than the last push, and closes the comment when the work is merged or dropped. The triage does
+  not take it for an answer or for a change to the report.
+- **The label `needs decision`**, only while a person has to choose, the merge included. The project's page counts it under "waiting for you".
+  The rule is in the block that `flow.py install` writes in `AGENTS.md`: a project that had already started is told at its next session.
+  GitHub; on Linear and Jira the agent does it with their tools. Tried on made-up answers of GitHub, not on a real issue yet.
+
 ### Changed
 
 - **`release-testing` is now `qa-testing`.** The old name said "only at the end, before a release", while the skill tries every finished
@@ -17,14 +26,24 @@ What a bump means here:
 
 ### Added — the sprint's issues, built one after the other
 
-- **`sprint-build`**, a new skill between `scrum` and the door: it takes the next planned issue, writes the plan, builds it with its tests, tries the
+- **`feature-build`**, a new skill between `scrum` and the door: it takes the next planned issue, writes the plan, builds it with its tests, tries the
   criteria, has a second agent read the change (two corrections at most), and leaves a finished pull request. It never merges. New screens are approved
-  before the code. **Off until the user turns it on** (`.github/sprint-build.json`), one issue at a time by default, and nothing starts it at
+  before the code. **Off until the user turns it on** (`.github/feature-build.json`), one issue at a time by default, and nothing starts it at
   night. GitHub Issues only. Tried on made-up answers of GitHub; no issue was built with it yet.
+  For its first hour it was called `sprint-build`: that name said who plans the sprint, which is `scrum`. No project had its settings file;
+  `install.sh` moves an installed copy of the old name to the backup.
+- **The next sprint is proposed by an agent and decided by the user** (`scrum/references/planning.md`). Two days before a sprint ends `flow.py check` says so,
+  and the morning run, where the user turned it on, opens one issue: what goes in, in which order and why, and what stays out. `plan.py apply` makes the sprint only with their words.
+  GitHub; tried reading Mini Shop, no real sprint was planned with it yet.
+- `feature-build`, after its first real claim (Mini Shop #182): GitHub's list by label came some seconds late, and `claim` took that for another agent,
+  left the issue held and sent the builder away. It now waits for the list, reads the issue itself, and says "another agent" only when another one
+  holds it. The skill also says who writes the story and the screens of a feature that is not in the plan yet: one pull request before the claim.
+- `app-security`'s `change_review.py finish` takes `--took`, the reader's own time (a 43-second read was recorded as 7 minutes because other work ran
+  beside it), and names the low findings the reader is not sure of, which until now were left out without a word.
 - **A feature shows that somebody is on it from the first change**, as a bug does, also when the user asked for it in the chat. The rule is in
   `scrum`, for every project: `flow.py install` writes it in `AGENTS.md`, `install --check` finds a missing or older copy, and `show_state.py`
   has the agent bring it into a project that had already started.
-- `app-security` treats `.github/sprint-build.json` and `.github/door.json` as files that decide who checks a change.
+- `app-security` treats `.github/feature-build.json` and `.github/door.json` as files that decide who checks a change.
 
 ### Added — screenshots on GitHub
 

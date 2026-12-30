@@ -220,7 +220,7 @@ def roadmap(rows: list[dict], versions: list[dict], w: dict, lang: str) -> str:
 def now_section(items: list[dict], w: dict) -> str:
     live = [i for i in items if i["state"] == "open"]
     stuck = [i for i in live if i["blocked"] and not i["confirm"]]
-    columns = (("wait_you", [(i, "") for i in live if i["confirm"]]),
+    columns = (("wait_you", [(i, w["waits"].format(w=i["waits"]) if i["waits"] else "") for i in live if i["confirm"]]),
                ("doing", [(i, step_of(i, w)) for i in live if i["step"] != "todo" and not i["blocked"] and not i["confirm"]]),
                ("stuck", [(i, "" if i["secret"] else w["waits"].format(w=i["waits"]) if i["waits"] else w["no_reason"]) for i in stuck]))
     return (f'<section id="now"><h2>{w["now"]}</h2><div class="three">' + "".join(

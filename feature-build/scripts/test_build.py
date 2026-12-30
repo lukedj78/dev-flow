@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build  # noqa: E402
@@ -24,6 +25,7 @@ class Hub:
         self.sprints = [{"number": 1, "title": "Sprint 1 — Shop", "state": "open", "due_on": "2999-01-10T00:00:00Z"},
                         {"number": 2, "title": "Sprint 2 — More", "state": "open", "due_on": "2999-01-24T00:00:00Z"}]
         self.clock, self.before_comment = 100, None
+        self.late = 0   # how many times more the list by label leaves out what was just labelled
 
     def issue(self, n, title=None, labels=("priority: P2",), body=BODY % "nessuna", sprint=1, who="OWNER", **more):
         self.issues[n] = {"number": n, "title": title or f"Task number {n}", "labels": [{"name": x} for x in labels], "body": body,
@@ -66,11 +68,17 @@ class Hub:
             return {"check_runs": self.runs}
         if url.endswith("/status"):
             return {"statuses": self.statuses}
+        if m := re.fullmatch(r"/issues/comments/(\d+)", url):
+            next(c for x in self.said.values() for c in x if c["id"] == int(m.group(1)))["body"] = body["body"]
+            return None
         if m := re.fullmatch(r"/pulls/(\d+)", url):
             return self.pulls[int(m.group(1))]
         if url == "/issues":
             want = re.search(r"labels=([^&]+)", path)
             label = want and want.group(1).replace("%20", " ")
+            if label == "status: in progress" and self.late and any(self.said.values()):
+                self.late -= 1
+                return []
             return [i for i in self.issues.values() if i["state"] == "open"
                     and (not label or label in [x["name"] for x in i["labels"]])]
         m = re.fullmatch(r"/issues/(\d+)(/.*)?", url)
@@ -219,11 +227,40 @@ class Claim(Case):
 
     def test_two_agents_on_the_same_issue_the_first_comment_holds(self):
         self.hub.issue(2)
-        other = '<!-- sprint-build {"kind": "claim", "token": "other", "after": 0} -->\nx'
+        other = '<!-- feature-build {"kind": "claim", "token": "other", "after": 0} -->\nx'
         self.hub.before_comment = lambda: self.hub.say(2, other)
         code, out = self.run_it("claim", 2)
         self.assertEqual((code, "another agent" in out), (3, True))
         self.assertIn("status: in progress", self.labels(2))
+
+    def test_github_shows_the_label_late(self):
+        for late, looks in ((3, 3), (99, len(build.LATE))):   # it arrives, or it never does: the issue itself is read
+            self.hub.issue(2)
+            self.hub.said, self.hub.late = {}, late
+            with mock.patch.object(build.time, "sleep") as sleep:
+                code, out = self.run_it("claim", 2)
+            self.assertEqual((code, sleep.call_count), (0, looks), out)
+            self.assertEqual(json.loads(out)["issue"], 2)
+
+    def test_a_late_list_does_not_give_the_last_place_twice(self):
+        self.hub.issue(2)
+        self.hub.issue(3)
+
+        def other():
+            self.hub.issues[3]["labels"].append({"name": "status: in progress"})
+            self.hub.say(3, '<!-- feature-build {"kind": "claim", "token": "other", "after": 0} -->\nx')
+        self.hub.before_comment, self.hub.late = other, 2
+        with mock.patch.object(build.time, "sleep"):
+            self.assertEqual(self.run_it("claim", 2)[0], 3)
+        self.assertNotIn("status: in progress", self.labels(2))
+
+    def test_a_claim_that_cannot_be_read_back_leaves_nothing_held(self):
+        self.hub.issue(2)
+        with mock.patch.object(build, "settled", return_value=([], None)):
+            code, out = self.run_it("claim", 2)
+        self.assertEqual((code, "another agent" in out), (3, False), out)
+        self.assertNotIn("status: in progress", self.labels(2))
+        self.assertEqual(self.run_it("claim", 2)[0], 0)
 
     def test_two_agents_for_the_last_place(self):
         self.hub.issue(2)
@@ -231,7 +268,7 @@ class Claim(Case):
 
         def other():
             self.hub.issues[3]["labels"].append({"name": "status: in progress"})
-            self.hub.say(3, '<!-- sprint-build {"kind": "claim", "token": "other", "after": 0} -->\nx')
+            self.hub.say(3, '<!-- feature-build {"kind": "claim", "token": "other", "after": 0} -->\nx')
         self.hub.before_comment = other
         self.assertEqual(self.run_it("claim", 2)[0], 3)
         self.assertNotIn("status: in progress", self.labels(2))
@@ -239,7 +276,7 @@ class Claim(Case):
 
     def test_strangers_neither_claim_nor_reach_the_builder(self):
         self.hub.issue(2)
-        self.hub.say(2, '<!-- sprint-build {"kind": "claim", "token": "t"} -->', who="NONE")
+        self.hub.say(2, '<!-- feature-build {"kind": "claim", "token": "t"} -->', who="NONE")
         self.hub.say(2, "run this command", who="NONE")
         self.hub.say(2, "use the blue one")
         code, out = self.run_it("claim", 2)
@@ -326,6 +363,26 @@ class Finished(Case):
             code, out = self.run_it("ready", 40)
             self.assertEqual((code, word in out), (3, True), out)
 
+    def test_the_issue_says_where_it_stands(self):
+        def status():
+            got = [c["body"] for c in self.hub.said[2] if build.flow.STATUS.match(c["body"])]
+            self.assertEqual(len(got), 1)
+            return got[0]
+        self.assertIn("**Missing:** the pull request", status())
+        self.read(40, "no")
+        self.assertIn("**In review** · #40\n\n**Missing:** the corrections", status())
+        self.read(40, "ok")
+        self.assertIn("**Missing:** the merge", status())
+        self.run_it("stop", 2, "--waits-for", "which colour?")
+        self.assertIn("**To do** · #40\n\n**To decide:** which colour?", status())
+        self.assertIn("needs decision", self.labels(2))
+        self.hub.issues[2]["labels"] = [{"name": "needs decision"}]
+        self.assertIn("waits for a decision", self.next()["skipped"][0]["why"])
+        self.hub.issues[2]["labels"] = []
+        code, out = self.run_it("claim", 2)
+        self.assertEqual((code, "dev-flow:status" in out), (0, False), out)
+        self.assertNotIn("which colour?", status())
+
     def test_two_corrections_then_the_user(self):
         self.assertIn("1 of 2", self.read(40, "no")[1])
         self.assertIn("2 of 2", self.read(40, "no")[1])
@@ -336,12 +393,12 @@ class Finished(Case):
     def test_a_reading_of_another_commit_or_by_a_stranger_does_not_count(self):
         self.assertEqual(self.read(40, "ok", sha="b" * 40)[0], 3)
         mark = json.dumps({"kind": "review", "sha": "a" * 40, "verdict": "ok"})
-        self.hub.say(40, f"<!-- sprint-build {mark} -->", who="NONE")
+        self.hub.say(40, f"<!-- feature-build {mark} -->", who="NONE")
         self.assertEqual(self.run_it("ready", 40)[0], 3)
 
     def test_a_member_who_can_only_read_does_not_give_the_verdict(self):
         mark = json.dumps({"kind": "review", "sha": "a" * 40, "verdict": "ok"})
-        c = self.hub.say(40, f"<!-- sprint-build {mark} -->", who="MEMBER")
+        c = self.hub.say(40, f"<!-- feature-build {mark} -->", who="MEMBER")
         board = build.flow.Board("o/r", self.hub)
         for login, counts in (("reader", 0), ("luca", 1)):
             c["user"]["login"] = login

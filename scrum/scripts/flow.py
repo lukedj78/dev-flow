@@ -5,6 +5,7 @@
     flow.py <root> check [--apply]                compare every issue a pull request names with its state
     flow.py <root> close-sprint 3 [--to 4]        GitHub: carry over what is open, then close milestone 3
     flow.py <root> block 12 --waits-for "#15"     GitHub: the label, and the reason in the form `check` can read again
+    flow.py <root> say 12 --pr 40 --missing "…" [--decision "…"]   GitHub: where it stands, in one comment that is rewritten each time
     flow.py <root> install                        write the rules into the project's AGENTS.md
 
 `check` works for every tracker, because the work is always on GitHub. A pull request names its issue with
@@ -13,7 +14,7 @@ Open means in review, draft in progress, merged done, closed unmerged back to to
 its merge does not finish the issue. On GitHub `--apply` makes the moves; on Linear and Jira the list is printed and
 the agent makes them with the tracker's tools (references/flow.md). An issue somebody reopened is reported, never
 closed again. On GitHub `check` also takes the label off a blocked issue once everything it waits for is closed as
-done, and says in `needs_an_agent` whether anything is left that a script cannot do. Pull requests of outsiders count only once merged. Needs `gh` logged in. Stdlib only.
+done, and names in `status_to_write` the issues whose comment is older than the last push. It says in `needs_an_agent` whether anything is left that a script cannot do. Pull requests of outsiders count only once merged. Needs `gh` logged in. Stdlib only.
 Exit 0 done, 1 GitHub refused, 2 missing input, 3 the step is refused and the message says why.
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -32,6 +33,12 @@ import meta_io  # noqa: E402
 import tasks_file  # noqa: E402
 
 LABELS = {"in_progress": ("status: in progress", "fbca04"), "in_review": ("status: in review", "1d76db")}
+DECIDE = ("needs decision", "d93f0b")   # next to the state, like `blocked`: a person has to choose, whoever that is
+STATUS = re.compile(r"\A<!-- dev-flow:status (\{.*?\}) -->")   # triage.py knows it too, so that nobody takes it for an answer
+WORDS = {"en": {"todo": "To do", "in_progress": "In progress", "in_review": "In review", "done": "Done",
+                "missing": "Missing", "decide": "To decide", "nothing": "No decision is needed."},
+         "it": {"todo": "Da fare", "in_progress": "In corso", "in_review": "In revisione", "done": "Chiusa",
+                "missing": "Manca", "decide": "Da decidere", "nothing": "Non serve nessuna decisione."}}
 BUG_LOCK = "fix: in progress"   # bug-fix's own claim: it already says in progress
 CLOSING = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
 PARTIAL = r"(?:refs?|references|part of|contributes to|towards?)"
@@ -39,6 +46,8 @@ TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 WORK_BASES = {"main", "master", "develop"}
 WAITS = re.compile(r"^\W*(?:waits for|aspetta)[\s*_]*:[\s*_]*(.+)$", re.I | re.M)
 DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+PLAN_LABEL, PLAN_AHEAD = "sprint plan", 2   # the proposal is written two days before the last one
+PLAN_MARK = re.compile(r"\A<!-- sprint-plan (\{.*?\}) -->")
 PR_PAGES = 3   # the 300 pull requests updated last
 BLOCK = re.compile(r"<!-- BEGIN:scrum-flow -->.*?<!-- END:scrum-flow -->\n?", re.S)
 
@@ -159,20 +168,123 @@ def start(board: Board, number: int) -> str:
     return f"#{number} in progress"
 
 
+def lang(meta: dict) -> str:
+    """The language the issues are written in: the project's first one."""
+    locales = (meta.get("stack") or {}).get("locales") or ["en"]
+    return "it" if str(locales[0] if isinstance(locales, list) else locales).lower().startswith("it") else "en"
+
+
+def status_of(board: Board, number: int) -> tuple[dict, dict] | None:
+    """(the comment that says where the issue stands, what it records)."""
+    for c in reversed(board.pages(f"/issues/{number}/comments")):
+        m = STATUS.match(c.get("body") or "")
+        if m and can_write(board, c):
+            try:
+                return c, json.loads(m.group(1))
+            except ValueError:
+                continue
+    return None
+
+
+def write_status(board: Board, issue: dict, state: str, words: str, missing: str = "", decision: str = "", pr: int | None = None,
+                 only_if_there: bool = False) -> None:
+    """The one comment, written or rewritten, and the label that goes with it."""
+    n, w, found = issue["number"], WORDS[words], status_of(board, issue["number"])
+    missing, decision = " ".join(missing.split()), " ".join(decision.split())
+    if found or not only_if_there:
+        pr = pr or (found[1].get("pr") if found else None)
+        head = board.call("GET", f"/pulls/{pr}")["head"].get("sha") if pr else None
+        data = json.dumps({"pr": pr, "sha": head}, sort_keys=True)
+        lines = [f"**{w[state]}**" + (f" · #{pr}" if pr else "")]
+        if missing:
+            lines.append(f"**{w['missing']}:** {missing}")
+        if decision:
+            lines.append(f"**{w['decide']}:** {decision}")
+        elif state != "done":
+            lines.append(w["nothing"])
+        body = f"<!-- dev-flow:status {data} -->\n" + "\n\n".join(lines)
+        if not found:
+            board.call("POST", f"/issues/{n}/comments", {"body": body})
+        elif found[0]["body"] != body:
+            board.call("PATCH", f"/issues/comments/{found[0]['id']}", {"body": body})
+    has = DECIDE[0] in {x["name"].lower() for x in issue["labels"]}
+    if decision and not has:   # the question first: a label with no question helps nobody
+        if DECIDE[0] not in {x["name"].lower() for x in board.pages("/labels")}:
+            board.call("POST", "/labels", {"name": DECIDE[0], "color": DECIDE[1]})
+        board.call("POST", f"/issues/{n}/labels", {"labels": [DECIDE[0]]})
+    elif has and not decision:
+        board.call("DELETE", f"/issues/{n}/labels/{quote(DECIDE[0])}")
+
+
+def say(board: Board, number: int, words: str, missing: str = "", decision: str = "", pr: int | None = None) -> str:
+    issue = board.call("GET", f"/issues/{number}")
+    if issue["state"] == "closed" or issue.get("pull_request"):
+        raise Refused(f"#{number} is not an open issue")
+    if not missing.strip() and not decision.strip():
+        raise Refused("say what is missing, or what has to be decided")
+    write_status(board, issue, board.state(issue), words, missing, decision, pr)
+    return f"#{number}: " + ("waits for a decision" if decision.strip() else "no decision needed")
+
+
 def due_sprints(board: Board, today: str) -> list[dict]:
     return [{"number": m["number"], "title": m["title"], "due": m["due_on"][:10], "open": m["open_issues"]}
             for m in board.pages("/milestones?state=open") if m.get("due_on") and m["due_on"][:10] < today]
 
 
+def can_write(board: Board, said: dict) -> bool:
+    """Is this issue or comment by somebody who can write to the repository, or by its own workflow? `ours` is not enough:
+    a member of the organization, or somebody invited only to read, passes it and has no write access."""
+    who = (said.get("user") or {}).get("login") or ""
+    if not ours(said) or who == "github-actions[bot]":
+        return ours(said)
+    known = board.__dict__.setdefault("writers", {})
+    if who not in known:
+        try:
+            known[who] = board.call("GET", f"/collaborators/{who}/permission")["permission"] in ("admin", "write")
+        except RuntimeError as e:
+            if "404" not in str(e):
+                raise   # not known is not a no: the command stops and says so
+            known[who] = False
+    return known[who]
+
+
+def plans(board: Board) -> list[dict]:
+    """The proposals of a sprint, open and closed, by somebody who can write to the repository: plan.py's issues, with the sprint each comes after."""
+    out = []
+    for i in board.pages(f"/issues?state=all&labels={PLAN_LABEL.replace(' ', '%20')}"):
+        m = PLAN_MARK.match(i.get("body") or "")
+        if m and not i.get("pull_request") and can_write(board, i):
+            try:
+                out.append({"number": i["number"], "state": i["state"], "after": json.loads(m.group(1)).get("after")})
+            except (ValueError, AttributeError):
+                continue
+    return out
+
+
+def last_sprint(board: Board) -> dict | None:
+    """The one that ends last. A proposal is for the sprint after it."""
+    return max((m for m in board.pages("/milestones?state=all") if m.get("due_on")), key=lambda m: m["due_on"], default=None)
+
+
+def to_plan(board: Board, today: str) -> dict | None:
+    """The sprint about to end, or ended, with no next one and no proposal yet. One proposal for each: a refused one is an answer."""
+    last = last_sprint(board)
+    if not last or (date.fromisoformat(last["due_on"][:10]) - date.fromisoformat(today)).days > PLAN_AHEAD:
+        return None
+    if any(p.get("after") == last["number"] for p in plans(board)):
+        return None
+    return {"after": last["title"], "ends": last["due_on"][:10]}
+
+
 def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: str, label: str = "blocked",
-          found: dict | None = None) -> dict:
+          found: dict | None = None, words: str = "en") -> dict:
     default = board.call("GET", "")["default_branch"]
     prs = board.pages("/pulls?state=all&sort=updated&direction=desc", PR_PAGES)
     want = expected(prs, provider, prefixes, WORK_BASES | {default})
     if provider != "github":
         return {"apply_with_the_tracker_tools": True, "needs_an_agent": True,
                 "expected": [{"issue": k, **v} for k, v in sorted(want.items())]}
-    moves, look = [], []
+    moves, look, tidied = [], [], []
     for key, e in sorted(want.items(), key=lambda kv: int(kv[0])):
         try:
             issue = board.call("GET", f"/issues/{key}")
@@ -181,7 +293,15 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
                 continue   # a number typed wrong, or a deleted issue
             raise
         now = board.state(issue)
-        if issue.get("pull_request") or now == e["state"]:
+        if issue.get("pull_request"):
+            continue
+        if now == e["state"]:
+            # GitHub closes the issue with the merge and leaves the label: reopened one day, it would look under way
+            if now == "done" and any(x["name"].lower() in {l for l, _ in (*LABELS.values(), DECIDE)} for x in issue["labels"]):
+                if apply:
+                    board.move(issue, "done")
+                    write_status(board, issue, "done", words, pr=e["pr"], only_if_there=True)
+                tidied.append(f"#{key}")
             continue
         row = {"issue": f"#{key}", "from": now, "to": e["state"], "pr": e["pr"]}
         if now == "done":
@@ -197,17 +317,30 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
         else:
             if apply:
                 board.move(issue, e["state"])
+                if e["state"] in ("done", "todo"):   # what it said was about work that is over
+                    write_status(board, issue, e["state"], words, pr=e["pr"], only_if_there=True)
             moves.append(row)
     held = {i["number"]: i for l, _ in LABELS.values()
             for i in board.pages(f"/issues?state=open&labels={l.replace(' ', '%20')}")}
     stalled = [{"issue": f"#{n}", "since": i["updated_at"][:10]} for n, i in sorted(held.items())
                if str(n) not in want and not i.get("pull_request")]
-    out = {"applied": apply, "moves": moves, "look_at": look, "in_progress_without_a_pull_request": stalled,
+    heads = {p["number"]: p["head"].get("sha") for p in prs if p["state"] == "open"}
+    old = []
+    for n in sorted(held):
+        p = want.get(str(n), {}).get("pr")
+        if p in heads and not held[n].get("pull_request"):
+            told = status_of(board, n)
+            if not told or (told[1].get("pr"), told[1].get("sha")) != (p, heads[p]):
+                old.append({"issue": f"#{n}", "pr": p})
+    out = {"applied": apply, "moves": moves, "labels_off": tidied, "look_at": look, "in_progress_without_a_pull_request": stalled,
+           "status_to_write": old,
+           "needs_decision": [f"#{i['number']}" for i in board.pages(f"/issues?state=open&labels={quote(DECIDE[0])}") if not i.get("pull_request")],
            "blocked": recheck(board, label, apply, today),
            "requirements_to_tell": untold(board, found) if found else [],
-           "sprints_past_their_end": due_sprints(board, today)}
+           "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today),
+           "proposals_waiting": [f"#{p['number']}" for p in plans(board) if p["state"] == "open"]}
     out["needs_an_agent"] = bool(look or out["blocked"]["to_judge"] or out["requirements_to_tell"]
-                                 or out["sprints_past_their_end"] or not apply and (moves or out["blocked"]["unblocked"]))
+                                 or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or tidied or out["blocked"]["unblocked"]))
     return out
 
 
@@ -305,6 +438,7 @@ def rules(provider: str) -> str:
     name = {"github": "GitHub", "linear": "Linear", "jira": "Jira"}[provider]
     ref = "`Closes #<n>` in the description" if provider == "github" else "the issue's key in the branch name and in the title"
     shown = {"in_progress": "", "in_review": ""}
+    how = "" if provider != "github" else " (`flow.py say`)"
     if provider == "github":
         shown = {k: f" (the label `{label}`)" for k, (label, _) in LABELS.items()}
     return f"""<!-- BEGIN:scrum-flow -->
@@ -315,6 +449,8 @@ The board says what is happening now. Move the issue in the same step as the wor
 - **Before the first change**, a new feature as much as a bug: In Progress{shown["in_progress"]}. It is the first step, not one to
   catch up on with the pull request: the user looks there to see who is on what. Already in progress by someone else: take another.
 - **Pull request opened**: In Review{shown["in_review"]}, with {ref}. A part of the work: `Refs` instead.
+- **Then say where it stands**, in one comment on the issue that is rewritten at each step, never a new one{how}: the pull request, what
+  is missing, what has to be decided. When a person has to choose, the merge included, also the label `needs decision`; off with the answer.
 - **Merged** into the branch the work goes to: Done. Closing words alone do not always do it: check.
 - **Stopped or dropped**: back to Todo, with a comment that says what is left.
 - **Blocked**: the `blocked` label and a comment, `Waits for: <the issue, or the thing and by when>`.
@@ -356,6 +492,11 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
     b = sub.add_parser("block")
     b.add_argument("number", type=int)
     b.add_argument("--waits-for", required=True, help="issues or pull requests (#15, #16), or words with a date YYYY-MM-DD")
+    y = sub.add_parser("say")
+    y.add_argument("number", type=int)
+    y.add_argument("--missing", default="", help="what is left before it is done, in the project's language")
+    y.add_argument("--decision", default="", help="the question a person has to answer: puts the label on. Without it the label goes")
+    y.add_argument("--pr", type=int, help="the pull request (default: the one named last time)")
     i = sub.add_parser("install")
     i.add_argument("--check", action="store_true", help="write nothing: exit 1 when the rules are missing or older than these")
     a = ap.parse_args(argv)
@@ -390,12 +531,14 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
             print(start(board, a.number))
         elif a.op == "block":
             print(block(board, a.number, a.waits_for, label))
+        elif a.op == "say":
+            print(say(board, a.number, lang(meta), a.missing, a.decision, a.pr))
         elif a.op == "close-sprint":
             print(close_sprint(board, a.number, a.to))
         else:
             today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
             found = tasks_file.changes(a.root, tracker) if provider == "github" else None
-            print(json.dumps(check(board, provider, prefixes, a.apply, today, label, found), indent=2,
+            print(json.dumps(check(board, provider, prefixes, a.apply, today, label, found, lang(meta)), indent=2,
                              ensure_ascii=False))
     except Refused as err:
         print(err, file=sys.stderr)
