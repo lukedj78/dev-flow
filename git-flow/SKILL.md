@@ -126,7 +126,8 @@ one yes to git-flow, never a question of their own:
 **A bot that reviews pull requests** (CodeRabbit and the like) usually reads only those towards the default branch, and no draft. While that is still `main`,
 work towards `develop` gets no review and nothing says why. With `develop` as the default it does; otherwise name it in the bot's own file, for CodeRabbit
 `.coderabbit.yaml`: `reviews: auto_review: base_branches: ["^develop$"]`
-([its docs](https://docs.coderabbit.ai/configuration/auto-review)). Its silence is never a yes, and no merge waits for it unless the user made it a required check.
+([its docs](https://docs.coderabbit.ai/configuration/auto-review)). Read its comment first: a free plan can have a reason of its own, such as
+"fewer than 10 stars" on a public repository (seen on 2026-12-30), and then only its *Trigger review* box starts one. Its silence is never a yes, and no merge waits for it unless the user made it a required check.
 
 **New repository**: at creation, by `project-infra-setup` or right after the user made it by hand. **Existing one**: the same
 command; it changes only what differs. For a project whose git-flow is older than this, first
