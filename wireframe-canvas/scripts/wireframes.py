@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import meta_io  # vendored copy of dev-flow/scripts/meta_io.py — lint_skills.py keeps the copies identical
+import task_lines  # vendored copy of scrum/scripts/task_lines.py, same rule
 
 INVENTORY = "docs/wireframes/screen-inventory.md"
 PNG_DIR = "docs/wireframes/png"
@@ -309,24 +310,12 @@ def cmd_targets(a: argparse.Namespace) -> int:
     return 0
 
 
-def task_stories(tasks_md: str) -> list[dict]:
-    """prd-to-tasks format: `## Epic: … (US-n)` headings, optional `### US-n:` headings, `- [ ] **Title** — body`.
+def task_stories(tasks: list[dict]) -> list[dict]:
+    """The tasks of task_lines.read, under `## Epic: … (US-n)` headings and optional `### US-n:` ones; a cut one is out.
     A task inherits the stories named by its epic heading and its story heading, plus any in its own text."""
-    out, epic, story, cur = [], [], [], None
-    for line in tasks_md.splitlines():
-        if line.startswith("## "):
-            epic, story, cur = STORY.findall(line), [], None
-        elif line.startswith("### "):
-            story, cur = STORY.findall(line), None
-        elif m := re.match(r"^- \[( |x)\] \*\*(.+?)\*\* — (.*)$", line):
-            cur = {"title": m.group(2), "line": line,
-                   "stories": list(dict.fromkeys(epic + story + STORY.findall(line)))}
-            out.append(cur)
-        elif cur and line.startswith("  "):
-            cur["stories"] = list(dict.fromkeys(cur["stories"] + STORY.findall(line)))
-        elif line.strip():
-            cur = None
-    return out
+    return [{"title": t["title"], "line": t["line"],
+             "stories": list(dict.fromkeys(STORY.findall("\n".join([t["epic"] or "", t["story"] or "", t["line"], *t["extra"]]))))}
+            for t in tasks if not t["cut"]]
 
 
 def comment_body(screens: list[dict], repo: str | None, ref: str | None) -> str:
@@ -382,10 +371,14 @@ def cmd_comments(a: argparse.Namespace) -> int:
     if links and not (a.repo and a.ref):
         print("Refused: on GitHub the images are linked — pass --repo and --ref (a commit SHA).", file=sys.stderr)
         return 1
+    tasks, unread = task_lines.read(tasks_path.read_text(encoding="utf-8"))
+    if unread:
+        print(f"Refused, fix {a.tasks} first:\n  " + "\n  ".join(task_lines.complaints(unread)), file=sys.stderr)
+        return 1
     out = a.out if a.out.is_absolute() else a.root / a.out
     out.mkdir(parents=True, exist_ok=True)
     plan, unmapped = [], []
-    for t in task_stories(tasks_path.read_text()):
+    for t in task_stories(tasks):
         screens = list({r["id"]: r for s_ in t["stories"] for r in by_story.get(s_, [])}.values())
         if not screens:
             continue

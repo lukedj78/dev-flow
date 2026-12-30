@@ -240,11 +240,16 @@ def _fetch(url):
 
 # ---------------------------------------------------------------- build
 
+def same(a, b):
+    return str(a).strip().lower() == str(b).strip().lower()
+
+
 def pick(entry, source, where, problems):
     """A decision is the name of something the source says, or a value of our own with its reason.
 
     Returns (value, before, why). There is no third form, so an invented value cannot look like
-    one that was read.
+    one that was read. Nor the other way round: a value the source has is the source's, by whatever
+    form it was written, and carries no reason because nothing changed.
     """
     if isinstance(entry, str):
         if entry in source:
@@ -254,7 +259,16 @@ def pick(entry, source, where, problems):
     if isinstance(entry, dict) and entry.get("value") is not None:
         if not str(entry.get("why", "")).strip():
             problems.append(f"{where}: a value of our own needs a `why`")
-        return entry["value"], source.get(entry.get("from")), entry.get("why", "")
+        value, origin = entry["value"], entry.get("from")
+        if origin is not None and origin not in source:
+            problems.append(f"{where}: `from` names `{origin}`, which is not in the source "
+                            f"({', '.join(source) or 'empty'})")
+            return None, None, ""
+        before = source[origin] if origin is not None else next(
+            (v for v in source.values() if same(v, value)), None)
+        if before is not None and same(before, value):
+            return before, before, ""
+        return value, before, entry.get("why", "")
     problems.append(f"{where}: neither a name from the source nor {{value, why}}")
     return None, None, ""
 
@@ -295,7 +309,7 @@ def build_tokens(style, plan, fetch=None):
         problems.append("name: the project's own name is missing")
 
     source = {k: v["value"] for k, v in style["colors"].items()}
-    colours = {}
+    colours, chosen = {}, set()     # chosen: before the contrast corrections move anything
     for role, entry in (plan.get("colors") or {}).items():
         if role not in ROLES:
             problems.append(f"colors.{role}: not a role ({', '.join(ROLES)})")
@@ -307,6 +321,7 @@ def build_tokens(style, plan, fetch=None):
             problems.append(f"colors.{role}: `{value}` is not a #rrggbb colour")
             continue
         colours[role] = str(value).lower()
+        chosen.add(colours[role])
         if why:
             changes.append((f"colors.{role}", before or "not in the source", colours[role], why))
     for role in REQUIRED_ROLES:
@@ -460,9 +475,9 @@ def build_tokens(style, plan, fetch=None):
 
     if problems:
         raise Refused(problems)
-    unused = [n for n, v in style["colors"].items()
-              if n not in [e for e in plan["colors"].values() if isinstance(e, str)]
-              and n not in [e.get("from") for e in plan["colors"].values() if isinstance(e, dict)]]
+    # By value, not by name: a colour written as its hex is used as much as one that is named.
+    moved = [e.get("from") for e in plan["colors"].values() if isinstance(e, dict)]
+    unused = [n for n, v in source.items() if v not in chosen and n not in moved]
     order = make_design_md.SPEC_LEVELS.index
     groups["typography"] = {k: typography[k] for k in sorted(typography, key=order)}
     return {"name": plan["name"], **groups, "components": components, "prose": prose,
