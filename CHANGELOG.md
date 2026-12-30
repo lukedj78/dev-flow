@@ -22,6 +22,7 @@ What a bump means here:
 - **A limit for each night**: `a_night` in `.github/feature-build.json`, 3 when missing, counted by `build.py`. With nobody there `--user-asked` and `setup` are refused, and `git-flow`'s `ready` takes no
   `--yes` and no `--harmless`: what needs the user waits for them.
   Tried on made-up answers of GitHub; no night has run on a real project yet.
+  `next` gives only the number of an issue whose author cannot write to the repository, never its title.
 
 ### Added — a new idea is weighed before it is planned
 

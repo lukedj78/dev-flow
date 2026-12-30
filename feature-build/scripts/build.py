@@ -214,7 +214,8 @@ def queue(board: flow.Board, root: Path, meta: dict, today: str) -> dict:
     for i in sorted((i for i in open_ones.values() if (i.get("milestone") or {}).get("number") == sprint["number"]),
                     key=lambda i: (tag(i, "priority") or "P9", order.get(i["number"], 10**6), i["number"])):
         why = why_not(board, i, open_ones, meta)
-        row = {"issue": i["number"], "title": i["title"], "priority": tag(i, "priority"), "risk": (tag(i, "risk") or "").lower() or None}
+        # An author who cannot write can change the title at any time, and whoever reads this list has a shell: they get the number only.
+        row = {"issue": i["number"], "title": i["title"] if can_write(board, i) else None, "priority": tag(i, "priority"), "risk": (tag(i, "risk") or "").lower() or None}
         (skipped if why else take).append({**row, **({"why": why} if why else {})})
     late = sprint["due_on"][:10] < today
     return {"mode": "on" if cfg["on"] else "off", "sprint": sprint["title"],

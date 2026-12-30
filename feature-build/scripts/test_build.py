@@ -166,6 +166,9 @@ class Next(Case):
         why = {x["issue"]: x["why"] for x in got["skipped"]}
         for n, word in {2: "bug", 3: "blocked", 4: "criteria", 5: "cannot write to the repository", 6: "big", 7: "already", 8: "split", 9: "bug"}.items():
             self.assertIn(word, why[n])
+        title = {x["issue"]: x["title"] for x in got["skipped"]}
+        self.assertIsNone(title[5])  # its author can still change it: no words of an outsider in the list
+        self.assertTrue(title[4])
 
     def test_an_empty_list_of_criteria_is_no_criteria(self):
         self.hub.issue(2, body="## Acceptance criteria\n\n## Dependencies\n\nBefore: none\n")
