@@ -73,7 +73,7 @@ The rule is the user's (2026-12-30): **a closed issue is one that was tried**. S
   else is left: start the tester, do not close them by hand.
 - A person who closes one has tried it themselves: it stays closed. One who reopens it after the tester closed it is not contradicted: `check` names it in `look_at`.
   The issues closed before this rule stay closed. A hotfix was tried before it went out.
-- **One that waits for more than a day** makes `check` ask for an agent: nobody is trying it.
+- **One that waits for more than a day**, and not for an answer of the user, makes `check` ask for an agent: nobody is trying it.
 
 ### Ready, and done
 

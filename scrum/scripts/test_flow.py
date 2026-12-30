@@ -311,6 +311,24 @@ class Flow(unittest.TestCase):
         self.hub.prs = [{**first, "base": {"ref": "main"}, "head": {"ref": "release/1.0.0", "sha": "a"}, "merged_at": "2026-12-29T15:00:00Z"}, first]
         self.assertEqual((self.check("--apply")["moves"], self.hub.issues[1]["state"]), ([], "open"))   # a release does not try it
 
+    def test_a_release_that_names_what_the_tester_sent_back_does_not_close_it(self) -> None:
+        self.hub.issue(1)
+        self.merged()
+        self.saw("reopened", "2026-12-28T12:00:00Z")
+        self.hub.prs.insert(0, {**pr(20, "Closes #1", base="main", branch="release/1.0.0"), "merged_at": "2026-12-29T10:00:00Z"})
+        self.check("--apply")
+        self.assertEqual(self.hub.issues[1]["state"], "open")
+
+    def test_one_state_and_one_comment_also_when_an_app_does_the_work(self) -> None:
+        self.hub.issue(1, "status: in testing", "status: in review", updated_at="2026-12-01T00:00:00Z")
+        self.merged()
+        self.hub.comment(1, '<!-- dev-flow:status {"pr": 10, "sha": "a1"} -->\n**Merged, in testing** · #10', who="NONE")
+        self.hub.comments[1][0]["user"] = {"login": "agent[bot]", "type": "Bot"}
+        self.assertTrue(self.check("--apply")["needs_an_agent"])
+        self.assertEqual((self.hub.names(1), len(self.hub.comments[1])), ({"status: in testing"}, 1))
+        self.hub.issue(1, "status: in testing", "needs decision", updated_at="2026-12-01T00:00:00Z")
+        self.assertFalse(self.check("--apply")["needs_an_agent"])   # it waits for a person
+
     def test_a_second_fix_closed_unmerged_goes_back(self) -> None:
         self.hub.issue(1, "status: in review")
         self.merged()

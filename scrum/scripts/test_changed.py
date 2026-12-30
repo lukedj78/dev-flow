@@ -133,6 +133,7 @@ class Changed(unittest.TestCase):
         self.hub.issue(1, "status: in testing", body=BODY)
         self.tasks(LOGIN.replace("shows an error", "locks") + LOGOUT)
         self.assertIn("merged", self.apply()["look_at"][0]["why"])
+        self.assertEqual(json.loads(self.run_cli("check", tool=flow)[1])["requirements_to_tell"], [])
         self.assertEqual((self.hub.issues[1]["body"], self.hub.comments.get(1)), (BODY, None))
 
     def test_a_cut_task_leaves_its_sprint_with_the_reason(self) -> None:

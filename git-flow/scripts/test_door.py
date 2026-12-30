@@ -217,15 +217,16 @@ class Judge(Door):
         for state, closed, opened in (("open", None, 0), ("closed", "2026-12-30T10:00:01Z", 1)):
             hub = Hub()
             hub.book, hub.pr["merged_at"] = True, "2026-12-30T10:00:00Z"
-            hub.issue.update(state=state, closed_at=closed, labels=[{"name": "fix: in progress"}])
+            hub.issue.update(state=state, closed_at=closed, labels=[{"name": "fix: in progress"}, {"name": "status: in review"}])
             self.decide(hub, {"harm": OK})
             on = [(m, p.rsplit("issues/7", 1)[1]) for m, p, _ in hub.sent if "issues/7" in p]
-            self.assertEqual(on, [("POST", "/labels")] + [("PATCH", "")] * opened + [("DELETE", "/labels/fix%3A%20in%20progress")])
-        hub = Hub()
-        hub.book, hub.pr["merged_at"] = True, "2026-12-30T10:00:00Z"
-        hub.issue.update(state="closed", closed_at="2026-12-29T10:00:00Z")   # somebody closed it before
-        self.decide(hub, {"harm": OK})
-        self.assertFalse([p for _, p, _ in hub.sent if "issues/7" in p])
+            self.assertEqual(on, [("POST", "/labels")] + [("PATCH", "")] * opened + [("DELETE", "/labels/status%3A%20in%20review")] + [("DELETE", "/labels/fix%3A%20in%20progress")])
+        for closed, why in (("2026-12-29T10:00:00Z", "completed"), ("2026-12-30T10:00:01Z", "not_planned")):   # somebody closed it
+            hub = Hub()
+            hub.book, hub.pr["merged_at"] = True, "2026-12-30T10:00:00Z"
+            hub.issue.update(state="closed", closed_at=closed, state_reason=why)
+            self.decide(hub, {"harm": OK})
+            self.assertFalse([p for _, p, _ in hub.sent if "issues/7" in p])
 
     def test_a_fork_is_the_users(self):
         hub = Hub()

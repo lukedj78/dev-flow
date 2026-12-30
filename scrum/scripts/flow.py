@@ -119,9 +119,12 @@ def expected(prs: list[dict], provider: str, prefixes: set[str], bases: set[str]
             else:
                 state = "in_progress"   # merged into another piece of work, not yet where the work goes
             # of two merged ones the last merge counts, and not the one somebody commented on last
-            if key not in out or (rank[state], pr.get("merged_at") or "") > (rank[out[key]["state"]], out[key]["merged_at"] or ""):
-                out[key] = {"state": state, "pr": pr["number"], "base": pr["base"]["ref"], "head": pr["head"]["ref"], "merged_at": pr.get("merged_at")}
+            # a release only carries what was merged before: it says something of an issue no other one names
+            order = (rank[state], not pr["head"]["ref"].startswith("release/"), pr.get("merged_at") or "")
+            if key not in out or order > out[key]["order"]:
+                out[key] = {"order": order, "state": state, "pr": pr["number"], "base": pr["base"]["ref"], "head": pr["head"]["ref"], "merged_at": pr.get("merged_at")}
     for e in out.values():
+        del e["order"]
         e["state"] = "in_progress" if e["state"] == "draft" else e["state"]
     return out
 
@@ -257,7 +260,7 @@ def status_of(board: Board, number: int) -> tuple[dict, dict] | None:
     """(the comment that says where the issue stands, what it records)."""
     for c in reversed(board.pages(f"/issues/{number}/comments")):
         m = STATUS.match(c.get("body") or "")
-        if m and can_write(board, c):
+        if m and (can_write(board, c) or (c.get("user") or {}).get("type") == "Bot"):   # an agent that works as an app finds its own again
             try:
                 return c, json.loads(m.group(1))
             except ValueError:
@@ -477,7 +480,7 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
             continue
         if goal == "in_testing":
             if apply:
-                if now != goal:
+                if now != goal or {x["name"].lower() for x in issue["labels"]} & {BUG_LOCK, LABELS["in_progress"][0], LABELS["in_review"][0]}:
                     board.move(issue, goal)
                 told = status_of(board, issue["number"])
                 if now != goal or not told or told[1].get("pr") != e["pr"] or WORDS[words][goal] not in told[0]["body"]:   # a question written meanwhile stays
@@ -525,7 +528,8 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
                 old.append({"issue": f"#{n}", "pr": p})
     trials = [i for i in board.pages(f"/issues?state=open&labels={quote(LABELS['in_testing'][0])}") if not i.get("pull_request")]
     testing += [f"#{i['number']}" for i in trials if f"#{i['number']}" not in testing]
-    forgotten = any(date.fromisoformat(i["updated_at"][:10]) < date.fromisoformat(today) - timedelta(days=1) for i in trials)
+    forgotten = any(date.fromisoformat(i["updated_at"][:10]) < date.fromisoformat(today) - timedelta(days=1) for i in trials
+                    if DECIDE[0] not in {x["name"].lower() for x in i["labels"]})   # that one waits for a person
     began, back = advance(board, apply, today, top_up), come_back(board, apply)
     out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "back_in_the_sprint": back, "labels_off": tidied, "to_test": testing, "look_at": look, "in_progress_without_a_pull_request": stalled,
            "status_to_write": old,
@@ -605,7 +609,8 @@ def untold(board: Board, found: dict) -> list[dict]:
     from changed import was_told   # changed.py is built on this file
     out = []
     for row in found["changed"] + found["cut"]:
-        if board.call("GET", f"/issues/{str(row['issue']).lstrip('#')}")["state"] == "open" \
+        issue = board.call("GET", f"/issues/{str(row['issue']).lstrip('#')}")
+        if issue["state"] == "open" and not in_testing(issue) \
                 and not was_told(board, row["issue"], row["rev"]):
             out.append({"issue": row["issue"], "title": row["title"], "cut": row["rev"] == "cut"})
     return out

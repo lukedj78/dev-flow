@@ -581,12 +581,14 @@ def to_the_tester(repo: str, issues: list, pr: dict, develop: str) -> None:
     except gf.CannotCheck:
         return
     for i in issues:
-        if i.get("state") == "closed" and (i.get("closed_at") or "") < (pr.get("merged_at") or ""):
-            continue   # closed before, by somebody
+        if i.get("state") == "closed" and ((i.get("closed_at") or "") < (pr.get("merged_at") or "") or i.get("state_reason") in ("not_planned", "duplicate")):
+            continue   # closed before, or by somebody
         try:
             gh(f"repos/{repo}/issues/{i['number']}/labels", "POST", {"labels": [fix.tr.TESTING]})
             if i.get("state") == "closed":
                 gh(f"repos/{repo}/issues/{i['number']}", "PATCH", {"state": "open", "state_reason": "reopened"})
+            for name in {x["name"] for x in i["labels"]} & set(fix.tr.BOARD) - {fix.tr.TESTING}:
+                gh(f"repos/{repo}/issues/{i['number']}/labels/{quote(name, safe='')}", "DELETE")
         except gf.CannotCheck as e:
             print(f"#{i['number']} is not put in testing: {e}", file=sys.stderr)
 
