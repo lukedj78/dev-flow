@@ -385,6 +385,26 @@ else
   mv "$NEW_MANIFEST" "$MANIFEST"
 fi
 
+# Which commit these copies are, for dev-flow/scripts/version_check.py: a copy has no history to ask. Without git (a zip)
+# the record of an older install goes, because it would name a commit these files are not.
+STAMP="$SKILLS_DIR/.dev-flow-version"
+commit=""
+if [ "$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$SCRIPT_DIR" && pwd -P)" ]; then
+  commit="$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null || true)"
+fi
+if [ -n "$commit" ] && command -v python3 >/dev/null 2>&1; then
+  edited="$(git -C "$SCRIPT_DIR" status --porcelain 2>/dev/null | head -1 || true)"
+  python3 - "$STAMP" "$commit" "$SCRIPT_DIR" "$PLATFORM" "$edited" <<'PY'
+import json, sys
+path, commit, source, platform, edited = sys.argv[1:]
+with open(path, "w", encoding="utf-8") as f:
+    f.write(json.dumps({"commit": commit, "source": source, "platform": platform, "edited": bool(edited)}, indent=2) + "\n")
+PY
+  echo "  ✓ version recorded: ${commit:0:7}"
+else
+  rm -f "$STAMP"
+fi
+
 # Keep the newest DEV_FLOW_KEEP_BACKUPS backups (default 3; 0 keeps them all). Each run used to add one,
 # about 7 MB, forever. Only folders with this installer's exact timestamp are counted or removed: a
 # `skills-backup-manual` of the user's own shares the prefix and must never match.

@@ -8,6 +8,10 @@ A small set of skills that share one filesystem contract (`.workflow/meta.json`)
 
 State lives on disk, not in your conversation memory.
 
+## First, at the start of every job
+
+At the start of every job, before anything else, run `python3 ~/.gemini/skills/dev-flow/scripts/version_check.py <project-root>` and tell the user what is behind: dev-flow itself, or the files it copied into the project. What to do about it: `dev-flow/SKILL.md` §First, at the start of every job.
+
 ## Skills available
 
 The skill folders live at `~/.gemini/skills/` (or your platform's equivalent):
