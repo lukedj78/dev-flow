@@ -43,7 +43,7 @@ count at the end, not a line again.
 ## What it costs and needs
 
 - **On GitHub a quiet morning starts no agent.** `flow.py check --apply` makes the plain moves by itself and prints
-  `needs_an_agent`; only an explicit `false` stops there. A script that fails makes the run red, so GitHub tells the user. Issues that wait for something only a
+  `needs_an_agent`, with the keys to read in `an_agent_is_for`; only an explicit `false` stops there. A script that fails makes the run red, so GitHub tells the user. Issues that wait for something only a
   person knows do not count, nor does work in progress with no pull request: they are in the next report.
 - On Linear and Jira it is always `true`: the script reads the pull requests on GitHub and cannot see the tracker, so it
   needs no key for them. `triage.py move` does: `LINEAR_API_KEY`, or `JIRA_EMAIL` and `JIRA_API_TOKEN`, as for the bug

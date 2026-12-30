@@ -7,6 +7,7 @@
                      --user-said "<the user's own words>" [--second-agent codex]
                                           once per agent the project uses; `inherit` is a model, `default` an effort
     levels.py decide <root> --as-session  --user-said "…" | --assumed "<why nobody was asked>"
+                     with --user-said: --asked "<the question>" --option levels="<as shown>" --option as-session="<as shown>"
                                           no choice: the session's own model at every level, only the effort changes
     levels.py status <root>               exit 1 while nobody has answered
 
@@ -25,10 +26,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asked  # noqa: E402
 import meta_io  # noqa: E402
 
 LEVELS = ("light", "standard", "deep")
 KEY = "work_levels"
+ANSWERS = ("levels", "as-session")   # a model for each level, the proposed ones or others; or the session's own everywhere
 INHERIT, DEFAULT = "inherit", "default"
 SESSION = {"light": "low", "standard": "medium", "deep": "high"}   # the efforts when nobody has chosen
 # they end up on a command line: no spaces, no quotes, nothing that starts like an option
@@ -113,10 +116,14 @@ def show(meta: dict, level: str, agent: str | None, second: bool = False) -> str
                       *(f"cannot be set: {x}" for x in left), *lines, f"record it: --by {level}:{agent}/<model>/<effort>, as it really ran"])
 
 
-def decide(root: Path, agent: str | None, rows: dict, second: str | None, said: str, assumed: str) -> str:
+def decide(root: Path, agent: str | None, rows: dict, second: str | None, said: str, assumed: str,
+           question: str = "", options: list | None = None) -> str:
     if bool(said) == bool(assumed):
         raise ValueError("give either --user-said (the user's own words) or --assumed (nobody to ask), never both")
-    if EMAIL.search(said + assumed):
+    if assumed and (question or options):
+        raise ValueError("--assumed is for a run where nobody was asked: --asked and --option go with --user-said")
+    shown = asked.shown(question, options or [], "levels" if rows else "as-session", ANSWERS) if said else None
+    if EMAIL.search(said + assumed + json.dumps(shown, ensure_ascii=False)):
         raise ValueError("the words hold an email address, and this file is committed: leave it out")
     if rows and assumed:
         raise ValueError("a model is never assumed: it changes what the user pays. Without them, only --as-session")
@@ -139,7 +146,7 @@ def decide(root: Path, agent: str | None, rows: dict, second: str | None, said: 
             record["agents"][agent] = {lv: {"model": m, "effort": e} for lv, (m, e) in rows.items()}
         if second or (rows and old.get("second_agent")):
             record["second_agent"] = second or old["second_agent"]
-        record.update({"user_said": said} if said else {"assumed": assumed})
+        record.update({"user_said": said, "asked": shown} if said else {"assumed": assumed})
         record["decided_at"] = now
         meta.setdefault("stack_config", {})[KEY] = record
         meta["updated_at"] = now
@@ -158,6 +165,7 @@ def main(argv=None) -> int:
         d.add_argument(f"--{level}", nargs=2, metavar=("MODEL", "EFFORT"))
     d.add_argument("--as-session", action="store_true")
     d.add_argument("--second-agent")
+    asked.add_arguments(d, ANSWERS)
     d.add_argument("--user-said", default="")
     d.add_argument("--assumed", default="")
     for p in (s, d):
@@ -170,7 +178,7 @@ def main(argv=None) -> int:
             rows = {lv: getattr(a, lv) for lv in LEVELS if getattr(a, lv)}
             if bool(rows) == a.as_session:
                 raise ValueError("either the three levels or --as-session")
-            print(decide(a.root, a.agent, rows, a.second_agent, a.user_said.strip(), a.assumed.strip()))
+            print(decide(a.root, a.agent, rows, a.second_agent, a.user_said.strip(), a.assumed.strip(), a.asked, a.option))
             return 0
         path = a.root / ".workflow" / "meta.json"
         meta = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}

@@ -3,7 +3,12 @@
 
     data_residency.py decide <root> --eu-subjects yes|no --categories identity,tax,... \
                                     --residency-obligations yes|no --avoid-cloud-act yes|no \
-                                    [--residency eu|eu-sovereign|none]
+                                    [--not-present health,biometric,...] [--residency eu|eu-sovereign|none] \
+                                    --asked eu-subjects="<question>" --user-said eu-subjects="<their words>" ...
+                                    | --assumed "<why nobody was asked>"
+    data_residency.py pick   <root> --service database --name neon --region aws-eu-central-1 \
+                                    --asked "<question>" --option neon="<as shown>" --option scaleway="<as shown>" \
+                                    --user-said "<their words>" [--delegated "<why this one>"] | --assumed "<why>"
     data_residency.py add    <root> --name Neon --service "Postgres database" --data "accounts, bookings" \
                                     --region aws-eu-central-1 --transfer none|dpf|scc|adequacy|... \
                                     [--dpa URL] [--eu-alternative "Scaleway Managed PostgreSQL"] [--by module-add]
@@ -13,6 +18,11 @@
 The decision lives in meta.json (`stack.data_residency`, `compliance.data_categories`, the four answers in
 `stack_config.data_residency_answers`). The register lives in `meta.json#compliance.sub_processors` and is
 rendered to `docs/compliance/subprocessors.md` — the customer-facing list compliance-audit already owns.
+
+Each of the four answers has its question and the user's words: `--asked` and `--user-said` once per question, named as its
+option (`eu-subjects`, `categories`, `residency-obligations`, `avoid-cloud-act`). A "no" to the first needs only that one.
+`pick` keeps the provider the user chose for a service before a module wires it (`stack_config.service_picks`); `add`
+registers it when it is wired.
 
 Nothing here blocks a provider. A service with no EU region, or a US-controlled vendor under
 "eu-sovereign", is FLAGGED — written into the register with its transfer basis and shown by `check` —
@@ -30,8 +40,10 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import asked
 import meta_io
 
+QUESTIONS = ("eu-subjects", "categories", "residency-obligations", "avoid-cloud-act")
 RESIDENCY = ("eu", "eu-sovereign", "none")
 CATEGORIES = ("identity-documents", "tax", "health", "biometric", "minors", "financial", "location",
               "criminal", "special-category-other", "contact", "usage")
@@ -141,14 +153,76 @@ def suggest(eu_subjects: bool, categories: list[str], obligations: bool, cloud_a
     return "eu"
 
 
+def by_question(pairs: list, flag: str, need: tuple) -> dict:
+    """{question: text} from KEY=TEXT, one for each question in `need`. ValueError names what is missing."""
+    got = {k.strip(): " ".join(v.split()) for k, _, v in (p.partition("=") for p in pairs)}
+    if odd := sorted(set(got) - set(QUESTIONS)):
+        raise ValueError(f"{flag} {', '.join(odd)}: write KEY=\"…\", KEY one of {', '.join(QUESTIONS)}")
+    if left := [q for q in need if not got.get(q)]:
+        raise ValueError(f"{flag} is missing for: {', '.join(left)}. Ask them (references/eu-data-sovereignty.md §The words to ask with), "
+                         "or --assumed in a run where nobody can answer")
+    return {q: got[q] for q in QUESTIONS if got.get(q)}
+
+
+def evidence(a) -> dict:
+    """What stands behind the four answers: each question with the user's words, or why nobody was asked."""
+    assumed = a.assumed.strip()
+    if assumed:
+        if a.asked or a.user_said:
+            raise ValueError("--assumed is for a run where nobody was asked: --asked and --user-said go without it")
+        return {"assumed": assumed}
+    need = QUESTIONS if a.eu_subjects == "yes" else QUESTIONS[:1]
+    return {"asked": by_question(a.asked, "--asked", need), "user_said": by_question(a.user_said, "--user-said", need)}
+
+
+def cmd_pick(a) -> int:
+    root = a.root.resolve()
+    meta = load(root)
+    said, assumed, name, service = a.user_said.strip(), a.assumed.strip(), a.name.strip(), " ".join(a.service.lower().split())
+    try:
+        if bool(said) == bool(assumed):
+            raise ValueError("give either --user-said (the user's own words) or --assumed (nobody to ask), never both")
+        if assumed and (a.asked or a.option or a.delegated):
+            raise ValueError("--assumed is for a run where nobody was asked: no --asked, --option or --delegated with it")
+        if not name or not service:
+            raise ValueError("--service and --name are empty")
+        row = {"name": name, "region": a.region.strip() or "not set"}
+        if said:
+            row["asked"] = asked.shown(a.asked, a.option, name, tuple(o.partition("=")[0].strip() for o in a.option) or (name,))
+            row["user_said"] = said
+            if a.delegated.strip():
+                row["delegated"] = a.delegated.strip()
+        else:
+            row["assumed"] = assumed
+    except ValueError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    meta.setdefault("stack_config", {}).setdefault("service_picks", {})[service] = {**row, "decided_at": now()}
+    save(root, meta)
+    rc = region_class(row["region"])
+    print(f"{service}: {name} · {row['region']} ({rc})" + (" — assumed, nobody was asked" if assumed else ""))
+    if (meta.get("stack") or {}).get("data_residency") in ("eu", "eu-sovereign") and rc != "eu":
+        print("  ⚠ not in the EU, or not known — flagged, not blocked: tell the user, with the European alternative")
+    return 0
+
+
 def cmd_decide(a) -> int:
     root = a.root.resolve()
     meta = load(root)
+    try:
+        behind = evidence(a)
+    except ValueError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
     yes = lambda v: v == "yes"  # noqa: E731
     cats = [c.strip() for c in (a.categories or "").split(",") if c.strip()]
     unknown = [c for c in cats if c not in CATEGORIES]
     if unknown:
         print(f"unknown categories: {', '.join(unknown)} — use: {', '.join(CATEGORIES)}", file=sys.stderr)
+        return 1
+    absent = [c.strip() for c in (a.not_present or "").split(",") if c.strip()]
+    if wrong := [c for c in absent if c not in CATEGORIES] + sorted(set(absent) & set(cats)):
+        print(f"--not-present: {', '.join(wrong)} is not a category, or is in --categories too", file=sys.stderr)
         return 1
     suggested = suggest(yes(a.eu_subjects), cats, yes(a.residency_obligations), yes(a.avoid_cloud_act))
     residency = a.residency or suggested
@@ -157,8 +231,13 @@ def cmd_decide(a) -> int:
     meta.setdefault("stack_config", {})["data_residency_answers"] = {
         "eu_subjects": yes(a.eu_subjects), "special_categories": sorted(set(cats) & SPECIAL),
         "residency_obligations": yes(a.residency_obligations), "avoid_cloud_act": yes(a.avoid_cloud_act),
-        "suggested": suggested, "decided_at": now(),
+        "suggested": suggested, "decided_at": now(), **behind,
+        **({"not_present": absent} if absent else {}),
     }
+    if isinstance(meta["stack_config"].get("choices"), dict):   # the list the user confirms before the first code: choices.py
+        meta["stack_config"]["choices"]["residency"] = {"answer": residency, "decided_at": now(), **(
+            behind if "assumed" in behind else {"asked": {"question": " / ".join(behind["asked"].values()), "options": []},
+                                                "user_said": " / ".join(behind["user_said"].values())})}
     if residency != suggested:
         meta["stack_config"]["data_residency_answers"]["override_reason"] = a.reason or ""
         if not a.reason:
@@ -166,6 +245,10 @@ def cmd_decide(a) -> int:
     save(root, meta)
     render(root, meta)
     print(f"stack.data_residency = {residency!r} (suggested {suggested!r}) · data_categories = {cats or '[]'}")
+    unnamed = [c for c in CATEGORIES if c not in cats and c not in absent]
+    if yes(a.eu_subjects) and unnamed:
+        print(f"⚠ nobody said yes or no to: {', '.join(unnamed)}. Name them to the user, then run this again with --not-present for the ones "
+              "the product does not hold (references/eu-data-sovereignty.md §The words to ask with)")
     if SPECIAL & set(cats):
         print("special or sensitive categories present: compliance-audit R9 applies, and a DPIA is likely (GDPR Art. 35)")
     return 0
@@ -328,8 +411,20 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("--eu-subjects", "--residency-obligations", "--avoid-cloud-act"):
         s.add_argument(flag, choices=["yes", "no"], required=True)
     s.add_argument("--categories", default="")
+    s.add_argument("--not-present", default="", help="the categories the user was shown and said the product does not hold")
     s.add_argument("--residency", choices=RESIDENCY)
     s.add_argument("--reason")
+    s.add_argument("--asked", action="append", default=[], metavar="KEY=QUESTION", help="once per question, as the user read it")
+    s.add_argument("--user-said", action="append", default=[], metavar="KEY=WORDS", help="once per question, the user's own words")
+    s.add_argument("--assumed", default="", help="autonomous run: why nobody was asked")
+    s = sub.add_parser("pick"); s.add_argument("root", type=Path)
+    s.add_argument("--service", required=True, help="hosting, database, ai, email, payments…")
+    s.add_argument("--name", required=True, help="the provider chosen, as in one --option")
+    s.add_argument("--region", default="")
+    s.add_argument("--asked", default="", metavar="QUESTION")
+    s.add_argument("--option", action="append", default=[], metavar="NAME=LABEL", help="once for each provider shown")
+    for flag in ("--user-said", "--delegated", "--assumed"):
+        s.add_argument(flag, default="")
     s = sub.add_parser("add"); s.add_argument("root", type=Path)
     for flag in ("--name", "--service", "--data"):
         s.add_argument(flag, required=True)
@@ -340,8 +435,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("check"); s.add_argument("root", type=Path); s.add_argument("--json", action="store_true")
     s = sub.add_parser("render"); s.add_argument("root", type=Path)
     a = ap.parse_args(argv)
-    cmd = {"decide": cmd_decide, "add": cmd_add, "check": cmd_check, "render": cmd_render}[a.cmd]
-    if a.cmd in ("decide", "add"):  # the two that read, change and save meta.json (see meta_io.py)
+    cmd = {"decide": cmd_decide, "pick": cmd_pick, "add": cmd_add, "check": cmd_check, "render": cmd_render}[a.cmd]
+    if a.cmd in ("decide", "pick", "add"):  # those that read, change and save meta.json (see meta_io.py)
         with meta_io.locked(a.root.resolve() / ".workflow"):
             return cmd(a)
     return cmd(a)

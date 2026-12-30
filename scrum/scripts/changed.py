@@ -108,6 +108,9 @@ def apply(board: Board, found: dict, t: dict, record: bool) -> tuple[dict, list[
         issue = board.call("GET", f"/issues/{n}")
         state = board.state(issue)
         if state in ("done", "in_testing"):   # the tester tries what was asked when it was built
+            if row.get("form_only"):
+                keys.append(row["key"])
+                continue
             look.append({**short, "why": f"{'closed' if state == 'done' else 'merged'}, and its task changed since: is it new work? Then a new task, and `told`"})
             continue
         again = was_told(board, n, row["rev"])

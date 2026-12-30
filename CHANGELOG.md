@@ -16,6 +16,38 @@ What a bump means here:
 - **`comments --changed`** limits the work to the issues with a screen changed since the last `posted`; `--screens A2,B1` names them by hand. With `--update` it rewrites those comments, on Linear and Jira it writes the bodies to edit.
 - **`wireframes.py pngs` checks the width**: 1440 and 390, or 2 or 3 times that. `posted` only warns.
 
+### Fixed — a sprint with no last day, and stages without work by hand
+
+Found by fitness game on its own repository, 2026-12-30.
+
+- **An open sprint that had lost its last day was skipped without a word**: `plan.py` proposed the sprint after it, or made a new one in its place, moved
+  issues there, and `apply` could stop with a Python error. Now `propose`, `start`, `apply`, `refresh` and `forecast` refuse before they write anything and name it,
+  `flow.py check` lists it in `sprints_without_a_last_day` and begins nothing, and `close-sprint` does not close it with others open.
+- **`plan.py dates [--first YYYY-MM-DD] [--apply]`** puts the last days back, one sprint after the other at `scrum.cadence_weeks`. Without `--apply` it only shows
+  what would change; the days that are there stay.
+- **`plan.py stage` writes the stage's line in `.workflow/sprints.md`**, in the project's language, also when `--lang` is not given. The title says `Sprint 4` and not
+  the milestone's whole name, and in Italian the default is «l'utente».
+- **`plan.py stage --replaces N`** puts the stage in place of a stop made by hand: it frees what only that decision issue blocked and closes the issue. A
+  `blocked` with another reason stays; `--free` names the ones whose words somebody has read (`planning.md` §Stages).
+- **`flow.py check` without `--apply` no longer asks for an agent for a state label left on a closed issue** (`labels_off`), and `an_agent_is_for` says what
+  `needs_an_agent` is about.
+- **`flow.py check` sees a task that changed after its issue was closed or merged** (`changed_after_done`, with the text before and after): it may be new work that no
+  issue holds, and until now only `changed.py` said so. A change of form is not listed. With nobody there it is in the output and starts no agent.
+- When the rest of the plan moves a stage and its issues, the order is now the safe one: stopped halfway, no issue is left before a stage it comes after.
+
+### Fixed — a new sprint proposal no longer erases the one that waits
+
+- **`plan.py` wrote every new proposal over any proposal still open.** With ideas approved, their issue left open and the sprint finished, the next `start --ideas-file` erased their text. Now only the proposal of the same
+  sprint is written again, on the same issue. Another one gets its own, and the command names those still open. Ideas alone, and the sprint that starts after them, are two proposals.
+- Text already lost is on GitHub: the issue's *edited* menu shows the earlier versions.
+
+### Fixed — no work after a stage is handed out before the user's yes
+
+- **`feature-build` did not know the stages.** A stage held only while the milestone before it was open: closed by hand on GitHub, or cancelled, `build.py next` and
+  `claim`, at night too, gave the issues of the sprint after it. Now they, and `flow.py start`, look at every stage before the issue's sprint and refuse until
+  `plan.py stage-answer` has a yes. `next` says `stage_waits`, and `flow.py check` says it at once. Bugs are not held: they run beside the sprints.
+- **`--user-asked` goes past a stage only knowingly**: `claim` names the stage first, then takes the issue with `--past-stage <n>`, and writes it on the issue.
+
 ### Added — a canvas that changes after its approval
 
 - **`wireframes.py comments --update --ref <sha>`** rewrites, on GitHub, the wireframe comments already on the issues instead of leaving them to be edited one by one. It shows the list first; `--apply` writes.
@@ -48,7 +80,12 @@ What a bump means here:
 - **The first code waits for the user's yes on the recap**: question, options, answer and their words for each choice. No script can tell whether a question was really asked; the user can.
 - **On an existing project** nothing is blocked and every recorded choice stays valid. Who calls those four commands must add `--asked` and the options. `choices.py recap <root>` shows what was recorded, and the first
   `choices.py record` or `skip` puts the project on the list like a new one.
-- Not covered yet: `jobs.py`, `levels.py` and the approvals (merge, release, canvas), which still keep only the user's words.
+- **`jobs.py decide` and `levels.py decide` want the same**: `--asked` and one `--option` for each answer shown. What is recorded already stays valid, and the jobs that run are not touched.
+- **The four questions on where the data lives have their words**, with options and consequences, and a proposal taken from the PRD. The eleven categories are all named to the user, never grouped inside a card's options;
+  `data_residency.py decide --not-present` keeps the ones they said no to, and the script names those that nobody mentioned.
+- **`data_residency.py decide` wants the question and the words of each of the four answers** (`--asked`, `--user-said`, once per question), or `--assumed`. What is recorded already stays valid.
+- **`data_residency.py pick`** records the provider chosen for a service before `module-add` wires it, among those shown.
+- Not covered: the approvals (merge, release, canvas), which are a yes to one thing and not a choice among options. They still keep only the user's words.
 
 ### Added — the rest of the plan follows each planning, and the forecast against the first plan
 
@@ -118,13 +155,12 @@ What a bump means here:
 ### Added — dev-flow says when it is behind, at the start of every job
 
 - **`dev-flow/scripts/version_check.py`** compares the dev-flow in use with `main`, and tells the user before the work: how many commits behind, and the command that updates it.
-  It works from a clone (cloud) and from the copies `install.sh` makes (a computer), on every runtime. `show_state.py` prints it first; `bug-fix`, `bug-triage`, `git-flow` and the bootstrap files ask for it.
+  It works from a clone (cloud) and from the copies `install.sh` makes (a computer), on every runtime. `show_state.py` prints it first; `bug-fix`, `bug-triage`, `git-flow`, `scrum`, `feature-build` and the bootstrap files ask for it.
 - **It names the files dev-flow copied into the project that are not the same any more** (`gitflow.py`, the `registry-intake` hook, the write-time guard, the two lint scripts) and the workflows that download
   dev-flow at an older commit. Files generated for a project are not compared. It changes nothing: updating a project is still a pull request there.
 - **`install.sh` records the commit it installed** in `.dev-flow-version`. Skills installed before this have no record: the check says so until the next `./install.sh`.
 - A `door.yml` fixed at an older commit is named only when a file the door uses changed since, also one it loads through another, and the line says which. It was named at every merge into `main`, and each time the project needed a new security review and a new yes.
 - The command it gives names the skills folder that is behind: a computer can have two for one runtime (`~/.codex/skills` and `~/.codex/dev-flow-skills`), and only the default one was updated.
-- `scrum` and `feature-build` ask for it only through `dev-flow` for now: two open pull requests are changing them.
 
 ### Fixed — tasks left out in silence, and two smaller errors
 

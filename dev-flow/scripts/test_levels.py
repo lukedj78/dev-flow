@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import levels  # noqa: E402
 
+ASKED = ("--asked", "Quali modelli uso per i tre livelli?", "--option", "levels=Sì, così", "--option", "as-session=Lo stesso per tutto")
 THREE = ["--light", "small", "low", "--standard", "mid", "medium", "--deep", "vendor/big", "high"]
 
 
@@ -31,6 +32,7 @@ class Levels(unittest.TestCase):
         os.environ.pop("CLAUDECODE", None)
 
     def run_it(self, cmd: str, *args: str) -> tuple[int, str]:
+        args = args + ASKED if "--user-said" in args and "--asked" not in args else args
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = levels.main([cmd, str(self.root), *args])
@@ -65,6 +67,15 @@ class Levels(unittest.TestCase):
             self.assertIn("no option for the effort", shown[agent])
         for agent in ("cursor", "another"):
             self.assertIn("read its documentation", shown[agent])
+
+    def test_the_answer_to_another_question_is_no_choice(self) -> None:
+        for shown in (("--asked", ""), ("--asked", "Quali modelli uso?"), ("--asked", "Quali modelli uso?", *ASKED[2:4]),
+                      ("--asked", "Scrivo a a@b.it?", *ASKED[2:])):
+            self.assertEqual(self.run_it("decide", "--as-session", "--user-said", "sì", *shown)[0], 2, shown)
+        self.assertEqual(self.run_it("decide", "--as-session", "--assumed", "nobody there", *ASKED)[0], 2)
+        self.assertNotIn("stack_config", json.loads(self.path.read_text()))
+        self.assertEqual(self.run_it("decide", "--as-session", "--user-said", "lo stesso per tutto")[0], 0)
+        self.assertEqual(self.record()["asked"]["question"], ASKED[1])
 
     def test_a_model_is_never_assumed(self) -> None:
         self.assertEqual(self.run_it("decide", "--agent", "claude", *THREE, "--assumed", "nobody there")[0], 2)

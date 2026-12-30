@@ -39,6 +39,12 @@ velocity measured already holds the usual share of them; many serious ones at on
 
 Moving decided work later, or earlier, asks nothing: it is still the same work. **Taking work out is always the user's.**
 
+**Every open sprint has its last day**: their order is the order of those days, so one without would be skipped. `propose`, `start`, `apply`, `refresh` and
+`forecast` refuse until it is back, and `flow.py check` names it (`sprints_without_a_last_day`) and begins nothing. `plan.py <root> dates` shows what would
+change, `--apply` writes it: a day that is there stays, unless it no longer comes after the sprint before it; the missing ones follow at
+`scrum.cadence_weeks`. `--first YYYY-MM-DD` counts them all again from the last day of the first open sprint. Unattended: `--apply` when only missing
+days are filled, and say it in the report; a day that would move (`was` is not null) is the user's.
+
 **A sprint planned ahead does not begin before its planning**: `flow.py check --apply` begins it only after the user's yes to its proposal, or with
 their standing yes, and `close-sprint` refuses to begin it before. It never begins past a stage that waits (§Stages).
 
@@ -94,26 +100,36 @@ A project can go by stages: a trial first, and the rest only if the user says ye
 or version, the question, who decides. At Setup, once the sprints exist, each stage becomes one issue:
 
 ```bash
-plan.py <root> stage --after <milestone of the sprint before it> --question "Do people come back after the first week?" --lang it
+plan.py <root> stage --after <milestone of the sprint before it> --question "Do people come back after the first week?"
 ```
+
+The texts are in the project's language: the headings `sprints.md` has already, then `tasks.md`, the PRD, the first locale (`--lang` says another).
 
 It carries the labels `stage` and `needs decision`, and holds every sprint after it: `check --apply` does not begin the next one, `start` and `apply`
 refuse, and `check` says `stage_waits` once the sprint before it is done. Then ask the user the question, with what that sprint showed. Their answer, in
 their words: `plan.py <root> stage-answer <n> --user-said "…"` (`--no` for a no). Closing the issue by hand says nothing.
 
+**The issues after it wait too, also when the milestone before it was closed by hand**: `build.py next` and `claim`, by day and at night, and
+`flow.py start` refuse them until the yes. Bugs are not held: they run beside the sprints. The user asks for one of those issues before answering: tell
+them which stage it passes, and only if they still want it `--past-stage <n>`, with their words (`claim --user-asked`).
+
 - **Yes**: the next sprint has its planning, as above.
 - **No**: the sprints after it keep waiting. Ask what follows: something else to try, or the plan ends there, and then the sprints after it are
   cancelled (`flow.md` §A sprint).
 
-In `.workflow/sprints.md` a stage is a line of its own, which the project's page draws on the roadmap:
+In `.workflow/sprints.md` a stage is a line of its own, which the project's page draws on the roadmap. `stage` writes it, under the heading that is
+there or a new one; commit it. In Italian it is `## Tappe` and `- **Dopo lo Sprint 1** — … (decide l'utente)`:
 
 ```markdown
 ## Stages
-- **After Sprint 1** — Do people come back after the first week? (the owner decides)
+- **After Sprint 1** — Do people come back after the first week? (the user decides)
 ```
 
 **A project that built the stop by hand** (no milestone after the stage, or its issues `blocked` on a decision issue): `plan.py stage` on the sprint
-before it, then take off the `blocked` put only for the stop, and close the old decision issue with a link to the new one.
+before it, with `--replaces <the old decision issue>`. It frees the issues of the sprints after it that were blocked only by that issue, and closes it with a
+link to the new one. What the stage does not hold, an issue before it, in no sprint, or a bug, stays blocked and waits for the new issue.
+`still_blocked` lists what kept its label: another issue it waits for, words beside the number, or no reason written. Read each one; those blocked only
+for the old stop, the same command again with `--free 41 42`. It never frees one that waits for another issue.
 
 ## The proposal (GitHub)
 
@@ -143,6 +159,10 @@ Leave out Non-goals, what `## Scope changes` rejected, and what an earlier propo
 Each is two lines: what a user gets, why now, about how many points, what the user has to decide. An honest "I have none" is better than a filler.
 
 **An idea is a question, not work**: no issue, no line in the PRD, no code before the user names it.
+
+**An issue with ideas closes when each one has its answer**: the ones they want are written first (`prd-from-idea/references/scope-check.md`), then
+`apply N --add`, or, when its sprint is over, a comment that names the new issues, and close it. A proposal for a later sprint is another issue: `plan.py`
+never writes over one that waits, and names it (`still open`). Tell the user which ideas are still without an answer.
 
 ## The answer
 

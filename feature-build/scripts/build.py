@@ -3,6 +3,7 @@
 
     build.py <root> next                                  what can be built now, in order, and why the rest cannot (reads only)
     build.py <root> claim 12 [--files F …] [--by …]       take it: the lock, the board, and the brief to work from
+    build.py <root> claim 12 --user-asked "…" --past-stage 66      the user, told that the stage #66 has no yes yet, wants it anyway
     build.py <root> files 12 --files F …                  what the work is going to change: refused when another build is on it
     build.py <root> review 40 --sha C --verdict ok|no|rules --text-file F    the second agent's reading of commit C
     build.py <root> ready 40                              is the pull request finished, and who merges it; then its place is free
@@ -168,7 +169,7 @@ def full(board: flow.Board, cfg: dict, working: list[dict]) -> str | None:
     return None
 
 
-def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict) -> str | None:
+def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict, told: int | None = None) -> str | None:
     """The first reason why an agent does not build this issue now."""
     scrum = meta.get("scrum") or {}
     names = {x["name"].lower() for x in issue["labels"]}
@@ -181,6 +182,8 @@ def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict) -> str 
         return "blocked: its last `Waits for:` comment says by what"
     if flow.DECIDE[0] in names:
         return "waits for a decision: the question is in its status comment"
+    if why := flow.past_stage(board, issue, told):
+        return why
     if not can_write(board, issue):
         return "written by somebody who cannot write to the repository: a person takes it into the plan first"
     parts = issue.get("sub_issues_summary") or {}
@@ -231,9 +234,10 @@ def queue(board: flow.Board, root: Path, meta: dict, today: str) -> dict:
         # An author who cannot write can change the title at any time, and whoever reads this list has a shell: they get the number only.
         row = {"issue": i["number"], "title": i["title"] if can_write(board, i) else None, "priority": tag(i, "priority"), "risk": (tag(i, "risk") or "").lower() or None}
         (skipped if why else take).append({**row, **({"why": why} if why else {})})
-    late = sprint["due_on"][:10] < today
+    late, stage = sprint["due_on"][:10] < today, flow.stage_before(board, sprint["number"])
     return {"mode": "on" if cfg["on"] else "off", "sprint": sprint["title"],
             **({"sprint_is_over": "close it with `scrum` before taking new work"} if late else {}),
+            **({"stage_waits": {"stage": f"#{stage['number']}", "question": stage["title"], "answer": stage["answer"] or "none yet"}} if stage else {}),
             "at_once": cfg["at_once"], "free_places": 0 if (stop := full(board, cfg, working)) else cfg["at_once"] - len(places(working)),
             **({"nothing_new": stop} if stop else {}),
             "being_built": [{"issue": c["issue"], "since": c["since"], "files": sorted(c["files"])} for c in places(working)],
@@ -260,10 +264,12 @@ def settled(board: flow.Board, n: int) -> tuple[list[dict], dict | None]:
     return after, next((c for c in after if c["issue"] == n), None)
 
 
-def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: str | None, asked: str | None, today: str) -> dict:
+def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: str | None, asked: str | None, today: str, told: int | None = None) -> dict:
     cfg = config(board)
     if unattended() and asked is not None:
         raise Refused("--user-asked in a run with nobody there (BUG_TRIAGE_UNATTENDED): it takes what `next` gives")
+    if told and not (asked or "").strip():
+        raise Refused("--past-stage goes with --user-asked: what they said after you told them that the stage has no yes")
     if not cfg["on"] and not (asked or "").strip():
         raise Refused(f"feature-build is off here ({CONFIG}). It takes only an issue the user asks for: --user-asked \"<their words>\"")
     issue = board.call("GET", f"/issues/{n}")
@@ -275,7 +281,8 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
             raise Refused(f"#{n} is not in {sprint['title']}: what enters a sprint is the user's choice")
         if sprint["due_on"][:10] < today:
             raise Refused(f"{sprint['title']} is over: close it with `scrum` first")
-    if why := why_not(board, issue, open_issues(board), meta):
+    passed = told if told and flow.past_stage(board, issue) else None
+    if why := why_not(board, issue, open_issues(board), meta, told):
         raise Refused(f"#{n}: {why}")
     working = at_work(board)
     if stop := full(board, cfg, working):
@@ -289,7 +296,8 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
     token = uuid.uuid4().hex[:12]
     say(board, n, {"kind": "claim", "token": token, "after": said[-1][0]["id"] if said else 0, "files": sorted(set(files)),
                    **({"by": by} if by else {}), **({"night": True} if unattended() else {}),
-                   **({"asked": asked.strip()} if asked else {})}, "Being built by an agent." + (f"\n\n_{by}_" if by else ""))
+                   **({"asked": asked.strip()} if asked else {}), **({"past_stage": passed} if passed else {})},
+        "Being built by an agent." + (f" The user asked for it before the answer to the stage #{passed}." if passed else "") + (f"\n\n_{by}_" if by else ""))
     # two agents may have asked together: the comments written first keep the places
     after, mine = settled(board, n)
     first = [c["token"] for c in places(after)[:cfg["at_once"]]]
@@ -480,6 +488,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         c[name].add_argument("number", type=int)
     c["claim"].add_argument("--files", nargs="+", default=[])
     c["claim"].add_argument("--user-asked", help="their words, when they asked for this issue by number")
+    c["claim"].add_argument("--past-stage", type=int, metavar="N", help="with --user-asked: the stage they were told of, and want this issue anyway")
     c["files"].add_argument("--files", nargs="+", required=True)
     c["review"].add_argument("--sha", required=True)
     c["review"].add_argument("--verdict", choices=("ok", "no", "rules"), required=True)
@@ -502,13 +511,13 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
     if tracker.get("provider") != "github" or not repo or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         print("this works on GitHub issues only, for now: meta.json#tracker.provider, and the repository (--repo OWNER/NAME)", file=sys.stderr)
         return 2
-    board, today = flow.Board(repo, api), datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    board, today = flow.Board(repo, api).of_project(meta), datetime.now(timezone.utc).strftime("%Y-%m-%d")
     label = ((meta.get("scrum") or {}).get("states") or {}).get("blocked_label") or "blocked"
     try:
         if a.op == "next":
             out: object = queue(board, a.root, meta, today)
         elif a.op == "claim":
-            out = claim(board, a.root, meta, a.number, a.files, a.by, a.user_asked, today)
+            out = claim(board, a.root, meta, a.number, a.files, a.by, a.user_asked, today, a.past_stage)
         elif a.op == "files":
             out = add_files(board, a.number, a.files)
         elif a.op == "review":

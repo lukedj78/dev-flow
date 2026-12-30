@@ -8,6 +8,7 @@ the nightly security review, the check of the published version, the planned iss
                     [--when live="07:15,19:15 mon-fri"]  the hours and days of one job, instead of every night
                                                          the user's answer; a new answer replaces the old one
     jobs.py decide  --answer no --user-said "…"
+                    each with --asked "<the question>" --option yes="<as shown>" --option no="<as shown>" …   what the user read (asked.py)
     jobs.py decide  --answer later --until "after the ten-bug trial" --user-said "…"
     jobs.py show    --repo O/N                           each job, ready to create: name, prompt, schedule, access
     jobs.py workflow --job triage --install "npm install -g <cli>" --read '<cli, no tools>' --run '<cli, reads files only>' --secret NAME
@@ -32,6 +33,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asked  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bug-triage" / "scripts"))
 try:
     import triage as tr  # noqa: E402
@@ -40,6 +43,7 @@ except ImportError as e:
 
 Refused = tr.Refused
 RECORD = tr.JOBS
+ANSWERS = ("yes", "no", "later")
 SKILL = {"triage": "bug-triage", "fix": "bug-fix", "board": "scrum", "test": "qa-testing",
          "security": "app-security", "live": "bug-triage", "build": "feature-build"}
 NAME = {**SKILL, "board": "board-check", "test": "night-test", "security": "night-security", "live": "production-check", "build": "night-build"}
@@ -242,10 +246,16 @@ def todo(root: Path) -> str | None:
 
 def decide(root: Path, answer: str, words: str, where: str | None = None, at: str | None = None, tz: str | None = None,
            new_issues: bool = True, until: str | None = None, jobs: list | None = None,
-           when: dict | None = None, urgent: bool | None = None) -> str:
+           when: dict | None = None, urgent: bool | None = None, question: str = "", options: list | None = None) -> str:
     words = tr.said(words)
     if tr.EMAIL.search(words):
         raise Refused("the words hold an email address, and this file is committed: leave it out")
+    try:
+        shown = asked.shown(question, options or [], answer, ANSWERS)
+    except ValueError as e:
+        raise Refused(str(e)) from None
+    if tr.EMAIL.search(json.dumps(shown, ensure_ascii=False)):
+        raise Refused("the question or an option holds an email address, and this file is committed: leave it out")
     jobs, can = jobs or [], offered(root)
     if bool(jobs) != (answer == "yes"):
         raise Refused("--jobs goes with --answer yes: the ones the user said yes to, of " + ",".join(can))
@@ -253,7 +263,7 @@ def decide(root: Path, answer: str, words: str, where: str | None = None, at: st
         raise Refused(f"not offered here: {', '.join(sorted(set(jobs) - set(can) - {'live'}))}. This project can have {','.join(can)}: the "
                       "board needs scrum's Setup, the features `feature-build` turned on, and each job needs its skill installed")
     record = {"answer": answer, "jobs": [x for x in SKILL if x in jobs], "asked": sorted({*can, *jobs}, key=list(SKILL).index),
-              "user_said": words,
+              "user_said": words, "shown": shown,   # `asked`, above, is the jobs that the question named
               "decided_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")}
     if answer == "later":
         if not (until or "").strip():
@@ -614,7 +624,8 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     d = sub.add_parser("decide")
-    d.add_argument("--answer", required=True, choices=("yes", "no", "later"))
+    d.add_argument("--answer", required=True, choices=ANSWERS)
+    asked.add_arguments(d, ANSWERS)
     d.add_argument("--jobs", type=lambda x: x.split(","), help="with --answer yes: triage,fix,board,test,security,live,build")
     d.add_argument("--when", action="append", default=[], metavar='JOB="HH:MM[,HH:MM] [mon-fri]"',
                    help="the hours and days of one job; without it, every day around --at")
@@ -657,7 +668,7 @@ def main(argv=None) -> int:
             return 1 if left else 0
         if a.cmd == "decide":
             print(decide(a.root, a.answer, a.user_said, a.where, a.at, a.tz, a.new_issues, a.until, a.jobs,
-                         dict(x.partition("=")[::2] for x in a.when), a.urgent))
+                         dict(x.partition("=")[::2] for x in a.when), a.urgent, a.asked, a.option))
         elif a.cmd == "workflow":
             if a.job == "live":
                 if not a.url or not a.junit:

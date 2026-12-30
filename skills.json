@@ -365,7 +365,7 @@
         "test_build.py",
         "test_night.py"
       ],
-      "skill_md_lines": 121,
+      "skill_md_lines": 125,
       "bundle": "dist/feature-build.skill"
     },
     {
@@ -608,7 +608,7 @@
         "test_project_page.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 156,
+      "skill_md_lines": 159,
       "bundle": "dist/scrum.skill"
     },
     {
@@ -914,7 +914,7 @@
         "test_flags_check.py",
         "test_observability.py"
       ],
-      "skill_md_lines": 186,
+      "skill_md_lines": 187,
       "bundle": "dist/module-add.skill"
     },
     {

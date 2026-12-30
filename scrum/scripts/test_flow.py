@@ -195,7 +195,7 @@ class Flow(unittest.TestCase):
         self.hub.issue(1, "status: in review", "area: catalog", state="closed", reason="completed")
         self.hub.prs = [pr(10, "Closes #1")]
         got = self.check()
-        self.assertEqual((got["labels_off"], got["moves"], got["needs_an_agent"]), (["#1"], [], True))
+        self.assertEqual((got["labels_off"], got["moves"], got["needs_an_agent"]), (["#1"], [], False))   # a label left on a closed issue is work for nobody
         self.assertEqual(self.hub.writes, [])
         got = self.check("--apply")
         self.assertEqual((got["labels_off"], got["needs_an_agent"]), (["#1"], False))
