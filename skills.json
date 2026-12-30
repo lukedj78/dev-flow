@@ -403,7 +403,7 @@
         "test_door.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 292,
+      "skill_md_lines": 294,
       "bundle": "dist/git-flow.skill"
     },
     {

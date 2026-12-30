@@ -97,7 +97,7 @@ other question asked once (`dev-flow/references/jobs.md`).
 
    | | Then |
    |---|---|
-   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must exit 0 first; if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason (with nobody there it is refused: the pull request waits for the user). A hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `qa-testing` is installed |
+   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must say yes first (its last line; a pipe hides the exit code); if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason (with nobody there it is refused: the pull request waits for the user). A hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `qa-testing` is installed |
    | `door` | the door is on, and it merges, not you: `fix.py merge P` takes the pull request out of draft, and the door judges it, merges it or asks the user. Take the next bug; look at it again when the door sends it back |
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |
