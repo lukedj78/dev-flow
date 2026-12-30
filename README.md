@@ -118,6 +118,8 @@ The script copies every skill folder into the platform-appropriate location (e.g
 
 `--projects <dir>` (repeatable, opt-in) re-runs, after installing, the setup of every project in `<dir>` (and `<dir>` itself) that already has a dev-flow hook: registry-intake or the primitives guard. Each project runs its hook from a committed copy, and the phase gate refuses while that copy is older than the installed skill, so without the flag every skill update needs one setup per project. Projects without a hook are not touched, nothing is committed, and a setup that fails or skips itself is named in the output.
 
+**Is it current?** Nothing updates dev-flow by itself, so every job begins with `dev-flow/scripts/version_check.py <project>`: it says how many commits this dev-flow is behind `main`, and which files it copied into the project are not the same any more. `install.sh` records the installed commit in `.dev-flow-version` for it.
+
 **Portability**: dev-flow's skills are designed to be runtime-portable. See [Cross-platform support](#cross-platform-support) below.
 
 #### Option C — `/plugin add` a single skill (local development)
