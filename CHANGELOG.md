@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — a new idea is weighed before it is planned
+
+- **An idea born after the plan** (`prd-from-idea/references/scope-check.md`) is weighed with the user before the scope check. Small and clear: the
+  agent writes its proposal and the user corrects it, as before. Large, vague or in doubt: a short brainstorm, one question at a time, then two or
+  three ways with advantages and drawbacks, and the user chooses. In a run with nobody there it waits. Rules only, no script; not tried on a real idea yet.
+
 ### Fixed — an issue nobody has begun stays To do
 
 - `scrum` `flow.py check`: a pull request with the requirements and the screens of an issue (`Refs #12`, from a `docs/` branch) no longer moves it to

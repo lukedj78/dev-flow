@@ -5,6 +5,37 @@ mode, a task added to `tasks.md`, a `scope_creep` finding from `spec-review`, or
 the tracker. Whichever way it comes, it passes this check before anyone builds it. The point is not to say no. It is that
 "the code is cheap" is not a reason by itself, the same rule `founder-intelligence` already applies at stage 9.
 
+## First, weigh the idea: a proposal or a brainstorm
+
+An idea born after the plan is weighed with the user before the four questions, because they need something precise to
+judge. **You choose the way, and say which and why in one line; the user can ask for the other.**
+
+| The idea | The way |
+|---|---|
+| **Small and clear**: you can say who uses it, what they do and when it is finished, and two people would build the same thing ("sort by price") | **Proposal**: write the rules you would give it, what stays out, and what you assumed. The user corrects it. No round of questions |
+| **Large or vague**: more than one kind of user or several screens, a new thing to keep or to pay for, a goal without a way ("a loyalty programme"), or two readings that lead to different products | **Brainstorm**, below |
+| In doubt | **Brainstorm**: changing one's mind here costs a sentence, after the code it costs the build |
+
+A bug is not an idea (`bug-triage`), and neither is something the PRD already holds: build it.
+
+**The brainstorm is short**, and it happens in the conversation:
+
+1. **Look first**: the PRD, its Non-goals and `## Scope changes` (was it decided already?), the code, the backlog. Never ask what they answer.
+2. **Ask one question at a time**, each with the answer you would give: who it is for, which problem it solves and how they
+   manage today, what stays out. Three are usually enough, five at most. Stop as soon as the answers separate the ways to do it.
+3. **Bring two or three ways**, really different from each other, the smallest useful one included: what the user of the product gets,
+   advantages, drawbacks, size (S, M, L). Recommend one. "Not now" is always a possible answer.
+4. **The user chooses.** Write the chosen way as a proposal, like a small idea: rules, what stays out, what you assumed.
+
+Then the four questions, on the proposal. If it is a product of its own, with a market to check, say so and offer
+`founder-intelligence`.
+
+**Nobody there to answer** (a night or morning run): do not weigh it and do not choose for them. The idea stays an idea, marked as waiting
+for the user, with the proposal or the first question ready. Silence is not a yes. An agent's own idea goes the same way.
+
+**Where it ends up**: only in the row of `## Scope changes` and in the story, with the ways turned down in the reason when
+they could come back. No separate brainstorm document, even when another brainstorming skill is loaded and asks for one.
+
 ## Four questions, one line each
 
 1. **Is it already in the PRD?** If it is in a story, an acceptance criterion or a task, there is nothing to decide:

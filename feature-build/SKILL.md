@@ -38,7 +38,8 @@ time; then `--at-once 3`. More at once is faster and uses the same tokens in les
 
 The user asks for something with no issue, or whose issue says no more than its name. First it is written, then it is built, in two pull requests:
 
-1. **The story**: `prd-from-idea`'s scope check, then `PRD.md` and `tasks.md` with its acceptance criteria; the questions only the user can answer, now.
+1. **The story**: `prd-from-idea/references/scope-check.md`, which weighs the idea first (your proposal when it is small and clear, a short
+   brainstorm when it is large or vague), then `PRD.md` and `tasks.md` with its acceptance criteria; the questions only the user can answer, now.
 2. **The screens**, when it has any: `wireframe-canvas`, on the desktop and on a phone, shown to the user and approved.
 3. **The issue**: `scrum` (Sync), with criteria, estimate, risk and priority. Which sprint it enters is the user's choice.
 4. **One pull request with all of it**, the requirements and the PNGs of the screens, and no code. The user merges it: these are product rules.
