@@ -69,6 +69,7 @@ wait or to refuse: the gate looks at them.
 
 **git-flow's door, on trial, may have sent this commit back**: its comment is on the pull request, and `fix.py review` refuses an `ok` that does not answer it. Check what it says as you
 check the fix, by running it. It is right: `no`. It is not: `--door "<why it does not hold>"`. On a private issue nothing reminds you: look at the pull request yourself.
+When the door's comment says that the details are private, read them there, and write nothing of them in `--door` or in the verdict: say only that it holds or not.
 
 When the fix is unsound and also changes a rule, the verdict is `no`: name the rule in the text, so that it is not found only later.
 

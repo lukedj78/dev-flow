@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security — the door keeps what a reader says about security private
+
+- **On a public repository, words of a reader that are about security are no longer published by git-flow's door**: the page says only that a doubt stops the merge, and the
+  rest goes in the owner's private repository, as `bug-triage` does. In doubt it is private. With no private place the door says so and lets nothing in.
+- **For a project with a door**: write `.github/workflows/door.yml` again with `door.py workflow`; changing only the commit is refused on public code. Public code also needs the private repository and the
+  secret `DOOR_REPORTS_TOKEN` (`git-flow/references/door.md` §What it says in public). The user does both, and merges the pull request.
+
 ### Fixed — a requirement no longer sends the whole test book back, and a release can be decided without the private reports
 
 - **`book.py`: `.workflow/` and the `verify-<app>` manuals are not code.** A change to the PRD, the plan or a manual no longer asks for every must-pass case again, nor stops a result while it is in no commit. The rest

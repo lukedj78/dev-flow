@@ -32,6 +32,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ONLY: ${{ github.event.workflow_run.head_sha }}
+      DOOR_KEEPS: 1   # the job below hands on what `keep` lets through
     steps:
       - &flow
         run: |
@@ -66,6 +67,8 @@ jobs:
       PR: ${{ matrix.row.pr }}
       ROLE: ${{ matrix.row.role }}
       LEVEL: ${{ matrix.row.level }}
+      # no answer counts as public. There the log is public too: what a reader writes is not shown in it
+      EVERYONE: ${{ github.event.repository.private != true }}
     steps:
       - *flow
       - uses: actions/download-artifact@v4
@@ -80,14 +83,24 @@ jobs:
           export @SECRET@="$(printf %s "$@SECRET@" | tr -d '[:space:]')"
           if [ -z "$@SECRET@" ]; then echo "::error::the secret @SECRET@ is empty or missing"; exit 1; fi
           echo "::add-mask::$@SECRET@"
-          mkdir -p "$RUNNER_TEMP/empty" "$RUNNER_TEMP/answer" && cd "$RUNNER_TEMP/empty"
+          mkdir -p "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
           out="$RUNNER_TEMP/out"
-          read_it() { in="$out/$PR.$1.md"; to="$out/$PR.$1.answer"; if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to"; else @QUICK@ < "$in" > "$to"; fi; }
+          if [ "$EVERYONE" = false ]; then exec 3>&2; else exec 3>/dev/null; fi
+          read_it() { in="$out/$PR.$1.md"; to="$out/$PR.$1.answer"; if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to" 2>&3; else @QUICK@ < "$in" > "$to" 2>&3; fi; }
           # the agent writes why it stopped where its answer goes: without this the log says only "exit code 1"
-          read_or_say() { read_it "$1" && cp "$to" "$RUNNER_TEMP/answer/" || { why="$(jq -r '.result // empty' "$to" 2>/dev/null || head -c 300 "$to")"; echo "::error::the reader stopped: $(printf %s "$why" | tr '\n' ' ' | head -c 300)"; return 1; }; }
+          why() { jq -r 'select(.is_error == true) | .result // empty' "$to" 2>/dev/null || { if [ "$EVERYONE" = false ]; then head -c 300 "$to"; else echo "what it wrote is not shown in a public log"; fi; }; }
+          read_or_say() { read_it "$1" || { echo "::error::the reader stopped: $(why | tr '\n' ' ' | head -c 300)"; : > "$to"; return 1; }; }
           read_or_say "$ROLE"
           python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" doubt --out "$out" --pr "$PR" --role "$ROLE"
           if [ -f "$out/$PR.$ROLE.second.md" ]; then read_or_say "$ROLE.second" || true; fi   # with no second answer the refusal stands
+      # after the reader has ended, and with a token that opens only the private repository. The next job's files can be downloaded by anyone on public code
+      - env:
+          GH_TOKEN: ${{ secrets.@REPORTS@ }}
+          BUG_SECURITY_REPO: ${{ vars.BUG_SECURITY_REPO }}
+          SHA: ${{ matrix.row.sha }}
+          QUIET: ${{ toJSON(matrix.row.quiet) != 'false' && '--quiet' || '' }}
+        run: |
+          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" keep --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --to "$RUNNER_TEMP/answer" --pr "$PR" --role "$ROLE" --sha "$SHA" $QUIET
       - uses: actions/upload-artifact@v4
         with:
           name: answer-${{ matrix.row.pr }}-${{ matrix.row.role }}
