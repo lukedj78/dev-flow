@@ -68,6 +68,7 @@ book.py result 1.2.0 pay-declined-card pass --observed "message shown, cart stil
   reading that passes, and never correct the book.
 - The app did not start, the database was down: that is the environment. Repair it and repeat the case. If the failure was
   already recorded, `--was-not-the-app "<what it was>"`.
+- **A case where an agent acts** is driven as `agent-bridge.md` says. Every other case is tried as a customer, never through the bridge.
 - One failure never stops the list.
 
 ## Filing what fails

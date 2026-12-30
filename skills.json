@@ -467,6 +467,7 @@
       "description": "Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails is reopened), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It fol...",
       "skill_file": "qa-testing/SKILL.md",
       "references": [
+        "agent-bridge.md",
         "cases.md",
         "tester.md",
         "unattended.md"
@@ -477,7 +478,7 @@
         "test_book.py",
         "test_rounds.py"
       ],
-      "skill_md_lines": 198,
+      "skill_md_lines": 200,
       "bundle": "dist/qa-testing.skill"
     },
     {

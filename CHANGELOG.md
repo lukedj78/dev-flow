@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the tester tries an agent that buys
+
+- **`qa-testing`, one more case for the projects with UI SDK's bridge** (`references/agent-bridge.md`): an agent fills the cart, the person refuses
+  the payment and then allows it, and the card stays out of what the agent sees. Every other project has no case and no line about it. Every other
+  case is still tried as a customer: the bridge says "done" on a button nobody can press. Tried by hand on Mini Shop with Chromium's own WebMCP, from the
+  cart to the order; no tester has run it from the book yet.
+
 ### Added — a new idea is weighed before it is planned
 
 - **An idea born after the plan** (`prd-from-idea/references/scope-check.md`) is weighed with the user before the scope check. Small and clear: the
