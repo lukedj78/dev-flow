@@ -347,6 +347,30 @@ class Finished(Case):
         self.hub.file(build.DOOR, {"mode": "on"})
         self.assertIn("The door judges", self.run_it("ready", 40)[1])
 
+    def test_with_the_door_on_it_is_a_draft_until_it_is_read_and_green(self):
+        self.hub.file(build.DOOR, {"mode": "on"})
+        code, out = self.run_it("ready", 40)
+        self.assertEqual((code, "no second agent" in out, "make it a draft again" in out), (3, True, True), out)
+        self.hub.pull(40, 2, draft=True)
+        code, out = self.run_it("ready", 40)
+        self.assertEqual((code, "no second agent" in out, "draft" in out), (3, True, False), out)
+        self.read(40, "ok")
+        code, out = self.run_it("ready", 40)
+        self.assertEqual((code, "out of draft now" in out), (0, True), out)
+        self.assertIn("status: in review", self.labels(2))
+        self.hub.pull(40, 2)   # out of draft: its checks run once more, and nobody is told to go back
+        self.hub.runs = [{"name": "ci", "status": "queued", "conclusion": None}]
+        code, out = self.run_it("ready", 40)
+        self.assertEqual((code, "still running" in out, "a draft again" in out), (3, True, False), out)
+        self.hub.runs = [{"name": "ci", "status": "completed", "conclusion": "success"}]
+        self.hub.pull(40, 2, sha="b" * 40)   # pushed while the door could take it
+        self.assertIn("a draft again", self.run_it("ready", 40)[1])
+        self.read(40, "no", sha="b" * 40)
+        self.assertIn("a draft again", self.run_it("ready", 40)[1])
+        self.hub.pull(40, 2, draft=True)
+        self.hub.file(build.DOOR, {"mode": "watch"})   # with the door that only looks, a draft is not finished
+        self.assertEqual(self.run_it("ready", 40)[0], 3)
+
     def test_the_label_follows_the_work(self):
         self.assertIn("status: in progress", self.labels(2))
         self.read(40, "no")
