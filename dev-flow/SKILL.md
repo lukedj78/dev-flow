@@ -87,8 +87,8 @@ Plus **ecosystem-first recommended defaults** (contract §Recommended default li
 
 **`agent` (shape ③ — no web app)**
 
-- `prd_drafted` → eve-agent (bootstrap — agent at the repo root, no web app; bumps phase to scaffolded)
-- `tasks_split` → scrum (Setup)  THEN  eve-agent (bootstrap)
+- `prd_drafted` → eve-agent (integrations tour, then bootstrap — agent at the repo root, no web app; bumps phase to scaffolded)
+- `tasks_split` → scrum (Setup)  THEN  eve-agent (integrations tour if not done, then bootstrap)
 - `scaffolded` → eve-agent (capability mode)  OR  eve-registry-porting  ·  app-verification create once — set phase feature_complete when the build is done
 - `feature_complete` → app-verification maintain  THEN  qa-testing (the test book, run by another agent)  THEN  gates: compliance-audit + app-security  THEN  eve deploy
 - `deployed` → dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — more capabilities (eve-agent), compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95
@@ -260,7 +260,9 @@ There are **two moments** to opt in:
 1. **At analysis time** — during the stack/scope decision (§Stack decisions), ask once: *"Does this product need an AI agent engine (eve)?"* If yes, set `meta.json#stack.agent = "eve"`. This does **not** by itself make the project a monorepo: pick the shape with the Topology policy in `references/stack-decisions.md` (default: the agent inside the single app; a monorepo only when the agent has its own deploy cadence or a second consumer).
 2. **Later, on demand** — the user says "add an agent / agent backend / AI core" or names "eve". Same effect: flip `stack.agent` to `"eve"` and bring in `eve-agent`.
 
-Once opted in, route to `eve-agent` and let it pick its mode from state: **Scaffold mode** if the agent's folder doesn't exist yet (sets up the engine once), **Capability mode** if it does (add one tool / skill / channel / connection / schedule / subagent / hook / eval, idempotently).
+**Right after opting in, at either moment, the integrations tour** (`eve-agent/references/integrations-tour.md`): `eve-agent` looks at the ready-made channels, connections, extensions and memory, gives the user a short reasoned list, and records what they pick with `scripts/eve_integrations.py`. Do it before `prd-to-tasks` when the tasks are not written yet, so that the picks become tasks. It installs nothing; it can be skipped only with a reason, and `set-phase` refuses `scaffolded` without one or the other.
+
+Then route to `eve-agent` and let it pick its mode from state: **Scaffold mode** if the agent's folder doesn't exist yet (sets up the engine once), **Capability mode** if it does (add one tool / skill / channel / connection / schedule / subagent / hook / eval, idempotently).
 
 Why it sits **outside** the `phase` line: `phase` tracks the web app's linear build; the agent has its own cadence (an open-ended "add one capability" loop, often driven by tracker issues, not by dev-flow). So `eve-agent` records existence in `stack.agent` and appends to `history`, but never bumps `phase`. It owns the agent's folder exclusively (the orchestrator and the web/mobile skills never write there), and meets the web app through the `withEve()` proxy — plus, in a monorepo, `packages/types` (re-exported eve session/event types). eve's model calls bill through the Vercel AI Gateway, separate from the build tooling. Choosing the AI Gateway **service tier** (priority/flex/default) is `eve-agent`'s call, not dev-flow's — see `eve-agent/references/eve-scaffold.md` §3.
 
