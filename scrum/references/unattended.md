@@ -21,8 +21,9 @@ It **changes the tracker, never the repository**: no commit, no branch, no `meta
 4. **A sprint past its last day**: the report first, then on GitHub `close-sprint --to` the next one **if it already
    exists**. On Jira it is only named: closing cannot be undone. Linear closes its own. The
    sprint's test book is not run here, nor its review and retrospective (`sprint-end.md`): the report says when they still have to be.
-5. **The next sprint**, when `check` says `sprint_to_plan`: write the proposal (`planning.md`) and stop there. The sprint is made after the
-   user's yes, never here: `plan.py apply` refuses.
+5. **The next sprint**, when `check` says `sprint_to_plan`: `planning.md`. `starts_alone: true`: `plan.py start`, which makes it from the decided work; ideas wait on an issue.
+   Otherwise write the proposal and stop there: the sprint is made after the user's yes, never here, and `plan.py apply` refuses.
+   `next_sprint_begins`: step 1 did it already, the report says it.
 6. The project's page (`project-page.md`), where this agent can publish it.
 7. The report.
 

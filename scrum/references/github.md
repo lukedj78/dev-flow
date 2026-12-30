@@ -44,7 +44,7 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 | Where it stands | `flow.py <root> say 12 --pr 40 --missing "…"`, with `--decision "…"` when a person has to choose: one comment, rewritten, and the label `needs decision` |
 | Blocked | `flow.py <root> block 12 --waits-for "#15"`; `check --apply` takes the label off when #15 is done, and reads GitHub's own *blocked by* too |
 | A requirement changed | `changed.py <root> apply` (`--lang it` for a project in Italian) |
-| Next sprint | `plan.py <root> propose`, then `apply <n> --user-said "…"` (`planning.md`) |
+| Next sprint | planned: `flow.py <root> check --apply` begins it. Not planned: `plan.py <root> propose`, then `apply <n> --user-said "…"`, or `start` with the standing yes (`planning.md`) |
 | Backlog before planning | `backlog.py <root>`, then `backlog.md`. A part of a split issue: `gh api repos/O/N/issues/12/sub_issues -F sub_issue_id=<the part's id, not its number>` |
 | Close a sprint | `flow.py <root> close-sprint 3 --to 4` (milestone numbers) — moves what is open, then closes; refused when issues are open and no next sprint is named |
 

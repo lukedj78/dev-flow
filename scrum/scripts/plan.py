@@ -2,12 +2,15 @@
 """plan.py — GitHub: the next sprint, proposed by an agent and decided by the user.
 
     plan.py <root> [--repo O/N] propose [--velocity 20]                     what would go in, in which order and why; writes nothing
-    plan.py <root> [--repo O/N] propose --goal "Pay by card" [--notes-file F] --post     the same, on an issue, for the user to read
+    plan.py <root> [--repo O/N] propose --goal "Pay by card" [--notes-file F] [--ideas-file F] --post     the same, on an issue, for the user to read
+    plan.py <root> [--repo O/N] rule --user-said "…" [--ask]       from now on bugs and decided features enter by themselves, or ask again
+    plan.py <root> [--repo O/N] start --goal "…" [--notes-file F] [--ideas-file F]     with that rule: the sprint, now; the ideas on an issue
     plan.py <root> [--repo O/N] apply 40 --user-said "yes, without 12" [--without 12] [--add 15]     after their yes: the milestone and its issues
 
 First what the current sprint leaves open, then serious bugs (outside the target), then the backlog by priority, up to what the last
 sprints finished. What is left out is named with its reason. A proposal holds nothing: no milestone, no label on the issues it names.
 **What enters a sprint is the user's**: `apply` needs their words, and refuses in a run with nobody there (BUG_TRIAGE_UNATTENDED=1).
+`start` needs their standing words, in `.github/next-sprint.json` on the default branch, and takes only judged bugs and features of `tasks.md`.
 Linear and Jira: references/planning.md. Needs `gh` logged in. Stdlib only. Exit codes are flow.py's.
 """
 from __future__ import annotations
@@ -25,28 +28,41 @@ import flow  # noqa: E402
 import meta_io  # noqa: E402
 import ready  # noqa: E402
 import sprint_history  # noqa: E402
+import tasks_file  # noqa: E402
 from backlog import TOO_BIG, tag  # noqa: E402
 
 TEXT = {
     "en": {"title": "Proposal: {}", "intro": "**{goal}**\n\nFrom {start} to {end}. {n} issues, {sum} {unit} out of {target} ({source}).",
-           "points": "points", "issues": "issues", "in": "Goes in, in this order", "out": "Stays out", "notes": "To know",
+           "points": "points", "issues": "issues", "in": "Goes in, in this order", "out": "Stays out", "notes": "To know", "ideas": "Ideas to approve",
+           "idea_title": "Ideas after {}", "ask_alone": "The sprint has started with these issues, as you asked. **The ideas wait for you**: say which ones you want "
+                                                                 "to the agent you work with. Closing this issue means none.",
+           "ask_only": "No decided work is left, so no sprint has started. **Say which ideas you want, or something else, to the agent you work with.** "
+                       "Closing this issue means none.",
+           "idea_note": "Nobody has decided these and no issue exists: they fill the room that is left. Say which ones you want.",
            "ask": "Nothing has moved. **Say yes, or what to change, to the agent you work with**: it creates the sprint and puts these issues in it. "
                   "Closing this issue means no.",
            "history": "the average of the last {} closed sprints", "current": "what the current sprint has finished so far", "given": "the project's number",
            "carried": "already started or planned, not finished", "bug": "a serious bug ({}), outside the count", "first": "#{} waits for it",
            "priority": "priority {}", "none": "no priority"},
     "it": {"title": "Proposta: {}", "intro": "**{goal}**\n\nDal {start} al {end}. {n} issue, {sum} {unit} su {target} ({source}).",
-           "points": "punti", "issues": "issue", "in": "Entra, in quest'ordine", "out": "Resta fuori", "notes": "Da sapere",
+           "points": "punti", "issues": "issue", "in": "Entra, in quest'ordine", "out": "Resta fuori", "notes": "Da sapere", "ideas": "Idee da approvare",
+           "idea_title": "Idee dopo {}", "ask_alone": "Lo sprint è cominciato con queste issue, come hai chiesto. **Le idee aspettano te**: di' quali vuoi "
+                                                               "all'agente con cui lavori. Chiudere questa issue vuol dire nessuna.",
+           "ask_only": "Non resta lavoro già deciso, quindi non è cominciato nessuno sprint. **Di' quali idee vuoi, o altro, all'agente con cui lavori.** "
+                       "Chiudere questa issue vuol dire nessuna.",
+           "idea_note": "Queste non le ha ancora decise nessuno e non c'è una issue: servono a riempire il posto che resta. Di' quali vuoi.",
            "ask": "Non si è mosso niente. **Di' sì, o che cosa cambiare, all'agente con cui lavori**: crea lui lo sprint e ci mette queste issue. "
                   "Chiudere questa issue vuol dire no.",
            "history": "la media degli ultimi {} sprint chiusi", "current": "quanto ha finito finora lo sprint in corso", "given": "il numero del progetto",
            "carried": "già cominciata o prevista, non finita", "bug": "un bug serio ({}), fuori dal conto", "first": "la aspetta la #{}",
            "priority": "priorità {}", "none": "senza priorità"}}
 OUT = {
-    "en": {"blocked": "blocked", "size": "too big, {} points: to split first", "criteria": "no acceptance criteria", "estimate": "no estimate",
+    "en": {"blocked": "blocked", "question": "waits for the user's answer to a question", "size": "too big, {} points: to split first", "criteria": "no acceptance criteria", "estimate": "no estimate",
+           "undecided": "not in `tasks.md`: nobody has decided it",
            "outside": "written by somebody who cannot write to the repository", "untriaged": "a bug nobody has judged yet", "minor": "a minor bug (S4)",
            "after": "comes after {}, which is not in", "full": "does not fit: {} points"},
-    "it": {"blocked": "bloccata", "size": "troppo grande, {} punti: prima va divisa", "criteria": "senza criteri di accettazione", "estimate": "senza stima",
+    "it": {"blocked": "bloccata", "question": "aspetta una risposta a una domanda", "size": "troppo grande, {} punti: prima va divisa", "criteria": "senza criteri di accettazione", "estimate": "senza stima",
+           "undecided": "non è in `tasks.md`: nessuno l'ha ancora decisa",
            "outside": "scritta da chi non può scrivere nel progetto", "untriaged": "un bug che nessuno ha ancora giudicato", "minor": "un bug minore (S4)",
            "after": "viene dopo {}, che non entra", "full": "non ci sta: {} punti"}}
 
@@ -71,7 +87,9 @@ def written_order(root: Path) -> dict[int, int]:
     return {int(x): k for k, x in reversed(list(enumerate(re.findall(r"(?<![\w/])#(\d+)\b", text))))}
 
 
-def choose(board: flow.Board, root: Path, meta: dict, current: int | None, target: float, by_points: bool) -> tuple[list, list]:
+def choose(board: flow.Board, root: Path, meta: dict, current: int | None, target: float, by_points: bool,
+           decided: set | None = None) -> tuple[list, list]:
+    """`decided`: the issues made from `tasks.md`, when nobody is asked. None: the user reads the list and decides."""
     scrum = meta.get("scrum") or {}
     blocked = str((scrum.get("states") or {}).get("blocked_label") or "blocked").lower()
     bug_label = str(scrum.get("bug_label") or "bug").lower()
@@ -96,7 +114,8 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
     def take(i: dict, why: tuple, counts: bool = True) -> None:
         nonlocal used
         used += weight(i) if counts else 0
-        taken[i["number"]] = {"issue": i["number"], "title": title(i), "points": weight(i) if counts else 0, "why": why}
+        taken[i["number"]] = {"issue": i["number"], "title": title(i), "points": weight(i) if counts else 0, "why": why,
+                             "bug": bug_label in names(i) or level(i) is not None}
 
     def leave(i: dict, *why) -> None:
         out.append({"issue": i["number"], "title": title(i), "why": why})
@@ -115,6 +134,8 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
         points = sprint_history.points_of([x["name"] for x in i["labels"]])
         if blocked in names(i):
             leave(i, "blocked")
+        elif flow.DECIDE[0] in names(i):
+            leave(i, "question")
         elif bug and (not level(i) or "triage: to confirm" in names(i)):
             leave(i, "untriaged")
         elif bug and level(i) in ("S1", "S2"):
@@ -123,6 +144,8 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
             leave(i, "minor")
         elif not bug and not ready.can_write(board, i):
             leave(i, "outside")
+        elif not bug and decided is not None and i["number"] not in decided:
+            leave(i, "undecided")
         elif not bug and not ready.has_criteria(body):
             leave(i, "criteria")
         elif not bug and points is None and by_points:
@@ -163,7 +186,38 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
     return list(taken.values()), [o for o in out if o["issue"] not in taken]
 
 
-def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | None, given: int | None, notes: str, lang: str) -> dict:
+def decided(board: flow.Board) -> set[int]:
+    """The issues of `tasks.md`, read on the default branch: `bug-fix` and the door leave a change to this file to the user."""
+    tracker = flow.at_default(board, ".workflow/meta.json").get("tracker") or {}
+    now = tasks_file.tasks(flow.text_at_default(board, tasks_file.TASKS) or "")   # a task cut or gone since is not decided any more
+    return {int(m[1]) for k, x in (tracker.get("issue_map") or {}).items()
+            if k in now and not now[k]["cut"] and (m := re.fullmatch(r"#(\d+)", str(x)))}
+
+
+def decided_work(board: flow.Board, root: Path, meta: dict) -> list:
+    """The features nobody has planned yet. A bug alone starts no sprint: `bug-fix` takes it, sprint or not."""
+    return [r for r in choose(board, root, meta, None, float("inf"), True, decided(board))[0] if not r["bug"]]
+
+
+def top_up(board: flow.Board, root: Path, meta: dict, sprint: dict, apply: bool) -> list[str]:
+    """A sprint planned long ago begins: what the user decided since, and the judged bugs, take the room it has. Only with the standing yes."""
+    if not flow.starts_alone(board):
+        return []
+    scrum = meta.get("scrum") or {}
+    history = sprint_history.github(board, int(scrum.get("cadence_weeks") or 2), datetime.now(timezone.utc))
+    try:
+        target, _ = capacity(history, scrum.get("velocity_target"))
+    except flow.Refused:
+        return []   # nobody knows how much fits
+    rows, _ = choose(board, root, meta, sprint["number"], target, history["unit"] == "points", decided(board))
+    new = [r["issue"] for r in rows if r["why"] != ("carried",)]
+    for n in new if apply else []:
+        board.call("PATCH", f"/issues/{n}", {"milestone": sprint["number"]})
+    return [f"#{n}" for n in new]
+
+
+def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | None, given: int | None, notes: str, lang: str,
+            ideas: str = "", alone: bool = False) -> dict:
     scrum = meta.get("scrum") or {}
     weeks = int(scrum.get("cadence_weeks") or 2)
     last = flow.last_sprint(board)
@@ -171,24 +225,34 @@ def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | 
     history = sprint_history.github(board, weeks, datetime.now(timezone.utc))
     by_points = history["unit"] == "points"
     target, source = capacity(history, given or scrum.get("velocity_target"))
-    rows, out = choose(board, root, meta, current["number"] if current else None, target, by_points)
-    if not rows:
+    rows, out = choose(board, root, meta, current["number"] if current else None, target, by_points, decided(board) if alone else None)
+    if alone and all(r["bug"] for r in rows):
+        rows = []   # bugs run beside the sprints: with nothing else there is no sprint to make
+    if not rows and not ideas.strip():
         raise flow.Refused("nothing can be planned: " + ("the backlog is empty" if not out else
-                           "every issue left lacks something (" + "; ".join(f"#{o['issue']} {OUT['en'][o['why'][0]].format(*o['why'][1:])}" for o in out[:8]) + ")"))
+                           "every issue left lacks something (" + "; ".join(f"#{o['issue']} {OUT['en'][o['why'][0]].format(*o['why'][1:])}" for o in out[:8]) + ")")
+                           + ". Ideas of yours, for the user to approve: --ideas-file")
     number = max([int(m) for x in board.pages("/milestones?state=all") for m in re.findall(r"^sprint\s+(\d+)", x["title"], re.I)] or [0]) + 1
-    start = max(today, date.fromisoformat(last["due_on"][:10]) + timedelta(days=1)) if last else today
+    # with the work done nobody waits for the last day
+    start = max(today, date.fromisoformat(last["due_on"][:10]) + timedelta(days=1)) if last and not flow.finished(board, last) else today
     end = start + timedelta(days=7 * weeks - 1)
     name = f"Sprint {number}" + (f" — {goal.strip()}" if goal else "")
     t, o = TEXT[lang], OUT[lang]
     line = lambda r, text: f"- #{r['issue']}{r['title']}: {text}"  # noqa: E731
     say = lambda r: t[r["why"][0]].format(*r["why"][1:]) + (f", {r['points']:g} {t['points']}" if r["points"] and by_points else "")  # noqa: E731
-    body = "\n".join([t["intro"].format(goal=name, start=start, end=end, n=len(rows), sum=f"{sum(r['points'] for r in rows):g}",
-                                         unit=t["points" if by_points else "issues"], target=f"{target:g}", source=t[source[0]].format(*source[1:])),
-                      "", f"## {t['in']}", "", *(f"{k}. #{r['issue']}{r['title']}: {say(r)}" for k, r in enumerate(rows, 1)),
+    head = [t["intro"].format(goal=name, start=start, end=end, n=len(rows), sum=f"{sum(r['points'] for r in rows):g}",
+                              unit=t["points" if by_points else "issues"], target=f"{target:g}", source=t[source[0]].format(*source[1:])),
+            "", f"## {t['in']}", "", *(f"{k}. #{r['issue']}{r['title']}: {say(r)}" for k, r in enumerate(rows, 1))]
+    body = "\n".join([*(head if rows else []),
                       *(["", f"## {t['out']}", "", *(line(r, o[r["why"][0]].format(*r["why"][1:])) for r in out)] if out else []),
-                      *(["", f"## {t['notes']}", "", notes.strip()] if notes.strip() else []), "", t["ask"]])
-    state = {"after": last["number"] if last else None, "name": name, "due": end.isoformat(), "issues": [r["issue"] for r in rows]}
-    return {"title": t["title"].format(name), "state": state, "body": body}
+                      *(["", f"## {t['ideas']}", "", t["idea_note"], "", ideas.strip()] if ideas.strip() else []),
+                      *(["", f"## {t['notes']}", "", notes.strip()] if notes.strip() else []),
+                      "", t["ask" if not alone else "ask_alone" if rows else "ask_only"]]).strip()
+    state = {"after": last["number"] if last else None, "name": name, "start": start.isoformat(), "due": end.isoformat(), "issues": [r["issue"] for r in rows],
+             **({"only_ideas": True} if alone and not rows else {})}
+    room = target - sum(r["points"] for r in rows)
+    return {"title": t["idea_title"].format(last["title"]) if alone and last else t["title"].format(name), "state": state, "body": body,
+            "room": f"{room:g} {TEXT['en']['points' if by_points else 'issues']} of {target:g} are free" if room >= target / 4 else ""}
 
 
 def post(board: flow.Board, plan: dict) -> str:
@@ -205,7 +269,34 @@ def post(board: flow.Board, plan: dict) -> str:
     return f"#{new['number']} opened"
 
 
-def apply(board: flow.Board, n: int, said: str, without: list[int], add: list[int]) -> dict:
+def fill(board: flow.Board, plan: dict, numbers: list[int], today: date) -> dict:
+    """The milestone, made if it is not there, with these issues in it."""
+    same = next((x for x in board.pages("/milestones?state=all") if x["title"] == plan["name"]), None)
+    if same and same["state"] != "open":
+        raise flow.Refused(f"{plan['name']} exists and is closed")
+    late = max((today - date.fromisoformat(plan["start"])).days, 0) if plan.get("start") else 0   # a late yes does not shorten the sprint
+    due = (date.fromisoformat(plan["due"]) + timedelta(days=late)).isoformat()
+    moved, stay, skipped = [], [], []
+    sprint = same or board.call("POST", "/milestones", {"title": plan["name"], "due_on": f"{due}T00:00:00Z"})
+    for x in numbers:
+        i = board.call("GET", f"/issues/{x}")
+        held = (i.get("milestone") or {}).get("number")
+        if i["state"] != "open" or i.get("pull_request"):
+            skipped.append({"issue": x, "why": "no longer open"})
+        elif held is not None and held == plan["after"]:
+            stay.append(x)   # the sprint it is in may still finish it: `flow.py close-sprint --to` brings over what is left
+        elif held not in (None, sprint["number"]):
+            skipped.append({"issue": x, "why": f"in another sprint, {i['milestone']['title']}"})
+        else:
+            if held != sprint["number"]:
+                board.call("PATCH", f"/issues/{x}", {"milestone": sprint["number"]})
+            moved.append(x)
+    old = next((x for x in board.pages("/milestones?state=open") if x["number"] == plan["after"]), None)
+    return {"sprint": plan["name"], "milestone": sprint["number"], "ends": (sprint.get("due_on") or due)[:10], "in_order": moved, "with_the_close_of_the_current_one": stay, "skipped": skipped,
+            "next": (f"close the finished one: flow.py close-sprint {old['number']} --to {sprint['number']}; then " if old and flow.finished(board, old) else "") + "write the sprint in .workflow/sprints.md in this order, then its test book (references/planning.md)"}
+
+
+def apply(board: flow.Board, n: int, said: str, without: list[int], add: list[int], today: date) -> dict:
     if os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
         raise flow.Refused("nobody is here to say yes: a sprint is planned only after the user's answer")
     if not said.strip():
@@ -219,28 +310,41 @@ def apply(board: flow.Board, n: int, said: str, without: list[int], add: list[in
     plan = json.loads(m.group(1))
     if unknown := set(without) - set(plan["issues"]):
         raise flow.Refused("not in the proposal: " + ", ".join(f"#{x}" for x in sorted(unknown)))
-    moved, stay, skipped = [], [], []
-    same = next((x for x in board.pages("/milestones?state=all") if x["title"] == plan["name"]), None)
-    if same and same["state"] != "open":
-        raise flow.Refused(f"{plan['name']} exists and is closed")
-    sprint = same or board.call("POST", "/milestones", {"title": plan["name"], "due_on": f"{plan['due']}T00:00:00Z"})
-    for x in [*(k for k in plan["issues"] if k not in without), *(k for k in add if k not in plan["issues"])]:
-        i = board.call("GET", f"/issues/{x}")
-        held = (i.get("milestone") or {}).get("number")
-        if i["state"] != "open" or i.get("pull_request"):
-            skipped.append({"issue": x, "why": "no longer open"})
-        elif held is not None and held == plan["after"]:
-            stay.append(x)   # the sprint it is in may still finish it: `flow.py close-sprint --to` brings over what is left
-        elif held not in (None, sprint["number"]):
-            skipped.append({"issue": x, "why": f"in another sprint, {i['milestone']['title']}"})
-        else:
-            if held != sprint["number"]:
-                board.call("PATCH", f"/issues/{x}", {"milestone": sprint["number"]})
-            moved.append(x)
-    board.call("POST", f"/issues/{n}/comments", {"body": f"**{plan['name']}**: " + ", ".join(f"#{x}" for x in [*moved, *stay]) + f"\n\n> {said.strip()}"})
+    if not add and not set(plan["issues"]) - set(without):
+        raise flow.Refused("no issue is left to put in it: write the ideas the user chose as issues first, then --add")
+    got = fill(board, plan, [*(k for k in plan["issues"] if k not in without), *(k for k in add if k not in plan["issues"])], today)
+    board.call("POST", f"/issues/{n}/comments",
+               {"body": f"**{plan['name']}**: " + ", ".join(f"#{x}" for x in [*got["in_order"], *got["with_the_close_of_the_current_one"]]) + f"\n\n> {said.strip()}"})
     board.call("PATCH", f"/issues/{n}", {"state": "closed", "state_reason": "completed"})
-    return {"sprint": plan["name"], "milestone": sprint["number"], "ends": plan["due"], "in_order": moved, "with_the_close_of_the_current_one": stay, "skipped": skipped,
-            "next": "write the sprint in .workflow/sprints.md in this order, then its test book (references/planning.md)"}
+    return got
+
+
+def start(board: flow.Board, root: Path, meta: dict, today: date, goal: str, given: int | None, notes: str, lang: str, ideas: str) -> dict:
+    """With the user's standing yes: the decided work enters now, the ideas wait on an issue."""
+    if not flow.starts_alone(board):
+        raise flow.Refused(f"the user has not said that a sprint starts by itself ({flow.PLAN_RULE} on the default branch): propose --post")
+    last = flow.last_sprint(board)
+    if not last or not flow.ending(board, last, today.isoformat()):
+        raise flow.Refused("no sprint is ending: the first one, and one that begins while another has work left, are the user's")
+    if no := [p["number"] for p in flow.plans(board) if p["after"] == last["number"] and not p["only_ideas"]]:
+        raise flow.Refused(f"#{no[0]} already proposed this sprint: the user's answer to it counts")
+    plan = propose(board, root, meta, today, goal, given, notes, lang, ideas, alone=True)
+    got = fill(board, plan["state"], plan["state"]["issues"], today) if plan["state"]["issues"] else {"sprint": None}
+    if ideas.strip():
+        got["ideas"] = post(board, plan)
+    if got["sprint"] and last["state"] == "open" and flow.finished(board, last):
+        got["closed"] = flow.close_sprint(board, last["number"], got["milestone"])
+        got["next"] = got["next"].split("; then ")[-1]
+    return {**got, "room": plan["room"]}
+
+
+def rule(root: Path, words: str, ask: bool) -> str:
+    if not words.strip():
+        raise flow.Refused("--user-said: their words, as they said them")
+    path = root / flow.PLAN_RULE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"decided_work": "asks" if ask else "starts", "user_said": words.strip()}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return f"{flow.PLAN_RULE} written. It counts once it is on the default branch: the user merges that pull request"
 
 
 def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
@@ -249,11 +353,17 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
     ap.add_argument("--repo")
     sub = ap.add_subparsers(dest="op", required=True)
     p = sub.add_parser("propose")
-    p.add_argument("--goal", help="what a user gets from this sprint, in a few words: it becomes the sprint's name")
-    p.add_argument("--velocity", type=int, help="how much fits, when the user said it")
-    p.add_argument("--notes-file", type=Path, help="what the user should know before answering")
-    p.add_argument("--lang", choices=tuple(TEXT), default="en")
     p.add_argument("--post", action="store_true")
+    b = sub.add_parser("start")
+    for q, needed in ((p, False), (b, True)):
+        q.add_argument("--goal", required=needed, help="what a user gets from this sprint, in a few words: it becomes the sprint's name")
+        q.add_argument("--velocity", type=int, help="how much fits, when the user said it")
+        q.add_argument("--notes-file", type=Path, help="what the user should know")
+        q.add_argument("--ideas-file", type=Path, help="new work nobody has decided yet, for the user to approve: it is not in the sprint")
+        q.add_argument("--lang", choices=tuple(TEXT), default="en")
+    r = sub.add_parser("rule")
+    r.add_argument("--user-said", required=True)
+    r.add_argument("--ask", action="store_true", help="go back to asking before every sprint")
     y = sub.add_parser("apply")
     y.add_argument("number", type=int)
     y.add_argument("--user-said", required=True)
@@ -266,16 +376,27 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
     if tracker.get("provider") != "github" or not repo or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         print("this plans GitHub milestones; on Linear and Jira: references/planning.md", file=sys.stderr)
         return 2
-    board = flow.Board(repo, api)
+    board = flow.Board(repo, api).of_project(meta)
     try:
         if a.op == "apply":
-            print(json.dumps(apply(board, a.number, a.user_said, a.without, a.add), indent=2, ensure_ascii=False))
+            print(json.dumps(apply(board, a.number, a.user_said, a.without, a.add, datetime.now(timezone.utc).date()), indent=2, ensure_ascii=False))
             return 0
-        if a.post and not (a.goal or "").strip():
+        if a.op == "rule":
+            print(rule(a.root, a.user_said, a.ask))
+            return 0
+        if a.op == "propose" and a.post and not (a.goal or "").strip():
             raise flow.Refused("--post needs --goal: a sprint is named by what it gives")
         notes = a.notes_file.read_text(encoding="utf-8") if a.notes_file else ""
-        plan = propose(board, a.root, meta, datetime.now(timezone.utc).date(), a.goal, a.velocity, notes, a.lang)
+        ideas = a.ideas_file.read_text(encoding="utf-8") if a.ideas_file else ""
+        given = (a.goal, a.velocity, notes, a.lang, ideas)
+        today = datetime.now(timezone.utc).date()
+        if a.op == "start":
+            print(json.dumps(start(board, a.root, meta, today, *given), indent=2, ensure_ascii=False))
+            return 0
+        plan = propose(board, a.root, meta, today, *given)
         print(post(board, plan) if a.post else f"{plan['title']}\n\n{plan['body']}")
+        if plan["room"] and not a.ideas_file:
+            print(f"{plan['room']}: ideas for the user to approve, --ideas-file (references/planning.md)", file=sys.stderr)
     except flow.Refused as err:
         print(err, file=sys.stderr)
         return 3
