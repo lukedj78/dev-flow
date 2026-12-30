@@ -264,7 +264,8 @@ def decide(root: Path, answer: str, words: str, where: str | None = None, at: st
                       "board needs scrum's Setup, the features `feature-build` turned on, and each job needs its skill installed")
     record = {"answer": answer, "jobs": [x for x in SKILL if x in jobs], "asked": sorted({*can, *jobs}, key=list(SKILL).index),
               "user_said": words, "shown": shown,   # `asked`, above, is the jobs that the question named
-              "decided_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")}
+              "decided_at": asked.when("", load(root), {"answer": answer, "user_said": words},
+                                       datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"))}
     if answer == "later":
         if not (until or "").strip():
             raise Refused("--until is missing: what has to happen before asking again")

@@ -147,7 +147,7 @@ def decide(root: Path, agent: str | None, rows: dict, second: str | None, said: 
         if second or (rows and old.get("second_agent")):
             record["second_agent"] = second or old["second_agent"]
         record.update({"user_said": said, "asked": shown} if said else {"assumed": assumed})
-        record["decided_at"] = now
+        record["decided_at"] = asked.when("", old, {"user_said": said, "agents": record["agents"]}, now)
         meta.setdefault("stack_config", {})[KEY] = record
         meta["updated_at"] = now
         meta_io.write_json(path, meta)
