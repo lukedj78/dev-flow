@@ -17,6 +17,13 @@ What a bump means here:
   built opens the services, the agent's shape, the sign-in and the CMS. Before the first code it is part of the same gate; after, `show_state.py` says it
   and nothing is blocked. Answers recorded before this version stay valid.
 
+### Fixed — two screens redrawn no longer cost the approval of all the others
+
+- **`wireframes.py approve` on a canvas already approved is refused.** It replaced the first approval's words and date and lowered the count of the artboards. `--amend --screens` records what changed; `--replace` is for a whole
+  canvas approved again. Approvals already recorded stay valid.
+- **`comments --changed`** limits the work to the issues with a screen changed since the last `posted`; `--screens A2,B1` names them by hand. With `--update` it rewrites those comments, on Linear and Jira it writes the bodies to edit.
+- **`wireframes.py pngs` checks the width**: 1440 and 390, or 2 or 3 times that. `posted` only warns.
+
 ### Fixed — a sprint with no last day, and stages without work by hand
 
 Found by fitness game on its own repository, 2026-12-30.

@@ -6,15 +6,18 @@
     wireframes.py approve  <root> --canvas-url <url> --user-said "<their words>" [--artboards N]
                            [--no-argument "<reason>"]  public screens need docs/wireframes/page-argument.md
     wireframes.py approve  <root> --amend --screens A2,B1 --user-said "<their words>"
-                                                       a change approved after the first approval, which stays recorded
+                                                       a change approved after the first approval, which stays recorded;
+                                                       the whole canvas approved again is `--replace`
     wireframes.py skip     <root> --reason "..."       explicit opt-out, kept in meta.json
-    wireframes.py pngs     <root>                      which docs/wireframes/png/<ID>-{desktop,phone}.png are missing
+    wireframes.py pngs     <root>                      which docs/wireframes/png/<ID>-{desktop,phone}.png are missing,
+                                                       or not 1440 and 390 wide
     wireframes.py targets  <root>                      story -> screens -> PNGs, as JSON
     wireframes.py comments <root> --repo O/N --ref <sha> --out <dir> [--map .workflow/github-issues.json] [--lang it]
                                                        one comment body per issue whose story maps to a screen,
                                                        in the language of the issues
-    wireframes.py comments <root> --repo O/N --ref <new sha> --out <dir> --update [--apply] [--adopt ID,ID]
-                                                       GitHub: rewrite the comments already posted; --apply does it
+    wireframes.py comments <root> --repo O/N --ref <new sha> --out <dir> --update [--changed] [--apply] [--adopt ID,ID]
+                                                       GitHub: rewrite the comments already posted; --apply does it.
+                                                       --changed (or --screens A2,B1): only where a screen changed
     wireframes.py posted   <root>                      record wireframes.screenshots_posted_at
 
 `approve` and `skip` write `meta.json#wireframes`, which `dev-flow/scripts/update_meta.py set-phase` checks
@@ -38,6 +41,7 @@ import task_lines  # vendored copy of scrum/scripts/task_lines.py, same rule
 INVENTORY = "docs/wireframes/screen-inventory.md"
 PNG_DIR = "docs/wireframes/png"
 ARGUMENT = "docs/wireframes/page-argument.md"
+WIDTHS = {"desktop": 1440, "phone": 390}   # or a whole multiple, for a screenshot at a higher density
 MIN_INVENTORY = 8
 # A placeholder is a template slot or a marker, or a value that is nothing but dots — "closed Sundays… and August"
 # is real content.
@@ -228,6 +232,25 @@ def missing_pngs(root: Path, rows: list[dict]) -> list[str]:
             if not (root / PNG_DIR / f"{r['id']}-{v}.png").is_file()]
 
 
+def wrong_pngs(root: Path, rows: list[dict]) -> list[str]:
+    """The PNGs that are there and are not a PNG of the artboard's width: screenshot-to-page compares pixels with them."""
+    out = []
+    for r in rows:
+        for v, width in WIDTHS.items():
+            path = root / PNG_DIR / f"{r['id']}-{v}.png"
+            if not path.is_file():
+                continue
+            with path.open("rb") as f:
+                head = f.read(24)
+            if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+                out.append(f"{PNG_DIR}/{path.name} is not a PNG")
+                continue
+            got = int.from_bytes(head[16:20], "big")
+            if got not in (width, 2 * width, 3 * width):
+                out.append(f"{PNG_DIR}/{path.name} is {got} px wide, not {width} (or 2 or 3 times that)")
+    return out
+
+
 def cmd_coverage(a: argparse.Namespace) -> int:
     rows, problems = coverage(a.root, a.inventory)
     print(f"{len(rows)} screens, {len(prd_stories(a.root))} PRD stories, inventory {a.inventory}")
@@ -253,10 +276,22 @@ def drawn_on(meta: dict) -> dict | None | bool:
     return {"ui": decision["ui"], "registry": decision.get("registry")}
 
 
+def ids(text: str | None) -> list[str]:
+    return list(dict.fromkeys(x for x in re.split(r"[\s,]+", text or "") if x))
+
+
+def waiting(wf: dict) -> list[str]:
+    """The screens changed, added or removed since the comments were last brought up to date."""
+    if wf.get("screenshots_posted_at"):
+        return []
+    return list(dict.fromkeys(s for x in wf.get("amendments") or [] if not x.get("posted_at")
+                              for s in [*(x.get("screens") or []), *(x.get("removed") or [])]))
+
+
 def amended(a: argparse.Namespace, wf: dict, rows: list[dict]) -> dict | None:
     """The record of a change approved later, or None when it is refused. It names screens, so it says nothing of the
     others: approving a project one stage at a time (issue 166) can sit beside it."""
-    named = list(dict.fromkeys(x for x in re.split(r"[\s,]+", a.screens or "") if x))
+    named = ids(a.screens)
     wrong = [x for x in named if not SCREEN_ID.match(x)]
     if wf.get("approved_by_user") is not True:
         print("Refused: --amend changes an approved canvas, and this one is not approved yet.", file=sys.stderr)
@@ -272,15 +307,21 @@ def amended(a: argparse.Namespace, wf: dict, rows: list[dict]) -> dict | None:
 
 
 def cmd_approve(a: argparse.Namespace) -> int:
-    before: dict = {}
+    before = load(a.root)[1].get("wireframes") or {}
+    if a.amend and a.replace:
+        print("Refused: --amend adds to the approval, --replace takes its place: one of the two.", file=sys.stderr)
+        return 1
     if a.amend:
-        before = load(a.root)[1].get("wireframes") or {}
         a.inventory = before.get("inventory") or a.inventory
     elif a.screens:
         print("Refused: --screens goes with --amend; a first approval is for the whole canvas.", file=sys.stderr)
         return 1
     elif not a.canvas_url:
         print("Refused: --canvas-url is missing.", file=sys.stderr)
+        return 1
+    elif before.get("approved_by_user") is True and not a.replace:
+        print(f"Refused: the canvas is approved since {before.get('approved_at')}, and approving again would erase those words. "
+              "For the screens that changed: --amend --screens <IDs>. If the user approved the whole canvas again: --replace.", file=sys.stderr)
         return 1
     rows, problems = coverage(a.root, a.inventory)
     if problems:
@@ -289,7 +330,7 @@ def cmd_approve(a: argparse.Namespace) -> int:
             print(f"  ✗ {p}", file=sys.stderr)
         return 1
     artboards = a.artboards
-    if artboards is None:   # an amendment keeps the artboards drawn for the states, and counts the screens added or gone
+    if artboards is None:   # the artboards already drawn for the states are kept, the screens added or gone are counted
         extra = max(0, (before.get("artboards") or 0) - 2 * (before.get("screens") or 0))
         artboards = 2 * len(rows) + extra
     if artboards < 2 * len(rows):
@@ -331,7 +372,6 @@ def cmd_approve(a: argparse.Namespace) -> int:
     wf.update({"canvas_url": a.canvas_url or wf.get("canvas_url"), "inventory": a.inventory, "screens": len(rows), "artboards": artboards})
     if amendment:   # the first approval and its words stay; the screenshots on the issues are from before the change
         wf["amendments"] = [*(wf.get("amendments") or []), amendment]
-        wf["screenshots_posted_at"] = None
     else:
         wf.pop("amendments", None)   # they changed the approval this one replaces
         wf.update({"approved_at": now_iso(), "approved_by_user": True, "approval_quote": a.user_said.strip()})
@@ -339,13 +379,13 @@ def cmd_approve(a: argparse.Namespace) -> int:
         wf["argument"] = argument
     if library:
         wf["ui_library"] = library
-    wf.setdefault("screenshots_posted_at", None)
+    wf["screenshots_posted_at"] = None   # what is on the issues is from before this approval
     meta["wireframes"] = wf
     save(path, meta)
     if amendment:
         print(f"change approved: {', '.join(amendment['screens']) or 'no screen redrawn'}"
               + (f"; not in the inventory any more: {', '.join(amendment['removed'])}" if amendment.get("removed") else "")
-              + f". {len(rows)} screens, {artboards} artboards. Next: the new PNGs, then `comments --update`, then `posted`.")
+              + f". {len(rows)} screens, {artboards} artboards. Next: the new PNGs, then `comments --update --changed`, then `posted`.")
         return 0
     print(f"wireframes approved: {len(rows)} screens, {artboards} artboards, {wf['canvas_url']}")
     return 0
@@ -368,7 +408,10 @@ def cmd_pngs(a: argparse.Namespace) -> int:
     print(f"{2 * len(rows) - len(missing)}/{2 * len(rows)} PNGs present in {PNG_DIR}/")
     for m in missing:
         print(f"  ✗ {m}")
-    return 1 if missing or not rows else 0
+    wrong = wrong_pngs(a.root, rows)
+    for w in wrong:
+        print(f"  ✗ {w}")
+    return 1 if missing or wrong or not rows else 0
 
 
 def cmd_targets(a: argparse.Namespace) -> int:
@@ -450,10 +493,14 @@ def not_at_ref(repo: str, ref: str, plan: list[dict]) -> list[str]:
     return sorted({f"{s}-{v}.png" for p in plan for s in p["screens"] for v in ("desktop", "phone")} - there)
 
 
-def update_comments(plan: list[dict], repo: str, apply: bool, adopt: set[int], pause: float = 1.0) -> tuple[dict, str]:
+def update_comments(plan: list[dict], repo: str, apply: bool, adopt: set[int], only: set[str] | None = None,
+                    pause: float = 1.0) -> tuple[dict, str]:
     """(what was found and done, the error that stopped it). Reads every issue first, then writes.
+    `only`: rewrite a comment when one of these screens is in it, as it is or as it will be; None is every screen.
     The newest comment of ours on an issue is rewritten; an older one is the history, and is only named."""
     out: dict = {"updated" if apply else "to_update": [], "unchanged": [], "to_post": [], "left_alone": [], "older": []}
+    if only is not None:
+        out["other_screens"] = []
     writes, seen = [], set()
     for p in plan:
         if p["issue"] in seen:   # two tasks on one issue: `comments` writes one body for it, the last
@@ -483,6 +530,8 @@ def update_comments(plan: list[dict], repo: str, apply: bool, adopt: set[int], p
             out["older"] += [{"issue": p["issue"], "comment": o["id"], "url": o.get("html_url")} for o, _ in own[:-1]]
             if text == new:
                 out["unchanged"].append(entry)
+            elif only is not None and not only & set(re.findall(r"^### (\S+) ·", f"{text}\n{new}", re.M)):
+                out["other_screens"].append(p["issue"])
             else:
                 writes.append((entry, new))
         elif not any(o["why"] == "a person changed it" for o in others):
@@ -535,6 +584,23 @@ def cmd_comments(a: argparse.Namespace) -> int:
         print("Refused: on GitHub the images are linked — pass --repo and --ref (a commit SHA).", file=sys.stderr)
         return 1
     text = tasks_path.read_text(encoding="utf-8")
+    only: set[str] | None = None
+    if a.changed or a.screens:
+        there = {r["id"] for r in rows}
+        try:
+            wf = json.loads((a.root / ".workflow" / "meta.json").read_text(encoding="utf-8")).get("wireframes") or {}
+        except (OSError, ValueError):
+            wf = {}
+        pending = waiting(wf) if a.changed else []
+        unknown = [x for x in ids(a.screens) if x not in there]
+        if unknown:
+            print(f"Refused: not in {a.inventory}: {', '.join(unknown)}.", file=sys.stderr)
+            return 1
+        if a.changed and not pending:
+            print("Refused: no approved change waits for the issues (meta.json#wireframes.amendments). Record it with "
+                  "`approve --amend`, or name the screens with --screens.", file=sys.stderr)
+            return 1
+        only = {*pending, *ids(a.screens)}
     if a.update and not links:
         print("Refused: --update rewrites comments on GitHub. On Linear and Jira edit them with the tracker's connector.", file=sys.stderr)
         return 1
@@ -551,8 +617,8 @@ def cmd_comments(a: argparse.Namespace) -> int:
     plan, unmapped = [], []
     for t in task_stories(tasks):
         screens = list({r["id"]: r for s_ in t["stories"] for r in by_story.get(s_, [])}.values())
-        if not screens:
-            continue
+        if not screens or (only is not None and not a.update and not only & {r["id"] for r in screens}):
+            continue   # with --update every issue is read, to know which one has no comment at all
         if a.map:
             key = str(issue_map.get(t["title"], ""))
         elif by_key:
@@ -578,7 +644,7 @@ def cmd_comments(a: argparse.Namespace) -> int:
                 print(f"Refused: not in {a.ref} on {a.repo}: {', '.join(missing)}. Commit and push the PNGs first.", file=sys.stderr)
                 return 1
             issues = (tracker.get("project") or {}).get("repo") or a.repo   # the issues may be in another repository
-            done, error = update_comments(plan, issues, a.apply, {int(x) for x in adopt})
+            done, error = update_comments(plan, issues, a.apply, {int(x) for x in adopt}, only)
         except RuntimeError as e:
             print(f"Nothing was rewritten. {e}", file=sys.stderr)
             return 1
@@ -601,7 +667,11 @@ def cmd_posted(a: argparse.Namespace) -> int:
     if missing:
         print(f"Refused: {len(missing)} PNGs missing, e.g. {missing[0]}", file=sys.stderr)
         return 1
+    for w in wrong_pngs(a.root, rows):   # said, not refused: they are on the issues already
+        print(f"⚠ {w}", file=sys.stderr)
     wf["screenshots_posted_at"] = now_iso()
+    for x in wf.get("amendments") or []:
+        x.setdefault("posted_at", wf["screenshots_posted_at"])
     meta["wireframes"] = wf
     save(path, meta)
     print(f"wireframes.screenshots_posted_at = {wf['screenshots_posted_at']}")
@@ -622,6 +692,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "approve":
             p.add_argument("--canvas-url", help="required, except with --amend")
             p.add_argument("--amend", action="store_true", help="a change the user approved after the first approval")
+            p.add_argument("--replace", action="store_true", help="the user approved the whole canvas again: the approval before it is erased")
             p.add_argument("--screens", metavar="IDS", help="with --amend: the screens changed, added or removed, e.g. A2,B1")
             p.add_argument("--user-said", required=True, help="the user's approval, quoted")
             p.add_argument("--artboards", type=int, default=None)
@@ -635,6 +706,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--map", default=None, help="an old task title -> issue number file; omitted, the issues "
                                                        "come from meta.json#tracker.issue_map (scrum), else titles")
             p.add_argument("--update", action="store_true", help="GitHub: compare the comments already posted with the new bodies")
+            p.add_argument("--changed", action="store_true", help="only the issues with a screen that `approve --amend` recorded since the last `posted`")
+            p.add_argument("--screens", metavar="IDS", help="only the issues with one of these screens, e.g. A2,B1")
             p.add_argument("--apply", action="store_true", help="with --update: rewrite them")
             p.add_argument("--adopt", metavar="IDS", help="with --update: comments a person changed that the user agreed to overwrite")
             p.add_argument("--lang", choices=sorted(COMMENT), default=None,
