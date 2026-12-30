@@ -500,17 +500,21 @@ def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | 
 
 
 def post(board: flow.Board, plan: dict) -> str:
-    """One open proposal for each sprint: written again, it is the same issue."""
+    """One open proposal for each sprint: written again, it is the same issue. Any other open one is left as it is: it may hold ideas the user
+    has approved and nobody has written elsewhere yet. Ideas alone, then a sprint with work, are two proposals also after the same sprint."""
     data = json.dumps(plan["state"], sort_keys=True, ensure_ascii=False).replace(">", "\\u003e")
     fields = {"title": plan["title"], "body": f"<!-- sprint-plan {data} -->\n{plan['body']}"}
-    old = next((p for p in flow.plans(board) if p["state"] == "open"), None)
+    waiting = [p for p in flow.plans(board) if p["state"] == "open"]
+    old = next((p for p in waiting if (p["after"], p["only_ideas"]) == (plan["state"]["after"], bool(plan["state"].get("only_ideas")))), None)
+    others = ", ".join(f"#{p['number']}" for p in waiting if p is not old)
+    more = f"; {others} still open, not touched: has the user answered it? (references/planning.md §Ideas)" if others else ""
     if old:
         board.call("PATCH", f"/issues/{old['number']}", fields)
-        return f"#{old['number']} updated"
+        return f"#{old['number']} updated{more}"
     if flow.PLAN_LABEL not in {x["name"].lower() for x in board.pages("/labels")}:
         board.call("POST", "/labels", {"name": flow.PLAN_LABEL, "color": "c5def5"})
     new = board.call("POST", "/issues", {**fields, "labels": [flow.PLAN_LABEL]})
-    return f"#{new['number']} opened"
+    return f"#{new['number']} opened{more}"
 
 
 def fill(board: flow.Board, plan: dict, numbers: list[int], today: date) -> dict:

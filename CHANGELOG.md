@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a new sprint proposal no longer erases the one that waits
+
+- **`plan.py` wrote every new proposal over any proposal still open.** With ideas approved, their issue left open and the sprint finished, the next `start --ideas-file` erased their text. Now only the proposal of the same
+  sprint is written again, on the same issue. Another one gets its own, and the command names those still open. Ideas alone, and the sprint that starts after them, are two proposals.
+- Text already lost is on GitHub: the issue's *edited* menu shows the earlier versions.
+
 ### Fixed — no work after a stage is handed out before the user's yes
 
 - **`feature-build` did not know the stages.** A stage held only while the milestone before it was open: closed by hand on GitHub, or cancelled, `build.py next` and
