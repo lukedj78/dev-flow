@@ -142,8 +142,7 @@ python3 wireframe-canvas/scripts/wireframes.py skip <root> --reason "<why this p
 
    The bodies are in the language of the issues, English or Italian: that of `tasks.md`, then of the PRD, then the
    first of `stack.locales`. The plan says which (`language`); `--lang it|en` when it is wrong. Comments already
-   posted in the wrong language are **edited**, not posted again: write the bodies with the same `--ref`, then
-   `gh api -X PATCH repos/<owner>/<name>/issues/comments/<id> -F body=@<file>`.
+   posted in the wrong language are **edited**, not posted again: `comments --update` below, with the same `--ref`.
 
    It prints the plan (issue → screens → body file). Show the user the count and one body, then post —
    comments are posted on the user's behalf, so confirm once for the batch:
@@ -157,12 +156,29 @@ Then hand back to dev-flow: `design-md-to-app` (web), `rn-bootstrap` (mobile), `
 
 ## When the screens change later
 
-A new screen after approval is a new inventory row and a new artboard pair first, then code. Re-run
-`approve` (same URL) so the counts are current, and comment the new PNGs on the issues they touch.
+A new screen after approval is a new inventory row and a new artboard pair first, then code. For any change:
+
+1. Show it, and record the user's yes beside the first approval, which stays as it was:
+   `wireframes.py approve <root> --amend --screens A2,B1 --user-said "<their words>"` (the IDs changed, added or
+   removed; `--canvas-url` only if it moved).
+2. Render, commit and push the changed PNGs, and note the new SHA.
+3. **On GitHub, rewrite the comments already posted**, do not add a second one:
+
+   ```bash
+   python3 wireframe-canvas/scripts/wireframes.py comments <root> --out .workflow/wireframe-comments \
+       --repo <owner>/<name> --ref <new sha> --update            # says what it would do; --apply does it
+   ```
+
+   It recognises its own comments, also those posted before they carried a hidden mark, when every line is as the
+   script wrote it. `left_alone` are the ones a person changed: never overwrite them unasked. Show them; for those the
+   user agrees to lose, `--adopt <comment>,<comment>`. `to_post` are the issues with no comment yet: post those bodies
+   as in Step 4. On **Linear** and **Jira** edit the comments with the tracker's connector.
+4. `wireframes.py posted <root>` again: `--amend` had cleared it.
+
 `screenshot-to-page` and `rn-add-screen` take the approved artboard PNG as their input, and verify the page
 against it pixel by pixel; a difference is closed by tuning the primitive, not by editing the artboard. An
-artboard changes only when the user decides to change the design — then re-render its PNG, re-run `approve`,
-and update DESIGN.md if a measure changed.
+artboard changes only when the user decides to change the design — then re-render its PNG, follow the four steps
+above, and update DESIGN.md if a measure changed.
 
 The inventory has one more reader: `app-verification` seeds its feature map from it — one file per story, with
 the screens, routes, roles and states listed here — so a row added here reaches the verification manual on its

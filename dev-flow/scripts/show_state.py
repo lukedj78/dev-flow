@@ -812,6 +812,8 @@ def main() -> int:
         print("⚑ Wireframes approved but the screenshots are not on the issues yet:")
         print("  render every artboard to docs/wireframes/png/, comment them on each issue whose story maps")
         print("  to the screen (wireframe-canvas §After approval), then: wireframes.py posted <root>")
+        if wf.get('amendments'):
+            print("  The canvas changed after its approval: rewrite the comments already there, `wireframes.py comments … --update`.")
         print()
 
     # `stack.test` was free text until 2026-10-10 and drifted into four spellings across eleven
