@@ -7,6 +7,7 @@ import copy
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -301,10 +302,35 @@ class Proof(unittest.TestCase):
         self.assertEqual(fix.git("status", "--porcelain").strip(), "")
         self.assertTrue(all(self.gone(x.stem) for x in Path().glob("[0-9]*.pid")))
 
+    @unittest.skipIf(os.name == "nt", "signals")
+    def test_a_signal_at_any_moment_never_leaves_the_old_code(self):
+        self.write({f"m{i}.py": "x = 1\n" for i in range(150)})
+        self.sh("git", "switch", "-q", "main")
+        self.sh("git", "merge", "-q", "--ff-only", "fix/1-add")
+        self.sh("git", "switch", "-qc", "fix/3-many")
+        self.write({**{f"m{i}.py": "x = 2\n" for i in range(150)}, "calc.py": "def add(a, b):\n    return a + b\n",
+                    "test_calc.py": "from calc import add\nassert add(1, 2) == 3, 'wrong sum'\n"})
+        real, at = subprocess.run, [0]
+        for moment in range(0, 400, 25):   # the n-th call of git is under way when the signal comes
+            at[0] = 0
+
+            def during(*a, **k):
+                at[0] += 1
+                if at[0] == moment // 4 + 1:
+                    os.kill(os.getpid(), signal.SIGTERM)
+                return real(*a, **k)
+            with mock.patch.object(fix.subprocess, "run", during), contextlib.suppress(SystemExit):
+                self.prove()
+            self.assertIn("a + b", Path("calc.py").read_text(), moment)
+            self.assertEqual(fix.git("status", "--porcelain").strip(), "", moment)
+
     def test_a_port_somebody_else_has_is_named_and_is_not_the_bug(self):
         taken = "Error: http://localhost:3210 is already used, make sure that nothing is running on the port/url"
         self.fixed(f"if add(1, 2) != 3: raise SystemExit({taken!r})")
         with self.assertRaisesRegex(fix.Refused, "port 3210 is taken by another program"):
+            self.prove()
+        self.fixed("if add(1, 2) != 3: raise SystemExit('the email a@b.c is already used')")
+        with self.assertRaisesRegex(fix.Refused, "another failure"):
             self.prove()
         self.fixed("raise SystemExit('Error: listen EADDRINUSE: address already in use :::4274')")
         with self.assertRaisesRegex(fix.Refused, "did not run with the fix: port 4274 is taken"):
@@ -605,6 +631,10 @@ class Gate(unittest.TestCase):
             self.expect("review", "how a page looks")
             self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok", "screens": "1440, 390; text at 200%"}')
             self.expect("merge")
+        for name, patch, seen in (("app/a.tsx", '-      "flex gap-2",\n+      "flex gap-4",', True), ("lib/button.ts", "+export const b = cva('x')", True),
+                                  ("tailwind.config.ts", "+x", True), ("app/a.tsx", '-<p className="a">One</p>\n+<p className="a">Two</p>', False),
+                                  ("app/a.tsx", "+<p className={a}>", True), ("lib/ai.ts", "+const m = 'text-embedding-3'", False)):
+            self.assertEqual(bool(fix.looks_change([self.hub.f(name, 1, 1, patch=patch)])), seen, (name, patch))
         self.hub.comments[9] = self.hub.comments[9][:2]
         self.hub.files = plain + [self.hub.f("app/cart.tsx", 1, 1, patch="-  const a = 1\n+  const a = 2")]
         self.expect("merge")
@@ -631,8 +661,7 @@ class Gate(unittest.TestCase):
     def test_what_the_door_asks_is_not_asked_twice(self):
         self.door()
         del self.hub.contents[fix.CONFIG]
-        self.hub.files += [self.hub.f("lib/engine.ts", 300, 0), self.hub.f(".github/workflows/ci.yml", 1, 1), self.hub.f("lib/a.test.ts", 0, 9),
-                           self.hub.f("lib/db.ts", 1, 0, patch="+db.delete(orders)")]
+        self.hub.files += [self.hub.f(".github/workflows/ci.yml", 1, 1), self.hub.f("lib/db.ts", 1, 0, patch="+db.delete(orders)")]
         self.hub.reviewed()
         self.assertEqual(fix.gate(self.t, 9)[0], "door")
         self.hub.issue.update(author_association="OWNER", user={"type": "User", "login": "me"})
@@ -640,6 +669,66 @@ class Gate(unittest.TestCase):
         self.assertEqual(got[0], "door", got)
         self.hub.issue["author_association"] = "NONE"   # nobody told the door who wrote on the issue
         self.assertIn("cannot write to the code", "\n".join(fix.gate(self.t, 9, away=True)[1]))
+
+    def test_what_the_door_does_not_ask_is_still_asked_and_a_yes_is_for_one_commit(self):
+        for change in ("lines", "tests", "merges", "rules"):
+            with self.subTest(change):
+                self.setUp()
+                self.door()
+                if change == "lines":
+                    self.hub.files.append(self.hub.f("lib/engine.ts", 60, 0))
+                elif change == "tests":
+                    self.hub.files.append(self.hub.f("lib/a.test.ts", 1, 1, patch="-it('x')\n+it.skip('x')"))
+                elif change == "merges":
+                    self.hub.contents[".github/git-flow/config.json"]["merges"] = "user"
+                else:
+                    self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "rules"}')
+                self.expect("user")
+                with self.assertRaisesRegex(fix.Refused, "--user-here"):
+                    fix.merge(self.t, 9, away=True, words="ok")
+                self.assertIn("ready for review", fix.merge(self.t, 9, words="yes, do it"))
+                self.assertEqual(fix.gate(self.t, 9)[0], "door")
+                self.hub.pr["head"]["sha"] = "def"
+                self.assertNotEqual(fix.gate(self.t, 9)[0], "door")
+        self.setUp()
+        with self.assertRaisesRegex(fix.Refused, "whose door is on"):
+            fix.merge(self.t, 9, words="yes")
+
+    def test_a_question_of_the_door_is_the_users_and_a_refusal_is_work(self):
+        self.door(draft=False)
+        self.hub.runs.append({"id": 5, "name": "door", "status": "completed", "conclusion": "action_required"})
+        for said, verdict in (("user", "user"), ("fix", "fix"), ("stop", "fix")):
+            self.hub.say(9, 'door {"sha": "abc", "said": "' + said + '"}')
+            self.expect(verdict, "the door")
+            self.assertNotIn("not a draft", "\n".join(fix.gate(self.t, 9)[1]))
+
+    def test_open_for_the_door_with_something_missing(self):
+        self.door(draft=False)
+        self.hub.runs = [{"id": 1, "name": "test", "status": "in_progress", "conclusion": None}]   # the door waits for this one too
+        self.assertNotIn("not a draft", "\n".join(fix.gate(self.t, 9)[1]))
+        self.setUp()
+        self.door(draft=False)
+        self.hub.issue["labels"].append({"name": tr.CONFIRM})
+        self.expect("fix", "not a draft")
+        self.hub.issue["labels"].pop()
+        self.hub.files = [self.hub.f("lib/auth/session.ts", 5, 2), self.hub.f("lib/cart.test.ts", 12, 0)]
+        self.expect("fix", "not a draft")   # the security review is missing
+        self.hub.reviewed()
+        self.assertEqual(fix.gate(self.t, 9)[0], "door")
+
+    def test_a_push_after_the_gate_is_not_let_in_and_a_branch_the_door_leaves_is_told(self):
+        self.door()
+        real = fix.gate
+
+        def pushed(*a, **k):
+            got = real(*a, **k)
+            self.hub.pr["head"]["sha"] = "def"
+            return got
+        with mock.patch.object(fix, "gate", pushed), self.assertRaisesRegex(fix.Refused, "somebody pushed"):
+            fix.merge(self.t, 9)
+        self.hub.pr["head"].update(sha="abc", ref="bug/1-x")
+        self.hub.contents[".github/git-flow/config.json"]["topic_prefixes"] = ["fix/"]
+        self.expect("fix", "does not take the branch")
 
     def test_what_the_door_cannot_know_keeps_it_a_draft(self):
         self.door()
@@ -652,7 +741,7 @@ class Gate(unittest.TestCase):
         self.hub.comments[9].pop()
         self.expect("review", "no second agent")
         self.hub.pr["draft"] = False
-        self.expect("fix", "the door can merge it before")
+        self.expect("fix", "the door can merge it with this still open")
         self.assertEqual(self.wrote("POST", "graphql"), [])
 
     def test_a_door_that_only_watches_or_a_release_changes_nothing(self):

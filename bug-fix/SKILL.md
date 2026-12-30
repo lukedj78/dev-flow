@@ -72,7 +72,7 @@ other question asked once (`bug-triage/references/unattended.md`).
    for each. Both must fail without the fix (with `--break`, on every break); joined with `&&`, the second would never run on the old code. A browser test that needs a build has the build inside
    `--run` (Next.js: `next build --experimental-build-mode compile` is the quick one; what a full build also prepares, an eve agent for
    example, is built once before), or the old code is never what the browser sees.
-   When the command ends, `prove` closes every program it started. A port that another program has is named, and proves nothing: take another one
+   When the command ends, `prove` closes the programs it left running. A port that another program has is named, and proves nothing: take another one
    (`E2E_PORT=3211 …`) or wait, never close what you did not start. `⚠ … built again without the fix`: that build is the old code, make a new one before you look at the app.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot
    before and after does the job. **Every fix that changes a screen** gets that pair on the pull request (`app-verification` §Show it), the
@@ -93,7 +93,7 @@ other question asked once (`bug-triage/references/unattended.md`).
    | `door` | the door is on, and it merges, not you: `fix.py merge P` takes the pull request out of draft, and the door judges it, merges it or asks the user. Take the next bug; look at it again when the door sends it back |
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |
-   | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug. Where the door is on it stays a draft: their yes is *Ready for review* on it, pressed by them or by you on their words |
+   | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug. Where the door is on it stays a draft; the yes they then write goes in `fix.py merge P --user-here --user-said "<their words>"`. When it is the door that asks, they answer there, and nobody pushes |
 
    On GitHub, with `scrum` installed, the issue says it too, here and after steps 6 and 7: `scrum/scripts/flow.py <root> say N --pr P --missing "…"`, and for `user`
    `--decision "<the question>"`, which puts on the label `needs decision`. Never for a `sec:` bug; of a `kind: security` one, only the state.
@@ -189,7 +189,7 @@ to the user with the one question that would unblock it. Never merge a workaroun
 
 They asked for the fixes and left, or the run started by itself. **Without `--user-here`, `claim`, `gate` and `merge` take them for away**; say it only when
 the user is in this conversation now, answering. Away, you still fix and prove everything in the lane, and merge only what is small (40 lines of logic) and far from
-data, access and payments. The rest stays open, complete and green, and waits. A report that somebody from outside wrote on is not started, nor one that
+data, access and payments. The rest stays open, complete and green, and waits. (Where the door is on, it decides what waits: `gate.md` §Where the door is on.) A report that somebody from outside wrote on is not started, nor one that
 `ready` marks `unread`: take the next.
 `references/unattended.md` §With the user away.
 

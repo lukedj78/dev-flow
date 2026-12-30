@@ -317,12 +317,8 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
     new = {
         "title": title, "head": kept["branch"], "base": kept["base"], "body": f"{text}{proof}\n\n{NOT_RUN['it' if guard.lang(meta) is guard.WORDS['it'] else 'en']}\n\nCloses {tr.ref(n)}"}
     api = t.api or tr.gh_api
-    try:   # where the door merges, a draft is what it does not take: nobody has proved or read this one yet
-        pr = api("POST", f"repos/{t.code}/pulls", {**new, "draft": True} if door_on(root) else new)
-    except RuntimeError as e:
-        if "draft" not in str(e).lower():   # a plan without drafts
-            raise
-        pr = api("POST", f"repos/{t.code}/pulls", new)
+    # where the door merges, a draft is what it does not take: nobody has proved or read this one yet
+    pr = api("POST", f"repos/{t.code}/pulls", {**new, "draft": True} if door_on(root) else new)
     return f"{tr.ref(n)}: pull request {pr['number']}, not proved and not read yet"
 
 

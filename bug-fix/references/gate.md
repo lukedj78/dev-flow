@@ -32,10 +32,16 @@ the second agent is told, and must say whether a rule changes.
 `.github/door.json` with `"mode": "on"`, and a pull request to git-flow's integration branch: the door (`git-flow/references/door.md`) is the only one that merges
 there, for functions and bugs alike. `gate` then answers `door` instead of `merge`, and `fix.py merge` only takes the pull request out of draft.
 
-- **It stays a draft until it is proved, read and green**: the door takes whatever is not a draft as soon as its checks pass, and does not know that a second agent was expected.
-- **Nothing is asked twice.** What the door asks the user with its own rules is not a reason here: the size, what the change does, the files that judge, the
-  tests removed, the missing `bug-fix.json`, and with the user away the small and far from data. What the door cannot know still is: the second agent's `rules`, a bug that waits for the
-  user's answer, text from outside on the issue with the user away.
+- **It stays a draft until it is proved, read and green**: the door takes whatever is not a draft as soon as its checks pass, and does not know that a second agent was
+  expected. Open to it with something missing, `gate` says to make it a draft again. A plan of GitHub without drafts cannot use the two together.
+- **Still asked here**, because the door does not ask it: the second agent's `rules`, a bug that waits for the user's answer, a fork, text from outside on the issue with the
+  user away, tests removed, shortened or skipped, more logic than `max_logic_lines`, `"merges": "user"` in git-flow's `config.json`. The user's yes to a rule, the tests, the size or `merges` is
+  recorded for that commit: `fix.py merge P --user-here --user-said "<their words>"`.
+- **Asked by the door, not here**: what deletes data or changes the database, what is installed or run, agents' instructions, the files that judge, secrets, lines nobody can read.
+- **Asked by nobody any more: this is what turning the door on changes.** A new address or a command in the code, a secret that is read, a fix near data, access or payments, and with the
+  user away more than 40 lines, are read by the door's readers, at the deep level when they weigh `high`, and go in on their yes. `"high": "user"` in `door.json` asks the user for
+  what weighs `high`. Tell the user this before they turn it on.
+- `user` because **the door asks**: its question is in its comment, and the user answers there. Do not push meanwhile: a new commit starts it again.
 - A release, a hotfix and a security fix do not pass there: everything above holds for them as it is. In `watch` nothing changes.
 
 ## What a change does

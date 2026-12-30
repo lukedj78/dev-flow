@@ -82,12 +82,17 @@ TITLE = re.compile(r"\s*(?:FAIL(?:ED)?\b|[×✕✗✘●]|\d+\)|ERROR:|_{3,} .* 
 # a runner prints the lines of the test around the failure: `  4| expect(…)`, `> 12 | …`
 FRAME = re.compile(r"\s*[>❯]?\s*\d+\s*[|│]")
 # another program has the port: the test met that one, or nobody
-PORT_TAKEN = re.compile(r"EADDRINUSE|address already in use|is already used\b|port \d{2,5} is (?:already )?(?:in use|taken|occupied)", re.I)
+PORT_TAKEN = re.compile(r"EADDRINUSE|address already in use|(?:https?://\S+|\bport \d{2,5}) is (?:already )?(?:used|in use|taken|occupied)\b", re.I)
 BUILT = (".next", ".output", ".svelte-kit", "dist", "build", "out")
 # what a person sees and a unit test does not
 STYLES = re.compile(r"\.(css|scss|sass|less|pcss)$", re.I)
 PAGES = re.compile(r"\.([jt]sx|vue|svelte|astro|html)$", re.I)
-LOOKS = re.compile(r"\bclass(Name)?\s*=|\bstyle\s*=|<style\b|\b(cn|clsx|cva|twMerge)\(", re.I)
+LOOKS = re.compile(r"\bclass(Name)?\s*=|\bstyle\s*=|<style\b|\b(cn|clsx|cva|twMerge|tv)\(", re.I)
+VARIANTS = re.compile(r"\b(cva|tv)\(|(^|/)tailwind\.config\.", re.I)   # looks kept in a file that is no page
+# a line inside a long list of classes: `"flex gap-2",`
+CLASSES = re.compile(r"""["'`][^"'`]*(?<![\w-])(?:flex|grid|hidden|block|truncate|(?:[mp][trblxy]?|gap|[wh]|min-[wh]|max-[wh]|text|bg|border|rounded|shadow|font|leading|"""
+                     r"""inset|top|left|right|bottom|z|space-[xy]|grid-cols|col-span|items|justify|overflow)-[\w\[./%-]+)(?![\w-])[^"'`]*["'`]""")
+LITERAL = re.compile(r"""\b(?:class(?:Name)?|style)\s*=\s*("[^"]*"|'[^']*'|\{)""", re.I)
 COLOR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 NO_ANSWER = ("cancelled", "timed_out", "stale", "startup_failure")
 SKIPS = re.compile(r"\b(it|test|describe)\.(skip|only|todo|fixme)\b|\bx(it|describe)\("
@@ -202,7 +207,8 @@ def drop(t: tr.Tracker, n: int, text: str, ask: str | None = None) -> str:
 
 # --- the proof ------------------------------------------------------------------------------------------------
 def marked(mark: str) -> list:
-    """The programs that carry our mark in their environment, also those that left the group. Never anybody else's."""
+    """The programs that carry our mark in their environment, also those that left the group. Never anybody else's. One that threw its environment
+    away is not found."""
     if Path("/proc/self/environ").exists():
         out = []
         for x in Path("/proc").iterdir():
@@ -216,7 +222,7 @@ def marked(mark: str) -> list:
         got = subprocess.run(["ps", "-Eww", "-axo", "pid=,command="], capture_output=True, text=True, errors="replace").stdout
     except OSError:
         return []
-    return [int(x.split()[0]) for x in got.splitlines() if mark in x]
+    return [int(x.split()[0]) for x in got.splitlines() if mark in x and x.split()[0].isdigit()]
 
 
 def close_all(p: subprocess.Popen, mark: str) -> None:
@@ -228,7 +234,7 @@ def close_all(p: subprocess.Popen, mark: str) -> None:
         for pid in marked(mark):
             with contextlib.suppress(OSError):
                 os.kill(pid, sig)
-    tell(signal.SIGTERM)
+    tell(signal.SIGTERM)   # nothing interrupts what follows: a signal of ours only leaves a note (`stoppable`)
     end = time.monotonic() + 3
     while time.monotonic() < end and marked(mark):
         time.sleep(0.05)
@@ -246,26 +252,30 @@ def run_and_close(run: str) -> tuple[int, str]:
     with tempfile.TemporaryDirectory() as fresh, tempfile.TemporaryFile() as out:
         p = subprocess.Popen(run, shell=True, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
                              env={**os.environ, "PYTHONPYCACHEPREFIX": fresh, name: value})
-        try:
-            code = p.wait()
-        finally:
-            close_all(p, mark)
+        code = None
+        while code is None and not STOPPED:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                code = p.wait(0.1)
+        close_all(p, mark)
+        if STOPPED:
+            raise SystemExit(128 + STOPPED[0])
         out.seek(0)
         return code, COLOR.sub("", out.read().decode("utf-8", "replace").replace("\r\n", "\n"))
 
 
+STOPPED: list = []   # the signal that asked us to stop
+
+
 @contextlib.contextmanager
 def stoppable():
-    """A time limit sends SIGTERM, and Python would end without putting the code back."""
-    def stop(num, _):
-        for x in kept:   # once: what follows must reach its end
-            signal.signal(x, signal.SIG_IGN)
-        raise SystemExit(128 + num)
+    """A time limit sends SIGTERM, and Python would end without putting the code back. The signal only leaves a note, read while a command runs:
+    whatever changes the tree reaches its end."""
     kept = {}
+    STOPPED.clear()
     try:
-        for x in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+        for x in (signal.SIGTERM, signal.SIGINT, getattr(signal, "SIGHUP", None)):
             if x is not None:
-                kept[x] = signal.signal(x, stop)
+                kept[x] = signal.signal(x, lambda num, _: STOPPED.append(num))
     except ValueError:   # not the main thread
         pass
     try:
@@ -273,6 +283,15 @@ def stoppable():
     finally:
         for x, was in kept.items():
             signal.signal(x, was)
+    if STOPPED:
+        raise SystemExit(128 + STOPPED[0])
+
+
+def tree(*args: str) -> None:
+    """git, when it changes the files: in a group of its own, or the signal that stops us would stop it half way."""
+    r = subprocess.run(["git", *args], capture_output=True, text=True, start_new_session=True)
+    if r.returncode:
+        raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
 
 
 def port_taken(out: str) -> str:
@@ -292,9 +311,8 @@ def old_builds(top: str, since: float) -> list:
     for x in git("-C", top, "status", "--porcelain", "--ignored").splitlines():
         path = Path(top, x[3:].strip().strip('"'))
         if x.startswith("!!") and path.name in BUILT and path.is_dir():
-            with contextlib.suppress(OSError):
-                if max(y.stat().st_mtime for y in (path, *path.iterdir())) >= since:
-                    out.append(x[3:].strip().strip('"'))
+            if any(Path(d, y).lstat().st_mtime >= since for d, _, names in os.walk(path) for y in names):
+                out.append(x[3:].strip().strip('"'))
     return out
 
 
@@ -384,20 +402,20 @@ def proved(base: str, tests: list, run: str | list, shows: list, breaks: list, t
     try:
         if breaks:
             for x in patches:
-                git("-C", top, "apply", str(x))
+                tree("-C", top, "apply", str(x))
                 code, out = red(f"with {x.name}")
                 outs.append(f"{x.name}\n{changes(x.read_text(encoding='utf-8'))}\n\n{out}")
-                git("reset", "--hard", "-q", "HEAD")
+                tree("reset", "--hard", "-q", "HEAD")
         else:
             for status, path in source:
                 if status == "A":
                     Path(top, path).unlink()
                 else:
-                    git("-C", top, "checkout", fork, "--", path)
+                    tree("-C", top, "checkout", fork, "--", path)
             code, out = red("without the fix")
             outs.append(out)
     finally:
-        git("reset", "--hard", "-q", "HEAD")
+        tree("reset", "--hard", "-q", "HEAD")
     got = {"kind": "proof", "sha": git("rev-parse", "HEAD").strip(), "tests": tests, "red": code, "out": "\n\n".join(outs)}
     if old := old_builds(top, since):
         got["old_build"] = old
@@ -471,7 +489,8 @@ class Pull:
             raise Refused(f"pull request {n} is not open")
         self.sha, self.base = self.pr["head"]["sha"], self.pr["base"]["ref"]
         self.private = private   # (where, which bug), when the bug is not to be named in public
-        self.marks = marks_in(private[0].comments(private[1]) if private else t.comments(n))
+        self.comments = private[0].comments(private[1]) if private else t.comments(n)
+        self.marks = marks_in(self.comments)
 
     def mark(self, kind: str) -> dict | None:
         """The last one of its kind, only if it speaks of the commit that would be merged."""
@@ -521,6 +540,14 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     flow = p.file(".github/git-flow/config.json")
     door = door_on(p, flow)
     own = [] if door else user   # what the door judges with its own rules
+    yes = door and p.mark("yes")   # the user's words about this commit: `fix.py merge P --user-here --user-said`
+    asks = [] if yes else user     # what their yes settles
+    if door:
+        ref, topics = p.pr["head"].get("ref") or "", tuple(flow.get("topic_prefixes") or ())
+        if ref and topics and not ref.startswith(topics):
+            fix.append(f"the door does not take the branch {ref}: it wants {', '.join(topics[:4])}…. Open it again from a branch with one of these names")
+        if flow.get("merges") == "user":
+            asks.append("this project's git-flow says that the user merges (`merges`)")
     allowed = private and any(m["kind"] == "publish" for m in p.marks)   # this yes covers the merge and the release
     if private:
         if not allowed:
@@ -573,10 +600,10 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
             logic += f["additions"] + f["deletions"]
     own += outcome.danger(changed)
     if weak:
-        own.append(f"it removes, shortens or skips tests: {', '.join(weak)}")
+        asks.append(f"it removes, shortens or skips tests: {', '.join(weak)}")
     top = cfg.get("max_logic_lines", 120)
     if logic > top:
-        own.append(f"{logic} lines of logic, over the {top} this project lets an agent merge")
+        asks.append(f"{logic} lines of logic, over the {top} this project lets an agent merge")
     if away and not allowed:
         if logic + served > outcome.SMALL:
             own.append(f"{logic + served} lines of logic: with the user away the limit is {outcome.SMALL}")
@@ -599,14 +626,20 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
         review.append("no second agent has read this commit"
                       + (f"; it must say whether the rules change in {', '.join(delicate)}" if delicate else ""))
     elif seen["verdict"] == "rules" and not allowed:   # they were told, and said publish
-        user.append("the second agent says it changes a business rule")
+        asks.append("the second agent says it changes a business rule")
     elif seen["verdict"] == "no":
         fix.append("the second agent refused it: read its comment")
     if looks and not (seen or {}).get("screens") and (seen or {}).get("verdict") != "no":
         review.append(f"it changes how a page looks ({', '.join(looks[:3])}), and nobody says on which screens it was tried: the second agent opens it "
                       "wide and narrow, with the text at 100% and 200%, and records it with `fix.py review … --screens \"…\"` (review.md)")
 
+    held, conflict = len(fix), p.pr.get("mergeable") is False
     runs = {r["name"]: r for r in sorted(checks(t, p.sha), key=lambda r: r["id"])}
+    if "door" in runs:   # not a check of the code: it asks, or sends back, and its comment says which
+        if runs.pop("door")["conclusion"] == "action_required":
+            told = door_said(p)
+            (user if told == "user" else fix).append("the door asks the user: its comment holds the question. Do not push: it would start again" if told == "user" else
+                                                     "the door sent it back: read its comment")
     for name in cfg.get("checks", []):
         if name not in runs:
             fix.append(f"the check {name!r} has not run on this commit")
@@ -621,18 +654,21 @@ def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None
     state = t.api("GET", f"repos/{t.repo}/commits/{p.sha}/status")
     if state["statuses"] and state["state"] != "success":
         fix.append(f"commit status: {state['state']}")
+    answered = len(fix)   # up to here GitHub's checks, which the door reads too
     said = security_said(t, n, p.sha)
     if said not in (None, "success"):
         fix.append(f"'{SECURITY}' is {said} on this commit (`app-security`, change-review.md)")
     if said is None and needs_security(p, b, bugs, delicate or private):
         review.append(f"no '{SECURITY}' on this commit: start `app-security`'s light review (change-review.md), it says by itself "
                    "when a change does not need it")
-    if p.pr.get("mergeable") is False:
+    missing = [*fix[:held], *fix[answered:], *review, *(x for x in user if not x.startswith("the door "))]
+    if conflict:
         fix.append(f"it conflicts with {p.base}")
     if p.pr.get("draft") and not door:
         fix.append("it is a draft")
-    elif door and not p.pr.get("draft") and (fix or review) and (seen or {}).get("verdict") not in ("ok", "rules"):
-        fix.insert(0, "it is not a draft, so the door can merge it before the second agent has read it: make it a draft again (`gh pr ready P --undo`)")
+    elif door and not p.pr.get("draft") and missing:
+        fix.insert(0, "it is not a draft, so the door can merge it with this still open: make it a draft again (`gh pr ready P --undo`), or, if the user "
+                      "wants it as it is, record their words: `fix.py merge P --user-here --user-said \"…\"`")
     for verdict, why in (("fix", fix), ("review", review), ("user", user)):
         if why:
             later = [("then a review", review)] * (verdict == "fix") + [("then the user", user)] * (verdict != "user")
@@ -652,11 +688,34 @@ def door_on(p: Pull, flow: dict | None) -> bool:
     return (p.file(DOOR) or {}).get("mode") == "on"
 
 
+def door_said(p: Pull) -> str | None:
+    """What the door's comment says of this commit."""
+    out = None
+    for c in p.comments:
+        m = re.match(r"<!-- door (\{.*?\}) -->", c.get("body") or "")
+        if m and (c.get("author_association") in tr.TRUSTED or (c.get("user") or {}).get("type") == "Bot"):
+            with contextlib.suppress(ValueError):
+                got = json.loads(m.group(1))
+                out = got.get("said") if got.get("sha") == p.sha else out
+    return out
+
+
 def looks_change(files: list) -> list:
     """The files where what changed is how a page looks. The lines say it, or the kind of file."""
-    return [f["filename"] for f in files if f["status"] != "removed" and not TEST.search(f["filename"]) and (
-        STYLES.search(f["filename"]) or PAGES.search(f["filename"]) and any(
-            x[:1] in "+-" and LOOKS.search(x) for x in (f.get("patch") or "").splitlines()))]
+    out = []
+    for f in files:
+        name, lines = f["filename"], [x for x in (f.get("patch") or "").splitlines() if x[:1] in ("+", "-")]
+        if f["status"] == "removed" or TEST.search(name):
+            continue
+        if PAGES.search(name):
+            was, now = (sorted(m for x in lines if x[0] == sign for m in LITERAL.findall(x)) for sign in "-+")
+            same = was == now and not any("{" in x for x in now)   # only the words around the classes changed
+            seen = any(LOOKS.search(x) or CLASSES.search(x) for x in lines) and not (same and not any(CLASSES.search(LITERAL.sub("", x)) for x in lines))
+        else:
+            seen = STYLES.search(name) or VARIANTS.search(name) or any(VARIANTS.search(x) for x in lines)
+        if seen:
+            out.append(name)
+    return out
 
 
 def to_the_door(p: Pull) -> str:
@@ -717,11 +776,22 @@ def checks(t: tr.Tracker, sha: str) -> list:
         page += 1
 
 
-def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False) -> str:
+def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False, words: str | None = None) -> str:
     b = b or t
+    first = Pull(t, n, (b, private) if private else None)
+    if words:
+        if not door_on(first, first.file(".github/git-flow/config.json")):
+            raise Refused("--user-said is for a project whose door is on. Here the user merges it, or tells you to")
+        if away:
+            raise Refused("--user-said needs --user-here: their words, about this pull request, in this conversation")
+        if not first.mark("yes"):
+            first.say({"kind": "yes", "sha": first.sha}, f"**→** {words}")
     verdict, why = gate(t, n, b, private, away)
     if verdict == "door":
-        return to_the_door(Pull(t, n))
+        now = Pull(t, n)
+        if now.sha != first.sha:
+            raise Refused(f"somebody pushed meanwhile ({first.sha[:9]}, now {now.sha[:9]}): nobody has read that. Start again from the gate")
+        return to_the_door(now)
     if verdict != "merge":
         raise Refused(f"not mergeable by an agent ({verdict}): " + "; ".join(why))
     p = Pull(t, n, (b, private) if private else None)
@@ -762,6 +832,7 @@ def main(argv=None) -> int:
     for name in ("claim", "gate", "merge"):
         c[name].add_argument("--user-here", action="store_true", help="the user is in this conversation now. Without it they count as away: only small "
                              "fixes far from data, access and payments go on")
+    c["merge"].add_argument("--user-said", metavar="WORDS", help="where the door is on: the user's yes to what the gate asked them, for this commit")
     for name, who in (("claim", "who fixes it"), ("review", "who read it")):
         c[name].add_argument("--by", type=tr.by, metavar="LEVEL:AGENT/MODEL/EFFORT", help=f"{who}: {tr.BY_FORM}")
     c["publish"].add_argument("--user-said", required=True)
@@ -922,7 +993,7 @@ def main(argv=None) -> int:
             print(verdict + "\n" + "\n".join(f"- {x}" for x in why))
             return 0 if verdict in ("merge", "door") else 3
         elif a.cmd == "merge":
-            print(merge(t, a.number, bugs(), secret, away))
+            print(merge(t, a.number, bugs(), secret, away, tr.said(a.user_said) if a.user_said else None))
         else:
             print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method, a.at_once))
     except Refused as e:
