@@ -8,7 +8,9 @@
     plan.py <root> [--repo O/N] apply 40 --user-said "yes, without 12" [--without 12] [--add 15]     after their yes: the milestone and its issues
     plan.py <root> [--repo O/N] refresh [--apply]      with that rule: the planning of the sprint planned ahead, now (check --apply does it as it begins)
     plan.py <root> [--repo O/N] stage --after 4 --question "…" [--who "…"]       a stage: after milestone 4 the work goes on only with the user's yes
+    plan.py <root> [--repo O/N] stage --after 4 --question "…" --replaces 35 [--free 41 42]     the same, in place of a stop made by hand on #35
     plan.py <root> [--repo O/N] stage-answer 66 --user-said "…" [--no]           their answer to it
+    plan.py <root> [--repo O/N] dates [--first 2027-01-15] [--apply]     the last day back on the open sprints that lost it; without --apply, what would change
     plan.py <root> [--repo O/N] forecast [--write] [--lang it]      the sprints left, again, at the real velocity: when each version comes, against the first plan
 
 First what the current sprint leaves open, then serious bugs (outside the target), then the backlog by priority, up to what the last
@@ -79,9 +81,13 @@ TEXT = {
            "rest_stage": "- la tappa #{i} viene dopo {s}", "rest_version": "- versione {v}: {s}", "rest_same": "Il resto non cambia.", "none": "nessuno sprint",
            "bugs": "Bug aperti, a fianco degli sprint (la velocity ne tiene già la parte solita): {}.", "no_bugs": "Nessun bug aperto.", "unjudged": "da giudicare"}}
 STAGE = {
-    "en": {"title": "Stage after {s}: {q}", "body": "**{q}**\n\nThe sprints after **{s}** begin only after your yes. Say yes, or no, to the agent you work "
+    "en": {"head": "Stages", "line": "- **After Sprint {n}** — {q} ({who} decides)", "sprint": "Sprint {n}", "user": "the user",
+           "free": "No longer blocked: the stage #{new} holds the sprints after {s}.", "waits": "Waits for", "moved": "The question goes on in #{new}, which takes this issue's place.",
+           "title": "Stage after {s}: {q}", "body": "**{q}**\n\nThe sprints after **{s}** begin only after your yes. Say yes, or no, to the agent you work "
                                                      "with: closing this issue says nothing.\n\nWho decides: {who}."},
-    "it": {"title": "Tappa dopo {s}: {q}", "body": "**{q}**\n\nGli sprint dopo **{s}** cominciano solo dopo il tuo sì. Di' sì, o no, all'agente con cui "
+    "it": {"head": "Tappe", "line": "- **Dopo lo Sprint {n}** — {q} (decide {who})", "sprint": "lo Sprint {n}", "user": "l'utente",
+           "free": "Non è più bloccata: gli sprint dopo {s} li ferma la tappa #{new}.", "waits": "Aspetta", "moved": "La domanda continua nella #{new}, che prende il posto di questa issue.",
+           "title": "Tappa dopo {s}: {q}", "body": "**{q}**\n\nGli sprint dopo **{s}** cominciano solo dopo il tuo sì. Di' sì, o no, all'agente con cui "
                                                     "lavori: chiudere questa issue non dice niente.\n\nChi decide: {who}."}}
 OUT = {
     "en": {"blocked": "blocked", "question": "waits for the user's answer to a question", "size": "too big, {} points: to split first", "criteria": "no acceptance criteria", "estimate": "no estimate",
@@ -401,20 +407,32 @@ def move_rest(board: flow.Board, root: Path | None, got: dict) -> dict:
     number = {m["title"]: m["number"] for m in flow.open_sprints(board)}
     for m in do["made"]:
         number[m["title"]] = board.call("POST", "/milestones", {"title": m["title"], "due_on": m["due_on"]})["number"]
+    place = {m["number"]: k for k, m in enumerate(flow.open_sprints(board))}
+
+    def follow(x: dict) -> None:
+        issue = board.call("GET", f"/issues/{x['stage']['number']}")
+        m = flow.STAGE_MARK.match(issue.get("body") or "")
+        was = project_state.number_in(board.call("GET", f"/milestones/{x['stage']['after']}")["title"])
+        new = number.get(x["to"]["title"], x["to"]["number"])
+        mark = json.dumps({**json.loads(m.group(1)), "after": new}, ensure_ascii=False).replace(">", "\\u003e")
+        named = lambda text, to=x["to"]["title"]: re.sub(rf"\bSprint\s+{was}\b(?:\s+—[^:*\n]*)?", lambda _: to, text)  # noqa: E731
+        short = f"Sprint {n}" if (n := sprint_number(x["to"])) else x["to"]["title"]
+        board.call("PATCH", f"/issues/{issue['number']}", {"title": named(issue["title"], short),
+                                                            "body": f"<!-- dev-flow:stage {mark} -->" + named(issue["body"][m.end():])})
+
+    # an interruption must leave work waiting for a yes it does not need, never work past one it does: a stage that comes earlier moves before the
+    # issues, one that goes later moves after them
+    earlier = [x for x in do["stages"] if place.get(number.get(x["to"]["title"], x["to"]["number"]), len(place)) < place.get(x["stage"]["after"], -1)]
+    for x in earlier:
+        follow(x)
     for x in do["moves"]:
         board.call("PATCH", f"/issues/{x['issue']}", {"milestone": number[x["to"]]})
     for m in do["emptied"]:
         if not any(not i.get("pull_request") for i in board.pages(f"/issues?milestone={m['number']}&state=open")):
             board.call("PATCH", f"/milestones/{m['number']}", {"state": "closed", "description": f"{flow.CANCELLED}\nNo work left for it: the plan got shorter."})
     for x in do["stages"]:
-        issue = board.call("GET", f"/issues/{x['stage']['number']}")
-        m = flow.STAGE_MARK.match(issue.get("body") or "")
-        was = project_state.number_in(board.call("GET", f"/milestones/{x['stage']['after']}")["title"])
-        new = number.get(x["to"]["title"], x["to"]["number"])
-        mark = json.dumps({**json.loads(m.group(1)), "after": new}, ensure_ascii=False).replace(">", "\\u003e")
-        named = lambda text: re.sub(rf"\bSprint\s+{was}\b(?:\s+—[^:*\n]*)?", x["to"]["title"], text)  # noqa: E731
-        board.call("PATCH", f"/issues/{issue['number']}", {"title": named(issue["title"]),
-                                                            "body": f"<!-- dev-flow:stage {mark} -->" + named(issue["body"][m.end():])})
+        if x not in earlier:
+            follow(x)
     text = sprints_md(root)
     if root and text and (do["spans"] or do["stages"]):
         renumber = {project_state.number_in(board.call("GET", f"/milestones/{x['stage']['after']}")["title"]): project_state.number_in(x["to"]["title"])
@@ -612,6 +630,116 @@ def start(board: flow.Board, root: Path, meta: dict, today: date, goal: str, giv
     return {**got, "room": plan["room"]}
 
 
+SPOKEN = {"it": re.compile(r"\b(?:che|della|delle|degli|dei|dello|nella|nel|alla|gli|sono|è|di)\b", re.I),   # wireframe-canvas reads them the same way
+          "en": re.compile(r"\b(?:the|and|of|with|is|are|when|from|that)\b", re.I)}
+
+
+def project_language(root: Path, meta: dict) -> str:
+    """The heading `sprints.md` has already, else the language of `tasks.md`, then of the PRD (issue-format.md), else the first locale: the locales
+    alone are the app's, and an Italian project may have the default ones."""
+    if m := re.search(r"^#+\s+(?:(tappe|versioni)|stages|versions)\s*$", sprints_md(root), re.I | re.M):
+        return "it" if m.group(1) else "en"
+    for name in ("tasks.md", "PRD.md"):
+        path = root / ".workflow" / name
+        prose = re.sub(r"```.*?```|`[^`\n]*`", " ", path.read_text(encoding="utf-8"), flags=re.S) if path.is_file() else ""
+        n = {code: len(words.findall(prose)) for code, words in SPOKEN.items()}
+        if n["it"] != n["en"]:
+            return max(n, key=n.get)
+    return flow.lang(meta)
+
+
+def sprint_number(sprint: dict) -> int | None:
+    return project_state.number_in(sprint["title"]) if re.match(r"sprint\s+\d", sprint["title"], re.I) else None
+
+
+def write_stage(root: Path, sprint: dict, question: str, who: str, lang: str) -> str:
+    """The stage's line in `.workflow/sprints.md`, which the project's page draws (`project_state.STAGE` reads it back). Written again, it is the
+    same line. No issue number in it: `sprints.md` orders the work by the numbers it names."""
+    n, t = sprint_number(sprint), STAGE[lang]
+    if n is None:
+        return f"{sprint['title']} has no number, so the project's page cannot draw the stage: nothing is written in .workflow/sprints.md"
+    line = t["line"].format(n=n, q=re.sub(r"(?<![\w/])#(?=\d)", "", " ".join(question.split())), who=" ".join(who.split()) or t["user"])
+    lines = sprints_md(root).splitlines()
+    head = next((k for k, x in enumerate(lines) if re.match(r"^#+\s+(?:stages|tappe)\s*$", x, re.I)), None)
+    if head is None:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines += [*([""] if lines else []), f"## {t['head']}", "", line]
+    else:
+        end = next((k for k in range(head + 1, len(lines)) if lines[k].startswith(("#", "<!--"))), len(lines))
+        there = [(k, int(m.group(1))) for k in range(head + 1, end) if (m := project_state.STAGE.match(lines[k]))]
+        same, later = next((k for k, x in there if x == n), None), next((k for k, x in there if x > n), None)
+        if same is not None:
+            stop = same + 1
+            while stop < end and re.match(r"\s+\S", lines[stop]):   # the rest of a line somebody wrapped
+                stop += 1
+            lines[same:stop] = [line]
+        else:
+            while later is None and end > head + 1 and not lines[end - 1].strip():
+                end -= 1
+            lines.insert(end if later is None else later, line)
+            if end == head + 1:
+                lines.insert(end, "")
+    path = root / ".workflow" / "sprints.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return f".workflow/sprints.md, to commit: {line}"
+
+
+def old_stop(board: flow.Board, number: int) -> dict:
+    """The decision issue of a stop made by hand, before anything is written."""
+    issue = board.call("GET", f"/issues/{number}")
+    if issue.get("pull_request") or not ready.can_write(board, issue) or {flow.STAGE_LABEL, flow.PLAN_LABEL} & {x["name"].lower() for x in issue["labels"]}:
+        raise flow.Refused(f"--replaces #{number}: it is not the decision issue of a stop made by hand")
+    return issue
+
+
+def take_over(board: flow.Board, old: dict, new: int, sprint: dict, free: list[int], blocked: str, lang: str) -> dict:
+    """The stage in place of a stop made by hand. An issue in a sprint after it, blocked only by the old decision, is freed: the stage holds its
+    sprint. One the stage does not hold (before it, in no sprint, or a bug) stays blocked and waits for the new issue. Any other reason keeps its label:
+    another issue always, words until somebody has read them and names the issue in `free`. The old issue closes last, as done, so that `check`
+    does not take it for dropped."""
+    t, was = STAGE[lang], old["number"]
+    place = lambda m: (m["due_on"], m["number"])  # noqa: E731
+    behind = {m["number"] for m in flow.open_sprints(board) if flow.SPRINT.match(m["title"]) and place(m) > place(sprint)}
+    out: dict = {"freed": [], "waits_for_the_stage": [], "still_blocked": []}
+    for i in board.pages(f"/issues?state=open&labels={quote(blocked)}"):
+        n = i["number"]
+        if i.get("pull_request") or n in (was, new):
+            continue
+        held = (i.get("milestone") or {}).get("number") in behind and not flow.is_bug(i, board.bug_label)   # a bug runs beside the sprints: no stage holds it
+        why, on = flow.reasons(board, n)
+        named = {int(x) for x in flow.REF.findall(why)}
+        others = (named | {int(k) for k, x in on.items() if x["state"] == "open"}) - {was, new}
+        words = flow.beyond(why)
+        if was not in named and str(was) not in on:
+            if not held:
+                continue   # blocked for something else, and the stage says nothing of it
+            if why or others or n not in free:
+                out["still_blocked"].append({"issue": f"#{n}", "why": why or ", ".join(f"#{x}" for x in sorted(others)) or "no reason is written: read it, then --free"})
+                continue
+        if not held:
+            text = re.sub(rf"(?<![\w/])#{was}\b", f"#{new}", why) if was in named else f"#{new}" + (f", {why}" if why else "")
+            board.call("POST", f"/issues/{n}/comments", {"body": f"**{t['waits']}:** {text}"})
+            out["waits_for_the_stage"].append(f"#{n}")
+        elif others or words and n not in free:
+            out["still_blocked"].append({"issue": f"#{n}", "why": why or ", ".join(f"#{x}" for x in sorted(others)),
+                                         **({} if others else {"then": "read it: when the words only speak of the old stop, --free"})})
+        else:
+            board.call("DELETE", f"/issues/{n}/labels/{quote(blocked)}")
+            board.call("POST", f"/issues/{n}/comments", {"body": t["free"].format(new=new, s=sprint["title"])})
+            out["freed"].append(f"#{n}")
+    seen = {*out["freed"], *out["waits_for_the_stage"], *(x["issue"] for x in out["still_blocked"])}
+    if lost := [f"#{n}" for n in free if f"#{n}" not in seen]:
+        out["not_freed"] = lost   # not blocked, or not by this stop
+    if old["state"] == "open":
+        board.call("POST", f"/issues/{was}/comments", {"body": t["moved"].format(new=new)})
+        if flow.DECIDE[0] in {x["name"].lower() for x in old["labels"]}:
+            board.call("DELETE", f"/issues/{was}/labels/{quote(flow.DECIDE[0])}")
+        board.call("PATCH", f"/issues/{was}", {"state": "closed", "state_reason": "completed"})
+    return {"replaced": f"#{was}", **out}
+
+
 def stage(board: flow.Board, after: int, question: str, who: str, lang: str) -> str:
     """After this sprint the work goes on only with the user's yes: one issue holds the question. Written again, it is the same issue."""
     if not question.strip():
@@ -619,8 +747,9 @@ def stage(board: flow.Board, after: int, question: str, who: str, lang: str) -> 
     sprint = board.call("GET", f"/milestones/{after}")
     t = STAGE[lang]
     data = json.dumps({"after": after}, ensure_ascii=False).replace(">", "\\u003e")
-    fields = {"title": t["title"].format(s=sprint["title"], q=question.strip()),
-              "body": f"<!-- dev-flow:stage {data} -->\n" + t["body"].format(s=sprint["title"], q=question.strip(), who=who.strip() or "the user")}
+    n = sprint_number(sprint)
+    fields = {"title": t["title"].format(s=t["sprint"].format(n=n) if n else sprint["title"], q=question.strip()),
+              "body": f"<!-- dev-flow:stage {data} -->\n" + t["body"].format(s=sprint["title"], q=question.strip(), who=who.strip() or t["user"])}
     old = next((x for x in flow.stages(board) if x["after"] == after), None)
     if old and old["answer"]:
         raise flow.Refused(f"#{old['number']} was answered already ({old['answer']}): ask the user before a new stage after {sprint['title']}")
@@ -765,6 +894,44 @@ def write_forecast(root: Path, got: dict, lang: str) -> str:
     return f"{path} written: commit it with the sprint's review and retrospective"
 
 
+def dated(board: flow.Board) -> None:
+    """No plan is made or changed while an open sprint has no last day: it would be skipped without a word (`flow.undated`)."""
+    if lost := flow.undated(board):
+        raise flow.Refused(", ".join(m["title"] for m in lost) + (": no last day" if len(lost) == 1 else ": no last days")
+                           + ", so the order of the sprints is not known. `plan.py <root> dates` shows the days that are missing, `--apply` writes them")
+
+
+def dates(board: flow.Board, meta: dict, today: date, first: str, apply: bool) -> dict:
+    """The last day of every open sprint, one after the other, each as long as `scrum.cadence_weeks`. A day that is there stays, unless it no
+    longer comes after the sprint before it. The first sprint with none: counted back from the next that has one, else it begins today.
+    `first`: the last day of the first open sprint, and all the others are counted again from it."""
+    step = timedelta(days=7 * int((meta.get("scrum") or {}).get("cadence_weeks") or 2))
+    sprints = [m for m in flow.open_sprints(board) if flow.SPRINT.match(m["title"])]
+    place = lambda m: (project_state.number_in(m["title"]) or 10**6, m["number"])  # noqa: E731
+    for m in sorted(flow.undated(board), key=place):
+        sprints.insert(next((k for k, x in enumerate(sprints) if place(x) > place(m)), len(sprints)), m)
+    if not sprints:
+        raise flow.Refused("no sprint is open")
+    was = [date.fromisoformat(m["due_on"][:10]) if m.get("due_on") else None for m in sprints]
+    if first:
+        try:
+            days = [date.fromisoformat(first)]
+        except ValueError:
+            raise flow.Refused(f"--first {first}: a day is YYYY-MM-DD") from None
+    else:
+        k = next((k for k, d in enumerate(was) if d), None)
+        back = was[k] - k * step if k is not None else None
+        days = [back if back and (k == 0 or back >= today) else today + step - timedelta(days=1)]
+    for d in was[1:]:
+        days.append(d if d and d > days[-1] and not first else days[-1] + step)
+    rows = [{"sprint": m["title"], "last_day": new.isoformat(), "was": old and old.isoformat()} for m, old, new in zip(sprints, was, days)]
+    for m, old, new in zip(sprints, was, days) if apply else []:
+        if old != new:
+            board.call("PATCH", f"/milestones/{m['number']}", {"due_on": f"{new}T00:00:00Z"})
+    return {"applied": apply, "to_change" if not apply else "changed": [r for r in rows if r["was"] != r["last_day"]],
+            "as_they_were": [r["sprint"] for r in rows if r["was"] == r["last_day"]]}
+
+
 def rule(root: Path, words: str, ask: bool) -> str:
     if not words.strip():
         raise flow.Refused("--user-said: their words, as they said them")
@@ -802,11 +969,16 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
     g.add_argument("--after", type=int, required=True, help="the milestone of the sprint the stage comes after")
     g.add_argument("--question", required=True, help="what the user decides there, in the project's language")
     g.add_argument("--who", default="", help="who decides, when it is not the user alone")
-    g.add_argument("--lang", choices=tuple(TEXT), default="en")
+    g.add_argument("--lang", choices=tuple(TEXT), help="default: the project's language")
+    g.add_argument("--replaces", type=int, metavar="N", help="the decision issue of a stop made by hand: what it blocked is freed, and it closes")
+    g.add_argument("--free", type=int, nargs="+", default=[], metavar="N", help="with --replaces: issues whose reason you read, blocked only for that stop")
     h = sub.add_parser("stage-answer")
     h.add_argument("number", type=int)
     h.add_argument("--user-said", required=True)
     h.add_argument("--no", action="store_true", help="the user said no")
+    d = sub.add_parser("dates")
+    d.add_argument("--first", metavar="YYYY-MM-DD", default="", help="the last day of the first open sprint: all the others are counted again from it")
+    d.add_argument("--apply", action="store_true", help="write them; without it, say what would change")
     k = sub.add_parser("forecast")
     k.add_argument("--write", action="store_true", help="put it in .workflow/sprints.md, the first time as the base")
     k.add_argument("--lang", choices=tuple(TEXT), default="en")
@@ -820,6 +992,11 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         return 2
     board = flow.Board(repo, api).of_project(meta)
     try:
+        if a.op == "dates":
+            print(json.dumps(dates(board, meta, datetime.now(timezone.utc).date(), a.first.strip(), a.apply), indent=2, ensure_ascii=False))
+            return 0
+        if a.op in ("propose", "start", "apply", "refresh", "forecast"):
+            dated(board)
         if a.op == "apply":
             print(json.dumps(apply(board, a.number, a.user_said, a.without, a.add, datetime.now(timezone.utc).date(), a.root, meta), indent=2, ensure_ascii=False))
             return 0
@@ -827,7 +1004,19 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
             print(rule(a.root, a.user_said, a.ask))
             return 0
         if a.op == "stage":
-            print(stage(board, a.after, a.question, a.who, a.lang))
+            if a.free and not a.replaces:
+                raise flow.Refused("--free goes with --replaces")
+            words, sprint = a.lang or project_language(a.root, meta), board.call("GET", f"/milestones/{a.after}")
+            old = old_stop(board, a.replaces) if a.replaces else None
+            if old:
+                dated(board)
+                if not sprint.get("due_on"):
+                    raise flow.Refused(f"{sprint['title']} has no last day: which sprints come after it is not known")
+            done = stage(board, a.after, a.question, a.who, words)
+            print(done, write_stage(a.root, sprint, a.question, a.who, words), sep="\n")
+            if old:
+                label = str(((meta.get("scrum") or {}).get("states") or {}).get("blocked_label") or "blocked")
+                print(json.dumps(take_over(board, old, int(re.match(r"#(\d+)", done).group(1)), sprint, a.free, label, words), indent=2, ensure_ascii=False))
             return 0
         if a.op == "stage-answer":
             print(stage_answer(board, a.number, a.user_said, a.no))

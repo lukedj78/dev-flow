@@ -9,6 +9,25 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a sprint with no last day, and stages without work by hand
+
+Found by fitness game on its own repository, 2026-12-30.
+
+- **An open sprint that had lost its last day was skipped without a word**: `plan.py` proposed the sprint after it, or made a new one in its place, moved
+  issues there, and `apply` could stop with a Python error. Now `propose`, `start`, `apply`, `refresh` and `forecast` refuse before they write anything and name it,
+  `flow.py check` lists it in `sprints_without_a_last_day` and begins nothing, and `close-sprint` does not close it with others open.
+- **`plan.py dates [--first YYYY-MM-DD] [--apply]`** puts the last days back, one sprint after the other at `scrum.cadence_weeks`. Without `--apply` it only shows
+  what would change; the days that are there stay.
+- **`plan.py stage` writes the stage's line in `.workflow/sprints.md`**, in the project's language, also when `--lang` is not given. The title says `Sprint 4` and not
+  the milestone's whole name, and in Italian the default is «l'utente».
+- **`plan.py stage --replaces N`** puts the stage in place of a stop made by hand: it frees what only that decision issue blocked and closes the issue. A
+  `blocked` with another reason stays; `--free` names the ones whose words somebody has read (`planning.md` §Stages).
+- **`flow.py check` without `--apply` no longer asks for an agent for a state label left on a closed issue** (`labels_off`), and `an_agent_is_for` says what
+  `needs_an_agent` is about.
+- **`flow.py check` sees a task that changed after its issue was closed or merged** (`changed_after_done`, with the text before and after): it may be new work that no
+  issue holds, and until now only `changed.py` said so. A change of form is not listed. With nobody there it is in the output and starts no agent.
+- When the rest of the plan moves a stage and its issues, the order is now the safe one: stopped halfway, no issue is left before a stage it comes after.
+
 ### Fixed — a new sprint proposal no longer erases the one that waits
 
 - **`plan.py` wrote every new proposal over any proposal still open.** With ideas approved, their issue left open and the sprint finished, the next `start --ideas-file` erased their text. Now only the proposal of the same

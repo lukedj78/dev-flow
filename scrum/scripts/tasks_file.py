@@ -51,6 +51,18 @@ def revision(lines: list[str]) -> str:
     return hashlib.sha1(words.encode("utf-8")).hexdigest()[:12]
 
 
+def only_form(was: list[str] | None, now: list[str]) -> bool:
+    """The same words, written another way: capitals, emphasis, quotes, the punctuation that ends or joins a phrase, where a line breaks, the order
+    of the lines. A number, a sign or a word that changes is a change. An old text that cannot be found is never called the same."""
+    def plain(line: str) -> str:
+        line = re.sub(r"\*\*|~~|[`\"'“”‘’«»]", "", line.lower())
+        return " ".join(re.sub(r"[.,;:!](?=\s|$)|(?:(?<=\s)|^)[—–-](?=\s)", " ", line).split())
+    if was is None:
+        return False
+    a, b = [x for x in map(plain, was) if x], [x for x in map(plain, now) if x]
+    return " ".join(a) == " ".join(b) or sorted(a) == sorted(b)
+
+
 def read(root: Path) -> dict[str, dict]:
     try:
         return tasks((root / TASKS).read_text(encoding="utf-8"))
@@ -73,7 +85,8 @@ def past(root: Path):
 def changes(root: Path, tracker: dict) -> dict:
     """What tasks.md says today that the issues were not told. Reads files and Git only.
 
-    changed   the text is different        cut       struck through since
+    changed   the text is different (`form_only`: in form, not in words)
+    cut       struck through since
     renamed   same text, another title     maybe     a similar title: a person or an agent decides
     gone      the line is no longer there  untold    issues with no recorded revision (projects older than it)
     """
@@ -101,7 +114,8 @@ def changes(root: Path, tracker: dict) -> dict:
                 out["cut"].append({**row, "why": t["why"]})
             elif key in differ:
                 old = before(key, revs[key])
-                out["changed"].append({**row, "was": old["lines"] if old else None, "now": t["lines"]})
+                out["changed"].append({**row, "was": old["lines"] if old else None, "now": t["lines"],
+                                       "form_only": only_form(old["lines"] if old else None, t["lines"])})
             continue
         old = before(key, None)
         row["old_title"] = old["title"] if old else None
