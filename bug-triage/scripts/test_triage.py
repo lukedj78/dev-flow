@@ -121,6 +121,95 @@ class Base(unittest.TestCase):
         return {k: [i["number"] for i in v] for k, v in tr.queue(self.t).items()}
 
 
+class Pictures(Base):
+    """A bug that can be seen has its picture, or the reason why there is none."""
+    FROM = "found while working on #177"
+
+    def setUp(self):
+        super().setUp()
+        self.hub.private = True   # on public code `check` also wants the private place of the holes
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        (self.root / "b.md").write_text("Steps")
+        (self.root / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 20)
+        for p in (mock.patch.object(tr, "nobody_retries", lambda: False), mock.patch.object(tr, "tracker", return_value=self.t)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def run_(self, *args):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out), contextlib.redirect_stdout(out):
+            code = tr.main([*args, "--repo", "o/r", "--root", str(self.root)])
+        return code, out.getvalue()
+
+    def report(self, *args):
+        return self.run_("file", "--title", "Stretched", "--body-file", str(self.root / "b.md"), "--key", "explore/x", "--from", self.FROM, *args)
+
+    def shot(self):
+        return "--shot", f"as it is={self.root / 'a.png'}"
+
+    def test_a_report_shows_it_or_says_why_not(self):
+        for args, why in (((), "a picture is missing"), (self.shot(), "look at each picture first"), (("--no-picture", "no"), "8 to 200"),
+                          ((*self.shot(), "--no-picture", "nothing to see"), "not both"),
+                          (("--shot", "x=gone.png", "--only-test-data"), "no picture at"), ((*self.shot(), "--only-test-data", "--security"), "never a picture")):
+            code, out = self.report(*args)
+            self.assertEqual((code, len(self.hub.issues)), (2, 0), out)
+            self.assertIn(why, out)
+        self.assertEqual(self.report("--no-picture", "nothing to see: a total in the database")[0], 0)
+        self.assertEqual(tr.picture_of(self.t, self.hub.issues[1]), "excused")
+        self.assertIn("**No picture:** nothing to see", self.hub.issues[1]["body"])
+        self.assertEqual(self.report()[0], 0)   # seen again: nothing is asked
+
+    def test_the_picture_goes_on_the_new_issue_and_a_failure_does_not_lose_the_report(self):
+        shots = tr.Shots([self.shot()[1]], True, self.root)
+        with mock.patch.object(shots.tool, "attach", return_value="https://x") as put:
+            self.assertIn("#1 created\npicture: https://x", tr.file(self.t, "a", "b", "explore/a", shots=shots, ask=True))
+        self.assertEqual(put.call_args.args[:2], (1, "o/r"))
+        with mock.patch.object(shots.tool, "attach", side_effect=shots.tool.Unable("no push")):
+            self.assertIn("#2 created\nNO PICTURE", tr.file(self.t, "a", "b", "explore/b", shots=shots, ask=True))
+        self.assertEqual(tr.picture_of(self.t, self.hub.issues[2]), "excused")
+        with mock.patch.object(shots.tool, "attach", side_effect=shots.tool.Refused("another project")):
+            self.assertIn("NO PICTURE on it yet", tr.file(self.t, "a", "b", "explore/c", shots=shots, ask=True))
+        self.assertIsNone(tr.picture_of(self.t, self.hub.issues[3]))
+
+    def test_with_nobody_there_nothing_is_refused(self):
+        with mock.patch.object(tr, "nobody_retries", lambda: True):
+            self.assertEqual(self.report()[0], 0)
+        self.assertIsNone(tr.picture_of(self.t, self.hub.issues[1]))
+
+    def judge(self, n, kind):
+        return self.run_("apply", str(n), "--severity", "S3", "--kind", kind, "--evidence", "code", "--where", "unreleased",
+                         "--text-file", str(self.root / "b.md"))
+
+    def test_only_what_can_be_seen_is_stopped(self):
+        a, b = self.hub.add(labels=["bug"]), self.hub.add(labels=["bug"])
+        self.assertEqual(self.judge(b, "data")[0], 0)
+        code, out = self.judge(a, "interface")
+        self.assertEqual(code, 2)
+        self.assertIn("nobody shows it", out)
+        self.assertEqual(self.run_("no-picture", str(a), "--why", "read in the code, the page does not open here")[0], 0)
+        self.assertEqual(self.judge(a, "interface")[0], 0)
+        self.assertEqual(self.run_("check")[0], 0)
+
+    def test_the_end_of_a_triage_names_the_ones_without(self):
+        n = self.hub.add(labels=["bug"])
+        self.apply(n, "S3", kind="interface")   # by a road that does not ask
+        code, out = self.run_("check")
+        self.assertEqual(code, 3)
+        self.assertIn("no picture of it", out)
+        self.hub.comment(n, "![mine](https://github.com/user-attachments/assets/1)", who="NONE")
+        self.assertEqual(self.run_("check")[0], 0)
+
+    def test_the_reason_is_no_answer_of_the_reporter(self):
+        n = self.hub.add(labels=["bug"])
+        tr.info(self.t, n, "Which browser?")
+        tr.excuse(self.t, n, "the reporter sent none")
+        self.assertEqual(self.queued()["answered"], [])
+
+
 class WhoDidIt(unittest.TestCase):
     MINE, OTHER = "standard:claude/model-a/medium", "deep:codex/model-b/high,tokens=40000"
 
@@ -915,7 +1004,7 @@ class Labels(Base):
             with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(tr.main(go), 2)
                 self.assertFalse(self.hub.issues)
-                self.assertEqual(tr.main([*go, "--from", "found while working on #177"]), 0)
+                self.assertEqual(tr.main([*go, "--from", "found while working on #177", "--no-picture", "nothing to see: a wrong total"]), 0)
             self.assertIn("--from is missing", err.getvalue())
             self.assertIn("NOT FILED YET", err.getvalue())
             self.assertIn("found while working on #177", self.hub.issues[1]["body"])

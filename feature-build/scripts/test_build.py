@@ -62,7 +62,7 @@ class Hub:
         if m := re.fullmatch(r"/collaborators/(.+)/permission", url):
             return {"permission": {"luca": "admin", "reader": "read"}.get(m.group(1), "none")}
         if url == "/milestones":
-            return self.sprints
+            return [m for m in self.sprints if m["state"] == "open" or "state=all" in path]
         if url == "/labels":
             return []
         if url.endswith("/check-runs"):
@@ -143,6 +143,57 @@ class Case(unittest.TestCase):
         path = self.root / "said.md"
         path.write_text("checked")
         return self.run_it("review", p, "--sha", sha, "--verdict", verdict, "--text-file", path)
+
+
+class PastAStage(Case):
+    """fitness game, 2026-12-30: a stage held only while the milestone before it was open. Closed by hand, the work after it was handed out."""
+
+    def setUp(self):
+        super().setUp()
+        self.hub.sprints[0]["state"] = "closed"
+        self.hub.issue(3, sprint=2)
+        self.stage()
+
+    def stage(self, answer=None, after=1, **more):
+        data = json.dumps({"after": after, **({"answer": answer} if answer else {})})
+        self.hub.issue(66, title="Stage after Sprint 1: Does it hold?", labels=("stage", "needs decision"), sprint=None, **more)
+        self.hub.issues[66]["body"] = f"<!-- dev-flow:stage {data} -->\nDoes it hold?"
+        self.hub.issues[66]["state"] = "closed" if answer else "open"
+
+    def test_nothing_after_it_is_handed_out_before_the_yes(self):
+        got = self.next()
+        self.assertEqual((got["take"], got["skipped"][0]["issue"], got["stage_waits"]["stage"]), ([], 3, "#66"))
+        self.assertIn("#66", got["skipped"][0]["why"])
+        self.assertEqual((self.run_it("claim", 3)[0], self.labels(3)), (3, {"priority: P2"}))
+        with mock.patch.dict(os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}):
+            self.assertEqual((self.next()["take"], self.run_it("claim", 3)[0]), ([], 3))
+        self.stage("no")
+        self.assertEqual(self.next()["take"], [])
+        self.stage("yes")
+        got = self.next()
+        self.assertEqual(([x["issue"] for x in got["take"]], "stage_waits" in got), ([3], False))
+        self.assertEqual(self.run_it("claim", 3)[0], 0)
+
+    def test_the_work_before_it_goes_on_and_a_strangers_stage_holds_nothing(self):
+        self.stage(after=2)
+        self.assertEqual([x["issue"] for x in self.next()["take"]], [3])
+        self.stage(user={"login": "reader"})
+        self.assertEqual([x["issue"] for x in self.next()["take"]], [3])
+
+    def test_the_user_can_go_past_it_knowing_it(self):
+        code, out = self.run_it("claim", 3, "--user-asked", "do 3")
+        self.assertEqual((code, "#66" in out, "--past-stage 66" in out), (3, True, True), out)
+        self.assertEqual(self.run_it("claim", 3, "--past-stage", 66)[0], 3)                                  # not without their words
+        self.assertEqual(self.run_it("claim", 3, "--user-asked", "do 3", "--past-stage", 65)[0], 3)          # another stage
+        code, out = self.run_it("claim", 3, "--user-asked", "yes, before I answer the stage", "--past-stage", 66)
+        self.assertEqual(code, 0, out)
+        [first] = [c["body"] for c in self.hub.said[3] if '"kind": "claim"' in c["body"]]
+        self.assertIn('"past_stage": 66', first)
+        self.assertIn("before the answer to the stage #66", first)
+
+    def test_an_issue_in_no_sprint_is_not_after_it(self):
+        self.hub.issue(4, sprint=None)
+        self.assertEqual(self.run_it("claim", 4, "--user-asked", "do 4")[0], 0)
 
 
 class Next(Case):

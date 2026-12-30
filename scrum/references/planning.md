@@ -101,6 +101,10 @@ It carries the labels `stage` and `needs decision`, and holds every sprint after
 refuse, and `check` says `stage_waits` once the sprint before it is done. Then ask the user the question, with what that sprint showed. Their answer, in
 their words: `plan.py <root> stage-answer <n> --user-said "…"` (`--no` for a no). Closing the issue by hand says nothing.
 
+**The issues after it wait too, also when the milestone before it was closed by hand**: `build.py next` and `claim`, by day and at night, and
+`flow.py start` refuse them until the yes. Bugs are not held: they run beside the sprints. The user asks for one of those issues before answering: tell
+them which stage it passes, and only if they still want it `--past-stage <n>`, with their words (`claim --user-asked`).
+
 - **Yes**: the next sprint has its planning, as above.
 - **No**: the sprints after it keep waiting. Ask what follows: something else to try, or the plan ends there, and then the sprints after it are
   cancelled (`flow.md` §A sprint).
@@ -143,6 +147,10 @@ Leave out Non-goals, what `## Scope changes` rejected, and what an earlier propo
 Each is two lines: what a user gets, why now, about how many points, what the user has to decide. An honest "I have none" is better than a filler.
 
 **An idea is a question, not work**: no issue, no line in the PRD, no code before the user names it.
+
+**An issue with ideas closes when each one has its answer**: the ones they want are written first (`prd-from-idea/references/scope-check.md`), then
+`apply N --add`, or, when its sprint is over, a comment that names the new issues, and close it. A proposal for a later sprint is another issue: `plan.py`
+never writes over one that waits, and names it (`still open`). Tell the user which ideas are still without an answer.
 
 ## The answer
 

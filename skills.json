@@ -132,7 +132,7 @@
         "test_verify_map.py",
         "verify_map.py"
       ],
-      "skill_md_lines": 228,
+      "skill_md_lines": 231,
       "bundle": "dist/app-verification.skill"
     },
     {
@@ -157,7 +157,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 216,
+      "skill_md_lines": 217,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -189,7 +189,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 257,
+      "skill_md_lines": 265,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -285,6 +285,7 @@
         "jobs.py",
         "levels.py",
         "meta_io.py",
+        "meta_merge.py",
         "phases.py",
         "primitives_guard_gate.py",
         "registry_intake_gate.py",
@@ -309,6 +310,7 @@
         "test_levels.py",
         "test_meta_digest.py",
         "test_meta_io.py",
+        "test_meta_merge.py",
         "test_meta_validation.py",
         "test_phases.py",
         "test_primitives_guard_gate.py",
@@ -326,7 +328,7 @@
         "version_check.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 370,
+      "skill_md_lines": 371,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -363,7 +365,7 @@
         "test_build.py",
         "test_night.py"
       ],
-      "skill_md_lines": 121,
+      "skill_md_lines": 125,
       "bundle": "dist/feature-build.skill"
     },
     {
@@ -406,7 +408,7 @@
         "test_door.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 292,
+      "skill_md_lines": 294,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -606,7 +608,7 @@
         "test_project_page.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 156,
+      "skill_md_lines": 159,
       "bundle": "dist/scrum.skill"
     },
     {
@@ -646,7 +648,7 @@
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 176,
+      "skill_md_lines": 192,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {

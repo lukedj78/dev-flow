@@ -84,7 +84,8 @@ other question asked once (`dev-flow/references/jobs.md`).
    (`E2E_PORT=3211 …`) or wait, never close what you did not start. `⚠ … built again without the fix`: that build is the old code, make a new one before you look at the app.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot
    before and after does the job. **Every fix that changes a screen** gets that pair on the pull request (`app-verification` §Show it), the
-   proof included, wide and narrow and with large text (§The look of a page): the second agent and the user see what changed. Never for `kind: security`.
+   proof included, wide and narrow and with large text (§The look of a page): the second agent and the user see what changed. `gate` wants it there, for a bug of `kind: interface`
+   and for a change of looks, or the reason: `triage.py no-picture P --why "…"`. What is seen may be no page: the image of a shared link, a PDF, an email. Never for `kind: security`.
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
    `--break a.patch b.patch`, two changes at least (`git diff` of each) that break the behaviour in different ways. The test must see
    them all.
@@ -97,7 +98,7 @@ other question asked once (`dev-flow/references/jobs.md`).
 
    | | Then |
    |---|---|
-   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must exit 0 first; if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason (with nobody there it is refused: the pull request waits for the user). A hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `qa-testing` is installed |
+   | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must say yes first (its last line; a pipe hides the exit code); if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason (with nobody there it is refused: the pull request waits for the user). A hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `qa-testing` is installed |
    | `door` | the door is on, and it merges, not you: `fix.py merge P` takes the pull request out of draft, and the door judges it, merges it or asks the user. Take the next bug; look at it again when the door sends it back |
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |

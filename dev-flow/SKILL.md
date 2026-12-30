@@ -288,6 +288,7 @@ Why it sits **outside** the `phase` line: `phase` tracks the web app's linear bu
 
 - **External skills — suggest, never install**: `references/external-skills.md`.
 - **Merge conflicts — intent first, derived files rebuilt**: `references/merge-conflicts.md`.
+  A conflict in `.workflow/meta.json` is one command, `scripts/meta_merge.py <project-root>`: never by hand, never one side whole.
 
 ## Autonomous runs — when nobody can answer
 

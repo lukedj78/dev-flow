@@ -18,6 +18,7 @@ comes after too: a missing review is named even while something is still to fix.
 | Exactly one `Closes #N` (or `Closes ABC-12`), a triaged bug not waiting for the user, read on its own tracker | `fix` or `user` |
 | Proof on this commit, when there is code or a test. A file that is only moved, or that is not text, is code too | `fix` |
 | Where the page was tried (`--screens`), when the change is in styles or in the classes of a page | `review` |
+| A picture on the pull request, or why there is none (`triage.py no-picture P --why "…"`), when the bug is `kind: interface` or the change is in how a page looks. Not for security, nor when the second agent wrote `--screens "not visible: …"` | `fix` |
 | Second agent's verdict on this commit | `review`; `rules` → `user`; `no` → `fix` |
 | Door on trial (`"mode": "watch"`): its readers refused this commit, or could not tell, and no second agent has answered (`fix.py review … --door "why it does not hold"`). A door that has not spoken yet is not waited for | `review` |
 | Every check finished and green; the `checks` you named must have run and passed | `fix` |

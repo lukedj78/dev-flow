@@ -36,7 +36,7 @@ rounds.py tried 31 --repo O/N --works --commit 1a2b3c4 --started 1767000000 --te
 
 | | |
 |---|---|
-| `--works` | every criterion holds. **The script writes your text on the issue and closes it**: never close one by hand |
+| `--works` | every criterion holds. A visible bug that nobody ever showed is refused: put on it the picture of what you see now, then again. **The script writes your text on the issue and closes it**: never close one by hand |
 | `--fails` | one does not. Do it once more for exact steps, and say which one, what you expected, what happened, device and language. **The script puts that same issue back to work: open no other** |
 | `--nothing-to-see` | no criterion can be tried from the app. Say why, and it is closed too. Some can: try those, and name the rest in the text |
 
@@ -84,8 +84,8 @@ severity, no guess about the cause, no real person's data. An issue already open
 problem, above all `tests/…`, what the project's own tests found just before you. It is there: cite it, and add what you saw as a
 comment. In doubt, file it: the triage joins them. Look only then, not before trying the case, so that nobody else's report
 tells you what to see.
-Screenshots go where the manual's *Evidence* section says. **A problem that can be seen gets its picture on the issue**, right after it is
-filed: `app-verification` §Show it, where installed. **The issue still says in words what it shows**, exact texts and numbers included: whoever
+Screenshots go where the manual's *Evidence* section says. **A problem that can be seen gets its picture on the issue**: `file` takes it
+(`--shot "as it is=<file>" --only-test-data`), and refuses a new report with neither a picture nor `--no-picture "<why>"`. **The issue still says in words what it shows**, exact texts and numbers included: whoever
 fixes it searches words. A path on your machine is no use to anyone else, and the same goes for `--evidence` on a result.
 
 **A security problem** goes on no issue others can read, and nothing about it in the results: `bug-triage` §Security. With no
