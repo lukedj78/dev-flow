@@ -25,7 +25,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import flow  # noqa: E402
+import issue_times  # noqa: E402
 import meta_io  # noqa: E402
+import project_state  # noqa: E402
 import ready  # noqa: E402
 import sprint_history  # noqa: E402
 import tasks_file  # noqa: E402
@@ -41,7 +43,9 @@ TEXT = {
            "idea_note": "Nobody has decided these and no issue exists: they fill the room that is left. Say which ones you want.",
            "ask": "Nothing has moved. **Say yes, or what to change, to the agent you work with**: it creates the sprint and puts these issues in it. "
                   "Closing this issue means no.",
-           "history": "the average of the last {} closed sprints", "current": "what the current sprint has finished so far", "given": "the project's number",
+           "limit": "The last day is a limit: the sprint closes as soon as its goal is reached.",
+           "times": "At the times measured on the last {n} issues it is about {t} of work, and {e} from start to end with pauses and answers.",
+           "history": "the average of the last sprints that had enough work: {}", "current": "what the current sprint has finished so far", "given": "the project's number",
            "carried": "already started or planned, not finished", "bug": "a serious bug ({}), outside the count", "first": "#{} waits for it",
            "priority": "priority {}", "none": "no priority"},
     "it": {"title": "Proposta: {}", "intro": "**{goal}**\n\nDal {start} al {end}. {n} issue, {sum} {unit} su {target} ({source}).",
@@ -53,7 +57,9 @@ TEXT = {
            "idea_note": "Queste non le ha ancora decise nessuno e non c'è una issue: servono a riempire il posto che resta. Di' quali vuoi.",
            "ask": "Non si è mosso niente. **Di' sì, o che cosa cambiare, all'agente con cui lavori**: crea lui lo sprint e ci mette queste issue. "
                   "Chiudere questa issue vuol dire no.",
-           "history": "la media degli ultimi {} sprint chiusi", "current": "quanto ha finito finora lo sprint in corso", "given": "il numero del progetto",
+           "limit": "L'ultimo giorno è un limite: lo sprint si chiude appena l'obiettivo è raggiunto.",
+           "times": "Ai tempi misurati sulle ultime {n} issue sono circa {t} di lavoro, e {e} dall'inizio alla fine con pause e risposte.",
+           "history": "la media degli ultimi sprint con abbastanza lavoro: {}", "current": "quanto ha finito finora lo sprint in corso", "given": "il numero del progetto",
            "carried": "già cominciata o prevista, non finita", "bug": "un bug serio ({}), fuori dal conto", "first": "la aspetta la #{}",
            "priority": "priorità {}", "none": "senza priorità"}}
 OUT = {
@@ -71,8 +77,7 @@ def capacity(history: dict, given: int | None) -> tuple[float, tuple]:
     """(how much fits, where the number comes from). Never a guess: with nothing to go by, the user says it."""
     if given:
         return given, ("given",)
-    closed = [s for s in history["sprints"] if s["state"] == "closed"][-3:]
-    done = [s["done"] for s in closed if s["done"]]
+    done = [s["done"] for s in sprint_history.usual(history["sprints"])[0]]
     if done:
         return round(sum(done) / len(done)), ("history", len(done))
     now = next((s["done"] for s in reversed(history["sprints"]) if s["state"] == "active"), 0)
@@ -204,7 +209,7 @@ def top_up(board: flow.Board, root: Path, meta: dict, sprint: dict, apply: bool)
     if not flow.starts_alone(board):
         return []
     scrum = meta.get("scrum") or {}
-    history = sprint_history.github(board, int(scrum.get("cadence_weeks") or 2), datetime.now(timezone.utc))
+    history = sprint_history.github(board, int(scrum.get("cadence_weeks") or 2), datetime.now(timezone.utc), str((scrum.get("states") or {}).get("blocked_label") or "blocked"))
     try:
         target, _ = capacity(history, scrum.get("velocity_target"))
     except flow.Refused:
@@ -222,7 +227,7 @@ def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | 
     weeks = int(scrum.get("cadence_weeks") or 2)
     last = flow.last_sprint(board)
     current = last if last and last["state"] == "open" else None
-    history = sprint_history.github(board, weeks, datetime.now(timezone.utc))
+    history = sprint_history.github(board, weeks, datetime.now(timezone.utc), str((scrum.get("states") or {}).get("blocked_label") or "blocked"))
     by_points = history["unit"] == "points"
     target, source = capacity(history, given or scrum.get("velocity_target"))
     rows, out = choose(board, root, meta, current["number"] if current else None, target, by_points, decided(board) if alone else None)
@@ -238,11 +243,16 @@ def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | 
     end = start + timedelta(days=7 * weeks - 1)
     name = f"Sprint {number}" + (f" — {goal.strip()}" if goal else "")
     t, o = TEXT[lang], OUT[lang]
+    items = project_state.described(history["items"], scrum, {})
+    known = {i["number"]: i for i in ({**i, "number": int(raw["key"][1:])} for i, raw in zip(items, history["items"]))}
+    ahead = issue_times.forecast(items, [s["name"] for s in history["sprints"]], [known.get(r["issue"], r) for r in rows if not r["bug"]],
+                                 datetime.now(timezone.utc))
+    pace = [t["times"].format(n=ahead["measured"], t=issue_times.lasts(ahead["work"], lang), e=issue_times.lasts(ahead["hours"], lang))] if ahead else []
     line = lambda r, text: f"- #{r['issue']}{r['title']}: {text}"  # noqa: E731
     say = lambda r: t[r["why"][0]].format(*r["why"][1:]) + (f", {r['points']:g} {t['points']}" if r["points"] and by_points else "")  # noqa: E731
     head = [t["intro"].format(goal=name, start=start, end=end, n=len(rows), sum=f"{sum(r['points'] for r in rows):g}",
                               unit=t["points" if by_points else "issues"], target=f"{target:g}", source=t[source[0]].format(*source[1:])),
-            "", f"## {t['in']}", "", *(f"{k}. #{r['issue']}{r['title']}: {say(r)}" for k, r in enumerate(rows, 1))]
+            "", " ".join([*pace, t["limit"]]), "", f"## {t['in']}", "", *(f"{k}. #{r['issue']}{r['title']}: {say(r)}" for k, r in enumerate(rows, 1))]
     body = "\n".join([*(head if rows else []),
                       *(["", f"## {t['out']}", "", *(line(r, o[r["why"][0]].format(*r["why"][1:])) for r in out)] if out else []),
                       *(["", f"## {t['ideas']}", "", t["idea_note"], "", ideas.strip()] if ideas.strip() else []),

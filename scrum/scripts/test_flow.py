@@ -224,6 +224,18 @@ class Flow(unittest.TestCase):
         self.assertEqual((got["next_sprint_begins"], got["back_in_the_sprint"]), (None, ["#1"]))
         self.assertEqual(self.hub.issues[1]["milestone"], 4)
 
+    def test_a_sprint_closes_when_its_work_is_done_even_with_no_next_one(self) -> None:
+        self.hub.milestones = {3: {"number": 3, "title": "Sprint 3", "state": "open", "due_on": "2099-02-03T00:00:00Z", "open_issues": 1, "closed_issues": 4}}
+        self.hub.issue(7, milestone={"number": 3})
+        self.assertIsNone(self.check("--apply")["sprint_closed"])
+        self.hub.issue(7, "bug", milestone={"number": 3})
+        got = self.check()
+        self.assertEqual((got["sprint_closed"], self.hub.writes), ("Sprint 3", []))
+        got = self.check("--apply")
+        self.assertEqual((got["sprint_closed"], got["needs_an_agent"], got["sprint_to_plan"]["after"]), ("Sprint 3", True, "Sprint 3"))
+        self.assertEqual((self.hub.milestones[3]["state"], self.hub.issues[7]["milestone"]), ("closed", None))
+        self.assertIsNone(self.check("--apply")["sprint_closed"])
+
     def test_a_reopened_issue_is_never_closed_again(self) -> None:
         self.hub.issue(1, reason="reopened")
         self.hub.prs = [pr(10, "Closes #1")]

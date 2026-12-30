@@ -158,9 +158,10 @@ today's text and says how many.
 
 **Start**, on its first day: Linear starts the cycle by itself; Jira needs `start` with both dates; GitHub needs nothing.
 
-**Close**, without asking: when its features are all done and the next is planned (the user approved both with the plan), or at the first Sync after its last day
-(the date was the agreement). On GitHub the first is `flow.py check --apply`: it closes the sprint, takes its open bugs along, moves the next ones forward by the days
-gained, and says `next_sprint_begins`. An issue reopened later goes to the running sprint. Linear's cycles keep their dates: only pull the next issues in. Jira: propose
+**Close**, without asking, **when its goal is reached**: its features are all done, whatever the date and whether or not a next one is planned. The last day is only a
+limit: at the first Sync after it the sprint is closed with what is left carried over. A goal reached with something left that it did not need: do not wait for it, carry it over
+(`close-sprint --to`, once the next sprint exists) and say which in the report. On GitHub the first is `flow.py check --apply`: it closes the sprint, takes its open bugs along, moves the next ones forward by the days
+gained, and says `next_sprint_begins`; with no next one it says `sprint_closed`, and the open bugs go back among the issues with no sprint. An issue reopened later goes to the running sprint. Linear's cycles keep their dates: only pull the next issues in. Jira: propose
 it, its close cannot be undone. Steps 1, 2 and 6 are still due, at the next Sync. With no next sprint: `planning.md`.
 
 1. `flow.py check`, so that what is merged is where it should be. With `qa-testing` installed: the merged issues nobody tried

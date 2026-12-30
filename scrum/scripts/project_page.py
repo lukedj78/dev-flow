@@ -24,6 +24,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import issue_times  # noqa: E402
 import meta_io  # noqa: E402
 import project_state as state  # noqa: E402
 import sprint_history as history  # noqa: E402
@@ -39,6 +40,20 @@ WORDS = {
         "why_one": "{n} {u} are left in the planned sprints. At the pace of the last closed sprint ({a}) they end around {e}; the plan says {p}.",
         "why_early": "{n} {u} are left in the planned sprints. A pace to compare them with exists once a sprint has been closed with something done.",
         "why_no_plan": "{n} {u} are left, and some of their sprints have no last day.", "unweighed": "{n} issues without an estimate are not counted.",
+        "why_times": "{n} features are left in the planned sprints: about {t} at the times measured on the last {k}, pauses and answers included. They end around {e}; the last day is {p}.",
+        "times": "Real times",
+        "t_say": "How long an issue takes, from the first change to the merge. The time spent waiting for your answer is not work, and stands apart.",
+        "t_average": "On average, over the last {k}: {a} of work and {b} waiting for you.",
+        "t_few": "An average needs three measured issues: {k} so far.",
+        "t_share": "Of all the time measured, {s}% was waiting for you.",
+        "t_none": "No issue has been measured yet: the clock starts when one is marked in progress.",
+        "t_measured": "measured",
+        "t_work": "work",
+        "t_answer": "waiting for you",
+        "t_blocked": "blocked",
+        "t_of": "{n} of {m}",
+        "no_waits": "This tracker does not say how long an issue waited for an answer: that time is inside the work.",
+        "left_out": "Not in the average, because the work ran out before the time did: {n}.",
         "roadmap": "Roadmap", "r_say": "The sprints in order, the features in each and how many of their issues are done. Open one to see its issues.",
         "past": "Earlier sprints", "later": "Later", "later_say": "Planned, in no sprint yet", "running_now": "now", "bugs_f": "Fixes", "other": "Other work",
         "nothing": "Nothing here yet.", "out": "out since {d}", "next": "next version", "planned_v": "planned",
@@ -76,6 +91,20 @@ WORDS = {
         "why_one": "Negli sprint previsti restano {n} {u}. Al ritmo dell'ultimo sprint chiuso ({a}) finiscono verso il {e}; il piano dice {p}.",
         "why_early": "Negli sprint previsti restano {n} {u}. Il ritmo con cui confrontarli c'è solo dopo il primo sprint chiuso con del lavoro finito.",
         "why_no_plan": "Restano {n} {u}, e alcuni dei loro sprint non hanno un ultimo giorno.", "unweighed": "Issue senza stima, non contate: {n}.",
+        "why_times": "Negli sprint previsti restano {n} funzionalità: circa {t} ai tempi misurati sulle ultime {k}, pause e risposte comprese. Finiscono verso il {e}; l'ultimo giorno è il {p}.",
+        "times": "Tempi veri",
+        "t_say": "Quanto dura una issue, dalla prima modifica all'unione. Il tempo passato ad aspettare una tua risposta non è lavoro, e sta a parte.",
+        "t_average": "In media, sulle ultime {k}: {a} di lavoro e {b} in attesa di te.",
+        "t_few": "Per una media servono tre issue misurate: finora sono {k}.",
+        "t_share": "Di tutto il tempo misurato, il {s}% è stato attesa di una tua risposta.",
+        "t_none": "Nessuna issue è ancora misurata: il tempo parte quando una viene segnata in corso.",
+        "t_measured": "misurate",
+        "t_work": "lavoro",
+        "t_answer": "in attesa di te",
+        "t_blocked": "bloccate",
+        "t_of": "{n} su {m}",
+        "no_waits": "Questo tracker non dice quanto una issue ha aspettato una risposta: quel tempo è dentro il lavoro.",
+        "left_out": "Fuori dalla media, perché il lavoro è finito prima del tempo: {n}.",
         "roadmap": "Roadmap", "r_say": "Gli sprint in ordine, le funzionalità di ognuno e quante delle loro issue sono chiuse. Aprine una per vedere le issue.",
         "past": "Sprint precedenti", "later": "Più avanti", "later_say": "Previsto, ancora in nessuno sprint", "running_now": "adesso", "bugs_f": "Correzioni", "other": "Altro lavoro",
         "nothing": "Ancora niente.", "out": "pubblicata il {d}", "next": "prossima versione", "planned_v": "prevista",
@@ -245,16 +274,34 @@ def quality(items: list[dict], version: dict | None, found: dict | None, w: dict
     return f'<section id="quality"><h2>{w["quality"]}</h2><div class="three">{left}{right}</div></section>'
 
 
+def times_section(t: dict, w: dict, lang: str) -> str:
+    long = lambda h: issue_times.lasts(h, lang)  # noqa: E731
+    if not t["sprints"]:
+        return f'<section id="times"><h2>{w["times"]}</h2><p>{w["t_none"]}</p></section>'
+    said = [w["t_average"].format(k=t["measured"], a=long(t["average"]["work"]), b=long(t["average"]["answer"])) if t["average"]
+            else w["t_few"].format(k=t["measured"])]
+    total, answer = sum(map(issue_times.whole, t["sprints"])), sum(s["answer"] for s in t["sprints"])
+    if answer and total:
+        said.append(w["t_share"].format(s=round(100 * answer / total)))
+    rows = [[re.split(r"\s+[—–-]\s+", s["name"])[0], w["t_of"].format(n=s["measured"], m=s["of"]), *(long(s[k]) for k in ("work", "answer", "blocked"))]
+            for s in reversed(t["sprints"])]
+    return (f'<section id="times"><h2>{w["times"]}</h2><p>{w["t_say"]}</p><p style="margin:14px 0 18px"><strong>{esc(" ".join(said))}</strong></p>'
+            + table([w["sprint"], w["t_measured"], w["t_work"], w["t_answer"], w["t_blocked"]], rows) + "</section>")
+
+
 def verdict(p: dict, unit: str, w: dict, lang: str) -> tuple[str, str]:
     n = lambda v: number(v, lang)  # noqa: E731
     code = p["code"]
     title = {"late": w["late"], "ahead": w["ahead_of"], "done": w["all_done"]}.get(code) or w[code]
-    if "average" in p:
+    if "times" in p:
+        say = w["why_times"].format(n=p["times"]["issues"], t=issue_times.lasts(p["times"]["hours"], lang), k=p["times"]["measured"],
+                                    e=when(p["expected"], lang), p=when(p["planned"], lang))
+    elif "average" in p:
         say = w["why" if p["over"] > 1 else "why_one"].format(n=n(p["left"]), u=unit, k=p["over"], a=n(p["average"]),
                                                                   e=when(p["expected"], lang), p=when(p["planned"], lang))
     else:
         say = w.get(f"why_{code}", "").format(n=n(p["left"]), u=unit)
-    if p["unestimated"]:
+    if p["unestimated"] and "times" not in p:
         say += " " + w["unweighed"].format(n=p["unestimated"])
     return title.format(d=p.get("days")), say
 
@@ -268,7 +315,7 @@ def render(project: str, provider: str, repo: str | None, data: dict, sprints_md
     active = next((s for s in reversed(sprints) if s["state"] == "active"), None)
     shown = active or (sprints[-1] if sprints else None)
     closed = [s for s in sprints if s["state"] == "closed"]
-    recent = closed[-3:]
+    recent, small = history.usual(sprints)
     average = sum(s["done"] for s in recent) / len(recent) if recent else None
     label = lambda s: re.split(r"\s+[—–-]\s+", s["name"])[0]  # noqa: E731
 
@@ -308,14 +355,14 @@ def render(project: str, provider: str, repo: str | None, data: dict, sprints_md
             cells.append((w["f_blocked"], f"{shown['unestimated']} issue", w["not_drawn"]))
         figures = "<dl>" + "".join(f"<div><dt>{a}</dt><dd>{b}<small>{c}</small></dd></div>" for a, b, c in cells) + "</dl>"
 
-    top, reason, sections, links = finding, say, {"roadmap": "", "now": "", "quality": ""}, []
+    top, reason, sections, links = finding, say, {"roadmap": "", "now": "", "quality": "", "times": ""}, []
     if more:
         top, reason = verdict(more["pace"], unit, w, lang)
         burn = f"<h2>{esc(finding)}</h2><p>{esc(say)}</p>" + burn
         following = next((v for v in more["versions"] if not v["published"]), None)
         sections = {"roadmap": roadmap(more["rows"], more["versions"], w, lang), "now": now_section(more["items"], w),
-                    "quality": quality(more["items"], following, more["checks"], w)}
-        links = [(k, w[k]) for k in ("roadmap", "now", "quality")]
+                    "quality": quality(more["items"], following, more["checks"], w), "times": times_section(more["times"], w, lang)}
+        links = [(k, w[k]) for k in ("roadmap", "now", "quality", "times")]
     links += [("velocity", w["velocity"])] * bool(sprints) + [("reports", w["reports"])]
     nav = '<nav class="in">' + "".join(f'<a href="#{k}">{t}</a>' for k, t in links) + "</nav>"
 
@@ -323,7 +370,7 @@ def render(project: str, provider: str, repo: str | None, data: dict, sprints_md
     if sprints:
         rows = [[s["name"] + (f" ({w['running']})" if s["state"] == "active" else ""), n(s["committed"]), n(s["done"]), n(s["carried"])]
                 for s in reversed(sprints)]
-        velocity = (f'<section id="velocity"><h2>{w["velocity"]}</h2><p>{w["v_say" if average is not None else "v_say_first"].format(u=unit)}</p>'
+        velocity = (f'<section id="velocity"><h2>{w["velocity"]}</h2><p>{w["v_say" if average is not None else "v_say_first"].format(u=unit)}{" " + esc(w["left_out"].format(n=", ".join(map(label, small)))) if small else ""}</p>'
                     f'<div class="key"><span><i style="background:var(--plan)"></i>{w["committed"]}</span>'
                     f'<span><i style="background:var(--done)"></i>{w["done"]}</span></div>'
                     f'<figure><svg id="velo" role="img" tabindex="0" aria-label="{w["velocity"]}"></svg><div class="tip" hidden></div></figure>'
@@ -368,6 +415,9 @@ def checked(data: dict) -> dict:
                 or i.setdefault("step", "todo") not in ("todo", "in_progress", "in_review", "in_testing"):
             raise ValueError("each item needs key, title, state (open, done, dropped) and step (todo, in_progress, in_review, in_testing)")
         i.setdefault("sprint", None), i.setdefault("points", None), i.setdefault("labels", [])
+        if i.setdefault("time", None):
+            datetime.fromisoformat(i["time"]["start"]), i["time"]["end"] and datetime.fromisoformat(i["time"]["end"])
+            i["time"].update({k: float(i["time"][k]) for k in ("work", "answer", "blocked")})
     if "items" in data:
         data.setdefault("calendar", [{k: s[k] for k in ("name", "start", "end", "state")} for s in data["sprints"]])
         for s in data["calendar"]:
@@ -377,7 +427,7 @@ def checked(data: dict) -> dict:
     return data
 
 
-def gather(root: Path, meta: dict, data: dict, sprints_md: str, today: date, repo: str | None, call=None) -> dict | None:
+def gather(root: Path, meta: dict, data: dict, sprints_md: str, now: datetime, repo: str | None, call=None) -> dict | None:
     """The roadmap, the present and the bugs, when the tracker's issues were read."""
     if "items" not in data:
         return None
@@ -387,8 +437,9 @@ def gather(root: Path, meta: dict, data: dict, sprints_md: str, today: date, rep
     rows = state.roadmap(items, [i["key"] for i in data["items"]], told, data["calendar"])
     versions = state.versions(sprints_md, data["published"] if "published" in data else state.published(root, repo, call))
     following = next((v for v in versions if not v["published"]), None)
-    return {"items": items, "rows": rows, "versions": versions,
-            "pace": state.pace(items, data["calendar"], data["sprints"], data["unit"], today),
+    times = state.times(items, data["sprints"], now)
+    return {"items": items, "rows": rows, "versions": versions, "times": times,
+            "pace": state.pace(items, data["calendar"], data["sprints"], data["unit"], now.date(), times["forecast"]),
             "checks": (data.get("checks") or state.checks(root, following, rows, repo, call)) if following else None}
 
 
@@ -399,7 +450,7 @@ def read(provider: str, project: dict, scrum: dict, now: datetime) -> dict:
         import flow
         try:
             board = flow.Board(project["repo"])
-            out = history.github(board, scrum.get("cadence_weeks") or 2, now)
+            out = history.github(board, scrum.get("cadence_weeks") or 2, now, states.get("blocked_label") or "blocked")
             held = flow.recheck(board, states.get("blocked_label") or "blocked", False, now.date().isoformat())
             return {**out, "waits": {x["issue"]: x["waits_for"] for rows in held.values() for x in rows}}
         except RuntimeError as e:
@@ -481,14 +532,14 @@ def main(argv: list[str] | None = None) -> int:
     if code and not a.data:
         import flow
         call = flow.gh_api
-    more = gather(a.root, meta, data, sprints_md, now.date(), code, call)
+    more = gather(a.root, meta, data, sprints_md, now, code, call)
     page = render(meta.get("project_name") or meta.get("project_slug") or a.root.resolve().name, provider,
                   project.get("repo") if provider == "github" else None, data,
                   sprints_md, now.date(), a.lang, a.sample, more)
     out = a.out or a.root / OUT
     meta_io.write_text(out, page)
     print(json.dumps({"page": str(out), "published_at": (meta.get("scrum") or {}).get("page_url"),
-                      "on_time": more and more["pace"], "next_version": more and more["checks"], "sprints": len(data["sprints"]), "without_burndown": [s["name"] for s in data["sprints"] if not s["days"]],
+                      "on_time": more and more["pace"], "times": more and more["times"], "next_version": more and more["checks"], "sprints": len(data["sprints"]), "without_burndown": [s["name"] for s in data["sprints"] if not s["days"]],
                       "notes": data.get("notes", [])}, indent=2, ensure_ascii=False))
     return 0
 

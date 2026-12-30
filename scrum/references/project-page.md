@@ -17,10 +17,11 @@ quiet morning starts no agent, so the page waits for the next Sync. Its last lin
 
 | | Read from |
 |---|---|
-| **On time or late**, the title | the work left in the planned sprints, at the average of the last three closed ones, against the last planned day. The numbers are written under it. Two days are still on time; before the first closed sprint it says that it is too early |
+| **On time or late**, the title | the work left in the planned sprints, at the times measured on the last issues (`scrum-model.md` §Real times), against the last planned day; with fewer than three measured, at the average of the closed sprints that had enough work. The numbers are written under it. Two days are still on time; with neither it says that it is too early |
 | **Roadmap**: the sprints in order, the features of each with their progress, the issues when one is opened | sprints and issues: the tracker. Features: the `### US-` and `##` headings of `tasks.md`, through `tracker.issue_map`. The versions are marks along the sprints |
 | **Now**: waiting for the user, in progress, blocked | the labels `triage: to confirm`, `needs decision` and `blocked`, the state of the issues; on GitHub also the `Waits for:` reason |
 | **Quality**: open bugs by severity, is the next version ready | `severity:` labels; `triage.py blockers`, `book.py ready`, the checks of `develop`. What was not read is *not checked*, never a yes. It does not replace `git-flow/references/release-readiness.md` |
+| **Real times**: by sprint, the hours of work, those spent waiting for the user, those blocked | the `status:`, `needs decision` and `blocked` labels, by the day and hour they came and went |
 | **Burndown and velocity** | the tracker's history, below |
 | **Reviews and retrospectives** | `.workflow/sprints.md` (`sprint-end.md`) |
 
@@ -53,7 +54,7 @@ open security problem there.
 
 | | History | Needs | To know |
 |---|---|---|---|
-| GitHub | issue events: in and out of a milestone, closed, reopened, `estimate:` labels | `gh` | complete. The first day is the due date minus `scrum.cadence_weeks`; a renamed milestone loses the days before, and the page says so |
+| GitHub | issue events: in and out of a milestone, closed, reopened, `estimate:` labels | `gh` | complete. The first day is the due date minus `scrum.cadence_weeks`, or the day the milestone was created if later; a renamed milestone loses the days before, and the page says so |
 | Linear | the cycle's daily totals | `LINEAR_API_KEY`; `--repo` for the checks | the cycle is the whole team's, so other projects of the team are counted, and the page says so |
 | Jira | each issue's changelog | `JIRA_EMAIL`, `JIRA_API_TOKEN`; `--repo` for the checks | one request for each issue still open or changed since the oldest sprint shown |
 
@@ -67,12 +68,13 @@ Without `items` it has the sprints alone.
               "committed": 26, "done": 13, "carried": 0, "days": []}],
  "calendar": [{"name": "Sprint 5 — Search", "start": "2027-01-04", "end": "2027-01-17", "state": "future"}],
  "items": [{"key": "SHOP-12", "title": "Order list", "url": "https://…", "state": "open", "step": "in_progress",
-            "sprint": "Sprint 4 — Orders", "points": 5, "labels": ["bug", "severity: S3"]}],
+            "sprint": "Sprint 4 — Orders", "points": 5, "labels": ["bug", "severity: S3"],
+            "time": {"start": "2026-12-22T09:00:00+00:00", "end": null, "work": 1.5, "answer": 0.5, "blocked": 0}}],
  "waits": {"SHOP-12": "the reason written on the issue"}}
 ```
 
 `calendar` holds every sprint, the running and the closed ones too; `state` is open, done or dropped; `step` is todo,
-in_progress, in_review or in_testing.
+in_progress, in_review or in_testing. `time`, in hours, only where the tracker's history says it: leave it out otherwise.
 
 - **Planned** is what the sprint held at the end of its first day. What came in later is marked on the line.
 - **Points**, when at least half of the sprints' issues have an estimate; else it counts issues. Issues with no estimate are named.

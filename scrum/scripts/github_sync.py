@@ -131,9 +131,12 @@ def body_of(t, tasks_path, extra_footer=""):
 
 
 def points(hint: str):
-    """An `Estimated:` hint (`4h`, `2-8h`, `1d`, `2-3d`, `1w`) → the Fibonacci point (the upper bound decides); None
-    when it is not a duration."""
-    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:-\s*(\d+(?:\.\d+)?))?\s*([hdw])", hint.lower())
+    """An `Estimated:` hint → the Fibonacci point: `3 — a new table`, how hard and uncertain it is, or the hours of an older
+    `tasks.md` (`4h`, `2-8h`, `1d`, `2-3d`, `1w`), where the upper bound decides. None when it is neither."""
+    hint = re.split(r"\s[—–]\s", hint.strip().lower())[0]   # the reason may have numbers of its own
+    if m := re.fullmatch(r"(\d+)\s*(?:points?|punt[io])?", hint):
+        return next((p for _, p in FIBONACCI if int(m.group(1)) <= p), 13)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:-\s*(\d+(?:\.\d+)?))?\s*([hdw])", hint)
     if not m:
         return None
     hours = float(m.group(2) or m.group(1)) * HOURS[m.group(3)]

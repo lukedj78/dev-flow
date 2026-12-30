@@ -201,6 +201,8 @@ class Sync(unittest.TestCase):
     def test_points(self) -> None:
         for hint, pts in (("1h", 1), ("2h", 1), ("4h", 2), ("2-8h", 3), ("1d", 3), ("2-3d", 5), ("1w", 8), ("3w", 13)):
             self.assertEqual(gs.points(hint), pts, hint)
+        for hint, pts in (("3 — a table, about 2 h", 3), ("8 – unknown", 8), ("5 points", 5), ("4", 5), ("20", 13), ("8h — long", 3)):
+            self.assertEqual(gs.points(hint), pts, hint)
         self.assertIsNone(gs.points("soon"))
 
     def test_milestone_is_passed_and_created_when_missing(self) -> None:
