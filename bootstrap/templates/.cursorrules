@@ -2,6 +2,10 @@
 
 You have access to dev-flow, a set of reference documents (under `dev-flow-skills/`) that guide product development from idea to running app via a filesystem contract at `.workflow/meta.json`.
 
+## First, at the start of every job
+
+At the start of every job, before anything else, run `python3 dev-flow-skills/dev-flow/scripts/version_check.py <project-root>` and tell the user what is behind: dev-flow itself, or the files it copied into the project. What to do about it: `dev-flow/SKILL.md` §First, at the start of every job.
+
 ## How to use
 
 When the user's request matches one of these patterns, READ the corresponding skill's `SKILL.md` BEFORE doing the work:

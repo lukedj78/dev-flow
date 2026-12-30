@@ -10,7 +10,9 @@ did (AUDIT.md §6.3). Every case runs with HOME pointed at a temp dir, never at 
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -95,6 +97,26 @@ class Claude(Fixture):
         self.assertEqual(len([d for d in self.skills.glob("*/SKILL.md")]), SKILL_COUNT)
         self.uninstall()
         self.assertEqual(sorted(p.name for p in self.skills.iterdir()), [])
+
+    def test_the_installed_commit_is_recorded_and_the_version_check_reads_it(self) -> None:
+        self.install()
+        stamp = json.loads((self.skills / ".dev-flow-version").read_text())
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()
+        self.assertEqual((stamp["commit"], stamp["platform"]), (head, "claude"))
+        code = ("import sys, pathlib; sys.path.insert(0, sys.argv[1]); import version_check as v; "
+                "print(v.installed(v.SUITE)['kind'], v.installed(v.SUITE)['commit'])")
+        r = subprocess.run([sys.executable, "-c", code, str(self.skills / "dev-flow" / "scripts")], capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), f"copy {head}", r.stderr)
+
+    def test_without_git_no_commit_is_claimed(self) -> None:
+        self.install()
+        plain = Path(self._tmp.name) / "zip"      # dev-flow downloaded as a zip: same files, no .git
+        shutil.copytree(REPO, plain, ignore=shutil.ignore_patterns(".git", "node_modules"))
+        env = {**os.environ, "HOME": str(self.home)}
+        env.pop("CLAUDE_SKILLS_DIR", None)
+        r = subprocess.run(["bash", str(plain / "install.sh")], env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((self.skills / ".dev-flow-version").exists())
 
     def test_a_user_skill_named_bootstrap_survives(self) -> None:
         mine = self.skills / "bootstrap" / "SKILL.md"

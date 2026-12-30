@@ -38,7 +38,8 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; the zero-width space in the live region's code re-announces an identical message; same code as before, moved out of SKILL.md"
   },
   "dev-flow": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; text and tests that quote attacks: the scanner's own row in resources.md, the check's tests and its instructions"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; text and tests that quote attacks: the scanner's own row in resources.md, the check's tests and its instructions",
+   "2026-12-30": "read 2026-12-30: version_check.py and its test copy the environment for a child git or python, minus three GIT_ variables or one switch; nothing is printed, stored or sent"
   },
   "eve-agent": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -251,6 +252,8 @@
    "AR2 references/resources.md bff0252d9e8c",
    "AS1 references/before-you-build.md 5e9a9e1cbda5",
    "AS1 references/before-you-build.md bb6f9da0ad5d",
+   "E2 scripts/test_version_check.py 15776ee7d0b0",
+   "E2 scripts/version_check.py 4c890ca3c195",
    "P1 scripts/test_research.py 19424ccb9ded",
    "P2 references/merge-conflicts.md 8c51607b1140",
    "PE3 scripts/test_update_meta.py 195017a2d724",

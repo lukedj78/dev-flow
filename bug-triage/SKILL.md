@@ -23,6 +23,9 @@ Every write goes through `scripts/triage.py`, which holds the rules below; comma
 GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the last two need:
 `references/other-trackers.md`. Outside dev-flow the tracker is GitHub, with the labels the repository already has.
 
+**First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
+(`dev-flow/SKILL.md` §First, at the start of every job).
+
 ## Pick the mode
 
 | Asked | Mode |
