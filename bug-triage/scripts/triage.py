@@ -106,6 +106,7 @@ OURS = re.compile(r"\A<!-- dev-flow:(?:screenshots [0-9a-f]+|status \{.*?\}) -->
 EMAIL = re.compile(r"[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.(?:example|test|invalid))(?![\w-]|\.\w))"
                    r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.I)
 TRIED = re.compile(r"([\w./+-]+):(broken|works)")
+JOBS, OLD_JOBS = ".github/jobs.json", ".github/bug-jobs.json"   # what runs by itself here: dev-flow/scripts/jobs.py writes it
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 # who did the work: level:agent/model/effort, `unknown` for what the agent cannot tell, and the tokens when they are known
 BY = re.compile(r"(light|standard|deep):([\w.-]+)/([\w.:/@#+\[\]=-]+)/([\w-]+)(?:,tokens=(\d+))?")
@@ -409,6 +410,11 @@ def vault_of(t: Tracker) -> Vault | None:
 def holder(repo: str, meta: dict, n) -> Tracker:
     """Where bug N is."""
     return Vault(repo) if is_private(n) else tracker(repo, meta)
+
+
+def jobs_file(root: Path) -> Path:
+    """The record of the automatic jobs. It had another name when they were only about bugs."""
+    return root / OLD_JOBS if (root / OLD_JOBS).is_file() and not (root / JOBS).is_file() else root / JOBS
 
 
 def unattended() -> bool:
@@ -1504,7 +1510,7 @@ def reviewed(t: Tracker, commit: str, commits: int, started: int, now: datetime 
 def review_lines(t: Tracker, root: Path, hours: int = 24, now: datetime | None = None) -> str:
     """The first lines of the report when the project has that job: when it last ran and how long it took, or that it left
     no trace, which nobody would notice otherwise."""
-    path = root / ".github" / "bug-jobs.json"
+    path = jobs_file(root)
     try:
         if "security" not in json.loads(path.read_text(encoding="utf-8")).get("jobs", []):
             return ""

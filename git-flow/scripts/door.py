@@ -41,7 +41,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 HERE = Path(__file__).resolve()
-sys.path[:0] = [str(HERE.parent), *(str(HERE.parents[2] / s / "scripts") for s in ("bug-fix", "bug-triage"))]
+sys.path[:0] = [str(HERE.parent), *(str(HERE.parents[2] / s / "scripts") for s in ("bug-fix", "bug-triage", "dev-flow"))]
 import gitflow as gf  # noqa: E402
 
 try:
@@ -50,7 +50,7 @@ try:
     import jobs  # noqa: E402
     import outcome  # noqa: E402
 except ImportError as e:
-    sys.exit(f"the door reads a change with `bug-fix` and `bug-triage`, not installed next to this skill ({e})")
+    sys.exit(f"the door reads a change with `bug-fix`, `bug-triage` and `dev-flow`, not installed next to this skill ({e})")
 
 CONFIG = ".github/door.json"
 NAME = "door"

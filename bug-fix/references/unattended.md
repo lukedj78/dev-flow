@@ -1,6 +1,6 @@
 # Unattended
 
-The third job of the chain in `bug-triage/references/unattended.md`: test agents file, triage decides, this one fixes.
+The third job of the chain in `dev-flow/references/jobs.md`: test agents file, triage decides, this one fixes.
 
 **It ends at a pull request.** The agent that reads the bug has files and tests and no token; `fix.py propose`, which has the token, reads the difference
 and never the words. One that deletes, copies or sends data, runs commands, calls a new address, reads a secret, or touches dependencies, pipelines or
@@ -29,8 +29,8 @@ The words can miss: the second agent says `rules` when a change decides on data,
 
 ## In a run that starts by itself
 
-**It is asked and created together with the triage**, in the guided step of `bug-triage/references/unattended.md`: one
-question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py` holds the prompt and says what is missing.
+**It is asked and created together with the triage**, in the guided step of `dev-flow/references/jobs.md`: one
+question for both, one explicit yes per project, and `dev-flow/scripts/jobs.py` holds the prompt and says what is missing.
 
 - **To take one of them up**, a session reads the pull request, and the user, or the session with the user there, presses *Approve workflows to run*. Then `prove`, the
   second agent and the gate, as always.
@@ -52,7 +52,7 @@ question for both, one explicit yes per project, and `bug-triage/scripts/jobs.py
   - A paused bug has `fix: paused`, is in the report with how long it has been there, and comes back through `ready` with its branch.
   Merge one at a time; the others then need the base merged in, and with it a new proof and review.
 - **An urgent bug by day**: where the scheduler allows it, the fixes also start when a triage ends and has left a P0 or a P1 (the
-  `urgent` trigger, `bug-triage/references/schedulers.md`). Without it, an urgent bug waits for the night: say so in the report.
+  `urgent` trigger, `dev-flow/references/schedulers.md`). Without it, an urgent bug waits for the night: say so in the report.
 - **A run that dies** leaves `fix: in progress`. The next one looks at each: an open pull request is continued from the
   gate; none in a day, `drop` it with that as the note. Until then it keeps its place.
 - **The summary**, in this order: what waits for the user and the one-line question, what was merged (bug, cause, pull

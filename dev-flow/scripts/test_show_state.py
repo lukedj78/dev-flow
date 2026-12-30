@@ -615,7 +615,7 @@ class BugJobs(unittest.TestCase):
             for tracker in ("github", "jira", "linear"):
                 self.assertIn("never asked", ss.jobs_line({"phase": "module_added", "tracker": {"provider": tracker}}, root))
             (root / ".github").mkdir()
-            record = root / ".github" / "bug-jobs.json"
+            record = root / ".github" / "jobs.json"
             record.write_text('{"answer": "no"}')
             self.assertIsNone(ss.jobs_line({"phase": "deployed"}, root))
             record.write_text('{"answer": "triage", "where": "claude", "new_issues": false}')

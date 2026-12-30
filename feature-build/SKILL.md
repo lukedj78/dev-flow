@@ -32,7 +32,7 @@ Open a pull request with the file; **they** merge it. Recommend one issue, tried
 time; then `--at-once 3`. More at once is faster and uses the same tokens in less time. One at a time is one **being built**: a finished
 pull request that waits for its merge holds only its files, and the next issue begins. With three of them waiting nothing new begins.
 
-On, it works in a session the user opened, issue after issue. **By itself at night** is a separate yes, asked by `bug-triage/scripts/jobs.py`, with
+On, it works in a session the user opened, issue after issue. **By itself at night** is a separate yes, asked by `dev-flow/scripts/jobs.py`, with
 a limit for each night (`--a-night 3`): `references/unattended.md`.
 
 ## A feature that is not in the plan yet

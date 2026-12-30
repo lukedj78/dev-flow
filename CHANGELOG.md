@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — the automatic jobs belong to `dev-flow`
+
+- **`jobs.py` and its two pages move from `bug-triage` to `dev-flow`** (`scripts/jobs.py`, `references/jobs.md`, `references/schedulers.md`): they were about bugs when they were born, and now they also
+  start the features, the tests, the security review and the board. What they do is unchanged.
+- **The record is `.github/jobs.json`.** A project with the old `.github/bug-jobs.json` is read as before, asked nothing, and gets the new name at its next answer.
+- `git-flow`'s door needs `dev-flow` installed next to it. A workflow already written names a commit of dev-flow, or takes its scripts from the skills that did not move: nothing to change there.
+
 ### Changed — a closed issue is one that was tried
 
 - **A merge no longer closes the issue** where the project has a tester (GitHub, a test book, `qa-testing` installed): it stays open with `status: in testing`, and its status

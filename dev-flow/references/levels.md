@@ -29,7 +29,7 @@ session's own model, with effort low, medium and high where the agent has one.
 **Before asking, prepare the proposal**: open the vendor's page on its models (table below), and take its small model for
 light, its everyday one for standard, its strongest one that the user's plan includes for deep. The names change every few
 months: never from memory. **If the user already has a rule of theirs** (their instructions, a skill of theirs, `AGENTS.md`),
-that is the proposal. In the same sitting as the automatic jobs (`bug-triage/references/unattended.md`) it is one message, in
+that is the proposal. In the same sitting as the automatic jobs (`dev-flow/references/jobs.md`) it is one message, in
 the user's language:
 
 > **Quali modelli uso per i tre livelli di lavoro?** Con <agente> farei: leggero <modello, effort>, normale <modello,

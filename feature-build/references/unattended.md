@@ -1,6 +1,6 @@
 # By itself, at night
 
-The job `build` of `bug-triage/scripts/jobs.py`: the loop of `SKILL.md`, started by a scheduler, two hours after the triage. `jobs.py status` proposes it
+The job `build` of `dev-flow/scripts/jobs.py`: the loop of `SKILL.md`, started by a scheduler, two hours after the triage. `jobs.py status` proposes it
 only where the user has turned `feature-build` on, and **it is one more question, with its own yes**: who said yes to a session that builds
 did not say it to a run with nobody there. The question says what it uses (their plan, up to `a_night` issues a night) and what they find in the morning.
 Recommend it after a sprint built with the user there.
