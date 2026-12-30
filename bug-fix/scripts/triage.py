@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """triage.py — the bug queue of a project, on GitHub, Jira or Linear, with the confirmation rule held by code.
 
-    triage.py file    --repo O/N --title T --body-file B --key K   a tester, person or agent, reports a bug once per key
+    triage.py file    --repo O/N --title T --body-file B --key K --from "nightly test, e2e/pay.spec.ts"
+                                                         a tester, person or agent, reports a bug once per key
     triage.py queue   --repo O/N [--limit 20]            what still needs a decision, oldest first (reads only)
     triage.py queue   --repo O/N --mark                  the same, and each of them gets `triage: queued`: seen, not forgotten
     triage.py check   --repo O/N                         the end of a triage: open issues with no outcome; exit 3 when there are
@@ -138,6 +139,8 @@ class Tracker:
         self.repo, self.api = repo, api
         self.code = repo   # where the code is; the bugs may be elsewhere
         self.scrum = (meta or {}).get("scrum") or {}
+        locales = ((meta or {}).get("stack") or {}).get("locales") or ["en"]   # issues are written in the first one
+        self.italian = str(locales[0] if isinstance(locales, list) else locales).lower().startswith("it")
         self._labels: dict[str, str] | None = None
 
     def pages(self, path: str) -> list:
@@ -1173,7 +1176,31 @@ def reopen(t: Tracker, n, text: str, now: datetime | None = None, **trace) -> st
                                      "back to the agents that fix")
 
 
-def file(t: Tracker, title: str, body: str, key: str, security: bool = False, published: str | None = None) -> str:
+def nobody_retries() -> bool:
+    """A script or a run with nobody there: a refusal could be the end of the report."""
+    return unattended() or "true" in (os.environ.get("CI"), os.environ.get("GITHUB_ACTIONS"))
+
+
+def origin_line(t: Tracker, origin: str) -> str:
+    """The first line a reader sees: which way the issue came in. For people: no step of the triage rests on it.
+    Who can write it again is asked to. With nobody there the bug matters more than the line: it goes in, and says it is missing."""
+    said, wrong = " ".join(origin.split()), None
+    if len(said) < 3:
+        wrong = ("--from is missing: where this bug comes from, in the project's language, in a few words: \"nightly test, "
+                 "e2e/pay.spec.ts\", \"found while working on #177\", \"a customer, on the published site\". Never a name")
+    elif EMAIL.search(said):
+        wrong = "--from holds an email address: say what they are (a customer, the staff), never who"
+    elif len(said) > 200:
+        wrong = "--from is one short line, 200 characters at most: the rest goes in the body"
+    if wrong and not nobody_retries():
+        raise Refused(f"{wrong}. NOT FILED YET: run the same command again with it, or the report is lost. Not known: say that")
+    if wrong:
+        said = said[:199] + "…" if len(said) > 200 and not EMAIL.search(said) else "non indicata" if t.italian else "not said"
+    return f"**{'Da dove arriva' if t.italian else 'Where it comes from'}:** {said}"
+
+
+def file(t: Tracker, title: str, body: str, key: str, security: bool = False, published: str | None = None,
+         origin: str | None = None) -> str:
     """One open issue per key, whoever finds the bug and however often. The issue enters the queue; no severity here."""
     if published and not (published == "none" or TRIED.fullmatch(published)):
         raise Refused("--published is v1.2.0:broken, v1.2.0:works or none")
@@ -1183,6 +1210,7 @@ def file(t: Tracker, title: str, body: str, key: str, security: bool = False, pu
                       + (f". This one fits: --key {fits}" if len(fits) > 2 else ""))
     if EMAIL.search(title):
         raise Refused("the title holds an email address")
+    project = t   # the vault does not know the project's language
     if security and (published is None or published.endswith(":broken")):   # nobody can use a hole no user has
         t = vault_of(t) or t
     i = next((i for i in t.open_issues() if key_of(i) == key), None) or original(t, key)
@@ -1200,7 +1228,8 @@ def file(t: Tracker, title: str, body: str, key: str, security: bool = False, pu
             return f"{ref(i['number'])} was waiting for information: seen again, back in the queue"
         return f"{ref(i['number'])} already open for {key}"
     bug = t.ensure(t.bug_label(), "d73a4a")
-    n = t.create(title, key, body, bug)
+    # asked only here: a bug seen again finds its issue without it
+    n = t.create(title, key, ("" if origin is None else origin_line(project, origin) + "\n\n") + body, bug)
     if first := twin(t, n, key):
         duplicate(t, n, first, f"`{key}`", second_agrees=True)
         return f"{ref(first)} already open for {key}: {ref(n)}, opened in the same moment, is closed as its duplicate"
@@ -1515,6 +1544,7 @@ def main(argv=None) -> int:
     c.add_argument("--title", required=True)
     c.add_argument("--body-file", required=True)
     c.add_argument("--key", required=True, help="what found it, stable across runs: e2e/pay.spec.ts:card")
+    c.add_argument("--from", dest="origin", help="where it comes from, for whoever reads the issue: 'found while working on #177'. Never a name")
     c.add_argument("--security", action="store_true", help="a hole: on public code it goes to the private repository")
     c.add_argument("--published", metavar="TAG:works|none", help="with --security: no user has it, so it is a normal issue")
     cmd("start")
@@ -1677,7 +1707,7 @@ def main(argv=None) -> int:
             print("\n".join(f"{p}\t{decides}" for p, decides in documents(a.root))
                   or "none of dev-flow's documents: the README and what docs/ has, then the issues")
         elif a.cmd == "file":
-            print(file(t, a.title, text_of(a.body_file), a.key, a.security, a.published))
+            print(file(t, a.title, text_of(a.body_file), a.key, a.security, a.published, a.origin or ""))
         elif a.cmd == "apply":
             if a.needs_person is not None and (not a.needs_person.strip() or EMAIL.search(a.needs_person)):
                 raise Refused("--needs-person is the question to answer, with no email address in it")

@@ -110,6 +110,6 @@ Written down so they are not forgotten; none needs a decision or an account toda
   missing here is the last step, an issue by itself when a new error passes a threshold:
   [Sentry](https://docs.sentry.io/integrations/source-code-mgmt/github/) does it on its Business plan (read 2026-12-28);
   [GlitchTip](https://glitchtip.com/documentation/error-tracking/) calls a webhook, which would need a small relay to
-  `triage.py file`. Whatever the tool, the issue enters by the same door, one per error, with no personal data.
+  `triage.py file`, with the tool's name in `--from`. Whatever the tool, the issue enters by the same door, one per error, with no personal data.
 - **How long the runs take.** Record the duration of each job, to know what a run during the day would cost in time.
   Until then, on GitHub Actions each run's page shows it.

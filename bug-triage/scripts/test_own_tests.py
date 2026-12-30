@@ -97,6 +97,7 @@ class File(unittest.TestCase):
         self.assertEqual((title, key), ("The database does not start", "tests/unit/a:t00"))
         self.assertEqual(body.count("`tests/unit/a:t"), 20)
         self.assertIn("Red since: #41", body)
+        self.assertTrue(body.startswith("**Where it comes from:** the project's own tests\n"))
 
     def test_the_next_night_adds_nothing_whoever_words_the_cause(self):
         found = self.found(x=True, y=True)

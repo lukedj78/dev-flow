@@ -91,13 +91,15 @@ def check(t, url: str, attempt, wait: float, link: str = "", sleep=time.sleep) -
         return []
     tail = f"\n\nFound by the check of the published version, twice in a row, on {url}. Where: production." + \
            (f"\n{link}" if link else "")
+    origin = "controllo della versione pubblicata" if t.italian else "the check of the published version"
     if len(broken) == len(again) > 1:
         lines = "\n".join(f"- {clean(k)}: {clean(v)}" for k, v in list(broken.items())[:20])
-        return [tr.file(t, "Production: every check fails", lines + tail, "live/everything")]
+        return [tr.file(t, "Production: every check fails", lines + tail, "live/everything", origin=origin)]
     out = []
     for name, why in broken.items():
         key = "live/" + re.sub(r"[^\w./:#@-]+", "-", name, flags=re.ASCII).strip("-")[:190]
-        out.append(tr.file(t, f"Production: {clean(name.split(':', 1)[1])[:120]}", f"{clean(name)}\n\n{clean(why)}{tail}", key))
+        out.append(tr.file(t, f"Production: {clean(name.split(':', 1)[1])[:120]}", f"{clean(name)}\n\n{clean(why)}{tail}", key,
+                           origin=origin))
     return out
 
 

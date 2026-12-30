@@ -44,7 +44,7 @@ the time allowed, the script says so: run one test of each group alone, ten time
    The cause is already in an open issue: `--issue 12` adds the new tests there. The same cause in the other suite: that too.
    A test that an open issue names is never filed again.
 
-Exit 3: the tests did not run. If the last commit broke the build, file that with `triage.py file --key tests/<suite>/does-not-run`;
+Exit 3: the tests did not run. If the last commit broke the build, file that with `triage.py file --key tests/<suite>/does-not-run --from "…"`;
 if this machine lacks something, say what.
 
 ## Triage: the app, the test, or chance

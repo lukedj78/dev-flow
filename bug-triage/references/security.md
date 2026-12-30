@@ -21,7 +21,7 @@ a private place, and only the user lets the fix out.
 | public, and users have the hole | in the owner's private repository, `security-reports`: one for all their projects |
 | public, and no user has it (`--published v1.2.0:works`, tried) | in the normal queue. Not when real data or a password was exposed on the way: then it counts as published |
 
-`triage.py file --security --title T --body-file B --key K` picks the place. It checks every time that the private repository
+`triage.py file --security --title T --body-file B --key K --from "…"` picks the place. It checks every time that the private repository
 is private, and refuses otherwise. With bugs on Jira or Linear and public code, the hole goes to `security-reports` too:
 the pull request that fixes it is public.
 

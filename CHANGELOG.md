@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — every new issue says where it comes from
+
+- **A bug**: `bug-triage` `triage.py file` wants `--from` to open a new issue, and asks for it when it is missing. It becomes the first line of the issue, *Da dove arriva* (*Where it
+  comes from* when the project's first language is not Italian): a test, the work during which it was found, a kind of person. An address in it is refused.
+  The project's own tests and the check of the published version write it by themselves. **No report is lost for it**: in a run with nobody there, or in CI, the
+  issue is opened anyway and says that the origin is missing; a bug seen again finds its issue without it.
+- **A task**: the same line opens the issue standard of `scrum`, with the link to the PRD story or to the approved idea.
+- It changes no severity, and the issues already open stay as they are.
+
 ### Fixed — the holes that were left in the method
 
 - **With the door on, `bug-fix` does not merge** (`bug-fix/references/gate.md` §Where the door is on). Its pull request is a draft until it is proved, read and green;
