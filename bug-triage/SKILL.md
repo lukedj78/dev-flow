@@ -45,6 +45,14 @@ test is fixed there, with no issue. The key is the failing check's stable name (
 report, a short slug. A check that fails every night finds its open issue and adds nothing; when that issue was closed as a
 duplicate, it finds the original. When a fix closed it and no release came out since, the fix did not work: `file` reopens it.
 
+**Never by hand**, with `gh`, a GitHub tool or the web page, not even for a small one that is about to be fixed, or that an automatic reader found on a
+pull request: it skips the origin, the picture and the triage, and nobody notices. A bug opened that way and still open is judged like any other.
+
+**The picture**: `file` wants `--shot "as it is=<file>" --only-test-data`, or `--no-picture "<why>"`: nothing to see, or it could not be made. When the right
+drawing or page exists, a second one next to it: `--shot "as it should be=<file>"`. What can be seen is not only a page: the image of a shared link, a PDF, an email too
+(`app-verification` §Show it). A bug of `kind: interface` is not judged without one of the two, `check` lists the open ones that lack both, and with nobody there nothing is refused.
+A hole: never a picture. Linear and Jira: attach it with the tracker's own tool; no script checks it there.
+
 **`--from` says where the bug comes from**: it becomes the first line of the issue (*Da dove arriva*). A new bug without it is refused and **not filed yet**:
 run the command again with it. Not known: say so, never invent. With nobody there (`BUG_TRIAGE_UNATTENDED=1`, or a CI job) nothing is refused for
 this line: the issue is opened and says that it is missing.
@@ -54,7 +62,7 @@ and to see which checks find the bugs; it is no evidence, and the severity never
 
 The body, in the project's language: steps, expected, observed, evidence (log lines, a screenshot, the `request_id`),
 the version or commit, and where it was seen. **Never an end user's personal data**: an internal id, redacted logs, no
-screenshot with real data. On GitHub `app-verification` §Show it puts the picture on the issue. When the project has `.workflow/issue-format.md`, its *Bug* section adds the fields that
+screenshot with real data. When the project has `.workflow/issue-format.md`, its *Bug* section adds the fields that
 product needs; it never removes one of these.
 
 ## Triage — each bug in the queue

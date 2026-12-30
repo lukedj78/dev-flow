@@ -132,7 +132,7 @@
         "test_verify_map.py",
         "verify_map.py"
       ],
-      "skill_md_lines": 228,
+      "skill_md_lines": 231,
       "bundle": "dist/app-verification.skill"
     },
     {
@@ -157,7 +157,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 216,
+      "skill_md_lines": 217,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -189,7 +189,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 257,
+      "skill_md_lines": 265,
       "bundle": "dist/bug-triage.skill"
     },
     {
