@@ -52,6 +52,22 @@ the page links to it: nobody else can open that link. In a private repository ev
    The readers' command with `--output-format json` puts on the pull request how many tokens they used.
 5. Some days in `watch`: agents go on merging after `ready`, and the door reads those changes too, also after the merge. Then `"mode": "on"`, and `door` (source: GitHub Actions) among the required checks of the integration branch.
 
+## Change the door of a project that has one
+
+**The door runs from the integration branch**, so on the pull request that brings the new `door.yml` it is still the old one that reads and writes. On public code, when the
+new one publishes less, it must not read that pull request: pause it first. The user presses, or says yes to who can.
+
+1. **Now**: keep that pull request a draft, which the door does not read. Do not run its checks again, nor an old run of the door: a run repeated uses the old file.
+2. *Actions*, `door`, the *…* menu, *Disable workflow* ([GitHub's page](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)). A run that is already going does not stop:
+   wait for it. Is `door` among the required checks of the integration branch (`verify`, or *Settings, Rules*)? Then without it nothing can be merged: the user takes `door` off that rule and puts it back in step 5.
+3. Push the new `door.yml`, wait for the other checks, take the pull request out of draft. The user merges it.
+4. When its checks have ended, *Enable workflow* in the same menu. What ended during the pause is not sent again: the next run, by the clock or with *Run workflow*, reads the open pull requests
+   that the door has not judged yet, with the new file. One merged during the pause is not read.
+5. Put `door` back among the required checks, if it was there, and look at the first reading: comment, summary, files.
+
+During the pause the project's checks, the gate and `security-review` hold as before; a door that is on merges nothing. **Deleting a comment of the door makes it forget** that it read that
+commit: it reads it again. What an old run left (log, summary, files) goes only with the run: open it, *…*, *Delete workflow run*.
+
 ## What it does not do
 
 - **It does not use the app.** A page that looks wrong goes in if the code reads right: the project's own browser tests and `qa-testing` see that.
