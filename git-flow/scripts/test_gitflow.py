@@ -997,7 +997,7 @@ class Setup(Repo):
         def run(cmd: str, **now: object) -> tuple[str, list]:
             state.write_text(json.dumps({"sha": "a" * 40, "file": "a.ts", "ci": "success", "writes": [], **now}))
             r = subprocess.run(["bash", "-c", f"{sys.executable} {gf.SCRIPT} {cmd} --repo o/r --pr 3 2>&1 | tail -1"], cwd=self.r,
-                               env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"}, capture_output=True, text=True)
+                               env={**ENV, "PATH": f"{bin_}:{ENV['PATH']}"}, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, "the pipe is the case: the exit code is lost")
             return r.stdout.strip(), json.loads(state.read_text())["writes"]
         for cmd in ("ready", "merge", "merge --yes 'sì, unisci'", "merge --yes sì --harmless x"):
