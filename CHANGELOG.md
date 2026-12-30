@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the minimum age to sign up is asked
+
+- **A product with accounts now has the question** (`minimum-age` on the list of choices, `prd-from-idea` 8e). "No data of minors" was recorded while anybody could sign up, and
+  neither the PRD, the tasks nor `compliance-audit` said so. The answer is an age, `none`, or `open`: dev-flow states no legal threshold, because it changes from country
+  to country. It is asked before the first code; a project that already has code is not stopped. `compliance-audit` reports a missing or open answer.
+
 ### Fixed — stories of the PRD lost without a word
 
 - **One reading of the stories, `story_lines.py`**, for `prd-from-idea`, `app-verification` and `qa-testing`. It also takes `**US-1. Title.** …`, with or without a bullet, and `### US-1 — Title`. Found on a real project, whose map

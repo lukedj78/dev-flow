@@ -238,6 +238,16 @@ class Choices(unittest.TestCase):
         self.assertEqual(go("passkey", "email-code=Solo codice", both), 1)                 # passkey alone was not offered
         self.assertEqual(go("email-code,passkey", "email-code=Solo codice", "passkey,sms=Altro"), 1)
 
+    def test_accounts_bring_the_question_of_the_minimum_age(self) -> None:
+        """2026-12-30: an app open to everybody, `minors` answered no, and nobody had asked from what age one can sign up."""
+        self.settle()                                                              # no account in any story
+        self.assertNotIn("minimum-age", self.left())
+        self.record("access", "passkey", "passkey", "password")
+        self.assertIn("minimum-age: the minimum age to sign up — never asked", self.left())
+        self.assertEqual([self.record("minimum-age", x) for x in ("adulti", "18", "none", "open")], [1, 0, 0, 0])
+        self.assertNotIn("minimum-age", self.left())
+        self.assertIn("Still to settle, before anybody can sign up", self.run_("recap").stdout)
+
     def test_the_moment_of_an_answer_is_not_lost(self) -> None:
         at = lambda: self.meta()["stack_config"]["choices"]["tracker"]["decided_at"]
         self.record("tracker", "github", "github", "linear", said="il primo")

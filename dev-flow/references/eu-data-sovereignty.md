@@ -98,6 +98,17 @@ It writes `stack.data_residency`, `compliance.data_categories` and `stack_config
 and renders `docs/compliance/subprocessors.md`. Suggestion: (a) no → `none`; (c) or (d) yes →
 `eu-sovereign`; otherwise → `eu`. A choice different from the suggestion is recorded with its reason.
 
+### The minimum age
+
+A "no" to `minors` describes who the product is for, not who signs up. With accounts open to anybody, ask from what age one can sign up
+(`prd-from-idea` question 8e) and leave the threshold to the user and their counsel:
+
+- GDPR Art. 8 applies when consent is the basis and the service is offered directly to a child: 16 by default, and each member state may go down to 13.
+  Below it a parent has to consent, and the controller has to make reasonable efforts to verify it ([text](https://www.legislation.gov.uk/eur/2016/679/article/8/adopted/data.html)).
+- Other countries, the app stores and some kinds of product have rules of their own. New ones on accounts of minors were being discussed in the EU and in Italy
+  in December 2026: check what is in force when the question is asked, and do not quote an age from here.
+- Asking the age is processing too: keep the answer ("old enough: yes"), not the date of birth, unless the product needs it.
+
 ## 2. What the three values mean
 
 - **`eu`** — every service in an **EU member-state region** where the vendor offers one. London and Zurich
