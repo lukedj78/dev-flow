@@ -123,7 +123,7 @@ threw the exit code away, and the user had said yes in chat. What holds now, and
 | | Guarantee |
 |---|---|
 | `gitflow.py merge` | **full, for who uses it**: it checks and merges in one process, on the exact commit. A pipe, a yes in chat or a hurry cannot get such a change through |
-| the agent hook | **good, not full**: Claude Code sessions opened in the project, with the updated hook merged, cannot use `gh pr merge`, the merge API, GraphQL, `curl` or a GitHub tool. A script of their own, another runtime, or a session opened in a folder above does not meet it |
+| the agent hook | **good, not full**: Claude Code sessions opened in the project, with the updated hook merged, cannot use `gh pr merge`, the merge API, GraphQL, `curl` or a GitHub tool. It reads the command as the shell would, and what it cannot know before the command runs counts as a merge into this project. It does not see what a program or a saved script does once it has started, another runtime, or a session opened in a folder above: there only a GitHub rule can hold |
 | GitHub, agents on the user's own account | **none on who merges**: for GitHub the agent and the user are one person. No required check, review, environment or ruleset can let one in and keep the other out. A rule that stops the agent stops the user too |
 | GitHub, agents on **their own** account or App, without admin rights | **real**, where GitHub enforces rules (§Which plan): with `approvals` ≥ 1 and `--owners` naming the user, GitHub refuses the merge until the user has approved on GitHub |
 
