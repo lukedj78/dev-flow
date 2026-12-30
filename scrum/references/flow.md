@@ -164,7 +164,8 @@ limit: at the first Sync after it the sprint is closed with what is left carried
 when it was planned at Setup: the user's yes to its proposal, or their standing yes. Until then the finished sprint stays open, so that nobody begins
 the next one's work, and `close-sprint` refuses to close it; nor does it close past a stage that waits for the user (`stage_waits`). On GitHub the first
 is `flow.py check --apply`: once the planning is done it closes the sprint, takes its open bugs along, moves the next ones by the days gained or lost (a
-sprint keeps its length), and says `next_sprint_begins`; with no next one it says `sprint_closed`, and the open bugs go back among the issues with no sprint.
+sprint keeps its length), and says `next_sprint_begins`. With no next one it says `sprint_goal_reached` and **closes nothing**: the review, the
+retrospective and the planning of what follows come first (§The steps, `sprint_to_plan`), then `close-sprint`, and its open bugs go back among the issues with no sprint.
 An issue reopened later goes to the running sprint. Linear's cycles keep their dates: only pull the next issues in, after the planning. Jira: propose it, its close cannot be undone.
 
 **The steps**, when the sprint closed by itself: step 5, the planning, came before (it is what let the next one begin, or `sprint_to_plan` asks for it now);

@@ -19,6 +19,9 @@ What a bump means here:
 - `plan.py propose` proposes the sprint planned ahead, in its own milestone; `apply` keeps the user's words as the yes; `plan.py refresh` does it now with the
   standing yes. `close-sprint` refuses to begin a sprint with no planning. `backlog.py` reads the next `scrum.refine_ahead` sprints too (2).
 - **A sprint that begins late keeps its length**: it and the ones after it move later by the same days, as they already moved earlier.
+- **A sprint whose work is done with no next one planned no longer closes by itself**: `flow.py check --apply` says `sprint_goal_reached` (was
+  `sprint_closed`) and changes nothing, so its review, its retrospective and the planning of what follows come first; then `close-sprint`, which
+  now lets its open bugs leave it when no next sprint is named.
 - **How much fits is the real velocity as soon as a sprint has finished**: `scrum.velocity_target` is the project's guess, written at Setup in points,
   never in hours (`github.md`), and no longer wins over the sprints that finished. `--velocity` still does, for one sprint.
 - A project already under way changes nothing: its milestones stay, and become the forecast. Its next sprint asks for its planning.
@@ -54,7 +57,7 @@ What a bump means here:
 - **Each issue has its real time** (`scrum/scripts/issue_times.py`), from the first change to the merge, read from the labels' history. Dates come from it once three issues are measured. The time spent waiting
   for the user's answer and the time blocked stand apart, on the project's page and in the report. An issue marked in progress only with its pull request is not counted.
 - **A sprint that ran out of work no longer lowers the velocity**: it can only raise it.
-- **A sprint closes when its goal is reached**, also with no next one planned; its last day is a limit. `flow.py check` says `sprint_closed`.
+- **A sprint closes when its goal is reached**, also with no next one planned; its last day is a limit. After its review and its planning (above).
 - On GitHub a sprint no longer seems to begin before its milestone was created.
 - Tried on a real project: two sprints, five issues measured, 2 h 30 of work and 1 h 20 waiting for an answer. Linear and Jira give no waits, and were tried only against stand-ins.
 
