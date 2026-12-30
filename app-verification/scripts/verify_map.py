@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import surfaces as sf  # noqa: E402 — vendored copy of dev-flow/scripts/surfaces.py; lint_skills.py keeps it identical
+import story_lines  # noqa: E402 — vendored copy of prd-from-idea/scripts/story_lines.py: how a PRD's stories are read
 import meta_io  # noqa: E402 — vendored copy of dev-flow/scripts/meta_io.py: the lock every meta.json writer takes
 
 SECTIONS = ("Launch", "Doctor", "Drive", "Evidence", "Cleanup", "Isolation")
@@ -37,9 +38,6 @@ FILL = re.compile(r"<fill:[^>]*>")
 LOCALE_SEGMENTS = {"[locale]", "[lang]", "[lng]"}
 STATE_NAMES = {"L": "loading", "E": "empty", "Er": "error", "S": "success"}
 EVIDENCE_DIR = ".verification/evidence"
-# `- **US-1.** …`, `- **US-1 (P1).** …`, `- **US-1:** …`, `* **US-3.1** …` — the PRD template and what projects wrote
-STORY = re.compile(r"^\s*[-*]\s+\*\*(US-\d+(?:\.\d+)*)(?:\s*\([^)]*\))?[.:]?\*\*[.:]?\s+(.+?)\s*$", re.M)
-STORY_ID = re.compile(r"\bUS-\d+(?:\.\d+)*\b")
 STORY_FILE = re.compile(r"^(US-\d+(?:\.\d+)*)(?:-.*)?\.md$")
 NOTE_START = "<!-- app-verification:start -->"
 NOTE_END = "<!-- app-verification:end -->"
@@ -87,16 +85,6 @@ def read(p: Path) -> str:
         return p.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return ""
-
-
-def stories(prd: str) -> list[tuple[str, str]]:
-    """The PRD's stories, from `- **US-N.** …` list items only — a table that mentions US-N is not a story."""
-    out, seen = [], set()
-    for m in STORY.finditer(prd):
-        if m.group(1) not in seen:
-            seen.add(m.group(1))
-            out.append((m.group(1), m.group(2)))
-    return out
 
 
 def _cells(line: str) -> list[str]:
@@ -261,7 +249,8 @@ def scaffold(root: Path, app: str = "web") -> dict:
     if surface.kind not in UI_KINDS:
         return _scaffold_other(root, surface)
     m = manual_dir(root, app)
-    story_list = stories(read(root / ".workflow" / "PRD.md"))
+    prd = read(root / ".workflow" / "PRD.md")
+    story_list = story_lines.read(prd)
     inv_path = root / "docs" / "wireframes" / "screen-inventory.md"
     screens = inventory(read(inv_path)) if inv_path.is_file() else []
     source = "wireframes" if screens else "routes"
@@ -298,7 +287,7 @@ def scaffold(root: Path, app: str = "web") -> dict:
     else:
         put(readme, _readme_md(project, entries, source, found_routes))
     return {"path": str(m.relative_to(root)), "source": source, "written": written, "kept": kept,
-            "stories": len(story_list), "kind": surface.kind}
+            "stories": len(story_list), "unread": [sid for sid, _ in story_lines.unread(prd)], "kind": surface.kind}
 
 
 def _scaffold_other(root: Path, surface: "sf.Surface") -> dict:
@@ -413,14 +402,12 @@ def check(root: Path, app: str = "web") -> list[str]:
     files = sorted(f for f in features.glob("*.md") if f.name != "README.md") if features.is_dir() else []
     if surface.kind in UI_KINDS:
         prd = read(root / ".workflow" / "PRD.md")
-        parsed = stories(prd)
+        parsed = story_lines.read(prd)
         for sid, _ in parsed:
             if not any(f.name.startswith(f"{sid}-") or f.name == f"{sid}.md" for f in files):
                 problems.append(f"features/: story {sid} has no feature file")
-        unread = sorted(set(STORY_ID.findall(prd)) - {sid for sid, _ in parsed}, key=lambda x: [int(n) for n in re.findall(r"\d+", x)])
-        if unread:   # a story only in a table, or in a shape the parser does not know, must not pass as covered
-            problems.append(f"PRD: {', '.join(unread)} mentioned but not read as stories — write each as "
-                            f"`- **US-N.** …` so the map covers it")
+        if lost := story_lines.problem(prd):   # in a shape the parser does not know: it must not pass as covered
+            problems.append(lost)
     elif surface.kind == "agent":
         for fid, _ in _tools(root, surface):
             if not (features / f"{fid}.md").is_file():
@@ -543,9 +530,12 @@ def main(argv: list[str] | None = None) -> int:
                 what = (f"{r['stories']} stories found, entry points from {r['source']}" if r["kind"] in UI_KINDS
                         else f"{r['kind']} surface, features from {r['source']}")
                 print(f"{r['path']}: {what}; {len(r['written'])} written, {len(r['kept'])} kept.")
-                if r["kind"] in UI_KINDS and r["stories"] == 0:
+                if r["kind"] in UI_KINDS and r["stories"] == 0 and not r["unread"]:
                     print("  No `- **US-N.** …` story in .workflow/PRD.md — the map has no features to seed.")
-        return 0
+        lost = any(r.get("unread") for r in results) and story_lines.problem(read(root / ".workflow" / "PRD.md"))
+        if lost:   # the files above are good; the map is not whole
+            print(f"{lost}. Then run this again: until then they have no page in the map.", file=sys.stderr)
+        return 1 if lost else 0
     problems = check(root, a.app) if a.app else check_all(root)
     if a.json:
         print(json.dumps({"problems": problems}, indent=2))

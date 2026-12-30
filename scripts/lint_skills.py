@@ -770,6 +770,8 @@ VENDORED_SOURCE = [
     ("dev-flow/scripts/asked.py", "project-infra-setup/scripts/asked.py"),
     # How a task line of tasks.md is read. wireframe-canvas had a pattern of its own and lost the Setup tasks (issue 165).
     ("scrum/scripts/task_lines.py", "wireframe-canvas/scripts/task_lines.py"),
+    # How a story of the PRD is read. Two patterns, and the one of app-verification lost `**US-1. Title.**`.
+    *(("prd-from-idea/scripts/story_lines.py", f"{skill}/scripts/story_lines.py") for skill in ("app-verification", "qa-testing")),
     # What a project is made of (web, mobile, agent, api, cli, other). One answer for every skill: app-security
     # had its own Next/Expo detection and missed Expo configured by app.config.ts (2026-10-18).
     *(("dev-flow/scripts/surfaces.py", f"{skill}/scripts/surfaces.py") for skill in ("app-security", "app-verification", "module-add")),

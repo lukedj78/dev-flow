@@ -33,6 +33,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import story_lines  # noqa: E402 — vendored copy of prd-from-idea/scripts/story_lines.py
+
 DIR = "docs/test-book"
 NAME = re.compile(r"(?!product$)[A-Za-z0-9][\w.-]*")
 BY = re.compile(r"(light|standard|deep):[\w.-]+/[\w.:/@#+\[\]=-]+/[\w-]+(,tokens=\d+)?")   # as in bug-triage/scripts/triage.py
@@ -40,7 +43,6 @@ CASE = re.compile(r"^### +(\S+) +(?:—|–|-) +(.+?)\s*$")
 FIELD = re.compile(r"^- \*\*(Must|From|Area|Given|Steps|Expected):\*\*\s*(.*)$")
 ITEM = re.compile(r"^- +(.+?)(?: +(?:—|–) +(.*))?$")
 HEAD = re.compile(r"^(Stage|Scope|Includes): *(.*?)\s*$", re.M)
-STORY = re.compile(r"^\s*[-*] +\*\*(US-\d+(?:\.\d+)?)\b", re.M)
 SCOPES = ("sprint", "release", "hotfix")
 UNTESTED = re.compile(r"not tested: *(\S.*)$", re.I)
 NOT_CODE = (f":(exclude){DIR}", ":(exclude,glob)**/CHANGELOG.md")
@@ -229,10 +231,12 @@ def problems(root: Path, name: str) -> list:
             for i in items if i["ref"] not in refs and not UNTESTED.search(i["text"])]
     prd = root / ".workflow" / "PRD.md"
     if book["scope"] == "release" and prd.is_file():  # a release answers for the whole application
+        text = prd.read_text(encoding="utf-8")
         known = refs | {i["ref"] for i in items}
         out += [f"{s}: a story of the PRD with no case. Write it in product.md, or list it there under Contents with "
-                "`not tested: <why>`" for s in dict.fromkeys(STORY.findall(prd.read_text(encoding="utf-8")))
-                if s not in known]
+                "`not tested: <why>`" for s, _ in story_lines.read(text) if s not in known]
+        if lost := story_lines.problem(text):   # a story nobody read would leave with no case, and no word
+            out.append(lost)
     return out
 
 
