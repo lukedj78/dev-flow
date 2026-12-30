@@ -9,6 +9,19 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — the sprint goes on while a pull request waits for its merge
+
+- **`feature-build`: a finished pull request frees its place.** One at a time is now one being built: when `build.py ready` says yes, the next issue can begin, from
+  the integration branch. What waits keeps its files, an issue that needs it still comes after the merge, and a `no` on it takes the place back. With three finished
+  and not merged, nothing new begins.
+
+### Added — the planned issues at night, with their own yes
+
+- **The job `build`** (`bug-triage` `jobs.py`), proposed only where `feature-build` is on, and never created without the user's yes to it. It runs where the job acts
+  as the user (Claude's scheduled tasks); on GitHub Actions it is refused, because no check would start on what it opens. It never merges.
+- **A limit for each night**: `a_night` in `.github/feature-build.json`, 3 when missing, counted by `build.py`. With nobody there `--user-asked` and `setup` are refused.
+  Tried on made-up answers of GitHub; no night has run on a real project yet.
+
 ### Added — a new idea is weighed before it is planned
 
 - **An idea born after the plan** (`prd-from-idea/references/scope-check.md`) is weighed with the user before the scope check. Small and clear: the

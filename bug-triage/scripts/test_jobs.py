@@ -179,6 +179,28 @@ class Jobs(unittest.TestCase):
         self.assertIn("git log -1 --since='24 hours ago'", test)
         self.assertIn("fetch-depth: 0", test)
 
+    def test_the_features_at_night_only_where_they_are_on_and_the_job_acts_as_the_user(self):
+        self.installed = ("build",)
+        config = self.root / ".github" / "feature-build.json"
+        config.parent.mkdir()
+        for text in (None, "{", '{"mode": "off"}'):
+            if text:
+                config.write_text(text)
+            self.assertNotIn("build", jobs.offered(self.root))
+            with self.assertRaises(jobs.Refused):
+                jobs.decide(self.root, "yes", "sì", jobs=["build"], **YES)
+        config.write_text('{"mode": "on"}')
+        self.assertIn("planned issues", jobs.todo(self.root))
+        jobs.decide(self.root, "yes", "sì", jobs=["triage", "build"], **YES)
+        got = {x["job"]: x for x in jobs.show(self.root, "o/n")}["build"]
+        self.assertEqual((got["name"], got["cron"]), ("night-build o/n", "CRON_TZ=Europe/Rome 7 4 * * *"))
+        self.assertIn("feature-build/SKILL.md", got["prompt"])
+        self.assertIn("Never merge", got["prompt"])
+        jobs.decide(self.root, "yes", "sì", jobs=["triage", "build"], **{**YES, "where": "github-actions"})
+        self.assertIn("blocked", {x["job"]: x for x in jobs.show(self.root, "o/n")}["build"])
+        with self.assertRaises(jobs.Refused):
+            jobs.workflow(self.root, "build", "i", 'a "$PROMPT"', "KEY")
+
     def test_the_security_review_reads_and_never_in_a_public_log(self):
         self.board()
         self.installed = ("security",)

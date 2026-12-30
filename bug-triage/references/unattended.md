@@ -31,14 +31,16 @@ Then one question, in the user's language, with your recommendation first:
 > ma se in giornata non è cambiato niente si ferma subito. E ogni notte un agente rilegge le
 > novità cercando falle di sicurezza: è uno solo, di solito
 > per pochi minuti, e senza novità non parte. E ogni mattina rimetto in pari la board. E ogni notte un test
-> controlla che la versione pubblicata funzioni: usa l'agente solo se trova un guasto.*
+> controlla che la versione pubblicata funzioni: usa l'agente solo se trova un guasto. E ogni notte un agente costruisce le prossime
+> funzioni dello sprint, al massimo tre: al mattino trovi le pull request da unire e le domande a cui rispondere.*
 > Ogni esecuzione consuma **<il tuo piano Claude, i crediti API…>**.
 > - **Sì, tutto (consigliato)** · **Tutto tranne la prova dell'app** · **Solo i bug** · **Solo il triage** · **Più avanti** (quando?) · **No**
 
 **`test` is part of the set you recommend**, with its cost said: a bug found the night it enters `develop` is fixed that week;
 found at the release, it moves the release. The clauses in italics, and their answers, only for the jobs `status` names: `board` where `scrum` has set a board up,
 `test` where `qa-testing` is installed; `security` where `app-security` has its page for the night; leave `test` out when there is no app to open; `live` once the app is
-published, and on a prototype recommend leaving it out. Any mix is an answer.
+published, and on a prototype recommend leaving it out; `build` only where the user has turned `feature-build` on, and it is the dearest
+of all (`feature-build/references/unattended.md`). Any mix is an answer.
 
 Another place, another hour, or only the fixed hour are answers too, and so are other hours or days for one job:
 `--when live="07:15,19:15 mon-fri"`, one `--when` per job. Say it when tasks live on the same tracker: every
@@ -93,6 +95,8 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
   about 77,000 tokens on a small one, 63 seconds and about 107,000 on one of 33 files; a whole day read at once, not yet.
 - **The check of the published version** (`references/production-check.md`), an hour before the triage: no agent. Contents
   read, Issues write, and a test account.
+- **The planned issues** (`feature-build`), two hours after the triage: Contents, Issues and Pull requests write, as the user, so that the
+  checks start. Not on GitHub Actions. It never merges, and begins at most `a_night` issues.
 - **Token.** Triage: Issues read and write, Contents read; no push, no admin. On GitHub Actions the generated workflow
   has exactly that and never next to an agent, so "triage never touches code" is a fact. Where the job acts as the user (Claude's scheduled
   tasks), it is only an instruction in the prompt: branch protection is what holds.

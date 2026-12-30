@@ -4,6 +4,7 @@ import base64
 import contextlib
 import io
 import json
+import os
 import re
 import sys
 import tempfile
@@ -73,6 +74,8 @@ class Hub:
             return None
         if m := re.fullmatch(r"/pulls/(\d+)", url):
             return self.pulls[int(m.group(1))]
+        if url == "/issues" and "state=all" in path:
+            return list(self.issues.values())
         if url == "/issues":
             want = re.search(r"labels=([^&]+)", path)
             label = want and want.group(1).replace("%20", " ")
@@ -111,6 +114,10 @@ class Case(unittest.TestCase):
         (self.root / ".workflow" / "meta.json").write_text(json.dumps(
             {"tracker": {"provider": "github", "project": {"repo": "o/r"}}}))
         self.turn_on()
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("BUG_TRIAGE_UNATTENDED", None)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -201,7 +208,7 @@ class Claim(Case):
         self.assertEqual(self.run_it("claim", 2, "--user-asked", "fai la 2")[0], 0)
         self.assertIn("status: in progress", self.labels(2))
 
-    def test_one_at_a_time_until_it_is_merged(self):
+    def test_one_at_a_time_until_it_is_finished(self):
         self.hub.issue(2)
         self.hub.issue(3)
         self.assertEqual(self.run_it("claim", 2)[0], 0)
@@ -407,6 +414,95 @@ class Finished(Case):
     def test_one_issue_for_each_pull_request(self):
         self.hub.pulls[40]["body"] = "Closes #2, #3"
         self.assertEqual(self.read(40, "ok")[0], 3)
+
+
+class NextWhileItWaits(Case):
+    """The merge may take a night: the sprint goes on, and what waits keeps its files."""
+
+    def setUp(self):
+        super().setUp()
+        self.hub.issue(2)
+        self.run_it("claim", 2)
+        self.hub.pull(40, 2)
+        self.hub.runs = [{"name": "ci", "status": "completed", "conclusion": "success"}]
+
+    def finish(self, n, p):
+        self.hub.pull(p, n)
+        self.assertEqual(self.read(p, "ok")[0], 0)
+        self.assertEqual(self.run_it("ready", p)[0], 0)
+
+    def test_a_finished_one_frees_its_place_and_keeps_its_files(self):
+        self.hub.issue(3)
+        self.assertEqual(self.run_it("files", 2, "--files", "a.ts")[0], 0)
+        self.assertEqual(self.read(40, "ok")[0], 0)
+        self.assertEqual(self.run_it("claim", 3)[0], 3)   # read, not finished yet
+        self.finish(2, 40)
+        got = self.next()
+        self.assertEqual((got["free_places"], got["being_built"]), (1, []))
+        self.assertEqual(got["wait_for_the_merge"], [{"issue": 2, "pr": 40, "files": ["a.ts"]}])
+        code, out = self.run_it("claim", 3, "--files", "a.ts")
+        self.assertEqual((code, "#2 has changed a.ts" in out), (3, True), out)
+        self.assertEqual(self.run_it("claim", 3, "--files", "b.ts")[0], 0)
+        self.assertEqual(self.next()["free_places"], 0)   # still one at a time
+
+    def test_said_once_and_taken_back_by_a_no(self):
+        self.hub.issue(3)
+        self.finish(2, 40)
+        self.finish(2, 40)
+        self.assertEqual(sum('"kind": "finished"' in c["body"] for c in self.hub.said[2]), 1)
+        self.assertEqual(self.read(40, "no")[0], 0)
+        self.assertEqual([c["issue"] for c in self.next()["being_built"]], [2])
+        self.assertEqual(self.run_it("claim", 3)[0], 3)
+        self.finish(2, 40)
+        self.assertEqual(self.run_it("claim", 3)[0], 0)
+
+    def test_what_comes_after_still_waits_for_the_merge(self):
+        self.hub.issue(3, body=BODY % "#2")
+        self.finish(2, 40)
+        self.assertEqual([x["why"] for x in self.next()["skipped"] if x["issue"] == 3], ["comes after #2"])
+        self.assertEqual(self.run_it("claim", 3)[0], 3)
+
+    def test_too_many_waiting_stop_new_work(self):
+        self.finish(2, 40)
+        for n, p in ((3, 41), (4, 42)):
+            self.hub.issue(n)
+            self.assertEqual(self.run_it("claim", n)[0], 0)
+            self.finish(n, p)
+        self.hub.issue(5)
+        got = self.next()
+        self.assertEqual((got["free_places"], "#40, #41, #42" in got["nothing_new"]), (0, True))
+        self.assertEqual(self.run_it("claim", 5)[0], 3)
+        self.hub.issues[2]["state"] = "closed"
+        self.assertEqual(self.run_it("claim", 5)[0], 0)
+
+
+class Night(Case):
+    def test_only_so_many_begin_in_one_night_whatever_became_of_them(self):
+        self.turn_on(at_once=2, a_night=2)
+        for n in (2, 3, 4):
+            self.hub.issue(n)
+        self.assertEqual(self.run_it("claim", 4)[0], 0)   # by day it does not count
+        self.assertEqual(self.run_it("drop", 4, "--text", "x")[0], 0)
+        os.environ["BUG_TRIAGE_UNATTENDED"] = "1"
+        # the made-up comments have a fixed date: "tonight" begins before them
+        with mock.patch.object(build, "timedelta", return_value=build.timedelta(days=36500)):
+            self.assertEqual(self.run_it("claim", 2)[0], 0)
+            self.assertEqual(self.run_it("stop", 2, "--waits-for", "which?")[0], 0)
+            self.assertEqual(self.run_it("claim", 3)[0], 0)
+            self.hub.issues[3]["state"] = "closed"
+            self.assertIn("begun tonight", self.next()["nothing_new"])
+            code, out = self.run_it("claim", 4)
+            self.assertEqual((code, "`a_night`" in out), (3, True), out)
+        with mock.patch.object(build, "timedelta", return_value=build.timedelta(seconds=-10**9)):   # another night
+            self.assertEqual(self.run_it("claim", 4)[0], 0)
+
+    def test_nobody_is_there_to_ask_or_to_turn_it_on(self):
+        self.hub.issue(2)
+        os.environ["BUG_TRIAGE_UNATTENDED"] = "1"
+        self.assertEqual(self.run_it("claim", 2, "--user-asked", "fai la 2")[0], 3)
+        self.assertEqual(self.run_it("setup", "--on", "--user-said", "accendi")[0], 3)
+        self.hub.files = {}
+        self.assertEqual(self.run_it("claim", 2)[0], 3)   # off: the job alone turns nothing on
 
 
 class Setup(Case):
