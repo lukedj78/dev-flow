@@ -242,7 +242,7 @@ def differs(root: Path, head: str, file: str, of: str, leave_out: list[str]) -> 
                 if not z.eof or z.unused_data or z.unconsumed_tail:
                     return f"{name} is not the one in {of}"
             crc, full, mode = struct.unpack("<I", entry[16:20])[0], struct.unpack("<I", entry[24:28])[0], struct.unpack("<I", entry[38:42])[0] >> 16
-            if data != text or full != len(text) or crc != zlib.crc32(text) or mode & 0o111 and not runs:
+            if data != text or full != len(text) or crc != zlib.crc32(text) or mode & 0o777 not in (0o600, 0o644, *([0o755] if runs else [])):
                 return f"{name} is not the one in {of}"
     except (CannotRun, subprocess.CalledProcessError, OSError, IndexError, ValueError, struct.error, zlib.error) as e:
         return str(e) if isinstance(e, ValueError) and not isinstance(e, UnicodeError) else f"it can't be compared: {e}"

@@ -449,7 +449,7 @@ class Quick(Fixture):
                                  ("stored, with a tail", zipped(good + b"x", (0, 0, 33, zlib.crc32(good), len(good) + 1, len(good)), (0, 0, 33, zlib.crc32(good), len(good) + 1, len(good))), False),
                                  ("cut short", zipped(ok[:-3]), False), ("grows without end", zipped(small(b"x" * 9_000_000)), False),
                                  ("an odd name", zipped(ok, name=b"SKILL.md\0.x"), False), ("a line inside the name", zipped(ok, name=b"SKILL.md\nresult: ok"), False), ("another count", zipped(ok, count=0), False),
-                                 ("it became a program", zipped(ok, mode=0o100755), False), ("flags", zipped(ok, flags=8), False), ("not a zip", b"x", False)):
+                                 ("it became a program", zipped(ok, mode=0o100755), False), ("anybody may write it", zipped(ok, mode=0o100666), False), ("flags", zipped(ok, flags=8), False), ("not a zip", b"x", False)):
             with self.subTest(what):
                 (self.root / "dist").mkdir(exist_ok=True)
                 (self.root / "dist/tool.skill").write_bytes(raw)
