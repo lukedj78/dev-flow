@@ -358,7 +358,7 @@ class Hub:
         self.contents = {fix.CONFIG: dict(CFG)}
         self.files = [self.f("lib/cart.ts", 5, 2), self.f("lib/cart.test.ts", 12, 0)]
         self.pr = {"state": "open", "head": {"sha": "abc", "repo": {"full_name": "o/r"}}, "base": {"ref": "main"},
-                   "body": "Closes #1", "mergeable": True, "draft": False}
+                   "body": "Closes #1\n![after](https://x/a.png)", "mergeable": True, "draft": False}
         self.issue = {"number": 1, "title": "t", "state": "open", "created_at": "x",
                       "labels": [{"name": x} for x in ("bug", "severity: S2", "priority: P1", fix.DOING)]}
         self.comments = {1: [], 9: []}
@@ -629,6 +629,29 @@ class Gate(unittest.TestCase):
         self.expect("merge")
         self.assertEqual([w[2]["merge_method"] for w in self.hub.writes if w[0] == "PUT"], ["merge"])
         self.assertIn(("PATCH", "repos/o/r/issues/1", {"state": "closed", "state_reason": "completed"}), self.hub.writes)
+
+    def test_a_fix_that_people_see_is_shown(self):
+        self.expect("merge")
+        self.hub.pr["body"] = "Closes #1"
+        self.assertEqual(fix.gate(self.t, 9)[0], "merge")   # nothing to see: nothing is asked
+        self.hub.issue["labels"].append({"name": "kind: interface"})
+        self.expect("fix", "does not show it")
+        kept = list(self.hub.comments[9])
+        for body, who, kind, shown in (("<!-- dev-flow:screenshots 0a1b -->\nx", "OWNER", "User", True), ("<!-- dev-flow:screenshots 0a1b -->\nx", "NONE", "User", False),
+                                       ("<!-- dev-flow:no-picture -->\nwhy", "OWNER", "User", True), ('<img src="https://x/logo.svg">', "NONE", "Bot", False),
+                                       ('<img width="9" src="https://x/a.png">', "NONE", "User", True), ("<!-- ![a](https://x/a.png) -->", "OWNER", "User", False)):
+            self.hub.comments[9] = [*kept, {"id": 990, "body": body, "created_at": AT, "author_association": who, "user": {"type": kind, "login": "x"}}]
+            self.assertEqual(fix.gate(self.t, 9)[0], "merge" if shown else "fix", body)
+        self.hub.comments[9] = kept
+        self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok", "screens": "not visible: a label for screen readers"}')
+        self.assertEqual(fix.gate(self.t, 9)[0], "merge")
+
+    def test_the_fix_of_a_hole_is_never_asked_for_a_picture(self):
+        self.hub.pr["body"] = "Closes #1"
+        self.hub.issue["labels"].append({"name": "kind: security"})
+        self.hub.files.append(self.hub.f("app/a.css", 1, 1))
+        self.hub.reviewed()
+        self.assertNotIn("does not show it", "\n".join(fix.gate(self.t, 9)[1]))
 
     def test_a_change_of_looks_is_tried_on_screens(self):
         plain = list(self.hub.files)

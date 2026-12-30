@@ -84,7 +84,8 @@ other question asked once (`dev-flow/references/jobs.md`).
    (`E2E_PORT=3211 …`) or wait, never close what you did not start. `⚠ … built again without the fix`: that build is the old code, make a new one before you look at the app.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot
    before and after does the job. **Every fix that changes a screen** gets that pair on the pull request (`app-verification` §Show it), the
-   proof included, wide and narrow and with large text (§The look of a page): the second agent and the user see what changed. Never for `kind: security`.
+   proof included, wide and narrow and with large text (§The look of a page): the second agent and the user see what changed. `gate` wants it there, for a bug of `kind: interface`
+   and for a change of looks, or the reason: `triage.py no-picture P --why "…"`. What is seen may be no page: the image of a shared link, a PDF, an email. Never for `kind: security`.
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
    `--break a.patch b.patch`, two changes at least (`git diff` of each) that break the behaviour in different ways. The test must see
    them all.
