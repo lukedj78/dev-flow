@@ -8,7 +8,7 @@
                                     | --assumed "<why nobody was asked>"
     data_residency.py pick   <root> --service database --name neon --region aws-eu-central-1 \
                                     --asked "<question>" --option neon="<as shown>" --option scaleway="<as shown>" \
-                                    --user-said "<their words>" [--delegated "<why this one>"] | --assumed "<why>"
+                                    --user-said "<their words>" [--also "<which data>=<region>" … | --also none] [--delegated "<why this one>"] | --assumed "<why>"
     data_residency.py add    <root> --name Neon --service "Postgres database" --data "accounts, bookings" \
                                     --region aws-eu-central-1 --transfer none|dpf|scc|adequacy|... \
                                     [--dpa URL] [--eu-alternative "Scaleway Managed PostgreSQL"] [--by module-add]
@@ -21,6 +21,9 @@ rendered to `docs/compliance/subprocessors.md` — the customer-facing list comp
 
 Each of the four answers has its question and the user's words: `--asked` and `--user-said` once per question, named as its
 option (`eu-subjects`, `categories`, `residency-obligations`, `avoid-cloud-act`). A "no" to the first needs only that one.
+A provider rarely keeps everything in one region (Resend sends from the EU and keeps accounts and logs in the US): `--also` once for each part
+that lives elsewhere, or for a second provider of the same service; `--also none` when it was checked. `choices.py recap` shows the user all
+that leaves the region they chose.
 `pick` keeps the provider the user chose for a service before a module wires it (`stack_config.service_picks`); `add`
 registers it when it is wired.
 
@@ -175,6 +178,52 @@ def evidence(a) -> dict:
     return {"asked": by_question(a.asked, "--asked", need), "user_said": by_question(a.user_said, "--user-said", need)}
 
 
+def elsewhere(also: list) -> list | None:
+    """The data of a service that lives outside its main region. None when nobody looked; [] when there is none."""
+    if not also:
+        return None
+    if [x.strip().lower() for x in also] == ["none"]:
+        return []
+    rows = [{"what": " ".join(w.split()), "region": r.strip()} for w, _, r in (x.rpartition("=") for x in also)]
+    if any(not r["what"] or not r["region"] for r in rows):
+        raise ValueError('--also: write "which data=region", e.g. "accounts, addresses and logs=us-east-1", or `none` alone')
+    return rows
+
+
+def outside(meta: dict) -> list:
+    """One line for each piece of data that does not stay in the EU, or that nobody has checked, when the user chose the EU."""
+    if (meta.get("stack") or {}).get("data_residency") not in ("eu", "eu-sovereign"):
+        return []
+    out = []
+    for service, r in ((meta.get("stack_config") or {}).get("service_picks") or {}).items():
+        if not isinstance(r, dict):
+            continue
+        who, region = f"{service}, {r.get('name')}", str(r.get("region") or "")
+        for what, where in [("", region), *((x["what"] + " ", x["region"]) for x in r.get("elsewhere") or [])]:
+            rc = region_class(where)
+            if rc != "eu":
+                out.append(f"{who}: {what}" + ("in a region that is not known" + (f" ({where})" if where and where != "not set" else "") if rc == "unknown" else f"in {where}"))
+        if "elsewhere" not in r and region_class(region) != "unknown":
+            out.append(f"{who}: nobody checked whether accounts, logs and backups stay in {region}")
+    for r in (meta.get("compliance") or {}).get("sub_processors") or []:
+        if region_class(r.get("region") or "") != "eu":
+            out.append(f"{r.get('name')} ({r.get('service')}): {r.get('data')} in {r.get('region') or 'a region that is not known'}")
+    return out
+
+
+def residency_record(meta: dict) -> dict | None:
+    """The four answers as one record of the list in choices.py. None when they have no words behind them."""
+    got, answer = (meta.get("stack_config") or {}).get("data_residency_answers"), (meta.get("stack") or {}).get("data_residency")
+    if not isinstance(got, dict) or not answer:
+        return None
+    if got.get("assumed"):
+        return {"answer": answer, "decided_at": got.get("decided_at"), "assumed": got["assumed"]}
+    if not isinstance(got.get("asked"), dict) or not isinstance(got.get("user_said"), dict):
+        return None
+    return {"answer": answer, "decided_at": got.get("decided_at"), "asked": {"question": " / ".join(got["asked"].values()), "options": []},
+            "user_said": " / ".join(got["user_said"].values())}
+
+
 def cmd_pick(a) -> int:
     root = a.root.resolve()
     meta = load(root)
@@ -187,6 +236,8 @@ def cmd_pick(a) -> int:
         if not name or not service:
             raise ValueError("--service and --name are empty")
         row = {"name": name, "region": a.region.strip() or "not set"}
+        if (parts := elsewhere(a.also)) is not None:
+            row["elsewhere"] = parts
         if said:
             row["asked"] = asked.shown(a.asked, a.option, name, tuple(o.partition("=")[0].strip() for o in a.option) or (name,))
             row["user_said"] = said
@@ -194,15 +245,21 @@ def cmd_pick(a) -> int:
                 row["delegated"] = a.delegated.strip()
         else:
             row["assumed"] = assumed
+        picks = meta.setdefault("stack_config", {}).setdefault("service_picks", {})
+        row["decided_at"] = asked.when(a.decided_at, picks.get(service), {"name": name, "user_said": said}, now())
     except ValueError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 1
-    meta.setdefault("stack_config", {}).setdefault("service_picks", {})[service] = {**row, "decided_at": now()}
+    picks[service] = row
     save(root, meta)
     rc = region_class(row["region"])
     print(f"{service}: {name} · {row['region']} ({rc})" + (" — assumed, nobody was asked" if assumed else ""))
-    if (meta.get("stack") or {}).get("data_residency") in ("eu", "eu-sovereign") and rc != "eu":
-        print("  ⚠ not in the EU, or not known — flagged, not blocked: tell the user, with the European alternative")
+    for x in outside({**meta, "stack_config": {"service_picks": {service: row}}, "compliance": {}}):
+        print(f"  ⚠ {x}")
+    if (meta.get("stack") or {}).get("data_residency") in ("eu", "eu-sovereign") and (rc != "eu" or row.get("elsewhere")):
+        print("  not in the EU, or not known — flagged, not blocked: tell the user, with the European alternative")
+    elif "elsewhere" not in row and (meta.get("stack") or {}).get("data_residency") in ("eu", "eu-sovereign"):
+        print("  read the provider's row in references/eu-data-sovereignty.md §4, then record it again with --also")
     return 0
 
 
@@ -211,6 +268,8 @@ def cmd_decide(a) -> int:
     meta = load(root)
     try:
         behind = evidence(a)
+        old = (meta.get("stack_config") or {}).get("data_residency_answers")
+        at = asked.when(a.decided_at, old, {"user_said": behind.get("user_said")}, now())
     except ValueError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 1
@@ -231,13 +290,11 @@ def cmd_decide(a) -> int:
     meta.setdefault("stack_config", {})["data_residency_answers"] = {
         "eu_subjects": yes(a.eu_subjects), "special_categories": sorted(set(cats) & SPECIAL),
         "residency_obligations": yes(a.residency_obligations), "avoid_cloud_act": yes(a.avoid_cloud_act),
-        "suggested": suggested, "decided_at": now(), **behind,
+        "suggested": suggested, "decided_at": at, **behind,
         **({"not_present": absent} if absent else {}),
     }
     if isinstance(meta["stack_config"].get("choices"), dict):   # the list the user confirms before the first code: choices.py
-        meta["stack_config"]["choices"]["residency"] = {"answer": residency, "decided_at": now(), **(
-            behind if "assumed" in behind else {"asked": {"question": " / ".join(behind["asked"].values()), "options": []},
-                                                "user_said": " / ".join(behind["user_said"].values())})}
+        meta["stack_config"]["choices"]["residency"] = residency_record(meta)
     if residency != suggested:
         meta["stack_config"]["data_residency_answers"]["override_reason"] = a.reason or ""
         if not a.reason:
@@ -417,7 +474,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--asked", action="append", default=[], metavar="KEY=QUESTION", help="once per question, as the user read it")
     s.add_argument("--user-said", action="append", default=[], metavar="KEY=WORDS", help="once per question, the user's own words")
     s.add_argument("--assumed", default="", help="autonomous run: why nobody was asked")
+    asked.add_when(s)
     s = sub.add_parser("pick"); s.add_argument("root", type=Path)
+    asked.add_when(s)
+    s.add_argument("--also", action="append", default=[], metavar="DATA=REGION",
+                   help="once for each part of the data that lives outside --region, or `none` when it was checked")
     s.add_argument("--service", required=True, help="hosting, database, ai (the model's provider), email, payments…")
     s.add_argument("--name", required=True, help="the provider chosen, as in one --option")
     s.add_argument("--region", default="")

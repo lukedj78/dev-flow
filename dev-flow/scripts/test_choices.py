@@ -209,6 +209,66 @@ class Choices(unittest.TestCase):
         self.assertIn("Nothing is blocked", out)
         self.assertIn("agent-authority: ", out)
 
+    def test_the_recap_opens_with_the_data_that_leaves_the_eu(self) -> None:
+        """2026-12-30: Resend was recorded as `eu`. It sends from there, and keeps accounts, addresses and logs in the US."""
+        pick = lambda service, name, region, *also: self.call("data_residency.py", "pick", self.root, "--service", service, "--name", name, "--region", region,
+                                                              "--asked", "Quale?", "--option", f"{name}=A", "--option", "altro=B", "--user-said", "il primo", *also)
+        self.assertIn("nobody checked", pick("email", "resend", "eu-west-1").stdout)
+        self.assertIn("email, resend: nobody checked", self.run_("recap").stdout)
+        self.assertEqual(pick("email", "resend", "eu-west-1", "--also", "gli account").returncode, 1)
+        pick("email", "resend", "eu-west-1", "--also", "accounts, addresses and logs=us-east-1")
+        pick("hosting", "vercel", "fra1", "--also", "none")
+        pick("ai", "gateway", "")
+        out = self.run_("recap").stdout
+        head = out[:out.index("## The other choices")]
+        for text in ("You chose the EU", "email, resend: accounts, addresses and logs in us-east-1", "ai, gateway: in a region that is not known"):
+            self.assertIn(text, head)
+        self.assertNotIn("hosting", head)
+        self.assertIn("resend (eu-west-1); accounts, addresses and logs: us-east-1", out)
+        self.change(lambda m: m["stack"].update(data_residency="none"))
+        self.assertNotIn("You chose the EU", self.run_("recap").stdout)
+
+    def test_one_option_can_hold_two_answers(self) -> None:
+        go = lambda answer, *options: self.run_("record", "--choice", "access", "--answer", answer, "--asked", "Come si entra?", "--user-said", "la seconda",
+                                                *(x for o in options for x in ("--option", o))).returncode
+        both = "passkey,email-code=Codice via email, più passkey"
+        self.assertEqual(go("email-code,passkey", "email-code=Solo codice", both), 0)
+        labels = [o["label"] for o in self.meta()["stack_config"]["choices"]["access"]["asked"]["options"]]
+        self.assertEqual(labels, ["Solo codice", "Codice via email, più passkey"])
+        self.assertEqual(go("passkey", "email-code=Solo codice", both), 1)                 # passkey alone was not offered
+        self.assertEqual(go("email-code,passkey", "email-code=Solo codice", "passkey,sms=Altro"), 1)
+
+    def test_the_moment_of_an_answer_is_not_lost(self) -> None:
+        at = lambda: self.meta()["stack_config"]["choices"]["tracker"]["decided_at"]
+        self.record("tracker", "github", "github", "linear", said="il primo")
+        self.change(lambda m: m["stack_config"]["choices"]["tracker"].update(decided_at="2026-12-01T10:00:00Z"))
+        self.record("tracker", "github", "github", "linear", "jira", said="il primo")      # the same answer, recorded better
+        self.assertEqual(at(), "2026-12-01T10:00:00Z")
+        self.record("tracker", "github", "github", "linear", said="sempre GitHub")
+        self.assertNotEqual(at(), "2026-12-01T10:00:00Z")
+        go = ("record", "--choice", "tracker", "--answer", "github", "--asked", "Dove?", "--option", "github=A", "--option", "jira=B", "--user-said", "A", "--decided-at")
+        self.assertEqual([self.run_(*go, x).returncode for x in ("ieri", "2999-01-01", "2026-12-02")], [1, 1, 0])
+        self.assertEqual(at(), "2026-12-02")
+
+    def test_residency_decided_before_the_list_is_found(self) -> None:
+        self.change(lambda m: m["stack_config"].pop("choices"))
+        said = [x for k in ("eu-subjects", "categories", "residency-obligations", "avoid-cloud-act") for x in ("--asked", f"{k}=d?", "--user-said", f"{k}=r")]
+        self.assertEqual(self.call("data_residency.py", "decide", self.root, "--eu-subjects", "yes", "--categories", "contact", "--residency-obligations", "no",
+                                   "--avoid-cloud-act", "no", *said).returncode, 0)
+        self.assertFalse(choices.strict(self.meta()))                                      # deciding it does not put an older project on the list
+        self.record("tracker", "github", "github", "linear")
+        self.assertNotIn("residency: ", self.left())
+        self.assertIn("✓ residency: eu — asked", self.run_("list").stdout)
+
+    def test_a_plan_of_every_version_needs_its_setting(self) -> None:
+        (self.root / ".workflow/PRD.md").write_text("## User stories (0.2.0) — forecast\n")
+        self.assertIn("scrum.plan_scope says first_version", self.left())
+        self.change(lambda m: m.update(phase="module_added"))
+        self.assertIn("scrum.plan_scope says first_version", self.call("show_state.py", self.root).stdout)
+        self.change(lambda m: m.setdefault("scrum", {}).update(plan_scope="full"))
+        self.assertNotIn("says first_version", self.left())
+        self.assertIn("never asked (the project says full)", self.left())
+
     def test_an_older_project_is_not_stopped(self) -> None:
         self.change(lambda m: m["stack_config"].pop("choices"))
         self.assertIn("Nothing is blocked", self.call("show_state.py", self.root).stdout)

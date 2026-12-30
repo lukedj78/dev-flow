@@ -91,6 +91,11 @@ def cmd_decide(a: argparse.Namespace) -> int:
         print(f"refused: {e}", file=sys.stderr)
         return 1
     now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    try:
+        at = asked.when(a.decided_at, git_flow_gate.decision(meta_io.load_or_exit(path)), {"model": a.model, "user_said": said}, now)
+    except ValueError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
     record: dict = {"model": a.model}
     if a.model == "git-flow":
         record.update(main=a.main, develop=a.develop)
@@ -99,9 +104,9 @@ def cmd_decide(a: argparse.Namespace) -> int:
         record["asked"] = shown
     if a.delegated:
         record["delegated"] = a.delegated.strip()
-    record["decided_at"] = now
+    record["decided_at"] = at
     if a.model == "git-flow":
-        record["protections"] = {"by": a.protections, "user_said": said, "decided_at": now}
+        record["protections"] = {"by": a.protections, "user_said": said, "decided_at": at}
     with meta_io.locked(path.parent):
         meta = meta_io.load_or_exit(path)
         meta.setdefault("stack_config", {})["git_flow"] = record
@@ -276,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--model", required=True, choices=git_flow_gate.MODELS)
     d.add_argument("--user-said", help="the user's choice, quoted")
     asked.add_arguments(d, git_flow_gate.MODELS)
+    asked.add_when(d)
     d.add_argument("--delegated", metavar="WHY", help="the user left the choice to you: why this one")
     d.add_argument("--assumed", help="why `free` was taken without asking (autonomous runs only)")
     d.add_argument("--main", default="main")

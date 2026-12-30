@@ -86,8 +86,13 @@ One answer does not cover four questions: the script names those without their q
 
 ```bash
 python3 dev-flow/scripts/data_residency.py pick <root> --service database --name neon --region aws-eu-central-1 \
-  --asked "<the question>" --option neon="<as shown>" --option scaleway="<as shown>" --user-said "<their words>"
+  --asked "<the question>" --option neon="<as shown>" --option scaleway="<as shown>" --user-said "<their words>" [--also "<which data>=<region>"]
 ```
+
+**A service rarely keeps everything in one region.** Read its row in §4 before asking: Resend sends from `eu-west-1` and keeps accounts, metadata
+and logs in the US. Give `--also "accounts, addresses and logs=us-east-1"` once for each part that lives elsewhere, or for a second provider of the
+same service, and `--also none` when you checked and there is none. The recap of the choices opens with everything that leaves the EU and with what
+nobody checked: the user confirms that too.
 
 It writes `stack.data_residency`, `compliance.data_categories` and `stack_config.data_residency_answers`,
 and renders `docs/compliance/subprocessors.md`. Suggestion: (a) no → `none`; (c) or (d) yes →

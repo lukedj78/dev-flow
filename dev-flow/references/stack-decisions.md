@@ -56,6 +56,12 @@ python3 $C confirm <root> --user-said "<their words>"
   and `agent-authority` are asked again; when what is being built changes, `services`, `shape`, `access` and `cms`. Ask with the new fact in
   the question, and record it even if the answer stays the same. Services picked one by one only need the AI provider.
 
+- **An option that joins two answers** is one option with both keys: `--answer email-code,passkey --option email-code,passkey="Code by email, plus a passkey"`.
+- **`--decided-at`** when the answer came earlier than its record. The same answer recorded again in the same words keeps its moment by itself.
+- **A project already under way does not need its old conversations read again.** `list` names what is missing with what the project does today. Show
+  the user those in one message, each as a question with its options and today's value first, and record what they answer. Go back to a conversation
+  only for an answer they say they gave differently.
+
 **Enforced:** `set-phase` refuses the first phase with code while one is missing, differs from the project's files, or the recap has no yes.
 `show_state.py` prints the whole list from the idea on, and once there is code only what a later choice has opened, which stops nothing. A project that began before this list is told and never stopped; the first `record` or
 `skip` puts it on the list like the others.
