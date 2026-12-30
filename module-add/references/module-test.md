@@ -223,6 +223,10 @@ test("D key does NOT toggle when typing in an input", async ({ page }) => {
 ```typescript
 import { defineConfig, devices } from "@playwright/test";
 
+// Two agents, or an agent and you, test at the same time: each run takes its own port (`E2E_PORT=3211 pnpm test:e2e`).
+const PORT = Number(process.env.E2E_PORT ?? 3000);
+const baseURL = `http://localhost:${PORT}`;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -231,20 +235,25 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: "html",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL,
     trace: "on-first-retry",
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
-    command: "pnpm dev",
-    url: "http://localhost:3000",
-    reuseExistingServer: !process.env.CI,
+    command: `pnpm dev --port ${PORT}`,
+    url: baseURL,
+    // an asked-for port must be free: a server found there would be another agent's, with other code
+    reuseExistingServer: !process.env.CI && !process.env.E2E_PORT,
     timeout: 120_000,
   },
 });
 ```
+
+Whatever else the run writes and another run would read goes by the port too: the database file, the reports, the build folder. Two builds in one folder
+overwrite each other, so two agents work in two worktrees. An app with an eve agent has a second port, fixed when it is built:
+`EVE_NEXT_PRODUCTION_PORT` with the build inside the run.
 
 ### `package.json` script additions
 

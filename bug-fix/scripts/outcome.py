@@ -314,9 +314,21 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
     git(root, "push", "origin", f"HEAD:refs/heads/{kept['branch']}")
     proof = "" if not (answer["tests"] and answer["run"]) else "\n\n" + "\n".join(
         f"- `{CLOSES.sub(ISSUE, shown(x, t.code))[:300]}`" for x in [*answer["tests"][:5], answer["run"], *filter(None, [answer["shows"]])])
-    pr = (t.api or tr.gh_api)("POST", f"repos/{t.code}/pulls", {
-        "title": title, "head": kept["branch"], "base": kept["base"], "body": f"{text}{proof}\n\n{NOT_RUN['it' if guard.lang(meta) is guard.WORDS['it'] else 'en']}\n\nCloses {tr.ref(n)}"})
+    new = {
+        "title": title, "head": kept["branch"], "base": kept["base"], "body": f"{text}{proof}\n\n{NOT_RUN['it' if guard.lang(meta) is guard.WORDS['it'] else 'en']}\n\nCloses {tr.ref(n)}"}
+    api = t.api or tr.gh_api
+    # where the door merges, a draft is what it does not take: nobody has proved or read this one yet
+    pr = api("POST", f"repos/{t.code}/pulls", {**new, "draft": True} if door_on(root) else new)
     return f"{tr.ref(n)}: pull request {pr['number']}, not proved and not read yet"
+
+
+def door_on(root: Path) -> bool:
+    """As the base has it: `root` is its clean checkout. Unreadable counts as on."""
+    path = root / ".github" / "door.json"
+    try:
+        return path.is_file() and json.loads(path.read_text("utf-8")).get("mode") == "on"
+    except (OSError, ValueError, AttributeError):
+        return True
 
 
 def shown(text: str, repo: str) -> str:

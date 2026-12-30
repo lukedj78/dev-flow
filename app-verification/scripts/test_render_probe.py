@@ -165,6 +165,14 @@ class Measure(unittest.TestCase):
         self.assertEqual(probe((FIXTURES / "clean.html").as_uri(), "--delay", "no-equals").returncode, 2)
         self.assertEqual(probe((FIXTURES / "clean.html").as_uri(), "--delay", "x=abc").returncode, 2)
 
+    def test_large_text_finds_the_menu_that_stops_fitting(self) -> None:
+        usual = self.run_json("text.html", "--widths", "390")
+        self.assertEqual((usual["text"], usual["findings"]), (None, []))
+        large = self.run_json("text.html", "--widths", "390", "--text", "32")
+        self.assertEqual(large["text"], 32)
+        self.assertEqual([f["id"] for f in large["findings"]], ["overflow-x"])
+        self.assertEqual(probe((FIXTURES / "text.html").as_uri(), "--text", "0").returncode, 2)
+
     def test_strict_turns_a_fail_into_exit_1(self) -> None:
         r = probe((FIXTURES / "broken.html").as_uri(), "--strict", "--widths", "390")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)

@@ -132,7 +132,7 @@
         "test_verify_map.py",
         "verify_map.py"
       ],
-      "skill_md_lines": 225,
+      "skill_md_lines": 228,
       "bundle": "dist/app-verification.skill"
     },
     {
@@ -157,7 +157,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 196,
+      "skill_md_lines": 207,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -396,7 +396,7 @@
         "test_door.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 283,
+      "skill_md_lines": 289,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -467,6 +467,7 @@
       "description": "Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails is reopened), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It fol...",
       "skill_file": "qa-testing/SKILL.md",
       "references": [
+        "agent-bridge.md",
         "cases.md",
         "tester.md",
         "unattended.md"
@@ -477,7 +478,7 @@
         "test_book.py",
         "test_rounds.py"
       ],
-      "skill_md_lines": 198,
+      "skill_md_lines": 200,
       "bundle": "dist/qa-testing.skill"
     },
     {
@@ -610,7 +611,7 @@
         "meta_io.py",
         "test_findings.py"
       ],
-      "skill_md_lines": 313,
+      "skill_md_lines": 317,
       "bundle": "dist/spec-review.skill"
     },
     {

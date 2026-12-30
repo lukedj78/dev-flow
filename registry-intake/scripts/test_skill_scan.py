@@ -166,6 +166,17 @@ class Gate(Base):
         self.assertIn("CHECK", self.approve()[1])
         self.assertEqual(self.approve()[0], 1)
 
+    def test_the_licence_that_was_read_is_not_the_one_of_other_files(self):
+        bare = re.sub(r"(?m)^license:.*\n", "", SKILL)
+        for where in (self.skill, self.landed):
+            self.put("SKILL.md", bare, where)
+        self.lock({**self.record(), "licence": "MIT", "licence_open": True})
+        self.assertEqual(self.approve()[0], 0)
+        self.put("scripts/a.py", "print('b')\n", self.landed)
+        rc, out = self.approve("--accept", "CHECK=small change upstream")
+        self.assertEqual(rc, 1)
+        self.assertIn("not the ones whose LICENSE was read", out)
+
     def test_a_changed_or_added_file_needs_a_new_check(self):
         self.put("scripts/a.py", "print('b')\n", self.landed)
         self.assertEqual(self.approve()[0], 1)

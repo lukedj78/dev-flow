@@ -101,6 +101,14 @@ class Decide(unittest.TestCase):
         self.assertEqual(m["stack_config"]["ui_decision"]["registry"], "@ui-agent")
         self.assertTrue(gate.verify(self.root, m)[0])
 
+    def test_a_new_library_does_not_keep_what_the_old_one_was_built_on(self) -> None:
+        said = ("--offered", "shadcn,mui,coss", "--user-said", "x")
+        self.assertEqual(self.decide("--ui", "shadcn", "--ui-base", "radix", *said), 0)
+        self.assertEqual(self.decide("--ui", "shadcn", *said), 0)
+        self.assertEqual(self.meta()["stack"]["ui_base"], "radix")
+        self.assertEqual(self.decide("--ui", "mui", *said), 0)
+        self.assertNotIn("ui_base", self.meta()["stack"])
+
     def test_a_choice_left_to_the_agent_says_so(self) -> None:
         ask = ("--ui", "shadcn", "--offered", "shadcn,mui", "--user-said", "fai tu")
         self.assertNotEqual(self.decide(*ask, "--delegated", " "), 0)

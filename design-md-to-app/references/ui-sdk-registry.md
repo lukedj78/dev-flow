@@ -47,7 +47,7 @@ It follows every `registryDependencies` and reports, per item:
 | U5 | stop, **monorepo only** | a `registry:file` importing `@/components/ui/…` or `@/lib/…`: shadcn copies `registry:file` **as is**, so in a monorepo the import points nowhere. In a single app those paths exist and the file resolves | type block files `registry:component` |
 | U6 | stop | `registryDependencies` on `localhost`: the registry was built for a local origin | rebuild with the public origin |
 | U7 | warn | a `.tsx` with handlers or hooks and no `'use client'`: it breaks a server page's prerender | the registry |
-| U8 | stop | an item the index lists, or another item requires, answers 404. Measured 2026-12-02: 86 of 1160, `shop-01` and `agent-approval-01` among them | redeploy the registry, or pick another item |
+| U8 | stop | an item the index lists, or another item requires, answers 404. Measured 2026-12-02: 86 of 1160, `shop-01` and `agent-approval-01` among them | look at the item's page first: some registries answer 404, not 402, for an item that is paid for or needs a key (`headers` in `components.json`). Not that: its owner publishes it. Or pick another item |
 | U9 | warn | an item that answers 401, 402 or 403: it needs an account or a licence | use the project's key (`headers` in `components.json`), or pick a free item. Paying is the user's choice. A stop when not one item could be read: nothing was checked |
 
 **Done when** it exits 0, or every stop has been fixed in the registry or recorded by the user as an
