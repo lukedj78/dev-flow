@@ -56,6 +56,8 @@ python3 $C confirm <root> --user-said "<their words>"
   and `agent-authority` are asked again; when what is being built changes, `services`, `shape`, `access` and `cms`. Ask with the new fact in
   the question, and record it even if the answer stays the same. Services picked one by one only need the AI provider.
 
+- **An answer that matters and is not on the list** goes in with `--choice "other: <what it decides>"`, with its question like the others: it is in the recap and the
+  user confirms it. Only for a choice about the whole product that has no better place; what belongs to one story stays in the PRD.
 - **An option that joins two answers** is one option with both keys: `--answer email-code,passkey --option email-code,passkey="Code by email, plus a passkey"`.
 - **`--decided-at`** when the answer came earlier than its record. The same answer recorded again in the same words keeps its moment by itself.
 - **A project already under way does not need its old conversations read again.** `list` names what is missing with what the project does today. Show
