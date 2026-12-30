@@ -67,10 +67,11 @@ class Propose(Case):
         self.work(11, "bug")
         self.work(12, "severity: S4")
         self.work(13, "priority: P1", "estimate: 1", who="reader")
+        self.work(15, "priority: P1", "estimate: 1", "needs decision")
         self.work(14, "estimate: 1", milestone={"number": 9})       # in another sprint
         got, out = self.chosen()
         self.assertEqual(got, [2, 5, 4, 3])
-        self.assertEqual(out, {6: "full", 7: "criteria", 8: "size", 9: "estimate", 10: "blocked", 11: "untriaged", 12: "minor", 13: "outside"})
+        self.assertEqual(out, {6: "full", 7: "criteria", 8: "size", 9: "estimate", 10: "blocked", 11: "untriaged", 12: "minor", 13: "outside", 15: "question"})
         self.assertEqual(self.hub.writes, [])
 
     def test_what_it_waits_for_comes_first_or_neither_does(self) -> None:

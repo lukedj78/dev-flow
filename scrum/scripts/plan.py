@@ -57,11 +57,11 @@ TEXT = {
            "carried": "già cominciata o prevista, non finita", "bug": "un bug serio ({}), fuori dal conto", "first": "la aspetta la #{}",
            "priority": "priorità {}", "none": "senza priorità"}}
 OUT = {
-    "en": {"blocked": "blocked", "size": "too big, {} points: to split first", "criteria": "no acceptance criteria", "estimate": "no estimate",
+    "en": {"blocked": "blocked", "question": "waits for the user's answer to a question", "size": "too big, {} points: to split first", "criteria": "no acceptance criteria", "estimate": "no estimate",
            "undecided": "not in `tasks.md`: nobody has decided it",
            "outside": "written by somebody who cannot write to the repository", "untriaged": "a bug nobody has judged yet", "minor": "a minor bug (S4)",
            "after": "comes after {}, which is not in", "full": "does not fit: {} points"},
-    "it": {"blocked": "bloccata", "size": "troppo grande, {} punti: prima va divisa", "criteria": "senza criteri di accettazione", "estimate": "senza stima",
+    "it": {"blocked": "bloccata", "question": "aspetta una risposta a una domanda", "size": "troppo grande, {} punti: prima va divisa", "criteria": "senza criteri di accettazione", "estimate": "senza stima",
            "undecided": "non è in `tasks.md`: nessuno l'ha ancora decisa",
            "outside": "scritta da chi non può scrivere nel progetto", "untriaged": "un bug che nessuno ha ancora giudicato", "minor": "un bug minore (S4)",
            "after": "viene dopo {}, che non entra", "full": "non ci sta: {} punti"}}
@@ -134,6 +134,8 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
         points = sprint_history.points_of([x["name"] for x in i["labels"]])
         if blocked in names(i):
             leave(i, "blocked")
+        elif flow.DECIDE[0] in names(i):
+            leave(i, "question")
         elif bug and (not level(i) or "triage: to confirm" in names(i)):
             leave(i, "untriaged")
         elif bug and level(i) in ("S1", "S2"):

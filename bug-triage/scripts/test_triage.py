@@ -289,9 +289,9 @@ class TheRule(Base):
         self.hub.comment(n, "Safari")
         self.assertEqual(self.queued()["answered"], [n])
 
-    def test_our_own_screenshot_is_not_an_answer(self):
-        shot = "<!-- dev-flow:screenshots 0a1b --> picture"
-        for who, answered in (("OWNER", False), ("NONE", True)):
+    def test_our_own_screenshot_or_status_is_not_an_answer(self):
+        shot, status = "<!-- dev-flow:screenshots 0a1b --> picture", '<!-- dev-flow:status {"pr": 4, "sha": "a"} -->\n**In review**'
+        for shot, who, answered in ((shot, "OWNER", False), (shot, "NONE", True), (status, "OWNER", False), (status, "NONE", True)):
             n = self.hub.add(labels=["bug"])
             tr.info(self.t, n, "Which browser?")
             self.hub.comment(n, shot, who=who)

@@ -20,8 +20,8 @@ import meta_io  # noqa: E402
 
 
 def pr(number, body="", *, title="Work", branch="feature/x", base="develop", state="closed", merged=True, draft=False,
-       who="OWNER"):
-    return {"number": number, "title": title, "body": body, "head": {"ref": branch}, "base": {"ref": base},
+       who="OWNER", sha="a1"):
+    return {"number": number, "title": title, "body": body, "head": {"ref": branch, "sha": sha}, "base": {"ref": base},
             "state": state, "merged_at": "2026-12-28" if merged and state == "closed" else None, "draft": draft,
             "author_association": who}
 
@@ -40,7 +40,7 @@ class Hub:
         self.files: dict[str, dict] = {}
 
     def comment(self, n, body, who="OWNER"):
-        self.comments.setdefault(n, []).append({"body": body, "author_association": who, "user": {"login": "x"}})
+        self.comments.setdefault(n, []).append({"id": sum(map(len, self.comments.values())) + 1, "body": body, "author_association": who, "user": {"login": "x"}})
 
     def issue(self, n, *labels, state="open", reason=None, milestone=None, **more):
         self.issues[n] = {"number": n, "state": state, "state_reason": reason, "labels": [{"name": x} for x in labels],
@@ -65,6 +65,11 @@ class Hub:
             return {"default_branch": "develop"}
         if path == "/pulls":
             return self.prs[(page - 1) * 100:page * 100]
+        if m := re.fullmatch(r"/pulls/(\d+)", path):
+            return next(p for p in self.prs if p["number"] == int(m[1]))
+        if m := re.fullmatch(r"/issues/comments/(\d+)", path):
+            next(c for x in self.comments.values() for c in x if c["id"] == int(m[1])).update(body)
+            return None
         if path == "/labels":
             if method == "POST":
                 self.labels.append(body["name"])
@@ -301,6 +306,60 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.check("--apply")["blocked"]["waiting"][0]["waits_for"], "#2")
         self.hub.issue(2, state="closed", reason="completed")
         self.assertEqual(len(self.check("--apply")["blocked"]["unblocked"]), 1)
+
+    def test_one_comment_says_where_it_stands_and_the_label_follows_the_question(self) -> None:
+        self.hub.issue(12, "status: in review")
+        self.hub.prs = [pr(1, "Closes #12", state="open")]
+        self.assertEqual(self.check()["status_to_write"], [{"issue": "#12", "pr": 1}])
+        self.assertEqual(self.run_cli("say", "12")[0], 3)
+        self.assertEqual(self.run_cli("say", "12", "--pr", "1", "--missing", "the checks")[0], 0)
+        got = self.check()
+        self.assertEqual((got["status_to_write"], got["needs_decision"]), ([], []))
+        self.assertEqual(self.run_cli("say", "12", "--decision", "Merge\n#1?")[0], 0)
+        self.assertEqual(len(self.hub.comments[12]), 1)
+        text = self.hub.comments[12][0]["body"]
+        self.assertIn("**In review** · #1", text)   # the pull request is remembered
+        self.assertIn("**To decide:** Merge #1?", text)
+        self.assertNotIn("the checks", text)
+        self.assertEqual((self.hub.names(12), self.hub.labels), ({"status: in review", "needs decision"}, ["needs decision"]))
+        self.assertEqual(self.check()["needs_decision"], ["#12"])
+        self.hub.prs[0]["head"]["sha"] = "b2"   # pushed since
+        self.assertEqual(self.check()["status_to_write"], [{"issue": "#12", "pr": 1}])
+        self.run_cli("say", "12", "--missing", "the merge")
+        self.assertEqual(self.hub.names(12), {"status: in review"})
+
+    def test_what_is_over_is_said_by_itself(self) -> None:
+        for merged, closed, word in ((True, False, "**Done** · #1"), (True, True, "**Done** · #1"), (False, False, "**To do** · #1")):
+            self.hub = Hub()
+            self.hub.issue(12, "status: in review")
+            self.hub.prs = [pr(1, "Closes #12", state="open")]
+            self.run_cli("say", "12", "--pr", "1", "--decision", "Merge #1?")
+            self.hub.prs = [pr(1, "Closes #12", merged=merged)]
+            if closed:   # by GitHub, with the merge
+                self.hub.issues[12]["state"] = "closed"
+            self.check("--apply")
+            self.assertEqual((self.hub.names(12), len(self.hub.comments[12])), (set(), 1))
+            self.assertIn(word, self.hub.comments[12][0]["body"])
+            self.assertNotIn("Merge #1?", self.hub.comments[12][0]["body"])
+            writes = len(self.hub.writes)
+            self.check("--apply")
+            self.assertEqual(len(self.hub.writes), writes)
+
+    def test_a_strangers_status_is_not_ours(self) -> None:
+        self.hub.issue(12, "status: in review")
+        self.hub.comment(12, '<!-- dev-flow:status {"pr": 9} -->', who="NONE")
+        self.run_cli("say", "12", "--missing", "x")
+        self.assertEqual(len(self.hub.comments[12]), 2)
+        self.assertNotIn("#9", self.hub.comments[12][1]["body"])
+
+    def test_the_status_is_in_the_projects_language_and_the_label_in_english(self) -> None:
+        meta_io.write_json(self.root / ".workflow/meta.json", {"tracker": {"provider": "github", "project": {"repo": "o/r"}},
+                                                               "stack": {"locales": ["it", "en"]}})
+        self.hub.issue(12)
+        self.run_cli("say", "12", "--decision", "Uniamo?")
+        self.assertIn("**Da decidere:** Uniamo?", self.hub.comments[12][0]["body"])
+        self.assertEqual(self.hub.names(12), {"needs decision"})
+        self.assertEqual({k for k in flow.WORDS["en"]}, {k for k in flow.WORDS["it"]})
 
     def test_a_quiet_board_needs_no_agent(self) -> None:
         self.hub.issue(1)

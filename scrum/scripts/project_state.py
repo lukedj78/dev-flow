@@ -64,7 +64,7 @@ def described(items: list[dict], scrum: dict, waits: dict[str, str]) -> list[dic
         level = next((severity[x] for x in names if x in severity), None)
         row = {**{k: i.get(k) for k in ("key", "title", "url", "sprint", "points")}, "state": i["state"],
                "step": i.get("step") or "todo", "severity": level, "bug": bug in names or level is not None,
-               "blocked": blocked in names, "confirm": "triage: to confirm" in names, "asked": "triage: needs info" in names,
+               "blocked": blocked in names, "confirm": bool(names & {"triage: to confirm", "needs decision"}), "asked": "triage: needs info" in names,
                "secret": any("security" in x for x in names), "waits": waits.get(i["key"])}
         row["unjudged"] = row["bug"] and level is None and i["state"] == "open"
         if row["secret"]:

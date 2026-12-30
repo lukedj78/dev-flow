@@ -79,7 +79,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
    **What it found and did not block is yours to file**: a fault that was there before goes to `bug-triage`; an improvement is a line under *Left out* in the
    pull request, where the user decides whether it becomes an issue. Do not push for it: a new commit needs a new reading.
 7. **`ready P`**: refuses, with the reasons, until the checks are green and the last commit was read. Then it says who merges. The door: go on with
-   other work. The user: the link, and one line on what it does. `git-flow`'s
+   other work. The user: the link, one line on what it does, and
+   `scrum/scripts/flow.py <root> say N --pr P --decision "<merge it? and what it does>"`, so that the board shows it. `git-flow`'s
    `ready` runs too, and on a migration or another risky change it stops: tell the user its reason. `--yes` takes only the words they then write
    about this pull request, never yours and never an earlier yes.
 8. **After the merge**, and not before when it runs one at a time, take the next. The branch goes, the issue is Done, the tester tries it
@@ -92,7 +93,7 @@ With several agents, one session hands out the numbers, each agent in its own wo
 | A question for the user, two corrections that did not settle it, something missing (a key, an account) | `stop N --waits-for "…" --branch B` : the issue is blocked with the question, and the place is free |
 | This agent cannot go on, another could | `drop N --text "<what is done, the next step>" --branch B` |
 
-Commit and push first, or the work is lost. When the answer is on the issue, take the `blocked` label off (`scrum` Sync reads them): `next` offers it
+Commit and push first, or the work is lost. When the answer is on the issue, take the labels `blocked` and `needs decision` off (`scrum` Sync reads them): `next` offers it
 again, from its branch. **`next` lists what is being built and since when**: a claim with no sign of life for a day is a run that died; read its branch,
 then `drop` it. Two issues in a row that end in `stop` for the same cause: end there, and say the cause once.
 
