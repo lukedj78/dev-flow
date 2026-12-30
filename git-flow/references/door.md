@@ -8,7 +8,7 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
 | low | nothing below | the project's checks, one reader who looks for harm |
 | medium | more than 40 lines of logic; words of data, access or payments around the change; `risk: medium`, S3 | and a second reader who compares it with the request |
 | high | files of money, access or data; a removed test; more than 400 lines; `risk: high`, S1, S2 | the same two at the deep level, then the user's ok (`"high": "alone"`: without it) |
-| the user's, whatever the weight | data deleted, the database's shape, the checks and the agents' instructions, what is installed or run, a fork, a reader who says "a rule changes" | the user's ok, asked in a run between 8 and 20 (`workflow --day`): GitHub starts scheduled runs hours late |
+| the user's, whatever the weight | data deleted, the database's shape, the checks and the agents' instructions, `.workflow/meta.json`, what is installed or run, a fork, a reader who says "a rule changes" | the user's ok, asked in a run between 8 and 20 (`workflow --day`): GitHub starts scheduled runs hours late |
 
 - A label raises the weight and never lowers it. A reader gets the request, the lines and the whole files, never the author's description.
 - `PRD.md`, `DESIGN.md` and the pages on how to try a feature are at least medium: every new feature writes there. A rule that neither the

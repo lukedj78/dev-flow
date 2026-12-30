@@ -35,6 +35,12 @@ What a bump means here:
 - **The next sprint is proposed by an agent and decided by the user** (`scrum/references/planning.md`). Two days before a sprint ends `flow.py check` says so,
   and the morning run, where the user turned it on, opens one issue: what goes in, in which order and why, and what stays out. `plan.py apply` makes the sprint only with their words.
   GitHub; tried reading Mini Shop, no real sprint was planned with it yet.
+- **One sprint begins as soon as the features of the one before are done** (the user's rule, 2026-12-30). `flow.py check --apply` closes the finished sprint,
+  takes its open bugs along, moves the next ones forward by the days gained, and puts an issue reopened later in the running one. Bugs hold no sprint back: they
+  go from `bug-triage` to `bug-fix` beside it. With no sprint planned, the proposal is written then, no longer only two days before the end.
+- **A standing yes for the next sprint** (`plan.py rule`, `.github/next-sprint.json`): judged bugs and the features of `tasks.md` enter without asking, in a
+  new sprint (`plan.py start`) or in the free room of a planned one. New ideas are written on an issue and always wait for the user. Without the file every new sprint is
+  asked, as before. A pull request that changes `.workflow/meta.json`, where that list is, now waits for the user at the door and in `bug-fix`. GitHub; tried on made-up answers and, reading only, on Mini Shop.
 - `feature-build`, after its first real claim (Mini Shop #182): GitHub's list by label came some seconds late, and `claim` took that for another agent,
   left the issue held and sent the builder away. It now waits for the list, reads the issue itself, and says "another agent" only when another one
   holds it. The skill also says who writes the story and the screens of a feature that is not in the plan yet: one pull request before the claim.
