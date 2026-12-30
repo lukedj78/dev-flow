@@ -428,7 +428,7 @@
         "contracts.md"
       ],
       "scripts": [],
-      "skill_md_lines": 140,
+      "skill_md_lines": 141,
       "bundle": "dist/prd-to-tasks.skill"
     },
     {
@@ -549,7 +549,7 @@
       "name": "scrum",
       "family": "core",
       "role": "operative",
-      "description": "Run a dev-flow project with agile scrum on Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as t...",
+      "description": "Run a dev-flow project with agile scrum on Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the sour...",
       "skill_file": "scrum/SKILL.md",
       "references": [
         "backlog.md",
@@ -571,6 +571,7 @@
         "changed.py",
         "flow.py",
         "github_sync.py",
+        "issue_times.py",
         "jira_estimate.py",
         "jira_setup.py",
         "linear_setup.py",

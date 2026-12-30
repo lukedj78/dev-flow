@@ -424,6 +424,20 @@ def advance(board: Board, apply: bool, today: str, top_up=None) -> dict | None:
     return {"finished": dated[0]["title"], "begins": after["title"], "days_early": early, "added": top_up(after) if top_up else []}
 
 
+def reached(board: Board, apply: bool) -> str | None:
+    """The running sprint has done everything and no other is planned: it closes now, its last day is only a limit. A bug still open leaves it, for
+    `bug-fix` and the sprint that comes. With a next one planned, `advance` does it."""
+    dated = [m for m in board.pages("/milestones?state=open") if m.get("due_on")]
+    if len(dated) != 1 or not finished(board, dated[0]):
+        return None
+    if apply:
+        for i in board.pages(f"/issues?milestone={dated[0]['number']}&state=open"):
+            if not i.get("pull_request"):
+                board.call("PATCH", f"/issues/{i['number']}", {"milestone": None})
+        close_sprint(board, dated[0]["number"], None)
+    return dated[0]["title"]
+
+
 def come_back(board: Board, apply: bool) -> list[str]:
     """Reopened after its sprint was closed, by the tester or a person: it goes to the running one, or nobody would take it.
     Not one written by somebody outside the project: its author can reopen it, and would hold the next sprint back."""
@@ -531,14 +545,15 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
     forgotten = any(date.fromisoformat(i["updated_at"][:10]) < date.fromisoformat(today) - timedelta(days=1) for i in trials
                     if DECIDE[0] not in {x["name"].lower() for x in i["labels"]})   # that one waits for a person
     began, back = advance(board, apply, today, top_up), come_back(board, apply)
-    out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "back_in_the_sprint": back, "labels_off": tidied, "to_test": testing, "look_at": look, "in_progress_without_a_pull_request": stalled,
+    closed = None if began else reached(board, apply)
+    out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "sprint_closed": closed, "back_in_the_sprint": back, "labels_off": tidied, "to_test": testing, "look_at": look, "in_progress_without_a_pull_request": stalled,
            "status_to_write": old,
            "needs_decision": [f"#{i['number']}" for i in board.pages(f"/issues?state=open&labels={quote(DECIDE[0])}") if not i.get("pull_request")],
            "blocked": recheck(board, label, apply, today),
            "requirements_to_tell": untold(board, found) if found else [],
            "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today, work),
            "proposals_waiting": [f"#{p['number']}" for p in plans(board) if p["state"] == "open"]}
-    out["needs_an_agent"] = bool(look or began or forgotten or testing and only_testing_left(board) or out["blocked"]["to_judge"] or out["requirements_to_tell"]
+    out["needs_an_agent"] = bool(look or began or closed or forgotten or testing and only_testing_left(board) or out["blocked"]["to_judge"] or out["requirements_to_tell"]
                                  or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or tidied or back or out["blocked"]["unblocked"]))
     return out
 

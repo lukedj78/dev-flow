@@ -21,6 +21,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import issue_times  # noqa: E402
+import sprint_history  # noqa: E402
 from task_key import task_key  # noqa: E402
 
 SKILLS = Path(__file__).resolve().parents[2]
@@ -62,7 +64,7 @@ def described(items: list[dict], scrum: dict, waits: dict[str, str]) -> list[dic
     for i in items:
         names = {x.lower() for x in i.get("labels") or []}
         level = next((severity[x] for x in names if x in severity), None)
-        row = {**{k: i.get(k) for k in ("key", "title", "url", "sprint", "points")}, "state": i["state"],
+        row = {**{k: i.get(k) for k in ("key", "title", "url", "sprint", "points", "time")}, "state": i["state"],
                "step": i.get("step") or "todo", "severity": level, "bug": bug in names or level is not None,
                "blocked": blocked in names, "confirm": bool(names & {"triage: to confirm", "needs decision"}), "asked": "triage: needs info" in names,
                "secret": any("security" in x for x in names), "waits": waits.get(i["key"])}
@@ -113,9 +115,9 @@ def roadmap(items: list[dict], keys: list[str], told: dict[str, str], calendar: 
     return rows + ([later] if later["features"] else [])
 
 
-def pace(items: list[dict], calendar: list[dict], sprints: list[dict], unit: str, today: date) -> dict:
-    """On time or late, from three numbers: the work left in the planned sprints, the average of the last three closed ones,
-    and the last planned day. `code` is empty, no_plan, done, early or late, on_time, ahead."""
+def pace(items: list[dict], calendar: list[dict], sprints: list[dict], unit: str, today: date, ahead: dict | None = None) -> dict:
+    """On time or late: when the work left in the planned sprints ends, against the last planned day, which is a limit. When it ends comes from
+    `ahead`, the times measured on the issues (issue_times.forecast); with too few of them, from the average of the last closed sprints. `code` is empty, no_plan, done, early or late, on_time, ahead."""
     weigh = lambda i: (i["points"] or 0) if unit == "points" else 1  # noqa: E731
     open_ones = [i for i in items if i["state"] == "open" and i["sprint"]]
     left = sum(map(weigh, open_ones))
@@ -124,21 +126,33 @@ def pace(items: list[dict], calendar: list[dict], sprints: list[dict], unit: str
         return {**out, "code": "empty"}
     if not open_ones:
         return {**out, "code": "done"}
-    closed = [s for s in sprints if s["state"] == "closed"][-3:]
+    closed, _ = sprint_history.usual(sprints)
     done = sum(s["done"] for s in closed)
-    if not done:
+    if not done and not ahead:
         return {**out, "code": "early"}
     held = {i["sprint"] for i in open_ones}
     ends = [s["end"] for s in calendar if s["name"] in held]
     if not all(ends) or not ends:
         return {**out, "code": "no_plan"}
-    length = sum((date.fromisoformat(s["end"]) - date.fromisoformat(s["start"])).days + 1 for s in closed) / len(closed)
-    average = done / len(closed)
     planned = date.fromisoformat(max(ends))
-    expected = today + timedelta(days=math.ceil(left / average * length))
+    if ahead:
+        expected, how = date.fromisoformat(ahead["ends"]), {"times": ahead}
+    else:   # the days they lasted, not the ones on paper
+        length = sum((date.fromisoformat(min(s.get("closed") or s["end"], s["end"])) - date.fromisoformat(s["start"])).days + 1 for s in closed) / len(closed)
+        average = done / len(closed)
+        expected, how = today + timedelta(days=math.ceil(left / average * length)), {"average": average, "over": len(closed)}
     gap = (expected - planned).days
     return {**out, "code": "late" if gap > SLACK else "ahead" if gap < -SLACK else "on_time", "days": abs(gap),
-            "average": average, "over": len(closed), "planned": planned.isoformat(), "expected": expected.isoformat()}
+            **how, "planned": planned.isoformat(), "expected": expected.isoformat()}
+
+
+def times(items: list[dict], sprints: list[dict], now) -> dict:
+    """What the issues really took, by sprint and on average, and when the planned ones end at that pace."""
+    names = [s["name"] for s in sprints]
+    left = [i for i in items if i["state"] == "open" and i["sprint"] and not i["bug"]]   # a bug holds no sprint back
+    done = issue_times.measured(items)
+    return {"sprints": issue_times.by_sprint(items, names), "average": issue_times.average(done), "measured": len(done),
+            "forecast": issue_times.forecast(items, names, left, now)}
 
 
 def run(skill: str, script: str, *args: str) -> tuple[int, str] | None:

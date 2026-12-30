@@ -47,6 +47,7 @@ Facts first, from this sprint only. No fact, no proposal.
 | The tester's round on finished issues, `rounds.py times`: its minutes, how many wait | a round grown too big, an app slow to start |
 | Pull requests: checks red more than once, days waiting, conflicts | slow or unstable tests, work that overlaps |
 | Bugs from the test book, by where they are | a kind of test nobody writes |
+| The real times (`project_page.py` prints `times`): the wait for the user beside the work, an issue far longer than others of its points | questions that could come together or earlier; points given too low |
 | Questions to the user, and what they corrected | something the PRD or a skill should have said |
 | Steps where a skill was wrong, silent, or worked around | dev-flow itself |
 

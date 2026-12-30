@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — sprints are forecast from the time issues really take
+
+- **Points are difficulty and uncertainty, not hours.** `prd-to-tasks` writes `Estimated: 3 — <why>`; the hours in an older `tasks.md` still become points.
+- **Each issue has its real time** (`scrum/scripts/issue_times.py`), from the first change to the merge, read from the labels' history. Dates come from it once three issues are measured. The time spent waiting
+  for the user's answer and the time blocked stand apart, on the project's page and in the report. An issue marked in progress only with its pull request is not counted.
+- **A sprint that ran out of work no longer lowers the velocity**: it can only raise it.
+- **A sprint closes when its goal is reached**, also with no next one planned; its last day is a limit. `flow.py check` says `sprint_closed`.
+- On GitHub a sprint no longer seems to begin before its milestone was created.
+- Tried on a real project: two sprints, five issues measured, 2 h 30 of work and 1 h 20 waiting for an answer. Linear and Jira give no waits, and were tried only against stand-ins.
+
 ### Changed — fewer questions to the user, fewer fixes sent back
 
 - **`app-security`: an archive that is an exact copy of its sources no longer stops at the user.** The project names them in `.github/security-review.json` (`copies`, read from the base branch) and

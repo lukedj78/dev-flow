@@ -97,6 +97,12 @@ class Propose(Case):
         self.assertEqual(plan.capacity({"sprints": [sprint("closed", 6), sprint("closed", 9), sprint("active", 1)]}, None), (8, ("history", 2)))
         self.assertEqual(plan.capacity({"sprints": [sprint("active", 5)]}, None), (5, ("current",)))
         self.assertEqual(plan.capacity({"sprints": []}, 20), (20, ("given",)))
+        ended = lambda done, closed, **more: {**sprint("closed", done), "end": "2026-01-14", "closed": closed, **more}  # noqa: E731
+        full, small = ended(40, "2026-01-14"), ended(10, "2026-01-02")
+        self.assertEqual(plan.capacity({"sprints": [full, small]}, None), (40, ("history", 1)))     # it ran out of work
+        self.assertEqual(plan.capacity({"sprints": [small]}, None), (10, ("history", 1)))           # nothing better to go by
+        self.assertEqual(plan.capacity({"sprints": [full, {**small, "done": 60}]}, None), (50, ("history", 2)))   # it can raise it
+        self.assertEqual(plan.capacity({"sprints": [full, {**small, "carried": 3}]}, None), (25, ("history", 2)))   # work was left: it was slow
         self.scrum()
         self.work(3, "estimate: 3")
         code, out = self.run_it("propose")

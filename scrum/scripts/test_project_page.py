@@ -14,6 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import issue_times as t  # noqa: E402
 import project_page as p  # noqa: E402
 import project_state as st  # noqa: E402
 import sprint_history as h  # noqa: E402
@@ -162,6 +163,68 @@ class History(unittest.TestCase):
         self.assertEqual([d["left"] for d in two["days"]], [5, 0, 0])
 
 
+class Times(unittest.TestCase):
+    NOW = at("2026-06-15T18:00:00")
+
+    def clock(self, *steps, now=NOW):
+        return t.clock([(at(f"2026-06-15T{when}:00"), what, put) for when, what, put in steps], now)
+
+    def test_the_wait_for_an_answer_is_not_work(self):
+        got = self.clock(("08:00", "status: in progress", True), ("08:30", "status: in review", True), ("08:30", "status: in progress", False),
+                         ("09:00", "needs decision", True), ("11:00", "needs decision", False), ("11:00", "blocked", True), ("12:00", "blocked", False),
+                         ("12:15", "status: in testing", True), ("12:15", "status: in review", False), ("17:00", t.CLOSED, True))
+        self.assertEqual((got["work"], got["answer"], got["blocked"]), (1.25, 2, 1))
+        self.assertEqual(got["end"], "2026-06-15T12:15:00+00:00")                        # the merge, not the close by the tester
+
+    def test_sent_back_it_goes_on(self):
+        got = self.clock(("08:00", "status: in progress", True), ("09:00", t.CLOSED, True), ("10:00", t.CLOSED, False), ("10:00", "status: in progress", False),
+                         ("12:00", "status: in progress", True), ("12:30", "status: in testing", True))
+        self.assertEqual((got["work"], got["end"][11:16]), (1.5, "12:30"))
+        self.assertEqual(self.clock(("17:00", "fix: in progress", True))["end"], None)
+
+    def test_a_start_written_late_is_no_time(self):
+        late = (("08:00", "status: in progress", True), ("08:01", "status: in review", True), ("10:00", t.CLOSED, True))
+        for steps in (late, late[1:], late[2:], ()):
+            self.assertIsNone(self.clock(*steps))
+
+    def item(self, start, end, points=3, state="done", sprint="S1", **more):
+        time = {"start": f"2026-06-15T{start}:00+00:00", "end": f"2026-06-15T{end}:00+00:00", "work": 1.0, "answer": 1.0, "blocked": 0.0}
+        return {"state": state, "bug": False, "sprint": sprint, "points": points, "step": "todo", "time": time, **more}
+
+    def test_the_forecast_has_the_pauses_the_sprint_had(self):
+        done = [self.item("08:00", "10:00"), self.item("12:00", "14:00"), self.item("18:00", "20:00")]      # 6 hours in 12
+        left = [{"points": 3, "step": "todo", "time": None}] * 4
+        got = t.forecast(done, ["S1"], left, self.NOW)
+        self.assertEqual((got["work"], got["answer"], got["hours"], got["ends"], got["measured"]), (4, 4, 16, "2026-06-16", 3))
+        self.assertEqual(t.forecast(done, ["S1"], [{**left[0], "step": "in_testing"}], self.NOW)["hours"], 0)
+        begun = {**left[0], "time": {"work": 0.5, "answer": 3, "blocked": 0}}
+        self.assertEqual(t.forecast(done, ["S1"], [begun], self.NOW)["hours"], 1)                           # half an hour of work left
+        self.assertIsNone(t.forecast(done[:2], ["S1"], left, self.NOW))
+        self.assertIsNone(t.forecast([*done[:2], {**done[2], "bug": True}], ["S1"], left, self.NOW))
+
+    def test_the_same_size_counts_when_there_are_three(self):
+        done = [self.item("08:00", "10:00", 2) for _ in range(3)] + [self.item("08:00", "10:00", 5)]
+        done[3]["time"]["work"] = 5.0
+        self.assertEqual([t.average(done, p)["work"] for p in (2, 5)], [1, 2])
+
+    def test_how_it_is_said(self):
+        self.assertEqual([t.lasts(h, "it") for h in (0, 0.4, 0.999, 3.34, 23.99, 24, 60)], ["0 min", "24 min", "1 h", "3 h 20 min", "24 h", "1 giorno", "2,5 giorni"])
+
+    def test_github_reads_it_from_the_labels(self):
+        g = GitHub()
+        g.issue(1, 3, 2, "closed", "completed")
+        g.into("2026-06-15T07:00:00", 1, "Sprint 2")
+        for when, kind, name in (("08:00:00", "labeled", "Status: in progress"), ("09:00:00", "labeled", "needs decision"), ("12:00:00", "closed", None)):
+            g.event(f"2026-06-15T{when}", 1, kind, **({"label": {"name": name}} if name else {}))
+        got = h.github(g, 2, at("2026-06-19T12:00:00"))["items"][0]["time"]
+        self.assertEqual((got["work"], got["answer"]), (1, 3))
+
+    def test_a_sprint_does_not_begin_before_it_exists(self):
+        g = GitHub()
+        g.milestones[1]["created_at"] = "2026-06-17T08:00:00Z"
+        self.assertEqual([s["start"] for s in h.github(g, 2, at("2026-06-19T12:00:00"))["sprints"]], ["2026-06-01", "2026-06-17"])
+
+
 MD = """# Plan
 ## Sprint 1 — One
 - P1: #2
@@ -259,7 +322,7 @@ class Page(unittest.TestCase):
         for hidden in ("Anyone reads", "#77", "issues/77", "the leak", "Strange address"):
             self.assertNotIn(hidden, page)
         self.assertRegex(page, r"<b>2</b>Waiting for you</h3>.*Filters<small>Waits for: which colour\?")
-        for shown in ("Pay by card", "A security problem", "#78", "Is 1.0.0 ready?", "next version", 'id="roadmap"'):
+        for shown in ("Real times", "Pay by card", "A security problem", "#78", "Is 1.0.0 ready?", "next version", 'id="roadmap"'):
             self.assertIn(shown, page)
 
     def test_both_languages_have_the_same_words(self):
@@ -313,6 +376,13 @@ class State(unittest.TestCase):
         self.assertEqual(say(5, sprints=[])["code"], "early")
         self.assertEqual(say(5, cal=[{"name": "S2", "end": None}])["code"], "no_plan")
         self.assertEqual(st.pace([], [], [], "points", date(2026, 6, 15))["code"], "empty")
+
+    def test_the_measured_times_win_over_the_sprints(self):
+        work, cal = [{"state": "open", "sprint": "S2", "points": 40}], [{"name": "S2", "end": "2026-06-28"}]
+        got = st.pace(work, cal, [], "points", date(2026, 6, 15), {"ends": "2026-06-16", "hours": 20})
+        self.assertEqual((got["code"], got["days"], got["expected"]), ("ahead", 12, "2026-06-16"))
+        quick = [{"state": "closed", "start": "2026-06-01", "end": "2026-06-14", "closed": "2026-06-02", "done": 20}]
+        self.assertEqual(st.pace(work, cal, quick, "points", date(2026, 6, 15))["expected"], "2026-06-19")   # two days for 20, not fourteen
 
     def test_versions_come_from_their_own_section(self):
         text = "- **9.9.9** — no\n## Versioni\n- **1.0.0** — comprare (Sprint 1, Sprint 2)\n- **1.1.0**\n## Sprint 1\n- **2.0.0** — no\n"

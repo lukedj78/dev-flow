@@ -33,7 +33,8 @@ one they do not want comes out of the milestone when they say so. The building h
    (a priority, a split, an old one to take out) is a line in the notes, each with your recommendation.
    A `null` title is by somebody outside the project: unattended, do not open that issue, name its number.
 2. `plan.py <root> propose` prints it: what the current sprint leaves open, the serious bugs outside the count, then the backlog by
-   priority with what each issue waits for in front, up to what the last three sprints finished on average. What stays out has its reason.
+   priority with what each issue waits for in front, up to what the last three sprints that had enough work finished on average. What stays out has its reason. With enough
+   measured issues it also says how long the work should take (`scrum-model.md` §Real times).
 3. **Read it as the user would.** Does it make one thing somebody can use? Is an issue left out only because it has no criteria or no estimate,
    when the PRD already has them? With the user there, write them and propose again. Unattended, a line in the notes.
 4. The goal: what a user gets from this sprint, in a few words, never a list. The notes, five lines at most: what is at high risk and why, what is

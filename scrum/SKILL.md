@@ -1,6 +1,6 @@
 ---
 name: scrum
-description: 'Run a dev-flow project with agile scrum on Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up 2-week sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target, triaged bugs placed in it, a review and a retrospective at its end. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "formato delle issue", "modello di issue", "setup scrum", "pianifica lo sprint", "report di velocity", "sposta le issue", "chiudi lo sprint", "revisione dello sprint", "retrospettiva", "chiudi il progetto", "adotta questo progetto", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync, Close. Not for: triaging a bug (`bug-triage`), writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill).'
+description: 'Run a dev-flow project with agile scrum on Linear, Jira or GitHub Issues: records the choice, creates or links the project, pushes `.workflow/tasks.md` into estimated, labelled, prioritised issues, sets up sprints (Linear cycles, Jira sprints, GitHub milestones), then keeps **the tracker as the source of truth** — new tasks up, status and velocity down, each sprint planned to the velocity target, triaged bugs placed in it, a review and a retrospective at its end. Triggers: "porta il progetto in Linear / Jira / GitHub", "crea le issue", "formato delle issue", "modello di issue", "setup scrum", "pianifica lo sprint", "report di velocity", "sposta le issue", "chiudi lo sprint", "revisione dello sprint", "retrospettiva", "chiudi il progetto", "adotta questo progetto", or dev-flow routing from `tasks_split`. Modes: Choose, Setup, Adopt, Sync, Close. Not for: triaging a bug (`bug-triage`), writing or estimating the tasks (prd-to-tasks), fixing the bug or building the app (the owning skill).'
 ---
 
 # scrum — agile scrum on Linear, Jira or GitHub
@@ -75,7 +75,7 @@ setting would change for other people too (a Linear team with more members).
    and their meaning are the same in every project; only the values of `epic:` and `area:` are the project's. Write both
    lists in `meta.json#scrum`, in English: `epic_labels` from the headings of `tasks.md`, `areas` from the pages of the
    PRD (about ten, each with a few words on what it holds). A project already set up without `areas` gets it now.
-4. Push `tasks.md` → issues, one per open task: estimate from the `Estimated:` hint (Fibonacci), priority from the
+4. Push `tasks.md` → issues, one per open task: estimate from the `Estimated:` hint (Fibonacci: difficulty, not hours), priority from the
    `Priority:` hint, area and risk from theirs (`scrum-model.md` §Risk), labels. GitHub: `scripts/github_sync.py <root> --repo O/N` (it migrates an older map first and
    names the tasks with no priority). Linear and Jira: the reference's tools, then `meta_tracker.py <meta>
    record-issues --mapping '{"<task_key>": "<KEY>"}'`. **Then pack the sprints** (`scrum-model.md`: by priority band
@@ -106,7 +106,7 @@ setting would change for other people too (a Linear team with more members).
 - **Tell the issues what changed in `tasks.md`**, before pushing new tasks: `scripts/changed.py <root> check`, then
   `apply` on GitHub. A comment always; the description only where the old words still stand; people's text never
   (`flow.md` §A requirement that changes).
-- **Close the sprint whose last day has passed**, and start the next (`flow.md` §A sprint). Its features done before that day: `check --apply` has begun the next one, or `planning.md` when none is planned.
+- **Close the sprint whose goal is reached**, or whose last day has passed, and start the next (`flow.md` §A sprint). With its features done `check --apply` has closed it and begun the next one; `planning.md` when none is planned.
 - **Review and retrospective of the sprint just closed**, last, once the next is planned (`references/sprint-end.md`): the user
   is shown what was done and says if it is right; the agents say what slowed them down and propose changes. No answer holds anything back.
 - **Push new tasks**: each `tasks.md` line whose `task_key` is not in `issue_map` (GitHub: `github_sync.py` does
@@ -121,7 +121,7 @@ setting would change for other people too (a Linear team with more members).
 - **Plan the sprint**, when none is planned: propose it and wait for the user's yes, or start it with their standing one (`references/planning.md`; a proposal may be there already, `proposals_waiting`), up to `scrum.velocity_target` (`scrum-model.md`), only with issues that have acceptance criteria,
   and write its test book from them (`qa-testing`, if installed). New work pushed into a running sprint extends the book.
 - **Say where the issues in review stand**: the ones in `status_to_write` (`flow.md` §Where it stands).
-- **Report to chat**: first what `needs_decision` names, then committed vs done, carry-over, blocked, planned work at high risk with its reason, open bugs by severity. Then make the project's page again
+- **Report to chat**: first what `needs_decision` names, then committed vs done, carry-over, the real times with **the wait for the user on its own** (`scrum-model.md` §Real times), blocked, planned work at high risk with its reason, open bugs by severity. Then make the project's page again
   (`scripts/project_page.py`, `references/project-page.md`): on time or late, roadmap, what is going on, bugs, burndown, velocity. Its link goes in the report.
   With git-flow, when the last issue planned for a version is done: `git-flow/references/release-readiness.md`.
 - An issue created mid-sprint that matches no PRD story is a **scope change**: it passes
