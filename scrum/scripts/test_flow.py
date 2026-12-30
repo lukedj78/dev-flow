@@ -63,6 +63,10 @@ class Hub:
         page = int(q.get("page", 1))
         if path == "":
             return {"default_branch": "develop"}
+        if path == "/releases/latest":
+            if not getattr(self, "release", None):
+                raise RuntimeError("HTTP 404")
+            return {"published_at": self.release}
         if path == "/pulls":
             return self.prs[(page - 1) * 100:page * 100]
         if m := re.fullmatch(r"/pulls/(\d+)", path):
@@ -228,6 +232,85 @@ class Flow(unittest.TestCase):
         self.assertIn("reopened", got["look_at"][0]["why"])
         self.assertEqual(self.hub.writes, [])
 
+    def merged(self, at="2026-12-28T10:00:00Z", **more):
+        self.hub.prs = [{**pr(10, "Closes #1", **more), "merged_at": at}]
+        (self.root / "docs/test-book").mkdir(parents=True, exist_ok=True)
+
+    def saw(self, kind, at, who="x"):
+        self.hub.comment(1, f'<!-- bug-triage {{"kind": "{kind}"}} -->\nseen')
+        self.hub.comments[1][-1].update(created_at=at, user={"login": who})
+
+    def test_with_a_tester_a_merge_leaves_the_issue_open_until_it_is_tried(self) -> None:
+        self.hub.issue(1, "status: in review", "fix: in progress", "area: catalog")
+        self.merged()
+        self.assertEqual([(m["from"], m["to"]) for m in self.check()["moves"]], [("in_review", "in_testing")])
+        self.assertEqual(self.hub.writes, [])
+        got = self.check("--apply")
+        self.assertEqual((got["to_test"], got["labels_off"]), (["#1"], []))
+        self.assertEqual((self.hub.names(1), self.hub.issues[1]["state"]), ({"status: in testing", "area: catalog"}, "open"))
+        self.assertIn("**Merged, in testing** · #10\n\n**Missing:** the tester's trial", self.hub.comments[1][0]["body"])
+        self.hub.writes.clear()
+        got = self.check("--apply")   # again: nothing moves
+        self.assertEqual((got["moves"], got["to_test"], self.hub.writes), ([], ["#1"], []))
+
+    def test_without_a_test_book_a_merge_is_done(self) -> None:
+        self.hub.issue(1, "status: in review")
+        self.merged()
+        (self.root / "docs/test-book").rmdir()
+        self.check("--apply")
+        self.assertEqual((self.hub.names(1), self.hub.issues[1]["state"]), (set(), "closed"))
+
+    def test_what_github_closed_with_the_merge_is_opened_again_and_nothing_else(self) -> None:
+        self.merged()
+        for left, closed, release, state in (("status: in review", "10:00:03", None, "open"), ("status: in testing", "10:00:03", None, "open"),
+                                             ("status: in testing", "18:00:00", None, "closed"),        # a person tried it
+                                             ("area: catalog", "10:00:03", None, "closed"),             # from before this rule
+                                             ("status: in review", "10:00:03", "2026-12-29", "closed")):   # it is out
+            with self.subTest(left=left, closed=closed, release=release):
+                self.hub.release = release
+                self.hub.issue(1, left, state="closed", reason="completed", closed_at=f"2026-12-28T{closed}Z")
+                self.check("--apply")
+                self.assertEqual(self.hub.issues[1]["state"], state)
+                self.assertEqual("status: in testing" in self.hub.names(1), state == "open")
+
+    def test_what_the_tester_said_counts_until_a_new_merge(self) -> None:
+        self.hub.issue(1)
+        self.merged()
+        self.saw("reopened", "2026-12-28T12:00:00Z")
+        self.assertEqual((self.check("--apply")["moves"], self.hub.writes), ([], []))   # it went back to work
+        self.saw("tried", "2026-12-28T13:00:00Z", who="reader")                       # not somebody who can write
+        self.assertEqual(self.check("--apply")["moves"], [])
+        self.merged(at="2026-12-28T15:00:00Z")
+        self.hub.issues[1]["state_reason"] = "reopened"
+        self.assertEqual([m["to"] for m in self.check("--apply")["moves"]], ["in_testing"])
+
+    def test_a_reopened_issue_nobody_tried_and_a_hotfix_are_not_put_in_testing(self) -> None:
+        self.hub.issue(1, reason="reopened")
+        self.merged()
+        self.assertIn("reopened", self.check("--apply")["look_at"][0]["why"])
+        self.hub.issue(1, "status: in review")
+        self.merged(base="main")
+        self.assertEqual([m["to"] for m in self.check("--apply")["moves"]], ["done"])
+
+    def test_the_sprint_waits_for_the_tester_and_asks_for_one(self) -> None:
+        self.merged()
+        self.hub.prs = []
+        self.hub.milestones = {n: {"number": n, "title": f"Sprint {n}", "state": "open", "due_on": f"2099-01-{n:02}T00:00:00Z", "open_issues": 1,
+                                   "closed_issues": int(n == 3)} for n in (3, 17)}
+        self.hub.issue(1, "status: in testing", milestone=3)
+        got = self.check("--apply")
+        self.assertEqual((got["next_sprint_begins"], got["to_test"], got["needs_an_agent"]), (None, ["#1"], True))
+        self.assertEqual(got["in_progress_without_a_pull_request"], [])
+        self.hub.issue(2, milestone=3)
+        got = self.check("--apply")
+        self.assertFalse(got["needs_an_agent"], got)
+
+    def test_what_waited_for_an_issue_in_testing_can_begin(self) -> None:
+        self.hub.issue(1, "status: in testing")
+        self.hub.issue(2, "blocked")
+        self.hub.blocked_by[2] = [1]
+        self.assertEqual([x["issue"] for x in self.check("--apply")["blocked"]["unblocked"]], ["#2"])
+
     def test_a_closed_pull_request_sends_the_issue_back(self) -> None:
         self.hub.issue(1, "status: in review")
         self.hub.prs = [pr(10, "Closes #1", merged=False)]
@@ -370,7 +453,8 @@ class Flow(unittest.TestCase):
 
     def test_a_quiet_board_needs_no_agent(self) -> None:
         self.hub.issue(1)
-        self.assertFalse(self.check("--apply")["needs_an_agent"])
+        got = self.check("--apply")
+        self.assertFalse(got["needs_an_agent"], got)
         self.hub.issue(2, reason="reopened")
         self.hub.prs = [pr(10, "Closes #2")]
         self.assertTrue(self.check("--apply")["needs_an_agent"])

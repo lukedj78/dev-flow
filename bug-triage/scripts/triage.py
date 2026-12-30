@@ -71,6 +71,8 @@ BUSY = "triage: in progress"  # somebody is examining it
 BUSY_FOR = timedelta(hours=2)  # with nothing new on the issue since: that run is dead
 DOING = "fix: in progress"  # bug-fix took it
 AGAIN = "fix: second try"
+TESTING = "status: in testing"  # its fix is merged, and the tester has not tried it yet: the board's label (scrum/scripts/flow.py)
+BOARD = ["status: in progress", "status: in review", TESTING]
 PAUSED = "fix: paused"  # with `in progress`: asked to make room; alone: waiting for a place, with its branch
 STEP_UP = 7  # days of waiting that move a bug one priority up in the lane
 ASIDE = "triage: set aside"  # its text gives orders, or asks for something done to data: a person's yes first (guard.py)
@@ -290,8 +292,12 @@ class Tracker:
         self.api("PATCH", f"repos/{self.repo}/issues/{n}", {"state": "open", "state_reason": "reopened"})
 
     def move(self, n: int, step: str) -> None:
-        """todo · in_progress · in_review · done. GitHub has no columns: the labels say it, and done is closed. A pull
-        request closes its issue by itself only on the default branch, so it is not left to that."""
+        """todo · in_progress · in_review · in_testing · done. GitHub has no columns: the labels say it, and done is closed. A pull
+        request closes its issue by itself only on the default branch, so it is not left to that. `in_testing` is GitHub's only."""
+        if step == "in_testing":
+            self.add(n, [self.ensure(TESTING, "5319e7")])   # the label first: closed with it on, it still waits for the tester
+            if self.any_issue(n)["state"] == "closed":
+                self.reopen(n)
         if step == "done" and self.any_issue(n)["state"] == "open":
             self.close(n, "completed")
 
@@ -582,7 +588,7 @@ def queue(t: Tracker) -> dict:
     out: dict = {"new": [], "answered": [], "confirmed": [], "question": []}
     for i in t.open_issues():
         have = names_of(i) - {BUSY, QUEUED}   # neither is a decision
-        if have & {CONFIRM, ASIDE, "duplicate"}:
+        if have & {CONFIRM, ASIDE, TESTING, "duplicate"}:
             continue
         if INFO in have:
             comments = t.comments(i["number"])
@@ -1037,7 +1043,7 @@ def blockers(t: Tracker) -> list:
             if state.get("fixed_in"):
                 continue   # the release carries the fix; the hotfix is for whoever cannot wait for it
             first = " — in production: hotfix and back-merge first" if state.get("where") == "production" else ""
-            out.append(f"{s} — {line}{first}" + (" — being fixed" if DOING in have else ""))
+            out.append(f"{s} — {line}{first}" + (" — merged, the tester has not tried it yet" if TESTING in have else " — being fixed" if DOING in have else ""))
     q = queue(t)
     return out + [f"not triaged — {name_of(t, i)}" for k in ("new", "answered") for i in q[k]]
 
@@ -1159,9 +1165,12 @@ def reopen(t: Tracker, n, text: str, now: datetime | None = None, **trace) -> st
     had. The second time to the triage: two fixes that did not work mean that nobody has understood it. `trace` is
     what the tester measured (qa-testing/scripts/rounds.py)."""
     i = t.any_issue(n)
-    if i["state"] == "open":
+    testing = i["state"] == "open" and TESTING in names_of(i)   # merged, and never closed
+    if i["state"] == "open" and not testing:
         raise Refused(f"{ref(n)} is open already")
-    if why := came_back(t, i, now):
+    if testing and not t.own_comment(n, kind="severity"):
+        raise Refused(f"{ref(n)} was never triaged")
+    if why := None if testing else came_back(t, i, now):
         raise Refused(f"{ref(n)} stays closed: {why}. `file` a new issue that cites it")
     c, state = t.own_comment(n, kind="severity")
     again = any(s.get("kind") == "reopened" for _, s in t.own_comments(n))
@@ -1170,8 +1179,9 @@ def reopen(t: Tracker, n, text: str, now: datetime | None = None, **trace) -> st
     t.say(n, kept, c["body"].split("\n", 1)[1])
     t.say(n, {**trace, "kind": "reopened"}, text)
     judged = [t.severity_label(s) for s in PRIORITY] + [t.priority_label(p) for p in PRIORITY.values()]
-    t.drop(n, i, [DOING, PAUSED, PUBLISH, CONFIRM] + (judged if again else []))
-    t.reopen(n)
+    t.drop(n, i, [DOING, PAUSED, PUBLISH, CONFIRM, *BOARD] + (judged if again else []))
+    if not testing:
+        t.reopen(n)
     return f"{ref(n)} reopened, " + ("the second fix that does not work: back to the triage" if again else
                                      "back to the agents that fix")
 
@@ -1222,6 +1232,8 @@ def file(t: Tracker, title: str, body: str, key: str, security: bool = False, pu
         if not live and not came_back(t, i):
             return reopen(t, i["number"], body)
         body, i = f"{body}\n\n{ref(i['number'])}", None
+    if i and TESTING in names_of(i) and not live and t.own_comment(i["number"], kind="severity"):
+        return reopen(t, i["number"], body)   # merged, and seen again
     if i:
         if INFO in names_of(i):  # nobody else answers for a test agent: seeing it again is the answer
             t.comment(i["number"], body)
@@ -1258,7 +1270,7 @@ def ready(t: Tracker) -> list:
     for i in t.open_issues():
         s = t.severity_of(i)
         have = names_of(i)
-        if not s or have & {CONFIRM, INFO, DOING, ASIDE, "duplicate"}:
+        if not s or have & {CONFIRM, INFO, DOING, ASIDE, TESTING, "duplicate"}:
             continue
         ours = t.own_comments(i["number"])
         last = {state.get("kind"): (c, state) for c, state in ours}
@@ -1297,7 +1309,7 @@ def doing(t: Tracker) -> list:
 
 def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
-    rows: dict = {k: [] for k in ("confirm", "doing", "decided", "idle", "paused", "release", "duplicate", "closed", "waiting", "left")}
+    rows: dict = {k: [] for k in ("confirm", "doing", "testing", "decided", "idle", "paused", "release", "duplicate", "closed", "waiting", "left")}
     ago = lambda stamp: lasted(now - when(stamp))  # noqa: E731
     for i in t.open_issues():
         have, line = names_of(i), name_of(t, i)
@@ -1326,6 +1338,8 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
                 rows["confirm"].append(("S8", f"a question to carry to who reported it, who does not read this page — {line}{since}"))
             else:
                 rows["waiting"].append(("", line + since))
+        elif TESTING in have:
+            rows["testing"].append((s or "", f"{s + ' — ' if s else ''}{line} ({ago(i['updated_at'])})"))
         elif DOING in have:
             quiet = now - when(i["updated_at"]) > timedelta(days=1)
             line += " — asked to pause for a more urgent one" if PAUSED in have else ""
@@ -1370,7 +1384,7 @@ def report(t: Tracker, hours: int = 24, now: datetime | None = None) -> str:
                                  + f" ({ago(i['created_at'] if i in q['new'] else i['updated_at'])})"))
     rows["map"] = [] if isinstance(t, Vault) else clusters([i for i in t.open_issues() + closed if t.severity_of(i) or tag_of(i, "kind")])   # planned work has an area too
     # every issue that waits, for whom, and for how long: what nobody moves has to be seen
-    heads = [("confirm", "To confirm: waits for you"), ("busy", "Being examined"), ("doing", "Being fixed"),
+    heads = [("confirm", "To confirm: waits for you"), ("busy", "Being examined"), ("doing", "Being fixed"), ("testing", "Merged: waits for the tester"),
              ("paused", "Paused: goes on when a fix ends"), ("decided", f"Decided in the last {hours} hours"),
              ("idle", "Decided earlier: waits for an agent to fix it"), ("release", "Fixed already: waits for the release"),
              ("duplicate", "Possible duplicates: wait for a second agent"), ("closed", f"Closed in the last {hours} hours"),
@@ -1517,6 +1531,11 @@ def review_lines(t: Tracker, root: Path, hours: int = 24, now: datetime | None =
 def unsigned(a: argparse.Namespace) -> str:
     """The work is done and stays; the note is for the next one."""
     return "" if a.by else f"\nnot recorded who did it: next time --by {BY_FORM}"
+
+
+def has_tester(root: Path) -> bool:
+    """`qa-testing` installed next to this skill, and a test book in the project: then what is merged waits for its trial (scrum/scripts/flow.py)."""
+    return (Path(__file__).resolve().parents[2] / "qa-testing" / "SKILL.md").is_file() and (root / "docs" / "test-book").is_dir()
 
 
 def meta_of(root: Path) -> dict:

@@ -10,7 +10,7 @@
 
 `check` works for every tracker, because the work is always on GitHub. A pull request names its issue with
 `Closes #12` (GitHub), or with the key in the branch, the title or after a closing word (`LUC-12`, `SHOP-12`).
-Open means in review, draft in progress, merged done, closed unmerged back to todo. `Refs` / `Part of` marks a part:
+Open means in review, draft in progress, merged done (in testing first, where the project has a tester), closed unmerged back to todo. `Refs` / `Part of` marks a part:
 its merge does not finish the issue; from a `docs/` branch it says nothing of the state, as the requirements come before the work. On GitHub `--apply` makes the moves; on Linear and Jira the list is printed and
 the agent makes them with the tracker's tools (references/flow.md). An issue somebody reopened is reported, never
 closed again. On GitHub `check` also takes the label off a blocked issue once everything it waits for is closed as
@@ -33,12 +33,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import meta_io  # noqa: E402
 import tasks_file  # noqa: E402
 
-LABELS = {"in_progress": ("status: in progress", "fbca04"), "in_review": ("status: in review", "1d76db")}
+LABELS = {"in_progress": ("status: in progress", "fbca04"), "in_review": ("status: in review", "1d76db"),
+          "in_testing": ("status: in testing", "5319e7")}   # merged, and the tester has not tried it yet: triage.py knows the name too
 DECIDE = ("needs decision", "d93f0b")   # next to the state, like `blocked`: a person has to choose, whoever that is
 STATUS = re.compile(r"\A<!-- dev-flow:status (\{.*?\}) -->")   # triage.py knows it too, so that nobody takes it for an answer
-WORDS = {"en": {"todo": "To do", "in_progress": "In progress", "in_review": "In review", "done": "Done",
+WORDS = {"en": {"todo": "To do", "in_progress": "In progress", "in_review": "In review", "in_testing": "Merged, in testing", "done": "Done", "tester": "the tester's trial on the running app",
                 "missing": "Missing", "decide": "To decide", "nothing": "No decision is needed."},
-         "it": {"todo": "Da fare", "in_progress": "In corso", "in_review": "In revisione", "done": "Chiusa",
+         "it": {"todo": "Da fare", "in_progress": "In corso", "in_review": "In revisione", "in_testing": "Unita, in prova", "done": "Chiusa", "tester": "la prova del tester sull'app",
                 "missing": "Manca", "decide": "Da decidere", "nothing": "Non serve nessuna decisione."}}
 BUG_LOCK = "fix: in progress"   # bug-fix's own claim: it already says in progress
 CLOSING = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
@@ -50,6 +51,8 @@ DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 PLAN_LABEL, PLAN_AHEAD = "sprint plan", 2   # the proposal is written two days before the last one
 PLAN_RULE = ".github/next-sprint.json"
 PLAN_MARK = re.compile(r"\A<!-- sprint-plan (\{.*?\}) -->")
+TRIED = re.compile(r"\A<!-- bug-triage (\{.*?\}) -->")   # what the tester saw: qa-testing/scripts/rounds.py
+BY_ITSELF = timedelta(minutes=5)   # an issue closed this soon after the merge was closed by GitHub, not by a person
 PR_PAGES = 3   # the 300 pull requests updated last
 BLOCK = re.compile(r"<!-- BEGIN:scrum-flow -->.*?<!-- END:scrum-flow -->\n?", re.S)
 
@@ -116,13 +119,14 @@ def expected(prs: list[dict], provider: str, prefixes: set[str], bases: set[str]
             else:
                 state = "in_progress"   # merged into another piece of work, not yet where the work goes
             if key not in out or rank[state] > rank[out[key]["state"]]:
-                out[key] = {"state": state, "pr": pr["number"]}
+                out[key] = {"state": state, "pr": pr["number"], "base": pr["base"]["ref"], "merged_at": pr.get("merged_at")}
     for e in out.values():
         e["state"] = "in_progress" if e["state"] == "draft" else e["state"]
     return out
 
 
 class Board:
+    tester = False   # does an independent tester try what is merged? `has_tester`
     bug_label, weeks = "bug", 2   # the project's own, from meta.json: `of_project`
 
     def __init__(self, repo: str, api=gh_api) -> None:
@@ -149,6 +153,8 @@ class Board:
         if issue["state"] == "closed":
             return "done"
         names = {x["name"].lower() for x in issue["labels"]}
+        if LABELS["in_testing"][0] in names:
+            return "in_testing"
         if LABELS["in_review"][0] in names:
             return "in_review"
         return "in_progress" if names & {LABELS["in_progress"][0], BUG_LOCK} else "todo"
@@ -161,10 +167,68 @@ class Board:
                 self.call("POST", "/labels", {"name": want, "color": LABELS[state][1]})
             self.call("POST", f"/issues/{n}/labels", {"labels": [want]})
         for x in issue["labels"]:
-            if x["name"].lower() in {l for l, _ in LABELS.values()} - {want}:
+            if x["name"].lower() in {l for l, _ in LABELS.values()} - {want} | ({BUG_LOCK} if state == "in_testing" else set()):
                 self.call("DELETE", f"/issues/{n}/labels/{x['name'].replace(' ', '%20')}")
         if state == "done" and issue["state"] == "open":
             self.call("PATCH", f"/issues/{n}", {"state": "closed", "state_reason": "completed"})
+        elif state == "in_testing" and issue["state"] == "closed":
+            self.call("PATCH", f"/issues/{n}", {"state": "open", "state_reason": "reopened"})
+
+
+def has_tester(root: Path) -> bool:
+    """`qa-testing` installed next to this skill, and a test book in the project. Without both nobody would ever close what waits for a trial."""
+    return (Path(__file__).resolve().parents[2] / "qa-testing" / "SKILL.md").is_file() and (root / "docs" / "test-book").is_dir()
+
+
+def in_testing(issue: dict) -> bool:
+    """Merged, so what comes after it can begin."""
+    return issue["state"] == "open" and LABELS["in_testing"][0] in {x["name"].lower() for x in issue.get("labels") or []}
+
+
+def moment(stamp: str) -> datetime:
+    at = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
+def last_try(board: Board, number: int) -> tuple[datetime, bool] | None:
+    """(when, did it work) of the tester's last trial."""
+    for c in reversed(board.pages(f"/issues/{number}/comments")):
+        m = TRIED.match(c.get("body") or "")
+        if m and can_write(board, c):
+            try:
+                kind = json.loads(m.group(1)).get("kind")
+            except ValueError:
+                continue
+            if kind in ("tried", "reopened"):
+                return moment(c["created_at"]), kind == "tried"
+    return None
+
+
+def after_merge(board: Board, issue: dict, e: dict, default: str) -> str:
+    """Where merged work goes: `in_testing`, `done`, `back` (the tester sent it back after this merge), or `look`."""
+    if not board.tester or e["base"] in ("main", "master") and default == "develop":   # a hotfix was tried before it went out
+        return "look" if issue["state"] == "open" and issue.get("state_reason") == "reopened" else "done"
+    merged = moment(e["merged_at"])
+    if issue["state"] == "closed":
+        # GitHub closes it with the merge and leaves the label. Closed later, or with no label, somebody was done with it
+        left = {x["name"].lower() for x in issue["labels"]} & {BUG_LOCK, *(l for l, _ in LABELS.values())}
+        if not left or issue.get("state_reason") in ("not_planned", "duplicate") or not issue.get("closed_at") \
+                or moment(issue["closed_at"]) - merged > BY_ITSELF:
+            return "done"
+        try:
+            if moment(board.call("GET", "/releases/latest")["published_at"]) > merged:
+                return "done"   # it is out: it was tried with its release
+        except RuntimeError as err:
+            if "404" not in str(err):
+                raise
+    elif in_testing(issue):
+        return "in_testing"
+    tried = last_try(board, issue["number"])
+    if tried and tried[0] > merged:
+        return "done" if tried[1] else "back"
+    if not tried and issue["state"] == "open" and issue.get("state_reason") == "reopened":
+        return "look"
+    return "in_testing"
 
 
 def start(board: Board, number: int) -> str:
@@ -323,6 +387,16 @@ def ending(board: Board, sprint: dict, today: str) -> bool:
     return finished(board, sprint) or (date.fromisoformat(sprint["due_on"][:10]) - date.fromisoformat(today)).days <= PLAN_AHEAD
 
 
+def only_testing_left(board: Board) -> bool:
+    """The running sprint has nothing left but what the tester has to try: until then the next one does not begin."""
+    dated = [m for m in board.pages("/milestones?state=open") if m.get("due_on")]
+    if not dated:
+        return False
+    sprint = min(dated, key=lambda m: (m["due_on"], m["number"]))["number"]
+    left = [i for i in board.pages(f"/issues?milestone={sprint}&state=open") if not i.get("pull_request") and not is_bug(i, board.bug_label)]
+    return bool(left) and all(map(in_testing, left))
+
+
 def advance(board: Board, apply: bool, today: str, top_up=None) -> dict | None:
     """Every issue of the running sprint is closed and the next is planned already: it begins now, whatever the dates. The user approved it
     with the plan, so nobody is asked. Early, this sprint and the ones after it move forward by the same days. `top_up` fills its free room with the work decided since."""
@@ -379,7 +453,7 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
     if provider != "github":
         return {"apply_with_the_tracker_tools": True, "needs_an_agent": True,
                 "expected": [{"issue": k, **v} for k, v in sorted(want.items())]}
-    moves, look, tidied = [], [], []
+    moves, look, tidied, testing = [], [], [], []
     for key, e in sorted(want.items(), key=lambda kv: int(kv[0])):
         try:
             issue = board.call("GET", f"/issues/{key}")
@@ -387,8 +461,19 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
             if "404" in str(err) or "410" in str(err):
                 continue   # a number typed wrong, or a deleted issue
             raise
-        now = board.state(issue)
         if issue.get("pull_request"):
+            continue
+        now, goal = board.state(issue), after_merge(board, issue, e, default) if e["state"] == "done" else e["state"]
+        if goal == "back":
+            continue   # it is work again, whatever the old pull request says
+        if goal == "in_testing":
+            if apply:
+                if now != goal:
+                    board.move(issue, goal)
+                write_status(board, issue, goal, words, WORDS[words]["tester"], pr=e["pr"])
+            if now != goal:
+                moves.append({"issue": f"#{key}", "from": now, "to": goal, "pr": e["pr"]})
+            testing.append(f"#{key}")
             continue
         if now == e["state"]:
             # GitHub closes the issue with the merge and leaves the label: reopened one day, it would look under way
@@ -402,7 +487,7 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
         if now == "done":
             if e["state"] == "in_review":
                 look.append({**row, "why": "closed, but a pull request for it is still open"})
-        elif e["state"] == "done" and issue.get("state_reason") == "reopened":
+        elif goal == "look":
             look.append({**row, "why": "somebody reopened it after a merge"})
         elif e["state"] in ("todo", "in_progress") and now in ("in_progress", "in_review") \
                 and BUG_LOCK in {x["name"].lower() for x in issue["labels"]}:
@@ -415,7 +500,7 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
                 if e["state"] in ("done", "todo"):   # what it said was about work that is over
                     write_status(board, issue, e["state"], words, pr=e["pr"], only_if_there=True)
             moves.append(row)
-    held = {i["number"]: i for l, _ in LABELS.values()
+    held = {i["number"]: i for l in (LABELS["in_progress"][0], LABELS["in_review"][0])
             for i in board.pages(f"/issues?state=open&labels={l.replace(' ', '%20')}")}
     stalled = [{"issue": f"#{n}", "since": i["updated_at"][:10]} for n, i in sorted(held.items())
                if str(n) not in want and not i.get("pull_request")]
@@ -427,15 +512,17 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
             told = status_of(board, n)
             if not told or (told[1].get("pr"), told[1].get("sha")) != (p, heads[p]):
                 old.append({"issue": f"#{n}", "pr": p})
+    testing += [f"#{i['number']}" for i in board.pages(f"/issues?state=open&labels={quote(LABELS['in_testing'][0])}")
+                if not i.get("pull_request") and f"#{i['number']}" not in testing]
     began, back = advance(board, apply, today, top_up), come_back(board, apply)
-    out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "back_in_the_sprint": back, "labels_off": tidied, "look_at": look, "in_progress_without_a_pull_request": stalled,
+    out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "back_in_the_sprint": back, "labels_off": tidied, "to_test": testing, "look_at": look, "in_progress_without_a_pull_request": stalled,
            "status_to_write": old,
            "needs_decision": [f"#{i['number']}" for i in board.pages(f"/issues?state=open&labels={quote(DECIDE[0])}") if not i.get("pull_request")],
            "blocked": recheck(board, label, apply, today),
            "requirements_to_tell": untold(board, found) if found else [],
            "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today, work),
            "proposals_waiting": [f"#{p['number']}" for p in plans(board) if p["state"] == "open"]}
-    out["needs_an_agent"] = bool(look or began or out["blocked"]["to_judge"] or out["requirements_to_tell"]
+    out["needs_an_agent"] = bool(look or began or testing and only_testing_left(board) or out["blocked"]["to_judge"] or out["requirements_to_tell"]
                                  or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or tidied or back or out["blocked"]["unblocked"]))
     return out
 
@@ -486,7 +573,7 @@ def recheck(board: Board, label: str, apply: bool, today: str) -> dict:
         if lost or dropped:
             gone = ", ".join(f"#{k}" for k in lost + dropped)
             out["to_judge"].append({**row, "why": f"{gone} was dropped or is not there: is it still blocked?"})
-        elif any(x["state"] == "open" for x in on.values()):
+        elif any(x["state"] == "open" and not in_testing(x) for x in on.values()):
             out["waiting"].append(row)
         elif late:
             out["to_judge"].append({**row, "why": f"{late[-1]} has passed: did it arrive?"})
@@ -533,10 +620,15 @@ def close_sprint(board: Board, number: int, to: int | None) -> str:
 def rules(provider: str) -> str:
     name = {"github": "GitHub", "linear": "Linear", "jira": "Jira"}[provider]
     ref = "`Closes #<n>` in the description" if provider == "github" else "the issue's key in the branch name and in the title"
-    shown = {"in_progress": "", "in_review": ""}
+    shown = {"in_progress": "", "in_review": "", "in_testing": ""}
     how = "" if provider != "github" else " (`flow.py say`)"
     if provider == "github":
         shown = {k: f" (the label `{label}`)" for k, (label, _) in LABELS.items()}
+    merged = "- **Merged** into the branch the work goes to: Done. Closing words alone do not always do it: check."
+    if provider == "github":
+        merged += f"""
+  With a test book (`docs/test-book/`) it is not Done yet: it stays open{shown["in_testing"]} until another agent has tried it on the
+  running app. It works: the tester says what it tried and closes it. It does not: back to Todo with the reason. Nobody else closes it."""
     return f"""<!-- BEGIN:scrum-flow -->
 ## Issues on {name}: whoever does the work moves them
 
@@ -547,7 +639,7 @@ The board says what is happening now. Move the issue in the same step as the wor
 - **Pull request opened**: In Review{shown["in_review"]}, with {ref}. A part of the work: `Refs` instead.
 - **Then say where it stands**, in one comment on the issue that is rewritten at each step, never a new one{how}: the pull request, what
   is missing, what has to be decided. When a person has to choose, the merge included, also the label `needs decision`; off with the answer.
-- **Merged** into the branch the work goes to: Done. Closing words alone do not always do it: check.
+{merged}
 - **Stopped or dropped**: back to Todo, with a comment that says what is left.
 - **Blocked**: the `blocked` label and a comment, `Waits for: <the issue, or the thing and by when>`.
 
@@ -622,6 +714,7 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
     if project.get("project_key"):
         prefixes.add(str(project["project_key"]).upper())
     board = Board(repo, api).of_project(meta)
+    board.tester = has_tester(a.root)
     try:
         if a.op == "start":
             print(start(board, a.number))

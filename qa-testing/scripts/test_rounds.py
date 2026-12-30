@@ -81,6 +81,34 @@ class Finished(unittest.TestCase):
         self.assertNotIn("ignore", out.getvalue())
         self.assertIn("written by others: #2", out.getvalue())
 
+    def test_a_merged_task_in_testing_is_closed_by_the_tester(self):
+        n = self.hub.add(labels=[tr.TESTING, "area: cart"])
+        self.hub.released = at(NOW + timedelta(days=1))   # a release does not hide it
+        self.hub.comment(n, '<!-- dev-flow:status {"pr": 40} -->\n**Merged, in testing** · #40\n\n**Missing:** the trial\n\nNo decision is needed.')
+        self.assertEqual(self.waiting(), [n])
+        self.assertEqual(self.tried(n, text="Added two, the total was right"), f"#{n}: works, closed, 4 min")
+        self.assertEqual((self.hub.issues[n]["state"], self.hub.issues[n]["state_reason"], self.hub.names(n)), ("closed", "completed", {"area: cart"}))
+        self.assertIn("Added two", self.hub.comments[n][-1]["body"])
+        self.assertEqual(self.hub.comments[n][0]["body"], '<!-- dev-flow:status {"pr": 40} -->\n**Done** · #40')
+        self.assertEqual(self.waiting(), [])
+
+    def test_a_merged_task_in_testing_that_fails_goes_back_to_work(self):
+        n = self.hub.add(labels=[tr.TESTING])
+        self.assertIn("back to work", self.tried(n, "fails", text="The total stays 0"))
+        self.assertEqual((self.hub.issues[n]["state"], self.hub.names(n), self.waiting()), ("open", set(), []))
+
+    def test_a_merged_bug_in_testing(self):
+        n = self.hub.add(labels=["bug"], body="<!-- bug-report test-book/a -->\nx")
+        tr.apply(self.t, n, "S2", "reproduced", "unreleased", "why", second="S2")
+        self.t.add(n, [tr.TESTING])
+        self.assertEqual((tr.ready(self.t), sum(map(len, tr.queue(self.t).values()))), ([], 0))
+        self.assertIn("the tester has not tried it", tr.blockers(self.t)[0])
+        self.assertIn("Merged: waits for the tester (1)", tr.report(self.t))
+        self.assertIn("back to the agents that fix", tr.file(self.t, "again", "seen again", "test-book/a"))
+        self.assertEqual([x["number"] for x in tr.ready(self.t)], [n])
+        self.t.add(n, [tr.TESTING])
+        self.assertIn("second fix that does not work", self.tried(n, "fails"))
+
     def test_a_task_that_fails_is_reopened_and_no_bug_is_opened(self):
         n = self.closed(labels=["type: frontend"])
         self.assertIn("reopened, back to work, 4 min", self.tried(n, "fails", text="Criterion 2: the total stays 0"))

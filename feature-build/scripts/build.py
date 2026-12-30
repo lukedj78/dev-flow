@@ -179,6 +179,8 @@ def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict) -> str 
         return f"too big ({points} points): split it first (scrum/references/backlog.md)"
     if not has_criteria((issue.get("body") or "").replace("\r\n", "\n")):
         return "no acceptance criteria: nobody could say when it is done"
+    if flow.in_testing(issue):
+        return "merged: the tester has it"
     if board.state(issue) != "todo":
         said = records(board, issue["number"])
         if held(board, issue, said) or not said:

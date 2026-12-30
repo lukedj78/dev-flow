@@ -150,7 +150,7 @@ def github(board, weeks: int, now: datetime) -> dict:
         low = {x.lower() for x in names}
         items.append({"key": f"#{i['number']}", "title": i.get("title", ""), "url": i.get("html_url", ""), "labels": names,
                       "state": issues[i["number"]]["state"], "sprint": (i.get("milestone") or {}).get("title"),
-                      "points": issues[i["number"]]["points"], "step": "in_review" if "status: in review" in low else
+                      "points": issues[i["number"]]["points"], "step": "in_testing" if "status: in testing" in low else "in_review" if "status: in review" in low else
                       "in_progress" if low & {"status: in progress", "fix: in progress"} else "todo"})
     if not started:
         return {"unit": unit_of(items), "sprints": [], "notes": notes, "items": items, "calendar": calendar}

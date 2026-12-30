@@ -36,14 +36,15 @@ rounds.py tried 31 --repo O/N --works --commit 1a2b3c4 --started 1767000000 --te
 
 | | |
 |---|---|
-| `--works` | every criterion holds. The issue stays closed |
-| `--fails` | one does not. Do it once more for exact steps, and say which one, what you expected, what happened, device and language. **The script reopens that same issue: open no other** |
-| `--nothing-to-see` | no criterion can be tried from the app. Say why. Some can: try those, and name the rest in the text |
+| `--works` | every criterion holds. **The script writes your text on the issue and closes it**: never close one by hand |
+| `--fails` | one does not. Do it once more for exact steps, and say which one, what you expected, what happened, device and language. **The script puts that same issue back to work: open no other** |
+| `--nothing-to-see` | no criterion can be tried from the app. Say why, and it is closed too. Some can: try those, and name the rest in the text |
 
-**A criterion with two readings** is not a fail and not a pass: record nothing, and put the question to whoever started you.
+**The user reads this text on GitHub**: the project's language, words for a person who does not read code.
+**A criterion with two readings** is not a fail and not a pass: record nothing, the issue stays in testing, and put the question to whoever started you.
 Broken but in no criterion: a report of its own, below. A security hole: never on the issue, below too.
 **A security issue that holds**: `--works`, with the outcome and nothing that helps an attack. **It does not hold**: no script and
-nothing on the tracker, tell only whoever started you, with the exact steps.
+nothing on the tracker, so it stays in testing: tell only whoever started you, with the exact steps.
 
 ## Each case
 

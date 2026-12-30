@@ -157,7 +157,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 207,
+      "skill_md_lines": 208,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -464,7 +464,7 @@
       "name": "qa-testing",
       "family": "core",
       "role": "operative",
-      "description": "Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails is reopened), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It fol...",
+      "description": "Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails goes back), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It follo...",
       "skill_file": "qa-testing/SKILL.md",
       "references": [
         "agent-bridge.md",
@@ -478,7 +478,7 @@
         "test_book.py",
         "test_rounds.py"
       ],
-      "skill_md_lines": 200,
+      "skill_md_lines": 201,
       "bundle": "dist/qa-testing.skill"
     },
     {

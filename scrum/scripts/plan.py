@@ -124,7 +124,7 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
         parts = (i.get("sub_issues_summary") or {}).get("total")
         if (i.get("milestone") or {}).get("number") == current and current is not None:
             if not parts:
-                take(i, ("carried",))
+                take(i, ("carried",), counts=not flow.in_testing(i))   # merged: only the trial is left
         elif not i.get("milestone") and not parts and board.state(i) == "todo":
             waiting.append(i)
     rank = lambda i: (tag(i, "priority") or "P9", order.get(i["number"], 10**6), i["number"])  # noqa: E731

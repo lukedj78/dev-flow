@@ -72,7 +72,7 @@ Without `items` it has the sprints alone.
 ```
 
 `calendar` holds every sprint, the running and the closed ones too; `state` is open, done or dropped; `step` is todo,
-in_progress or in_review.
+in_progress, in_review or in_testing.
 
 - **Planned** is what the sprint held at the end of its first day. What came in later is marked on the line.
 - **Points**, when at least half of the sprints' issues have an estimate; else it counts issues. Issues with no estimate are named.

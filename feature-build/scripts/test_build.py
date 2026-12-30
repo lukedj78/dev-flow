@@ -183,6 +183,13 @@ class Next(Case):
         self.assertEqual([x["issue"] for x in got["take"]], [2])
         self.assertEqual({x["why"] for x in got["skipped"]}, {"comes after #2"})
 
+    def test_an_issue_in_testing_is_not_built_again_and_what_comes_after_it_can_begin(self):
+        self.hub.issue(2, labels=("status: in testing",))
+        self.hub.say(2, '<!-- feature-build {"kind": "claim", "token": "t"} -->')
+        self.hub.issue(3, body=BODY % "#2")
+        got = self.next()
+        self.assertEqual(([x["issue"] for x in got["take"]], got["skipped"][0]["why"], got["being_built"]), ([3], "merged: the tester has it", []))
+
     def test_a_stranger_cannot_hold_an_issue_with_a_title(self):
         self.hub.issue(2, body=BODY % "the login page")
         self.hub.issue(7, title="The login page", sprint=None, who="NONE")
