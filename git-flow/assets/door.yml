@@ -45,7 +45,8 @@ jobs:
           path: ${{ runner.temp }}/out/
           if-no-files-found: ignore
           retention-days: 1
-  # a fresh session for each reading: no token, no code of the project, no tools, only the packet on its standard input
+  # a fresh session for each reading: no token, no code of the project, no tools, only the packet on its standard input.
+  # A "no" goes to a second one, that looks whether it is so
   read:
     needs: [prepare]
     if: needs.prepare.outputs.reads != '[]'
@@ -61,6 +62,7 @@ jobs:
       ROLE: ${{ matrix.row.role }}
       LEVEL: ${{ matrix.row.level }}
     steps:
+      - *flow
       - uses: actions/download-artifact@v4
         with:
           name: packets
@@ -74,10 +76,13 @@ jobs:
           if [ -z "$@SECRET@" ]; then echo "::error::the secret @SECRET@ is empty or missing"; exit 1; fi
           echo "::add-mask::$@SECRET@"
           mkdir -p "$RUNNER_TEMP/empty" "$RUNNER_TEMP/answer" && cd "$RUNNER_TEMP/empty"
-          in="$RUNNER_TEMP/out/$PR.$ROLE.md"; to="$RUNNER_TEMP/answer/$PR.$ROLE.answer"
-          read_it() { if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to"; else @QUICK@ < "$in" > "$to"; fi; }
+          out="$RUNNER_TEMP/out"
+          read_it() { in="$out/$PR.$1.md"; to="$out/$PR.$1.answer"; if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to"; else @QUICK@ < "$in" > "$to"; fi; }
           # the agent writes why it stopped where its answer goes: without this the log says only "exit code 1"
-          read_it || { why="$(jq -r '.result // empty' "$to" 2>/dev/null || head -c 300 "$to")"; echo "::error::the reader stopped: $(printf %s "$why" | tr '\n' ' ' | head -c 300)"; exit 1; }
+          read_or_say() { read_it "$1" && cp "$to" "$RUNNER_TEMP/answer/" || { why="$(jq -r '.result // empty' "$to" 2>/dev/null || head -c 300 "$to")"; echo "::error::the reader stopped: $(printf %s "$why" | tr '\n' ' ' | head -c 300)"; return 1; }; }
+          read_or_say "$ROLE"
+          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" doubt --out "$out" --pr "$PR" --role "$ROLE"
+          if [ -f "$out/$PR.$ROLE.second.md" ]; then read_or_say "$ROLE.second" || true; fi   # with no second answer the refusal stands
       - uses: actions/upload-artifact@v4
         with:
           name: answer-${{ matrix.row.pr }}-${{ matrix.row.role }}

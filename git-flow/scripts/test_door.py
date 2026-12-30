@@ -340,13 +340,65 @@ class Decide(Door):
         self.assertEqual(self.decide(hub, {"harm": OK}), "wait")
         self.assertEqual(hub.sent, [])
 
-    def test_two_refusals_and_it_stops(self):
+    def told(self, **state) -> Hub:
         hub = Hub()
-        hub.comments = [{"id": 1, "user": {"login": "github-actions[bot]"}, "body": f'<!-- door {json.dumps({"back": [NEW]})} -->'}]
-        self.assertEqual(self.decide(hub, {"harm": NO}), "stop")
-        hub.comments[0]["body"] = f'<!-- door {json.dumps({"back": [NEW, "c" * 40]})} -->'
-        self.assertEqual(self.decide(hub, {"harm": OK}), "stop")
-        self.assertEqual(hub.merged(), [])
+        hub.comments = [{"id": 1, "user": {"login": "github-actions[bot]"}, "body": f"<!-- door {json.dumps(state)} -->"}]
+        return hub
+
+    def test_two_refusals_and_it_is_read_once_a_day(self):
+        self.assertEqual(self.decide(self.told(back=[NEW]), {"harm": NO}), "stop")
+        hub = self.told(back=[NEW, "c" * 40])
+        with self.on(hub):
+            self.assertEqual(door.packets("O/N", self.out, CFG, SHA, False), [])
+            self.assertEqual(len(door.packets("O/N", self.out, CFG, None, True)), 1)
+        self.assertEqual(self.decide(hub, {"harm": OK}), "merge")   # it was put right after the second refusal
+
+    def test_a_second_reader_looks_at_a_refusal(self):
+        def second(verdict, hub=None):
+            hub = hub or Hub()
+            return self.decide(hub, {"harm": NO, "harm.second": {"verdict": verdict, "why": "redone"}}), hub.sent[0][2]["body"]
+        what, body = second("true")
+        self.assertEqual(what, "fix")
+        self.assertIn(f'"back": ["{SHA}"]', body)
+        self.assertEqual(second("false")[0], "merge")
+        what, body = second("unsure")
+        self.assertEqual(what, "fix")
+        self.assertIn(f'"back": [], "open": ["{SHA}"]', body)
+        self.assertEqual(second("unsure", self.told(open=[NEW]))[0], "user")
+        self.assertEqual(second("maybe")[0], "fix")   # not an answer: the refusal stands
+        self.assertEqual(self.decide(Hub(), {"harm": OK, "harm.second": {"verdict": "true", "why": "x"}}), "merge")
+
+    def test_the_installed_versions_come_from_the_lock_file(self):
+        files = {"FETCH_HEAD:package.json": '{"dependencies": {"next": "^16"}}',
+                 "FETCH_HEAD:pnpm-lock.yaml": "importers:\n\n  .:\n    dependencies:\n      '@a/b':\n        specifier: ^1\n        version: 1.2.3(next@16.5.3)\n"
+                                              "      next:\n        specifier: ^16\n        version: 16.5.3\n\npackages:\n"}
+
+        def git(_tree, _cmd, name):
+            if name not in files:
+                raise door.gf.CannotCheck(name)
+            return files[name]
+        with mock.patch.object(door, "git", git):
+            self.assertIn("@a/b 1.2.3\nnext 16.5.3", door.installed(self.out))
+            del files["FETCH_HEAD:pnpm-lock.yaml"]
+            self.assertEqual(door.installed(self.out), "")
+            files["FETCH_HEAD:package-lock.json"] = '{"packages": {"node_modules/next": {"version": "16.0.1"}, "node_modules/x": {"version": "1"}}}'
+            self.assertTrue(door.installed(self.out).endswith("\nnext 16.0.1"))
+
+    def test_the_second_reader_gets_the_same_change_and_the_claim_as_data(self):
+        with self.on(Hub()):
+            door.packets("O/N", self.out, CFG, SHA, False)
+        (self.out / "12.harm.answer").write_text(json.dumps(OK))
+        self.assertFalse(door.doubt(self.out, 12, "harm"))
+        (self.out / "12.harm.answer").write_text(json.dumps(NO))
+        self.assertTrue(door.doubt(self.out, 12, "harm"))
+        first, text = ((self.out / f"12.harm{x}.md").read_text() for x in ("", ".second"))
+        code = re.search(r"\n([0-9a-f]{24})\n", text)[1]
+        self.assertNotIn(code, first)
+        inside = text.split(f"\n{code}\n")[1]
+        self.assertIn(NO["why"], inside)
+        self.assertIn("It should open", inside)
+        self.assertIn("+b", inside)
+        self.assertNotIn("You did not write this change, and nobody", text)
 
     def test_a_red_check_is_not_a_try(self):
         hub = Hub()

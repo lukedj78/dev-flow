@@ -15,8 +15,10 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
   request nor a recorded answer of the user (`bug-triage`) holds is the user's.
 - The readers see the change as merged with the integration branch of today, and the files that use what changed. A branch that is behind goes
   back to be updated: two changes, each right alone, can be wrong together.
-- A reader's "no" goes back to the author. After two refused commits it stops for a person; when the readers were wrong, delete the
-  door's comment and push. A missing answer is not a yes, nor a try.
+- A reader's "no" goes back to the author. After two refused commits it is read again once a day, in the
+  morning. A missing answer is not a yes, nor a try.
+- A "no" is looked at by a second reader before it counts: confirmed, it goes back; refuted, it falls. When reading cannot tell, the author
+  shows it with a test or a try on the running app; the second time it is the user's.
 - What needs the user is never asked at night: the runs started by a pull request do not prepare it. It is asked once for each commit, and GitHub keeps the question open for 30 days.
 
 ## Turn it on
