@@ -9,6 +9,11 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — wireframe comments in the project's language
+
+- **`wireframe-canvas`: `wireframes.py comments` no longer writes in English on an Italian project.** The language is that of `tasks.md`, then of the PRD, then the first of `stack.locales`; the plan it prints says which,
+  and `--lang it|en` decides. Comments already posted in English stay as they are: `SKILL.md` §Step 4 says how to edit them in place.
+
 ### Fixed — tasks left out in silence, and two smaller errors
 
 - **`scrum` and `wireframe-canvas`: a task with no text after its title is no longer dropped** (#165). `github_sync.py` and `wireframes.py comments` read only `- [ ] **Title** — text`, while `prd-to-tasks` writes the Setup

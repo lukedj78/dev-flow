@@ -8,8 +8,9 @@
     wireframes.py skip     <root> --reason "..."       explicit opt-out, kept in meta.json
     wireframes.py pngs     <root>                      which docs/wireframes/png/<ID>-{desktop,phone}.png are missing
     wireframes.py targets  <root>                      story -> screens -> PNGs, as JSON
-    wireframes.py comments <root> --repo O/N --ref <sha> --out <dir> [--map .workflow/github-issues.json]
-                                                       one comment body per issue whose story maps to a screen
+    wireframes.py comments <root> --repo O/N --ref <sha> --out <dir> [--map .workflow/github-issues.json] [--lang it]
+                                                       one comment body per issue whose story maps to a screen,
+                                                       in the language of the issues
     wireframes.py posted   <root>                      record wireframes.screenshots_posted_at
 
 `approve` and `skip` write `meta.json#wireframes`, which `dev-flow/scripts/update_meta.py set-phase` checks
@@ -41,6 +42,15 @@ PUBLIC_ROLE = re.compile(r"\b(?:visitors?|visitatori|visitatore|visiteurs?|besuc
 ROLE_COLUMNS = ("roles", "role", "ruoli", "ruolo")
 STORY = re.compile(r"\bUS-\d+\b")
 SCREEN_ID = re.compile(r"^[A-Z]{1,3}\d{1,3}[a-z]?$")
+# Words that one language has and the others our users write in do not: "per" is English too, "la" and "un" are French.
+SPOKEN = {"it": re.compile(r"\b(?:che|della|delle|degli|dei|dello|nella|nel|alla|gli|sono|è|di)\b", re.I),
+          "en": re.compile(r"\b(?:the|and|of|with|is|are|when|from|that)\b", re.I)}
+COMMENT = {
+    "en": {"intro": "**Wireframes** — approved canvas, the screens this issue's user story touches.",
+           "desktop": "desktop", "phone": "phone", "attach": "attach", "inventory": "Inventory"},
+    "it": {"intro": "**Wireframe** — canvas approvato: le schermate toccate dalla user story di questa issue.",
+           "desktop": "desktop", "phone": "telefono", "attach": "da allegare", "inventory": "Inventario delle schermate"},
+}
 
 
 def now_iso() -> str:
@@ -318,18 +328,36 @@ def task_stories(tasks: list[dict]) -> list[dict]:
             for t in tasks if not t["cut"]]
 
 
-def comment_body(screens: list[dict], repo: str | None, ref: str | None) -> str:
+def issue_language(root: Path, tasks: str) -> str:
+    """The language the issues are written in: that of tasks.md, then of the PRD (scrum/references/issue-format.md).
+    When neither says, the project's first locale, as in scrum's flow.py. The locales alone are not enough: they are
+    the app's, and an Italian project has the default ["en", "it"] when these comments are written."""
+    prd, meta = root / ".workflow" / "PRD.md", root / ".workflow" / "meta.json"
+    for text in (tasks, prd.read_text(encoding="utf-8") if prd.is_file() else ""):
+        prose = re.sub(r"```.*?```|`[^`\n]*`", " ", text, flags=re.S)
+        n = {code: len(words.findall(prose)) for code, words in SPOKEN.items()}
+        if n["it"] != n["en"]:
+            return max(n, key=n.get)
+    try:
+        locales = (json.loads(meta.read_text(encoding="utf-8")).get("stack") or {}).get("locales") or ["en"]
+    except (OSError, ValueError):
+        return "en"
+    return "it" if str(locales[0] if isinstance(locales, list) else locales).lower().startswith("it") else "en"
+
+
+def comment_body(screens: list[dict], repo: str | None, ref: str | None, lang: str = "en") -> str:
     """On GitHub the PNGs are linked at a pinned commit; elsewhere (Linear, Jira) the body names the files, and the
     agent attaches them with the tracker's own upload."""
-    lines = ["**Wireframes** — approved canvas, the screens this issue's user story touches.", ""]
+    w = COMMENT[lang]
+    lines = [w["intro"], ""]
     base = f"https://github.com/{repo}/blob/{ref}" if repo and ref else None
     for r in screens:
         lines += [f"### {r['id']} · {r['screen']}", ""]
         for v in ("desktop", "phone"):
             path = f"{PNG_DIR}/{r['id']}-{v}.png"
-            lines.append(f"![{r['id']} {v}]({base}/{path}?raw=true)" if base else f"- {v}: attach `{path}`")
+            lines.append(f"![{r['id']} {w[v]}]({base}/{path}?raw=true)" if base else f"- {w[v]}: {w['attach']} `{path}`")
         lines.append("")
-    lines.append(f"Inventory: [`{INVENTORY}`]({base}/{INVENTORY})" if base else f"Inventory: `{INVENTORY}`")
+    lines.append(f"{w['inventory']}: [`{INVENTORY}`]({base}/{INVENTORY})" if base else f"{w['inventory']}: `{INVENTORY}`")
     return "\n".join(lines) + "\n"
 
 
@@ -371,10 +399,12 @@ def cmd_comments(a: argparse.Namespace) -> int:
     if links and not (a.repo and a.ref):
         print("Refused: on GitHub the images are linked — pass --repo and --ref (a commit SHA).", file=sys.stderr)
         return 1
-    tasks, unread = task_lines.read(tasks_path.read_text(encoding="utf-8"))
+    text = tasks_path.read_text(encoding="utf-8")
+    tasks, unread = task_lines.read(text)
     if unread:
         print(f"Refused, fix {a.tasks} first:\n  " + "\n  ".join(task_lines.complaints(unread)), file=sys.stderr)
         return 1
+    lang = a.lang or issue_language(a.root, text)
     out = a.out if a.out.is_absolute() else a.root / a.out
     out.mkdir(parents=True, exist_ok=True)
     plan, unmapped = [], []
@@ -392,9 +422,10 @@ def cmd_comments(a: argparse.Namespace) -> int:
             unmapped.append(t["title"])
             continue
         name = re.sub(r"[^A-Za-z0-9]+", "-", key).strip("-")[:60] or "task"
-        (out / f"{name}.md").write_text(comment_body(screens, a.repo if links else None, a.ref if links else None))
+        (out / f"{name}.md").write_text(comment_body(screens, a.repo if links else None, a.ref if links else None, lang),
+                                       encoding="utf-8")
         plan.append({"issue": key, "title": t["title"], "screens": [r["id"] for r in screens], "body": str(out / f"{name}.md")})
-    print(json.dumps({"comments": plan, "tasks_without_an_issue": unmapped}, indent=2, ensure_ascii=False))
+    print(json.dumps({"language": lang, "comments": plan, "tasks_without_an_issue": unmapped}, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -440,6 +471,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--tasks", default=".workflow/tasks.md")
             p.add_argument("--map", default=None, help="an old task title -> issue number file; omitted, the issues "
                                                        "come from meta.json#tracker.issue_map (scrum), else titles")
+            p.add_argument("--lang", choices=sorted(COMMENT), default=None,
+                           help="the language of the comments; omitted, the one tasks.md is written in")
         if name == "skip":
             p.add_argument("--reason", required=True)
         p.set_defaults(func=fn)
