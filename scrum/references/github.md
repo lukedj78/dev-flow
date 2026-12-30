@@ -10,10 +10,16 @@ How each `scrum` operation maps to GitHub when `meta.json#tracker.provider` is `
   ceremonies, Definition of Done.
 - **Every issue carries `priority: Pn`** (P1–P3; P0 only for an S1 bug).
 - **Every body is written to the project's format** (`.workflow/issue-format.md`, else `issue-standard.md`), never left as the stub the script creates.
-- Size the sprints from the estimates and the capacity the user gives (hours per sprint, sprint length): pack in
-  dependency order, setup and domain first; start a new sprint at the boundary between priority bands, so a release
-  closes on a sprint boundary. Spare capacity in the last sprint of a release is kept for testing and review. Write
-  the plan to `.workflow/sprints.md`.
+- Size the sprints in **points**, never in hours: agents do the work, and how long it takes is measured, not given (`scrum-model.md` §Real times).
+  At Setup no sprint has finished, so propose one number of points per sprint as a guess, from the estimates and how many pieces a sprint
+  should hold; with the user's yes write it in `scrum.velocity_target`. From the first sprint that finishes, the real velocity counts instead
+  (`scrum-model.md` §Sprint planning). Pack in dependency order, setup and domain first; start a new sprint at the boundary between priority bands,
+  so a release closes on a sprint boundary. Spare capacity in the last sprint of a release is kept for testing and review. **Each sprint leaves
+  something the user can try**: one story whole rather than pieces of three. Write the plan to `.workflow/sprints.md`. **It is a forecast**: each
+  sprint has its planning before it begins (`planning.md`).
+- **Every sprint of the plan is made at Setup**, one milestone each, and every issue goes into its sprint: the first version only, or every
+  version and stage with `scrum.plan_scope: full` (`planning.md` §What a project chooses). At each planning the rest follows (`planning.md` §The rest
+  of the plan). Then the first forecast, which is the base: `plan.py <root> forecast --write` (`sprint-end.md` §The forecast).
 
 GitHub Projects v2 is **not** used: the rule is milestones, and the projects already on GitHub use them.
 
@@ -44,9 +50,13 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 | Where it stands | `flow.py <root> say 12 --pr 40 --missing "…"`, with `--decision "…"` when a person has to choose: one comment, rewritten, and the label `needs decision` |
 | Blocked | `flow.py <root> block 12 --waits-for "#15"`; `check --apply` takes the label off when #15 is done, and reads GitHub's own *blocked by* too |
 | A requirement changed | `changed.py <root> apply` (`--lang it` for a project in Italian) |
-| Next sprint | planned: `flow.py <root> check --apply` begins it. Not planned: `plan.py <root> propose`, then `apply <n> --user-said "…"`, or `start` with the standing yes (`planning.md`) |
+| Next sprint | its planning first (`planning.md`): `plan.py <root> propose --post`, then `apply <n> --user-said "…"`; with the standing yes, planned ahead `check --apply` does it as it begins, none planned `start`. Then `flow.py <root> check --apply` begins it |
+| The rest of the plan | with the yes to a planning, `apply` (or `refresh --apply` with the standing yes) packs every later sprint again, makes the new ones, closes the empty ones, moves the stages, and writes *Versions* and *Stages* in `.workflow/sprints.md` (`planning.md` §The rest of the plan) |
+| The forecast | `plan.py <root> forecast --write [--lang it]`, after the planning: the sprints left and each version's date against the base, and the alerts (`sprint-end.md` §The forecast). `--new-base "…"` after the user's yes to new dates |
+| A stage | `plan.py <root> stage --after <milestone> --question "…"`; the user's answer: `plan.py <root> stage-answer <n> --user-said "…" [--no]` |
 | Backlog before planning | `backlog.py <root>`, then `backlog.md`. A part of a split issue: `gh api repos/O/N/issues/12/sub_issues -F sub_issue_id=<the part's id, not its number>` |
-| Close a sprint | `flow.py <root> close-sprint 3 --to 4` (milestone numbers) — moves what is open, then closes; refused when issues are open and no next sprint is named |
+| Close a sprint | `flow.py <root> close-sprint 3 --to 4` (milestone numbers) — moves what is open, then closes; open bugs only, and no next sprint: they leave it, for `bug-fix`. Refused when other issues are open and no next sprint is named, and while the next one has had no planning |
+| Cancel a sprint | `flow.py <root> cancel-sprint 4 --reason "…" --user-said "…"` — its open issues back to the backlog, with the reason (`flow.md` §A sprint) |
 
 **In a cloud session `gh issue`, `gh label` and `gh pr` are refused** (they speak GraphQL). The scripts here already use `gh api`; for the rows
 above: `gh api -X PATCH repos/O/N/issues/12 -F body=@<file>` (body), `-F milestone=<number>` (sprint), `-f state=closed`;
