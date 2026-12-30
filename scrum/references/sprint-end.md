@@ -82,8 +82,13 @@ plan.py <root> forecast --write [--lang it]
 
 It takes the work left in the sprints, in their order, and the decided work in no sprint after it, and packs it again into
 sprints of what fits (`planning.md` §What fits, the same number as the planning). It says how many sprints are left, when
-each version of `.workflow/sprints.md` comes, and, from the times measured so far, when the work left ends. **It moves no
-issue**: each sprint's planning does that, one sprint at a time, and asks the user.
+each version of `.workflow/sprints.md` comes, and when the work left ends. **It moves no issue**: each sprint's planning does
+that, one sprint at a time, and asks the user.
+
+**Every date comes from one place**, so the forecast and the project's page never say two things: the times measured on the
+issues (`scrum-model.md` §Real times), the same as the page's *On time or late*. A version ends with the work up to it, in the
+plan's order. With too few issues measured, the dates are the ends of the sprints the work was packed in, at what fits and
+the sprint length, and the forecast says so. The sprints left are always those the plan needs at what fits.
 
 The first forecast is **the base**: the plan as the user said yes to it. Each later one is set beside it, in the
 *Forecast* part at the top of `.workflow/sprints.md`. Two things are an **alert**:

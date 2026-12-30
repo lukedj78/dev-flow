@@ -9,7 +9,7 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -444,6 +444,8 @@ class Forecast(Case):
                          [("Sprint 1 — Shop", "2026-01-10", 3), ("Sprint 2", "2026-01-24", 5), ("Sprint 3", "2026-02-07", 5), ("Sprint 4", "2026-02-21", 3)])
         self.assertEqual((got["now"]["points"], got["now"]["sprints"], got["now"]["versions"], got["alerts"]),
                          (16, 4, {"0.1.0": "2026-02-07", "0.2.0": "2026-02-21"}, []))
+        self.assertEqual((got["dates_from"], got["expected_end"]), ("sprints", "2026-02-21"))   # nothing measured yet: the ends of the sprints
+        self.assertIn("Ancora poche issue misurate", got["said"])
         plan.write_forecast(self.root, got, "it")
         text = (self.root / ".workflow/sprints.md").read_text()
         self.assertTrue(text.startswith("# Plan\n\n<!-- dev-flow:forecast "), text)
@@ -467,6 +469,21 @@ class Forecast(Case):
         self.assertEqual((got["base"]["date"], got["base"]["said"], got["alerts"]), ("2026-01-08", "va bene, 0.2.0 a fine febbraio", []))
         with mock.patch.dict(os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}), self.assertRaises(flow.Refused):
             plan.forecast(flow.Board("o/r", self.hub), self.root, meta, date(2026, 1, 8), "it", "sì")
+
+    def test_the_dates_come_from_the_measured_times(self) -> None:
+        seen = []
+
+        def times(items, names, left, now):   # four days an issue, from 5 January
+            seen.append(sorted(int(i["key"][1:]) for i in left))
+            return {"ends": (date(2026, 1, 5) + timedelta(days=4 * len(left))).isoformat(), "measured": 6, "hours": 0.0}
+        with mock.patch.object(plan.issue_times, "forecast", times):
+            got = self.again()
+        self.assertEqual(seen, [[3, 4, 5, 6], [3, 4, 5], [3, 4, 5, 6]])   # all the work, then each version with the work before it
+        self.assertEqual((got["dates_from"], got["now"]["versions"], got["expected_end"]),
+                         ("times", {"0.1.0": "2026-01-17", "0.2.0": "2026-01-21"}, "2026-01-21"))
+        self.assertEqual(got["now"]["sprints"], 4)                        # the sprints stay those the plan needs at what fits
+        self.assertIn("Le date vengono dai tempi misurati su 6 issue", got["said"])
+        self.assertIn("finisce verso il 2026-01-21", plan.forecast_block(got, "it"))
 
     def test_the_command_writes_it(self) -> None:
         code, out = self.run_it("forecast", "--write", "--lang", "it")

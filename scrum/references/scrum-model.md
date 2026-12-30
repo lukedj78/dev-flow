@@ -52,7 +52,7 @@ Who moves an issue and when: `flow.md`.
 4. Write the sprint's **test book** from the criteria of its issues, `docs/test-book/sprint-<n>.md`, with the `qa-testing` skill (§Draft). A feature that enters the sprint later extends the same book. It is run before the sprint is closed (`flow.md` §A sprint). Where that skill is not installed, skip this and say so once: the criteria on each issue are still checked before the merge.
 
 ## Velocity report (to chat)
-For the active/last cycle report: committed points, completed points, carry-over, blocked issues (by label), and the rolling velocity (the last 3 cycles that count, §Sprint planning). Then the real times (below), with the wait for the user on its own, and the forecast's alerts: the sprints left, packed again at that velocity, against the first plan (`plan.py forecast`, `sprint-end.md` §The forecast). The same numbers, with the burndown, are on the project's page (`project-page.md`).
+For the active/last cycle report: committed points, completed points, carry-over, blocked issues (by label), and the rolling velocity (the last 3 cycles that count, §Sprint planning). Then the real times (below), with the wait for the user on its own, and the forecast's alerts: the sprints left, packed again at that velocity, with the versions' dates from the real times, against the first plan (`plan.py forecast`, `sprint-end.md` §The forecast). The same numbers, with the burndown, are on the project's page (`project-page.md`).
 
 ## Real times
 

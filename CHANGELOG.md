@@ -20,8 +20,9 @@ What a bump means here:
 - **The planning starts from the sprint just finished**: the review and the retrospective come before it, in the same message, and the proposal lists
   the open bugs by severity (`flow.md` §A sprint, `sprint-end.md`). Work of the sprint after comes earlier only within the same version and with no
   stage between.
-- **`plan.py forecast [--write]`**: after each planning, the sprints left and when each version comes, at the real velocity, set beside the first
-  plan, which is the base. In `.workflow/sprints.md`, at the top (*Forecast*), and on the project's page. Two alerts: a version late by a sprint or
+- **`plan.py forecast [--write]`**: after each planning, the sprints left at the real velocity and when each version comes, set beside the first
+  plan, which is the base. Every date comes from the times measured on the issues, as on the project's page; with too few measured, from the ends
+  of the sprints, and it says so. In `.workflow/sprints.md`, at the top (*Forecast*), and on the project's page. Two alerts: a version late by a sprint or
   more, the project grown by more than 20%; the project chooses them (`scrum.forecast_alerts`). `--new-base "…"` after the user's yes to new dates
   (`sprint-end.md` §The forecast).
 - **The whole plan at the start, if the project wants it**: `scrum.plan_scope` (`first_version` by default, or `full`). `prd-from-idea` asks it
