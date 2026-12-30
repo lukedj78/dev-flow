@@ -1943,7 +1943,14 @@ def cmd_skill_approve(args) -> int:
     source = args.source or checked.get("source") or locked.get("source") or "unknown"
     rep = review_skill(args.skill, path.read_text(encoding="utf-8", errors="replace"), source,
                        skill_files(path), skill_dir_links(path))
-    if checked:  # read at the check, beside the source; from here only this project's own LICENSE could be found
+    scan = skill_scan_module()
+    # what was read about the licence speaks of the files checked then, not of others that landed since
+    same = not scan or "CHECK" not in scan.gate(lock, args.skill, path.parent)
+    if checked and not same:
+        for f in rep.findings:
+            if f.code == "K8":
+                f.level, f.message = "block", "no `license:` in the frontmatter, and the installed files are not the ones whose LICENSE was read: check this version"
+    elif checked:  # read at the check, beside the source; from here only this project's own LICENSE could be found
         says = checked.get("licence")
         for f in rep.findings:
             if f.code == "K8":
@@ -1962,7 +1969,6 @@ def cmd_skill_approve(args) -> int:
         return 1
     # The check made before the install, on these very files: scanner and reader (`skill_scan.py`). Without it a
     # person would sign for a text that only the K rules read, and the version that landed could be another one.
-    scan = skill_scan_module()
     if scan is None:
         print("\nrefused: this copy has no skill_scan.py beside it; run skill-approve from the installed "
               "registry-intake skill", file=sys.stderr)

@@ -61,6 +61,14 @@ class Attach(unittest.TestCase):
     def commits(self) -> int:
         return int(sh("git", "-C", str(self.remote), "rev-list", "--count", at.BRANCH))
 
+    def test_a_label_or_a_path_with_an_equals_sign(self) -> None:
+        self.assertEqual(at.read_shot(f"text at font=32={self.pic('a.png')}")[0], "text at font=32")
+        self.assertEqual(at.read_shot(f"after={self.pic('w=390.png')}")[0], "after")
+        with self.assertRaisesRegex(at.Refused, "no picture at missing.png"):
+            at.read_shot("font=32=missing.png")
+        with self.assertRaises(at.Refused):
+            at.read_shot(self.pic("b.png"))
+
     def test_before_and_after_side_by_side(self) -> None:
         rc, out = self.run_it(f"before={self.pic('a.png')}", f"after={self.pic('b.png')}")
         self.assertEqual(rc, 0, out)

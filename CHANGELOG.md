@@ -9,6 +9,19 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — the holes that were left in the method
+
+- **With the door on, `bug-fix` does not merge** (`bug-fix/references/gate.md` §Where the door is on). Its pull request is a draft until it is proved, read and green;
+  then `gate` says `door`, and `fix.py merge` takes it out of draft. What the door asks the user with its own rules is not asked here too; what it does not ask
+  (a new rule, skipped tests, the project's own limit of lines, `merges: user`) still is, and their yes is recorded for that commit with `--user-said`. gate.md says what nobody asks any more once the door is on.
+- **`fix.py prove` leaves nothing behind**: it closes the programs the test left running, and a time limit no longer leaves the old code on disk: the signal waits for git to end. A port that
+  another program has is named, instead of "another failure"; a build made while the fix was out is named as old. `module-add`'s Playwright setup takes its port from `E2E_PORT`.
+- **A change of style is tried on screens**: `render_probe.mjs --text 32` is the browser's text at twice its size, and `bug-fix`'s gate wants the
+  second agent to say at which widths and sizes the page was opened (`fix.py review … --screens`).
+- `attach.py --shot` takes a label with `=` in it. `ui_library.py decide` drops `ui_base` when the new library is not shadcn. `skill-approve` no longer
+  takes the licence that was read for other files. An item of a registry that answers 404 may be a paid one, and is said so. `spec-review`: a correction is read again
+  before the merge. `git-flow`: why a review bot says nothing on pull requests to `develop`, and what to do with a conflict in `meta.json`.
+
 ### Added — the tester tries an agent that buys
 
 - **`qa-testing`, one more case for the projects with UI SDK's bridge** (`references/agent-bridge.md`): an agent fills the cart, the person refuses

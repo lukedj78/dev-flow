@@ -48,6 +48,7 @@ app and its database when you run it.
 | **what people pay**, or any value that the browser sends and the server believes | reach the same value from another state: a changed cart, a second tab, the page opened later. Two different situations with the same total must not be taken for each other |
 | **only words** | the same words elsewhere, in every language, and the tests that look for them |
 | **something seen on a page** | the running app, when there is a `verify-<app>` manual. The unit test does not see the page |
+| **how a page looks** (styles, classes) | the page itself at 1440, 768, 390 and 320 px, with the text at its normal size and at twice that (`app-verification/scripts/render_probe.mjs … --out DIR`, then with `--text 32`), and the pictures with your eyes. Then `--screens "1440, 768, 390, 320 px; text at 100% and 200%"`. Say what you really opened: a change nobody can see is `--screens "not visible: <why>"` |
 
 ## The verdict
 

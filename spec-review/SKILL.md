@@ -296,6 +296,10 @@ python3 spec-review/scripts/findings.py <root> iterate        # refuses while an
 python3 spec-review/scripts/findings.py <root> close --level 3
 ```
 
+**A correction is new code, and nobody has read it yet.** The answer of a review is about the commit it read: after a `needs-fix`, the next reading starts from
+`git diff <that commit>..HEAD`, tries again what had failed, checks that each new test fails without its correction, and looks once at the whole diff.
+Until then the review is not closed, however small the correction, and the pull request does not merge on the first reading.
+
 **The profile sets depth, never subtraction** — `light` 1 round, `standard` 3, `strict` 5 — and it does
 not drop an axis or lower a severity because a diff is small. `close --level 1|2` refuses while a
 `critical` or `high` finding is open, because levels 1 and 2 mean the agent merges.

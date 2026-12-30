@@ -110,6 +110,8 @@ def cmd_decide(a: argparse.Namespace) -> int:
             stack["ui_base"] = a.ui_base
         elif a.ui == "coss":
             stack["ui_base"] = "base"
+        elif a.ui != "shadcn":   # it says what shadcn is built on: with another library it would be the old choice, still there
+            stack.pop("ui_base", None)
         if registry is not None or "ui_registry" in stack:
             stack["ui_registry"] = registry
         meta.setdefault("stack_config", {})["ui_decision"] = {
