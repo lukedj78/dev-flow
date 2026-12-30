@@ -73,6 +73,7 @@ ORDERS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$|(^|/)(\.
 CONTROLS = re.compile(r"^\.github/(workflows/|git-flow/|bug-fix\.json$|feature-build\.json$|next-sprint\.json$|door\.json$|security-review\.json$|CODEOWNERS$)|(^|/)CODEOWNERS$|^\.githooks/|"
                       r"(^|/)\.claude/(agents/|hooks/|settings[^/]*\.json$)", re.I)
 SOURCE = re.compile(r"\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|php|cs|sh|sql|vue|svelte|astro|html?|css|json|ya?ml|toml)$", re.I)
+WORDS = re.compile(r"\.(mdx?|txt|rst|adoc)$", re.I)   # shown also with an odd byte inside: an agent reads them
 LOCK = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)$")
 # Shown by its number: a carriage return, a change of writing direction or a letter of no width makes code look like something else
 UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e"
@@ -189,9 +190,9 @@ def packed(raw: bytes) -> dict[str, tuple[bytes, int, bytes]]:
         (sign, made, needs, flags, method, clock, day, crc, small, full, long, extra, remark, disk, _, mode, where) = struct.unpack("<4s6H3I5H2I", entry)
         name = raw[row + 46:row + 46 + long]
         said = name.decode("utf-8" if flags else "ascii")
-        if (sign != b"PK\1\2" or flags not in (0, 0x800) or method not in (0, 8) or extra or remark or disk or where != at or "\\" in said or UNSEEN.search(said)
+        if (sign != b"PK\1\2" or flags not in (0, 0x800) or method not in (0, 8) or needs > 20 or extra or remark or disk or where != at or "\\" in said or "\ufffd" in said or not said.isprintable() or UNSEEN.search(said)
                 or raw[at:at + 30 + long] != struct.pack("<4s5H3I2H", b"PK\3\4", needs, flags, method, clock, day, crc, small, full, long, 0) + name):
-            raise ValueError(f"{shown(said)} is not written as a plain zip writes it")
+            raise ValueError(f"{ascii(said)} is not written as a plain zip writes it")
         if mode & 0x10 or stat.S_IFMT(mode >> 16) not in (0, stat.S_IFREG) or mode >> 16 & 0o7000:
             raise ValueError(f"{said} is not a plain file")
         if said in out:
@@ -226,7 +227,7 @@ def differs(root: Path, head: str, file: str, of: str, leave_out: list[str]) -> 
             got.read(1)
         inside_ = packed(blobs[0])
         if odd := sorted(set(inside_) ^ set(want)):
-            return f"{shown(odd[0])} is only in {'the archive' if odd[0] in inside_ else of}"
+            return f"{ascii(odd[0])[1:-1]} is only in {'the archive' if odd[0] in inside_ else of}"
         for (name, (_, runs)), text in zip(want.items(), blobs[1:]):
             data, method, entry = inside_[name]
             if method:   # never more than one byte past the source: an archive that grows without end is a difference, not a full memory
@@ -431,7 +432,9 @@ def quick_packet(root: Path, base: str, head: str, files: list[str]) -> tuple[st
                               f"{base}...{head}", "--", f":(top,literal){f}"], capture_output=True)
         if got.returncode:
             raise CannotRun(f"git diff {f}: {got.stderr.decode(errors='replace')[:300]}")
-        if b"\0" in got.stdout and not SOURCE.search(f):
+        if not got.stdout:   # git answers nothing for a name it did not recognise: a reader would call an empty change clear
+            raise CannotRun(f"git shows no change in {ascii(f)}: its name can't be read")
+        if b"\0" in got.stdout and not SOURCE.search(f) and not WORDS.search(f):
             parts.append(f"{f}: a binary file, not shown. It is a doubt if the program runs or loads it.\n")
         else:
             parts.append(shown(got.stdout.decode("utf-8", errors="replace")))

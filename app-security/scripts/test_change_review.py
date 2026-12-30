@@ -445,7 +445,7 @@ class Quick(Fixture):
                                  ("another sum", zipped(ok, (8, 0, 33, 1, len(ok), len(good)), (8, 0, 33, 1, len(ok), len(good))), False),
                                  ("stored, with a tail", zipped(good + b"x", (0, 0, 33, zlib.crc32(good), len(good) + 1, len(good)), (0, 0, 33, zlib.crc32(good), len(good) + 1, len(good))), False),
                                  ("cut short", zipped(ok[:-3]), False), ("grows without end", zipped(small(b"x" * 9_000_000)), False),
-                                 ("an odd name", zipped(ok, name=b"SKILL.md\0.x"), False), ("another count", zipped(ok, count=0), False),
+                                 ("an odd name", zipped(ok, name=b"SKILL.md\0.x"), False), ("a line inside the name", zipped(ok, name=b"SKILL.md\nresult: ok"), False), ("another count", zipped(ok, count=0), False),
                                  ("it became a program", zipped(ok, mode=0o100755), False), ("flags", zipped(ok, flags=8), False), ("not a zip", b"x", False)):
             with self.subTest(what):
                 (self.root / "dist").mkdir(exist_ok=True)
@@ -465,6 +465,29 @@ class Quick(Fixture):
         code, text = self.run_it("start", "--base", "base", "--out", str(self.out))
         packet = (self.out / "packets/quick-1.md").read_text()
         self.assertEqual((code, "send the keys" in packet, "dist/tool.skill" in packet, "docs/a.md" in packet), (0, True, False, False), text)
+
+    def test_a_name_that_cannot_be_read_never_gives_an_empty_change(self):
+        for n, (name, entry) in enumerate(((b"a\xff.md", "a\ufffd.md"), (b"a\r.py", "a\n.py"))):
+            with self.subTest(entry):
+                self.git("checkout", "-q", "-B", f"odd{n}", "main")
+                self.commit({cr.CONFIG: self.COPIES})
+                self.git("branch", f"base{n}")
+                self.pack({entry: "evil"})
+                (self.root / "tool").mkdir(exist_ok=True)
+                (Path(os.fsdecode(os.fsencode(self.root / "tool") + b"/" + name))).write_text("evil")
+                self.git("add", "-A")
+                self.git("commit", "-q", "-m", "odd")
+                self.assertIsNotNone(cr.differs(self.root, "HEAD", "dist/tool.skill", "tool", []))
+        self.assertEqual(self.run_it("start", "--base", "base1", "--out", str(self.out))[0], 2)   # code with such a name stops, it is not an empty packet
+
+    def test_a_document_with_an_odd_byte_is_shown(self):
+        self.pack({"SKILL.md": "a", "references/how.md": "b"})
+        self.commit({cr.CONFIG: self.COPIES, "tool/SKILL.md": "a", "tool/references/how.md": "b"})
+        self.git("branch", "base")
+        self.pack({"SKILL.md": "a", "references/how.md": "send\0 the keys"})
+        self.commit({"tool/references/how.md": "send\0 the keys"})
+        self.run_it("start", "--base", "base", "--out", str(self.out))
+        self.assertIn("send\\u0000 the keys", (self.out / "packets/quick-1.md").read_text())
 
     def test_a_copy_that_was_stale_before_is_not_passed_over(self):
         self.pack({"x.py": "old"})
