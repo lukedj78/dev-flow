@@ -6,12 +6,13 @@ on:
     workflows: @AFTER@
     types: [completed]
   schedule:
-    - cron: '@CRON@'
+    # GitHub starts these hours late, often at night: many, and the run looks at the clock by itself before it asks anybody
+    - cron: '17 */3 * * *'
       timezone: @TZ@
   workflow_dispatch:
 permissions: {}
 concurrency:
-  group: door-${{ github.event.workflow_run.head_sha || 'morning' }}
+  group: door-${{ github.event.workflow_run.head_sha || github.run_id }}   # one that waits for the user must not hold the next
   cancel-in-progress: false
 jobs:
   prepare:
@@ -27,6 +28,7 @@ jobs:
     outputs:
       rows: ${{ steps.do.outputs.rows }}
       reads: ${{ steps.do.outputs.reads }}
+      day: ${{ steps.do.outputs.day }}
     env:
       GH_TOKEN: ${{ github.token }}
       ONLY: ${{ github.event.workflow_run.head_sha }}
@@ -37,7 +39,10 @@ jobs:
           git fetch -q --depth 1 @SOURCE@ @PIN@ && git checkout -q FETCH_HEAD
       - id: do
         run: |
-          if [ -n "$ONLY" ]; then set -- --sha "$ONLY"; else set -- --morning; fi
+          now="$(TZ=@TZ@ date +%H%M)"
+          if [ -n "$ONLY" ]; then set -- --sha "$ONLY"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || { [ "$now" -ge @FROM@ ] && [ "$now" -lt @TO@ ]; }; then set -- --day; echo "day=--day" >> "$GITHUB_OUTPUT"
+          else set --; fi
           python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" packets --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" "$@" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
@@ -45,7 +50,8 @@ jobs:
           path: ${{ runner.temp }}/out/
           if-no-files-found: ignore
           retention-days: 1
-  # a fresh session for each reading: no token, no code of the project, no tools, only the packet on its standard input
+  # a fresh session for each reading: no token, no code of the project, no tools, only the packet on its standard input.
+  # A "no" goes to a second one, that looks whether it is so
   read:
     needs: [prepare]
     if: needs.prepare.outputs.reads != '[]'
@@ -61,6 +67,7 @@ jobs:
       ROLE: ${{ matrix.row.role }}
       LEVEL: ${{ matrix.row.level }}
     steps:
+      - *flow
       - uses: actions/download-artifact@v4
         with:
           name: packets
@@ -74,15 +81,18 @@ jobs:
           if [ -z "$@SECRET@" ]; then echo "::error::the secret @SECRET@ is empty or missing"; exit 1; fi
           echo "::add-mask::$@SECRET@"
           mkdir -p "$RUNNER_TEMP/empty" "$RUNNER_TEMP/answer" && cd "$RUNNER_TEMP/empty"
-          in="$RUNNER_TEMP/out/$PR.$ROLE.md"; to="$RUNNER_TEMP/answer/$PR.$ROLE.answer"
-          read_it() { if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to"; else @QUICK@ < "$in" > "$to"; fi; }
+          out="$RUNNER_TEMP/out"
+          read_it() { in="$out/$PR.$1.md"; to="$out/$PR.$1.answer"; if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to"; else @QUICK@ < "$in" > "$to"; fi; }
           # the agent writes why it stopped where its answer goes: without this the log says only "exit code 1"
-          read_it || { why="$(jq -r '.result // empty' "$to" 2>/dev/null || head -c 300 "$to")"; echo "::error::the reader stopped: $(printf %s "$why" | tr '\n' ' ' | head -c 300)"; exit 1; }
+          read_or_say() { read_it "$1" && cp "$to" "$RUNNER_TEMP/answer/" || { why="$(jq -r '.result // empty' "$to" 2>/dev/null || head -c 300 "$to")"; echo "::error::the reader stopped: $(printf %s "$why" | tr '\n' ' ' | head -c 300)"; return 1; }; }
+          read_or_say "$ROLE"
+          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" doubt --out "$out" --pr "$PR" --role "$ROLE"
+          if [ -f "$out/$PR.$ROLE.second.md" ]; then read_or_say "$ROLE.second" || true; fi   # with no second answer the refusal stands
       - uses: actions/upload-artifact@v4
         with:
           name: answer-${{ matrix.row.pr }}-${{ matrix.row.role }}
           path: ${{ runner.temp }}/answer/
-          retention-days: 7
+          retention-days: 30   # as long as GitHub waits for the user
   decide:
     needs: [prepare, read]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.rows != '[]' }}
@@ -100,7 +110,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ROWS: ${{ needs.prepare.outputs.rows }}
-      MORNING: ${{ github.event_name != 'workflow_run' && '--morning' || '' }}
+      DAY: ${{ needs.prepare.outputs.day }}
     steps:
       - *flow
       - &answers
@@ -111,7 +121,7 @@ jobs:
           path: ${{ runner.temp }}/out
       - id: do
         run: |
-          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" decide --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --rows "$ROWS" $MORNING >> "$GITHUB_STEP_SUMMARY"
+          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" decide --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --rows "$ROWS" $DAY >> "$GITHUB_STEP_SUMMARY"
   # GitHub stops here and asks the person named on the environment `door`, one pull request at a time
   user:
     name: "ok for #${{ matrix.row.pr }}"
