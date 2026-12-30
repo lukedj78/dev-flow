@@ -183,6 +183,13 @@ Found by fitness game on its own repository, 2026-12-30.
 - **A spike before an unknown** that could double an estimate: 3 points at most, one question, a written answer (`scrum-model.md` §Estimates).
 - Tried on a made-up GitHub only; no real project has begun a sprint with it yet.
 
+### Fixed — git-flow's agent hook reads commands more strictly
+
+- **The hook now reads a command as the shell would**, instead of searching its text: which repository it is for, which method, which query. What it
+  cannot know before the command runs counts as a merge into this project, and is stopped. In return, texts that only talk about a merge pass.
+- What a hook cannot see stays written in `git-flow/references/enforcement.md`: there only a GitHub rule holds.
+- **Projects**: git-flow version 9, by `git-flow` §Updating a project. It touches the check, so the user merges it on GitHub.
+
 ### Fixed — a refused merge cannot go through because nobody read the refusal
 
 - **On mini shop an agent merged a pull request that `gitflow.py ready` had refused**, because it changed the check itself. The output went through
