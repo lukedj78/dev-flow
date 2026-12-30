@@ -302,6 +302,56 @@ class Choices(unittest.TestCase):
         self.assertNotIn("says first_version", self.left())
         self.assertIn("never asked (the project says full)", self.left())
 
+    def test_the_configuration_of_the_app_needs_its_own_yes(self) -> None:
+        # fitness game, 2026-12-30: an agent confirmed it in the user's place, and nothing in the project said so
+        self.change(lambda m: m["stack"].update(framework="next", ui="shadcn", agent=None))
+        gate = lambda: self.call("scaffold_config.py", self.root)  # noqa: E731
+        yes = ("record", "--choice", "scaffold", "--answer", "confirmed", "--option", "confirmed=Confermo", "--option", "changes=Cambio qualcosa",
+               "--user-said", "confermo", "--asked")
+        whole = "Creo l'app così: next, shadcn, primitivi base, colore neutral, icone lucide, navigazione istantanea accesa. Confermi?"
+        self.assertIn("ui_base, instant_navigation: still to decide", self.run_(*yes, whole).stderr)
+        self.change(lambda m: m["stack"].update(ui_base="base", instant_navigation=True))
+        r = self.run_(*yes, "Confermi la configurazione?")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("icon_library=lucide", r.stderr)                 # the user confirms what they read
+        self.assertEqual(gate().returncode, 1)
+        self.assertEqual(self.run_(*yes, whole).returncode, 0)
+        self.assertEqual(gate().returncode, 0, gate().stdout)
+        self.assertIn("icon_library lucide", self.run_("recap").stdout)
+        self.change(lambda m: m["stack"].update(icon_library="lucide", rtl=False))   # the defaults, written out: nothing changed
+        self.assertEqual(gate().returncode, 0)
+        self.change(lambda m: m["stack"].update(ui_base="radix"))
+        self.assertIn("ui_base was base, now it is radix", gate().stdout)
+        for wrong in (("--answer", "changes"), ("--unprompted", "https://x.test/1")):
+            args = [*yes, whole]
+            args[3:5] = wrong if wrong[0] == "--answer" else ["--answer", "confirmed", *wrong]
+            self.assertEqual(self.run_(*args).returncode, 1, wrong)
+
+    def test_the_configuration_is_asked_after_the_recap_and_does_not_reopen_it(self) -> None:
+        self.change(lambda m: m["stack"].update(ui_base="base", instant_navigation=True))
+        self.settle()
+        self.run_("confirm", "--user-said", "tutto giusto")
+        web = lambda m: m["stack"].update(framework="next", ui="mui")  # noqa: E731
+        meta = self.meta()
+        web(meta)
+        self.assertNotIn("scaffold", " ".join(choices.problems(meta, self.root)))
+        before = choices.digest(meta)
+        meta["stack_config"]["choices"]["scaffold"] = {"answer": "confirmed", "user_said": "ok"}
+        self.assertEqual(choices.digest(meta), before)
+        import scaffold_config
+        del meta["stack_config"]["choices"]["scaffold"]
+        self.assertFalse(scaffold_config.verify(self.root, meta)[0])
+        del meta["stack_config"]["choices"]
+        self.assertTrue(scaffold_config.verify(self.root, meta)[0], "a project older than the list is not stopped")
+
+    def test_the_first_web_code_waits_for_that_yes(self) -> None:
+        self.change(lambda m: m["stack"].update(framework="next", ui="mui", agent=None, design_lint="none", instant_navigation=True))
+        self.change(lambda m: m["stack_config"].update(design_lint_reason="t", handmade_ui_check_reason="t"))
+        self.assertIn("configuration the app is created with was never confirmed", self.door().stderr)
+        self.assertEqual(self.run_("record", "--choice", "scaffold", "--answer", "confirmed", "--asked", "next, mui, navigazione istantanea. Confermi?",
+                                   "--option", "confirmed=Confermo", "--option", "changes=Cambio", "--user-said", "ok").returncode, 0)
+        self.assertNotIn("configuration the app", self.door().stderr)
+
     def test_an_older_project_is_not_stopped(self) -> None:
         self.change(lambda m: m["stack_config"].pop("choices"))
         self.assertIn("Nothing is blocked", self.call("show_state.py", self.root).stdout)

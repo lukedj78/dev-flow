@@ -34,6 +34,7 @@ import asked  # noqa: E402
 import data_residency  # noqa: E402
 import git_flow_gate  # noqa: E402
 import meta_io  # noqa: E402
+import scaffold_config  # noqa: E402
 import ui_library_gate  # noqa: E402
 
 KEY, CONFIRMED = "choices", "choices_confirmed"
@@ -55,6 +56,8 @@ CHOICES = {
     "stages": ("the points where the work waits for the user's yes", (), True),
     "velocity": ("how much work fits in the first sprint", (), True),
     "forms": ("the form library", ("tanstack-form", "react-hook-form"), True),
+    # asked last, right before the app is created: its own door is scaffold_config.py, and the recap does not wait for it
+    "scaffold": ("the configuration the app is created with", ("confirmed", "changes"), False),
 }
 # A choice answered for a product without an agent, or for the web only, was answered about another product. When what it was given
 # changes, it is asked again. `applies` does the rest: `shape`, `forms` and `agent-authority` appear with the choice that needs them.
@@ -101,7 +104,7 @@ def applies(meta: dict) -> list:
     web = stack.get("framework") in ("next", "monorepo")
     accounts = part(records(meta), "access").get("answer") or stack.get("auth") not in (None, "", "none")
     bridge = web and ui_library_gate.web_ui(stack) == "ui-sdk"   # the only library whose interface an agent can operate
-    return [c for c in CHOICES if not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)
+    return [c for c in CHOICES if c != "scaffold" and not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)
             and not (c == "agent-authority" and not bridge) and not (c == "minimum-age" and not accounts)]
 
 
@@ -228,7 +231,7 @@ def waiting(meta: dict) -> list:
 
 
 def digest(meta: dict) -> str:
-    rows = {c: {k: v for k, v in r.items() if k != "decided_at"} for c, r in all_records(meta).items()}
+    rows = {c: {k: v for k, v in r.items() if k != "decided_at"} for c, r in all_records(meta).items() if c != "scaffold"}
     return hashlib.sha256(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
@@ -266,6 +269,8 @@ def recap(meta: dict, root: Path) -> str:
             if labels:
                 lines.append("- Options shown: " + " · ".join(labels))
             lines.append(f"- Your words: «{r.get('user_said')}»")
+            if c == "scaffold":
+                lines.append("- What was confirmed: " + " · ".join(f"{k} {scaffold_config.shown(v)}" for k, v in part(r, "given").items()))
             if r.get("delegated"):
                 lines.append(f"- ⚠ You left it to the agent, which chose this because: {r['delegated']}")
         lines.append("")
@@ -370,6 +375,8 @@ def own_words(a: argparse.Namespace, said: str) -> str:
         raise ValueError("--unprompted is for an answer that came before the question: no --asked, --option or --delegated with it")
     if a.choice == "residency":
         raise ValueError("residency is four questions and one sentence does not answer them: data_residency.py decide")
+    if a.choice == "scaffold":
+        raise ValueError("a sentence written before cannot confirm a configuration that the user had not seen: show it (scaffold_config.py)")
     if len(said.split()) < 3:
         raise ValueError(f"{said!r} is a reply, not a sentence that answers by itself. Quote the whole sentence, or ask")
     if not re.match(r"https?://\S+$", source):
@@ -390,6 +397,8 @@ def record(a: argparse.Namespace) -> str:
         raise ValueError(f"--answer {a.answer!r}: one of {', '.join(keys)}" if keys else "--answer is empty")
     if a.choice == "minimum-age" and not re.fullmatch(r"\d{1,2}|none|open", answers[0]):
         raise ValueError(f"--answer {a.answer!r}: the age as a number, `none` when anybody can sign up, or `open` when it still has to be settled")
+    if a.choice == "scaffold" and answers != ["confirmed"]:
+        raise ValueError("write what they changed in stack, show the configuration again (scaffold_config.py) and record the answer to that one")
     row: dict = {"answer": ", ".join(answers)}
     if assumed:
         if a.asked or a.option or a.delegated or a.unprompted:
@@ -413,6 +422,10 @@ def record(a: argparse.Namespace) -> str:
         why = differs(meta, a.choice, row["answer"])
         if why:
             raise ValueError(f"{why}. Write the value first, or correct the answer")
+        if a.choice == "scaffold":
+            if why := scaffold_config.refusal(meta, " ".join(a.asked.split()) if said else " ".join(map(str, scaffold_config.config(meta).values()))):
+                raise ValueError(why)
+            row["given"] = scaffold_config.config(meta)
         if a.unprompted and any(x.startswith(f"{a.choice}: ") for x in reopened(meta)):
             raise ValueError(f"{a.choice} was opened again by a later choice: a sentence written before does not answer it. {asked.ASK}")
         at = asked.when(a.decided_at, records(meta).get(a.choice), {"answer": row["answer"], "user_said": said}, now)

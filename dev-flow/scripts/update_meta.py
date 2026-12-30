@@ -281,10 +281,12 @@ def gate_refusal(root: Path, meta: dict, cur_idx: int, new_idx: int, current: st
         import design_lint_gate
         import eve_integrations_gate
         import registry_intake_gate
+        import scaffold_config
 
         for gate, what in ((data_residency_gate, "a data-residency decision"),
                            (design_lint_gate, "the design lint"), (registry_intake_gate, "registry intake"),
-                           (eve_integrations_gate, "the tour of eve's ready-made integrations")):
+                           (eve_integrations_gate, "the tour of eve's ready-made integrations"),
+                           (scaffold_config, "the user's yes on the configuration the app is created with")):
             refusal = refused(gate, what)
             if refusal:
                 return refusal
