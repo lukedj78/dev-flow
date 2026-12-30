@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -77,14 +77,14 @@ class Parsing(Fixture):
     def test_stories_from_list_items_only(self) -> None:
         prd = ("| M1 | x | US-1 |\n\n- **US-1.** As a trainer, I want to invite.\n"
                "- **US-2.** As a client, I want to log.\n- **US-1.** As a trainer, I want to invite.\n")
-        self.assertEqual(vm.stories(prd), [("US-1", "As a trainer, I want to invite."),
-                                           ("US-2", "As a client, I want to log.")])
+        self.assertEqual(vm.story_lines.read(prd), [("US-1", "As a trainer, I want to invite."),
+                                                     ("US-2", "As a client, I want to log.")])
 
     def test_stories_with_a_priority_or_a_colon(self) -> None:
         # found on Archi Studio: `- **US-1 (P1).** Come titolare …` — 46 stories read as 0
         prd = "- **US-1 (P1).** Come titolare, voglio creare lo studio.\n- **US-2:** As a client, I want to log.\n- **US-3** Uno.\n"
-        self.assertEqual([sid for sid, _ in vm.stories(prd)], ["US-1", "US-2", "US-3"])
-        self.assertEqual(vm.stories(prd)[0][1], "Come titolare, voglio creare lo studio.")
+        self.assertEqual([sid for sid, _ in vm.story_lines.read(prd)], ["US-1", "US-2", "US-3"])
+        self.assertEqual(vm.story_lines.read(prd)[0][1], "Come titolare, voglio creare lo studio.")
 
     def test_slug_takes_what_the_user_wants(self) -> None:
         # found on fit-coach: "I want a progress view" fell back to the whole sentence
@@ -163,6 +163,16 @@ class Scaffold(Fixture):
         self.assertEqual(us1.read_text(encoding="utf-8"), "filled")
         self.assertTrue(list((self.manual() / "features").glob("US-3-*.md")))
         self.assertIn(str(us1.relative_to(self.root)), r["kept"])
+
+    def test_scaffold_names_the_stories_it_could_not_read(self) -> None:
+        # found on fitness game: a shape nobody knew, 0 stories and no reason given
+        self.write(".workflow/PRD.md", "- **US-1. Train.** As a player, I want to train.\n- US-2. As a player, I want points.\n")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(vm.main(["scaffold", str(self.root)]), 1)
+        self.assertIn("1 stories found", out.getvalue())
+        self.assertIn("US-2 (line 2) mentioned but not read", err.getvalue())
+        self.assertTrue(list((self.manual() / "features").glob("US-1-train.md")))
 
     def test_scaffold_with_no_stories_says_so(self) -> None:
         self.write(".workflow/PRD.md", "# PRD\n\nNo stories here.\n")
@@ -331,7 +341,7 @@ class ReviewFixes(Fixture):
 
     def test_i4_star_bullets_and_sub_numbers_are_stories(self) -> None:
         prd = "* **US-4.** As a user, I want to log in.\n- **US-3.1** As a user, I want to reset it.\n"
-        self.assertEqual([sid for sid, _ in vm.stories(prd)], ["US-4", "US-3.1"])
+        self.assertEqual([sid for sid, _ in vm.story_lines.read(prd)], ["US-4", "US-3.1"])
 
     def test_i5_an_orphaned_manual_is_reported(self) -> None:
         self.monorepo()

@@ -9,7 +9,7 @@ A request the PRD does not contain passes a short check before it becomes work (
 already in the PRD, does it contradict a Non-goal, does it meet the evidence written in `## Scope rules`, what does
 it displace. The user decides; `record` writes the decision as one row of `## Scope changes`, the only place it is
 written (plus a history entry: `update_meta.py append-history --skill prd-from-idea`). `check` reports a PRD whose
-`## Scope rules` is missing or still has an unfilled line. Nothing here blocks anything.
+`## Scope rules` is missing or still has an unfilled line, and the stories that no script can read (`story_lines.py`). Nothing here blocks anything.
 
 Stdlib only.
 """
@@ -21,6 +21,9 @@ import re
 import sys
 from datetime import date as _date
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import story_lines  # noqa: E402
 
 RULE_LINES = ("A new feature enters the MVP when", "Not before launch, whatever the evidence", "Who decides")
 DECISIONS = ("add", "defer", "reject", "experiment")
@@ -62,6 +65,13 @@ def check(prd: str) -> list[str]:
         elif unfilled(m.group(1)):
             problems.append(f"`{RULES_HEADING}`: `{label}` is still to fill")
     return problems
+
+
+def check_stories(prd: str) -> list[str]:
+    """What the next skills would lose: they read the stories from the PRD, and one written in another shape is not there for them."""
+    if lost := story_lines.problem(prd):
+        return [lost]
+    return [] if story_lines.read(prd) else ["PRD: no user story can be read — write each as `- **US-N.** As a …`"]
 
 
 def _cell(text: str) -> str:
@@ -109,8 +119,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0   # nothing to apply the rules to yet
     prd = path.read_text(encoding="utf-8")
     if a.op == "check":
-        problems = check(prd)
-        print("\n".join(problems) if problems else "Scope rules complete.")
+        problems = check(prd) + check_stories(prd)
+        print("\n".join(problems) if problems else f"Scope rules complete. Stories read: {len(story_lines.read(prd))}.")
         return 1 if problems else 0
     if not (a.request and a.decision and a.reason):
         print("record needs --request, --decision and --reason", file=sys.stderr)

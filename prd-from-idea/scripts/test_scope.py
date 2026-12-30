@@ -111,6 +111,16 @@ class Cli(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(sc.main(["check", str(self.root)]), 1)
 
+    def test_cli_check_names_the_stories_it_cannot_read(self) -> None:
+        (self.root / ".workflow").mkdir()
+        for old, new, code, said in (("", "", 0, "Stories read: 1."), ("- **US-1.** As", "- US-1. As", 1, "US-1 (line 5)"),
+                                     ("- **US-1.** As", "- As", 1, "no user story can be read")):
+            (self.root / ".workflow" / "PRD.md").write_text(PRD.replace(old, new) if old else PRD, encoding="utf-8")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(sc.main(["check", str(self.root)]), code)
+            self.assertIn(said, out.getvalue())
+
 
 
 SKILL = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")

@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — stories of the PRD lost without a word
+
+- **One reading of the stories, `story_lines.py`**, for `prd-from-idea`, `app-verification` and `qa-testing`. It also takes `**US-1. Title.** …`, with or without a bullet, and `### US-1 — Title`. Found on a real project, whose map
+  had 0 stories.
+- **What is not read is named, with its line**: by `scope.py check`, which now also says how many stories it read, by `verify_map.py scaffold`, which exits 1 and still writes the rest, and by the check of a release's test book.
+- **For a project that uses dev-flow**: nothing to change. Run `scope.py check` once: if it names a story, rewrite it as `- **US-N.** As a …` and run `verify_map.py scaffold` again.
+
 ### Fixed — what an agent may do is asked, and a later choice opens the questions it changes
 
 - **With `ui-sdk`, nothing noticed that the Agent authority questions were never asked.** A PRD said "no agent operates the interface", written by the

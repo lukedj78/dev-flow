@@ -126,6 +126,7 @@
         "attach.py",
         "meta_io.py",
         "render_probe.mjs",
+        "story_lines.py",
         "surfaces.py",
         "test_attach.py",
         "test_render_probe.py",
@@ -423,9 +424,11 @@
       ],
       "scripts": [
         "scope.py",
-        "test_scope.py"
+        "story_lines.py",
+        "test_scope.py",
+        "test_story_lines.py"
       ],
-      "skill_md_lines": 502,
+      "skill_md_lines": 503,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -491,6 +494,7 @@
       "scripts": [
         "book.py",
         "rounds.py",
+        "story_lines.py",
         "test_book.py",
         "test_rounds.py"
       ],
