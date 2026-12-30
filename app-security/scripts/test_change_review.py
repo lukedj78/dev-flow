@@ -481,6 +481,7 @@ class Quick(Fixture):
                 self.git("add", "-A")
                 self.git("commit", "-q", "-m", "odd")
                 self.assertIsNotNone(cr.differs(self.root, "HEAD", "dist/tool.skill", "tool", []))
+                self.assertEqual(self.run_it("start", "--base", f"base{n}", "--out", str(self.out))[0], 2)   # two files could be read under one name
         self.assertEqual(self.run_it("start", "--base", "base1", "--out", str(self.out))[0], 2)   # code with such a name stops, it is not an empty packet
 
     def test_a_document_with_an_odd_byte_is_shown(self):

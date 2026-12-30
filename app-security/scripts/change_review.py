@@ -158,7 +158,7 @@ def text_at(root: Path, head: str, file: str) -> str:
 
 def touched(root: Path, base: str, head: str) -> list[str]:
     got = [f for f in git(root, "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", f"{base}...{head}").split("\0") if f]
-    if odd := next((f for f in got if "\ufffd" in f), None):   # not text: two different files could be read under this one name
+    if odd := next((f for f in got if "\ufffd" in f or "\n" in f or got.count(f) > 1), None):   # not text: two different files could be read under this one name
         raise CannotRun(f"{ascii(odd)}: a file name that can't be read")
     return got
 
@@ -267,9 +267,9 @@ def only_copies(root: Path, base: str, head: str, cfg: dict, every: list[str], c
         if why:
             print(f"{f} is not a copy of {of}: {why}. No reader opens it: the user decides")
             odd.append(f)
-            continue
-        same.append(f)
-        code.remove(f)
+        else:
+            same.append(f)
+            code.remove(f)
         code += [x for x in every if x.startswith(f"{of}/") and x not in code and not left_from(x.removeprefix(f"{of}/"), leave_out)]
     return same, odd
 
