@@ -81,7 +81,7 @@ class Hub:
         if path.startswith("/contents/"):
             if path[10:] not in self.files:
                 raise RuntimeError("HTTP 404")
-            return {"content": base64.b64encode(json.dumps(self.files[path[10:]]).encode()).decode()}
+            return {"content": base64.b64encode((self.files[path[10:]] if isinstance(self.files[path[10:]], str) else json.dumps(self.files[path[10:]])).encode()).decode()}
         if path == "/issues/events":
             return []
         if m := re.fullmatch(r"/milestones/(\d+)", path):

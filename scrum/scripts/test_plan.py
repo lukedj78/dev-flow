@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import flow  # noqa: E402
 import plan  # noqa: E402
+from task_key import task_key  # noqa: E402
 from test_flow import Hub  # noqa: E402
 
 READY = "Do it.\n\n## Acceptance criteria\n\n- [ ] it works\n"
@@ -244,7 +245,9 @@ class Alone(Case):
         self.work(5, "bug", "severity: S2", who="reader")
         for n in (21, 22, 23):
             self.work(n, "estimate: 1", state="closed", milestone={"number": 1})
-        self.hub.files[".workflow/meta.json"] = {"tracker": {"issue_map": {"a": "#3"}}}
+        self.hub.files[".workflow/meta.json"] = {"tracker": {"issue_map": {
+            task_key("Pay by card"): "#3", task_key("Old idea"): "#26", task_key("Not there"): "#27"}}}
+        self.hub.files[".workflow/tasks.md"] = "## Buying\n\n- [ ] **Pay by card** — with Stripe\n- [ ] ~~**Old idea** — no~~ cut 2026-01-01: not needed\n"
         self.board = flow.Board("o/r", self.hub)
 
     def yes(self) -> None:
@@ -297,6 +300,9 @@ class Alone(Case):
         self.hub.issues[3]["state"] = "open"
         self.assertTrue(flow.to_plan(self.board, "2026-01-02", work)["starts_alone"])
         self.assertEqual(self.start()["in_order"], [5, 3])
+
+    def test_work_taken_out_of_the_plan_does_not_come_back(self) -> None:
+        self.assertEqual(plan.decided(self.board), {3})
 
     def test_a_no_to_a_proposal_is_not_gone_around(self) -> None:
         self.run_it("propose", "--goal", "Pay", "--post")

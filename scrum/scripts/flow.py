@@ -192,16 +192,22 @@ def can_write(board: Board, said: dict) -> bool:
     return known[who]
 
 
-def at_default(board: Board, path: str) -> dict:
-    """A JSON file as it is on the default branch: a pull request cannot change the rule it is held to."""
+def text_at_default(board: Board, path: str) -> str | None:
     try:
-        got = board.call("GET", f"/contents/{path}")
+        return base64.b64decode(board.call("GET", f"/contents/{path}")["content"]).decode("utf-8")
     except RuntimeError as e:
         if "404" in str(e):
-            return {}
+            return None
         raise
+
+
+def at_default(board: Board, path: str) -> dict:
+    """A JSON file as it is on the default branch: a pull request cannot change the rule it is held to."""
+    text = text_at_default(board, path)
+    if text is None:
+        return {}
     try:
-        out = json.loads(base64.b64decode(got["content"]))
+        out = json.loads(text)
     except ValueError as e:
         raise Refused(f"{path} is not valid JSON: {e}") from e
     if not isinstance(out, dict):

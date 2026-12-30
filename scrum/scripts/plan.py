@@ -28,6 +28,7 @@ import flow  # noqa: E402
 import meta_io  # noqa: E402
 import ready  # noqa: E402
 import sprint_history  # noqa: E402
+import tasks_file  # noqa: E402
 from backlog import TOO_BIG, tag  # noqa: E402
 
 TEXT = {
@@ -186,7 +187,9 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
 def decided(board: flow.Board) -> set[int]:
     """The issues of `tasks.md`, read on the default branch: `bug-fix` and the door leave a change to this file to the user."""
     tracker = flow.at_default(board, ".workflow/meta.json").get("tracker") or {}
-    return {int(m[1]) for x in (tracker.get("issue_map") or {}).values() if (m := re.fullmatch(r"#(\d+)", str(x)))}
+    now = tasks_file.tasks(flow.text_at_default(board, tasks_file.TASKS) or "")   # a task cut or gone since is not decided any more
+    return {int(m[1]) for k, x in (tracker.get("issue_map") or {}).items()
+            if k in now and not now[k]["cut"] and (m := re.fullmatch(r"#(\d+)", str(x)))}
 
 
 def decided_work(board: flow.Board, root: Path, meta: dict) -> list:
