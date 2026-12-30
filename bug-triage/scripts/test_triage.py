@@ -870,6 +870,7 @@ class Labels(Base):
         with self.assertRaisesRegex(tr.Refused, "--key e2e/pay:the-card$"):
             tr.file(self.t, "t", "body", "e2e/pay:the card")
 
+    @mock.patch.object(tr, "nobody_retries", lambda: False)   # CI runs this too
     def test_the_issue_opens_with_where_it_comes_from(self):
         tr.file(self.t, "Pay fails", "Steps", "e2e/pay", origin="nightly  test,\n`e2e/pay`")
         self.assertIn("-->\n**Where it comes from:** nightly test, `e2e/pay`\n\nSteps", self.hub.issues[1]["body"])
@@ -882,11 +883,27 @@ class Labels(Base):
                 tr.file(self.t, "Other", "b", "e2e/other", origin=bad)
         self.assertEqual(len(self.hub.issues), 2)
 
+    def test_no_report_is_lost_for_a_missing_origin(self):
+        env = lambda **kw: mock.patch.dict(os.environ, kw)  # noqa: E731
+        for k, nobody in enumerate(({"BUG_TRIAGE_UNATTENDED": "1"}, {"CI": "true"}, {"GITHUB_ACTIONS": "true"}), 1):
+            with env(**nobody):
+                self.assertEqual(tr.file(self.t, "Pay fails", "Steps", f"e2e/pay-{k}", origin=""), f"#{k} created")
+            self.assertIn("**Where it comes from:** not said\n\nSteps", self.hub.issues[k]["body"])
+        with env(BUG_TRIAGE_UNATTENDED="1"):
+            tr.file(self.t, "Pay fails", "Steps", "e2e/mail", origin="mario@rossi.it " + "x" * 200)
+            tr.file(self.t, "Pay fails", "Steps", "e2e/long", origin="y" * 300)
+        self.assertNotIn("mario", self.hub.issues[4]["body"])
+        self.assertIn("y" * 199 + "…\n\nSteps", self.hub.issues[5]["body"])
+        self.assertIn("already open", tr.file(self.t, "Pay fails", "Again", "e2e/pay-1", origin=""))   # an old caller, somebody there
+        self.hub.issues[2]["labels"].append({"name": tr.INFO})
+        self.assertIn("back in the queue", tr.file(self.t, "Pay fails", "Again", "e2e/pay-2", origin=""))
+
     def test_the_language_is_the_projects_first_one(self):
         for locales, italian in ((["it", "en"], True), (["en", "it"], False), ("it-IT", True), (None, False)):
             self.assertIs(tr.Tracker("o/r", {"stack": {"locales": locales}}).italian, italian)
         self.assertFalse(tr.Tracker("o/r").italian)
 
+    @mock.patch.object(tr, "nobody_retries", lambda: False)
     def test_the_command_line_wants_the_origin(self):
         import contextlib
         import io
@@ -900,6 +917,7 @@ class Labels(Base):
                 self.assertFalse(self.hub.issues)
                 self.assertEqual(tr.main([*go, "--from", "found while working on #177"]), 0)
             self.assertIn("--from is missing", err.getvalue())
+            self.assertIn("NOT FILED YET", err.getvalue())
             self.assertIn("found while working on #177", self.hub.issues[1]["body"])
 
     def test_the_report_names_the_answered_questions(self):

@@ -21,7 +21,7 @@ Actions for a public repository: its log is public. If it starts there, stop and
 5. File each one that stands:
 
    ```bash
-   python3 <skills>/bug-triage/scripts/triage.py file --repo <owner/name> --security --title "…" --body-file <file> --key <key from finish> --from "nightly security review, <commit>"
+   BUG_TRIAGE_UNATTENDED=1 python3 <skills>/bug-triage/scripts/triage.py file --repo <owner/name> --security --title "…" --body-file <file> --key <key from finish> --from "nightly security review, <commit>"
    ```
 
    The key is the same every night, so a hole already filed is not filed twice. It is made of the file and the kind of
