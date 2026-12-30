@@ -177,7 +177,7 @@ review nobody started is noticed only when a file name gives it away.
 - `copies`: archives that the repository keeps beside their sources, such as `[{"file": "dist/{name}.zip", "of": "{name}", "leave_out": ["tests"]}]`. `{name}` is one folder's name. `start` compares
   each one that changed with that folder at the same commit, byte for byte, without running anything. Equal, and equal before the change too: it needs no reader, and
   **every file of that folder that the change touches is read in its place, documents included**, because in an archive that people install they are an agent's instructions. Any difference, also
-  a file missing, something hidden in the archive or two descriptions of an entry that disagree: it is read like any other file, and the user decides. The same when `also` names the archive.
+  a file missing, something hidden in the archive or two descriptions of an entry that disagree: it goes to the light review, which does not open it, and the user decides. The same when `also` names the archive.
   `leave_out` names what the project's own packaging leaves out. For generated files that a rule cannot rebuild from the sources (a minified script) this is not the way.
 - `attack_on`: where the disposable copy for Strix lives (`test-environment.md`). The review does not read it.
 

@@ -157,7 +157,10 @@ def text_at(root: Path, head: str, file: str) -> str:
 
 
 def touched(root: Path, base: str, head: str) -> list[str]:
-    return [f for f in git(root, "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", f"{base}...{head}").split("\0") if f]
+    got = [f for f in git(root, "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", f"{base}...{head}").split("\0") if f]
+    if odd := next((f for f in got if "\ufffd" in f), None):   # not text: two different files could be read under this one name
+        raise CannotRun(f"{ascii(odd)}: a file name that can't be read")
+    return got
 
 
 def matters(file: str) -> bool:
@@ -247,10 +250,10 @@ def left_from(inside: str, leave_out: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(part, x) for part in inside.split("/") for x in leave_out)
 
 
-def only_copies(root: Path, base: str, head: str, cfg: dict, every: list[str], code: list[str]) -> list[str]:
-    """The archives of the change that need no reader. What is new in them is in the sources that the same change touches, and those go into `code`, also
+def only_copies(root: Path, base: str, head: str, cfg: dict, every: list[str], code: list[str]) -> tuple[list[str], list[str]]:
+    """(the archives of the change that need no reader, those that should be copies and are not). What is new in them is in the sources that the same change touches, and those go into `code`, also
     the documents: in an archive that is installed they are the instructions of an agent, and nobody else would read them."""
-    same = []
+    same, odd = [], []
     fork = git(root, "merge-base", base, head).strip()
     here = {f for f in git(root, "ls-tree", "-r", "--full-tree", "--name-only", "-z", head).split("\0") if f}
     before = {f for f in git(root, "ls-tree", "-r", "--full-tree", "--name-only", "-z", fork).split("\0") if f}
@@ -262,12 +265,13 @@ def only_copies(root: Path, base: str, head: str, cfg: dict, every: list[str], c
         if not why and (f in before or any(x.startswith(f"{of}/") for x in before)) and (f not in before or differs(root, fork, f, of, leave_out)):
             why = "before this change it was not one either, so it holds sources that this change does not show"
         if why:
-            print(f"{f} is not a copy of {of}: {why}. It is read like any other file, and the review does not open it")
+            print(f"{f} is not a copy of {of}: {why}. No reader opens it: the user decides")
+            odd.append(f)
             continue
         same.append(f)
         code.remove(f)
         code += [x for x in every if x.startswith(f"{of}/") and x not in code and not left_from(x.removeprefix(f"{of}/"), leave_out)]
-    return same
+    return same, odd
 
 
 def direct(cfg: dict, files: list[str]) -> dict[str, list[str]]:
@@ -603,10 +607,12 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     cfg = config(root, base if night else chosen)
     every = [] if night or files else touched(root, base, head)
     code = [] if night or files else changed(root, base, head, cfg["also"])
-    same = only_copies(root, base, head, cfg, every, code) if any(copy_of(cfg, f) for f in code) else []
+    same, odd = only_copies(root, base, head, cfg, every, code) if any(copy_of(cfg, f) for f in code) else ([], [])
     if same:
         print(f"{len(same)} archive(s) hold exactly their sources, compared by a rule and not read: {', '.join(same[:5])}{' …' if len(same) > 5 else ''}")
     reasons = {} if night or files else direct(cfg, code)
+    if odd:   # known to hold something else: two readers who can't see inside must not be the ones to clear it
+        reasons["an archive is not the copy of its sources that the project says"] = odd
     if because:
         reasons[because] = files or []
     repo = None if night or files else repo   # only a pull request has a merge to hold
@@ -637,7 +643,7 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     if state["stage"] == "review":
         if review_packet(root, out, state):
             # no quick read came before: what the review does not open, nobody has read
-            state["unopened"] = unread(out, state, sorted({*code, *(files or []), *sum(reasons.values(), [])}))
+            state["unopened"] = sorted({*unread(out, state, sorted({*code, *(files or []), *sum(reasons.values(), [])})), *odd})
         elif code or files or reasons:   # there was something to judge, and the review does not open that kind of file
             mark(repo, pr, sha, "failure")
             print(NOT_JUDGED, file=sys.stderr)

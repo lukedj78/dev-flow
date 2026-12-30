@@ -406,12 +406,15 @@ class Quick(Fixture):
                 self.pack(files, **more)
                 self.git("add", "-A")
                 self.git("commit", "-q", "-m", what)
-                code, text = self.run_it("start", "--base", "base", "--out", str(self.out))
+                with self.answers(0):
+                    code, text = self.run_it("start", "--base", "base", "--out", str(self.out))
                 self.assertEqual(code, 0, text)
-                packet = (self.out / "packets/quick-1.md").read_text()
-                self.assertEqual("dist/tool.skill" in packet, bool(why), text)
                 self.assertIn(why or "hold exactly their sources", text)
-                self.assertIn("other/a.py", packet)
+                state = json.loads((self.out / "state.json").read_text())
+                self.assertEqual((state["stage"], "dist/tool.skill" in state.get("unopened", [])), ("review", True) if why else ("quick", False))
+                if not why:
+                    packet = (self.out / "packets/quick-1.md").read_text()
+                    self.assertEqual(("dist/tool.skill" in packet, "other/a.py" in packet), (False, True))
         self.pack(sources)
         self.commit({"other/a.py": "y"})
         self.assertEqual(self.run_it("start", "--base", "base", "--out", str(self.out))[0], 0)   # a reader that speaks of the copy does not send it to the user
@@ -495,9 +498,10 @@ class Quick(Fixture):
         self.git("branch", "base")
         self.pack({"x.py": "never read"})
         self.commit({"other/a.py": "x"})
-        code, text = self.run_it("start", "--base", "base", "--out", str(self.out))
+        with self.answers(0):
+            code, text = self.run_it("start", "--base", "base", "--out", str(self.out))
         self.assertIn("before this change it was not one either", text)
-        self.assertIn("dist/tool.skill", (self.out / "packets/quick-1.md").read_text())
+        self.assertIn("dist/tool.skill", json.loads((self.out / "state.json").read_text())["unopened"])
 
     def test_the_projects_own_list_wins_over_the_copies(self):
         self.pack({"x.py": "a"})
