@@ -267,6 +267,25 @@ class Ready(Case):
         self.commit()
         b.record(self.root, "sprint-7", "buy", "pass", "fine")
 
+    def test_a_requirement_or_a_manual_runs_nothing_again(self):
+        self.run_all()
+        def change(name):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text("new")
+        for name in (".workflow/PRD.md", ".claude/skills/verify-web/features/US-1-buy.md", ".claude/skills/verify-web/scripts/drive.mjs"):
+            change(name)
+            self.commit()
+            self.assertEqual(self.left()["to_run"], [], name)
+        change(".workflow/tasks.md")   # in no commit: what was tested still has one
+        b.record(self.root, "sprint-7", "buy", "pass", "seen")
+        self.commit()
+        self.assertEqual(self.left()["to_run"], [])
+        for name in (".claude/skills/refunds/SKILL.md", "agent/instructions.md", "docs/help.md", "app/.workflow.ts"):   # an app may read these
+            change(name)
+            self.commit()
+            self.assertTrue(self.left()["to_run"], name)
+            self.run_all()
+
     def test_uncommitted_code_has_no_result(self):
         (self.root / "app.js").write_text("2")
         with self.assertRaisesRegex(b.Refused, "app.js"):
