@@ -9,6 +9,29 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — every sprint has its planning, also one planned at the start
+
+- **A sprint planned at Setup is a forecast, and has its planning before it begins** (the user's rule, 2026-12-30), the same in every project. Until now
+  `flow.py check --apply` began it as it was, and the planning ran only when no sprint was planned. Now it begins after the user's yes to its proposal, or
+  with their standing yes (`.github/next-sprint.json`), with which `check --apply` does the planning by itself: its issues up to what fits, what does not fit
+  to the sprint after it (the lowest priority first, never one already begun), the room to the work decided since, then to the first issues of the sprint
+  after. `next_sprint_begins` says what was added and what moved on (`added`, `moved_later`).
+- `plan.py propose` proposes the sprint planned ahead, in its own milestone; `apply` keeps the user's words as the yes; `plan.py refresh` does it now with the
+  standing yes. `close-sprint` refuses to begin a sprint with no planning. `backlog.py` reads the next `scrum.refine_ahead` sprints too (2).
+- **A sprint that begins late keeps its length**: it and the ones after it move later by the same days, as they already moved earlier.
+- **How much fits is the real velocity as soon as a sprint has finished**: `scrum.velocity_target` is the project's guess, written at Setup in points,
+  never in hours (`github.md`), and no longer wins over the sprints that finished. `--velocity` still does, for one sprint.
+- A project already under way changes nothing: its milestones stay, and become the forecast. Its next sprint asks for its planning.
+
+### Added — stages, and a sprint that can be cancelled
+
+- **Stages**: a project can go on only after the user's yes, after a sprint (`planning.md` §Stages). The PRD says where (`prd-from-idea`, question 7c and
+  `## Stages`); `plan.py stage` opens one issue for each, labelled `stage` and `needs decision`, and no sprint after it begins, is started or applied before
+  `plan.py stage-answer --user-said`. `check` says `stage_waits`; the project's page draws the stage on the roadmap from `sprints.md`.
+- **`flow.py cancel-sprint`**, with the user's words: its open issues back to the backlog with the reason, the milestone closed and left out of the velocity.
+- **A spike before an unknown** that could double an estimate: 3 points at most, one question, a written answer (`scrum-model.md` §Estimates).
+- Tried on a made-up GitHub only; no real project has begun a sprint with it yet.
+
 ### Changed — sprints are forecast from the time issues really take
 
 - **Points are difficulty and uncertainty, not hours.** `prd-to-tasks` writes `Estimated: 3 — <why>`; the hours in an older `tasks.md` still become points.

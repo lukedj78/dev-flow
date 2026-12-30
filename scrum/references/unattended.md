@@ -19,11 +19,13 @@ It **changes the tracker, never the repository**: no commit, no branch, no `meta
    record, so tomorrow it is not said twice. Linear and Jira: `changed.py <root> check`, and before commenting look
    for a comment that already ends with that revision, `tasks.md · <rev>`; end yours with it.
 4. **A sprint past its last day**: the report first, then on GitHub `close-sprint --to` the next one **if it already
-   exists**. On Jira it is only named: closing cannot be undone. Linear closes its own. The
+   exists and has had its planning**: with the standing yes `plan.py refresh --apply` first; without it `close-sprint` refuses, and step 5 writes the
+   proposal. On Jira it is only named: closing cannot be undone. Linear closes its own. The
    sprint's test book is not run here, nor its review and retrospective (`sprint-end.md`): the report says when they still have to be.
 5. **The next sprint**, when `check` says `sprint_to_plan`: `planning.md`. `starts_alone: true`: `plan.py start`, which makes it from the decided work; ideas wait on an issue.
-   Otherwise write the proposal and stop there: the sprint is made after the user's yes, never here, and `plan.py apply` refuses.
-   `next_sprint_begins`: step 1 did it already, the report says it.
+   Otherwise write the proposal, also for a sprint planned ahead (`planned`), and stop there: the sprint is made or begun after the user's yes, never here,
+   and `plan.py apply` refuses. `next_sprint_begins`: step 1 did it already, with its planning when the standing yes allows it; the report says what went in and what moved on.
+   `stage_waits`: the report's first line, with the question; never answered here.
 6. The project's page (`project-page.md`), where this agent can publish it.
 7. The report.
 

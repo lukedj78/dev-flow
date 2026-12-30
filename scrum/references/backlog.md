@@ -4,8 +4,11 @@ The backlog is every issue nobody has started and no sprint holds. Planning take
 after puts the wrong work in the sprint. The rule is the user's (2026-12-28): **before each sprint the skill reviews the
 priorities, splits what is too big, and proposes the old ones to take out**.
 
-**When**: once per sprint, in the Sync that plans it, after the last one is closed and before anything is assigned. Not
-at every Sync, and never in the morning run, which only counts, or writes what it would change in the proposal of the next sprint (`planning.md`).
+**When**: once per sprint, in its planning (`planning.md`), before anything is assigned; also when the sprint was planned at Setup. Not
+at every Sync, and never in the morning run, which only counts, or writes what it would change in the proposal of the next sprint.
+
+**What**: the issues in no sprint, and those not started of the next sprints planned already, as many as `scrum.refine_ahead` says (2 by default):
+a forecast made at Setup is put in order before it becomes a sprint. `backlog.py` gives each of those with its `sprint`.
 
 **Read**: GitHub, `scripts/backlog.py <root>` gives all the lists below. Linear and Jira: the query in the adapter's
 §Moving and closing. Read the PRD's current scope and `## Scope changes` too: priorities come from there.

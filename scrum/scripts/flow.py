@@ -4,6 +4,7 @@
     flow.py <root> start 12                       GitHub: work begins on #12
     flow.py <root> check [--apply]                compare every issue a pull request names with its state
     flow.py <root> close-sprint 3 [--to 4]        GitHub: carry over what is open, then close milestone 3
+    flow.py <root> cancel-sprint 4 --reason "…" --user-said "…"   GitHub: its goal is no longer wanted; its issues go back to the backlog
     flow.py <root> block 12 --waits-for "#15"     GitHub: the label, and the reason in the form `check` can read again
     flow.py <root> say 12 --pr 40 --missing "…" [--decision "…"]   GitHub: where it stands, in one comment that is rewritten each time
     flow.py <root> install                        write the rules into the project's AGENTS.md
@@ -14,7 +15,8 @@ Open means in review, draft in progress, merged done (in testing first, where th
 its merge does not finish the issue; from a `docs/` branch it says nothing of the state, as the requirements come before the work. On GitHub `--apply` makes the moves; on Linear and Jira the list is printed and
 the agent makes them with the tracker's tools (references/flow.md). An issue somebody reopened is reported, never
 closed again. On GitHub `check` also takes the label off a blocked issue once everything it waits for is closed as
-done, and names in `status_to_write` the issues whose comment is older than the last push. It says in `needs_an_agent` whether anything is left that a script cannot do. Pull requests of outsiders count only once merged. Needs `gh` logged in. Stdlib only.
+done, and names in `status_to_write` the issues whose comment is older than the last push. A sprint planned ahead begins only after its
+planning (references/planning.md), and never past a stage the user has not said yes to (`stage_waits`). It says in `needs_an_agent` whether anything is left that a script cannot do. Pull requests of outsiders count only once merged. Needs `gh` logged in. Stdlib only.
 Exit 0 done, 1 GitHub refused, 2 missing input, 3 the step is refused and the message says why.
 """
 from __future__ import annotations
@@ -22,6 +24,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import re
 import subprocess
 import sys
@@ -51,6 +54,10 @@ DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 PLAN_LABEL, PLAN_AHEAD = "sprint plan", 2   # the proposal is written two days before the last one
 PLAN_RULE = ".github/next-sprint.json"
 PLAN_MARK = re.compile(r"\A<!-- sprint-plan (\{.*?\}) -->")
+STAGE_LABEL = "stage"   # an issue: after this sprint the work goes on only with the user's yes (references/planning.md §Stages)
+STAGE_MARK = re.compile(r"\A<!-- dev-flow:stage (\{.*?\}) -->")
+CANCELLED = "<!-- dev-flow:cancelled -->"   # in the description of a milestone whose goal was dropped: sprint_history leaves it out
+SPRINT = re.compile(r"sprint\b", re.I)   # a dated milestone can stand for something else, a launch for one
 TRIED = re.compile(r"\A<!-- bug-triage (\{.*?\}) -->")   # what the tester saw: qa-testing/scripts/rounds.py
 BY_ITSELF = timedelta(minutes=5)   # an issue closed this soon after the merge was closed by GitHub, not by a person
 PR_PAGES = 3   # the 300 pull requests updated last
@@ -366,7 +373,8 @@ def plans(board: Board) -> list[dict]:
         if m and not i.get("pull_request") and can_write(board, i):
             try:
                 state = json.loads(m.group(1))
-                out.append({"number": i["number"], "state": i["state"], "after": state.get("after"), "only_ideas": bool(state.get("only_ideas"))})
+                out.append({"number": i["number"], "state": i["state"], "after": state.get("after"), "only_ideas": bool(state.get("only_ideas")),
+                            "yes": bool(state.get("yes"))})
             except (ValueError, AttributeError):
                 continue
     return out
@@ -375,6 +383,56 @@ def plans(board: Board) -> list[dict]:
 def last_sprint(board: Board) -> dict | None:
     """The one that ends last. A proposal is for the sprint after it."""
     return max((m for m in board.pages("/milestones?state=all") if m.get("due_on")), key=lambda m: (m["due_on"], m["number"]), default=None)
+
+
+def open_sprints(board: Board) -> list[dict]:
+    """The open milestones with a last day, the running one first."""
+    return sorted((m for m in board.pages("/milestones?state=open") if m.get("due_on")), key=lambda m: (m["due_on"], m["number"]))
+
+
+def ahead(board: Board) -> tuple[dict | None, dict | None, dict | None]:
+    """(the running sprint, the next one already planned, the sprint after that): what a planning works on. The next is the first open
+    milestone after the running one that holds work; the one after it takes what does not fit, and is a sprint by its name."""
+    dated = open_sprints(board)
+    if not dated:
+        return None, None, None
+    after = next((m for m in dated[1:] if m["open_issues"]), None)
+    later = next((m for m in dated[dated.index(after) + 1:] if SPRINT.match(m["title"])), None) if after else None
+    return dated[0], after, later
+
+
+def stages(board: Board) -> list[dict]:
+    """The stages, open and closed, by somebody who can write to the repository: the sprint each comes after, and whether the user said yes."""
+    out = []
+    for i in board.pages(f"/issues?state=all&labels={STAGE_LABEL}"):
+        m = STAGE_MARK.match(i.get("body") or "")
+        if m and not i.get("pull_request") and can_write(board, i):
+            try:
+                state = json.loads(m.group(1))
+                out.append({"number": i["number"], "state": i["state"], "after": int(state["after"]), "answer": state.get("answer"), "title": i["title"]})
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+    return out
+
+
+def stage_holds(board: Board, sprint: int) -> dict | None:
+    """The stage after this sprint, while the user has not said yes to it: no sprint after it begins. A no holds too, until they decide what follows."""
+    return next((s for s in stages(board) if s["after"] == sprint and s["answer"] != "yes"), None)
+
+
+def said_yes(board: Board, sprint: int) -> bool:
+    """Did the user say yes to the plan of the sprint that comes after this one? `plan.py apply` writes it on the proposal."""
+    return any(p["after"] == sprint and p["yes"] for p in plans(board))
+
+
+def may_begin(board: Board, sprint: int) -> str | None:
+    """Why the sprint after this one cannot begin yet, or None. Every sprint has its planning first (the user's rule, 2026-12-30): their yes to
+    its plan, or their standing yes, with which `plan.refresh` does the planning by itself."""
+    if s := stage_holds(board, sprint):
+        return f"the stage #{s['number']} waits for the user's answer: the sprints after it begin only after their yes (plan.py stage-answer)"
+    if said_yes(board, sprint) or starts_alone(board):
+        return None
+    return "the next sprint has not had its planning: plan.py propose --post, then apply after the user's yes (references/planning.md)"
 
 
 def is_bug(issue: dict, label: str = "bug") -> bool:
@@ -404,24 +462,25 @@ def only_testing_left(board: Board) -> bool:
     return bool(left) and all(map(in_testing, left))
 
 
-def advance(board: Board, apply: bool, today: str, top_up=None) -> dict | None:
-    """Every issue of the running sprint is closed and the next is planned already: it begins now, whatever the dates. The user approved it
-    with the plan, so nobody is asked. Early, this sprint and the ones after it move forward by the same days. `top_up` fills its free room with the work decided since."""
-    dated = sorted((m for m in board.pages("/milestones?state=open") if m.get("due_on")), key=lambda m: (m["due_on"], m["number"]))
-    if not dated or not finished(board, dated[0]):
+def advance(board: Board, apply: bool, today: str, refresh=None) -> dict | None:
+    """Every issue of the running sprint is closed and the next is planned already: it begins now, whatever the dates, once it has had its
+    planning: the user's yes to its plan, or their standing yes, with which `refresh` re-packs it to what fits first. Early or late, this
+    sprint and the ones after it move by the same days: a sprint keeps its length. Never past a stage that waits for the user."""
+    running, after, later = ahead(board)
+    if not running or not after or not finished(board, running) or may_begin(board, running["number"]):
         return None
-    after = next((m for m in dated[1:] if m["open_issues"]), None)
-    if not after:
-        return None
+    planned = refresh(after, later) if refresh and not said_yes(board, running["number"]) else {}
     starts = date.fromisoformat(after["due_on"][:10]) - timedelta(days=7 * board.weeks - 1)
-    early = max((starts - date.fromisoformat(today)).days, 0)
+    shift = (starts - date.fromisoformat(today)).days
     if apply:
-        close_sprint(board, dated[0]["number"], after["number"])
-        for m in dated[dated.index(after):] if early else []:
-            if m is after or re.match(r"sprint\b", m["title"], re.I):   # a milestone can stand for something else
-                due = date.fromisoformat(m["due_on"][:10]) - timedelta(days=early)
+        close_sprint(board, running["number"], after["number"])
+        dated = open_sprints(board)
+        for m in dated[dated.index(next(x for x in dated if x["number"] == after["number"])):] if shift else []:
+            if m["number"] == after["number"] or SPRINT.match(m["title"]):
+                due = date.fromisoformat(m["due_on"][:10]) - timedelta(days=shift)
                 board.call("PATCH", f"/milestones/{m['number']}", {"due_on": f"{due}T00:00:00Z"})
-    return {"finished": dated[0]["title"], "begins": after["title"], "days_early": early, "added": top_up(after) if top_up else []}
+    return {"finished": running["title"], "begins": after["title"], "days_early": max(shift, 0), "days_late": max(-shift, 0),
+            "added": [], "moved_later": [], **planned}
 
 
 def reached(board: Board, apply: bool) -> str | None:
@@ -455,10 +514,18 @@ def come_back(board: Board, apply: bool) -> list[str]:
 
 
 def to_plan(board: Board, today: str, work=None) -> dict | None:
-    """The sprint about to end, ended, or with all its work done, with no next one and no proposal yet. One proposal for each: a refused one
-    is an answer. Only ideas were proposed: then the decided work that has arrived since, `work()`, still starts one."""
+    """The sprint about to end, ended, or with all its work done, whose next one has had no planning yet. Planned ahead: `planned` names it,
+    and its planning is proposed (with the standing yes `advance` does it). None planned: one proposal for each, and a refused one is an
+    answer. Only ideas were proposed: then the decided work that has arrived since, `work()`, still starts one. Nothing past a stage that waits."""
+    running, after, _ = ahead(board)
+    if running and after:
+        if not ending(board, running, today) or stage_holds(board, running["number"]) or not may_begin(board, running["number"]) \
+                or any(p["after"] == running["number"] for p in plans(board)):
+            return None
+        return {"after": running["title"], "ends": running["due_on"][:10], "finished": finished(board, running), "starts_alone": False,
+                "planned": after["title"]}
     last = last_sprint(board)
-    if not last or not ending(board, last, today):
+    if not last or not ending(board, last, today) or stage_holds(board, last["number"]):
         return None
     said = [p for p in plans(board) if p["after"] == last["number"]]
     if said and not (work and all(p["only_ideas"] for p in said) and work()):
@@ -466,8 +533,17 @@ def to_plan(board: Board, today: str, work=None) -> dict | None:
     return {"after": last["title"], "ends": last["due_on"][:10], "finished": finished(board, last), "starts_alone": starts_alone(board)}
 
 
+def stage_waits(board: Board, today: str) -> dict | None:
+    """The sprint before a stage is done, or about to end, and the user has not said yes: the question goes to them, with what was done."""
+    running = (open_sprints(board) or [None])[0] or last_sprint(board)
+    if not running or not ending(board, running, today):
+        return None
+    s = stage_holds(board, running["number"])
+    return s and {"stage": f"#{s['number']}", "after": running["title"], "answer": s["answer"] or "none yet"}
+
+
 def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: str, label: str = "blocked",
-          found: dict | None = None, words: str = "en", work=None, top_up=None) -> dict:
+          found: dict | None = None, words: str = "en", work=None, refresh=None) -> dict:
     default = board.call("GET", "")["default_branch"]
     prs = board.pages("/pulls?state=all&sort=updated&direction=desc", PR_PAGES)
     want = expected(prs, provider, prefixes, WORK_BASES | {default})
@@ -544,14 +620,14 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
     testing += [f"#{i['number']}" for i in trials if f"#{i['number']}" not in testing]
     forgotten = any(date.fromisoformat(i["updated_at"][:10]) < date.fromisoformat(today) - timedelta(days=1) for i in trials
                     if DECIDE[0] not in {x["name"].lower() for x in i["labels"]})   # that one waits for a person
-    began, back = advance(board, apply, today, top_up), come_back(board, apply)
+    began, back = advance(board, apply, today, refresh), come_back(board, apply)
     closed = None if began else reached(board, apply)
     out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "sprint_closed": closed, "back_in_the_sprint": back, "labels_off": tidied, "to_test": testing, "look_at": look, "in_progress_without_a_pull_request": stalled,
            "status_to_write": old,
            "needs_decision": [f"#{i['number']}" for i in board.pages(f"/issues?state=open&labels={quote(DECIDE[0])}") if not i.get("pull_request")],
            "blocked": recheck(board, label, apply, today),
            "requirements_to_tell": untold(board, found) if found else [],
-           "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today, work),
+           "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today, work), "stage_waits": stage_waits(board, today),
            "proposals_waiting": [f"#{p['number']}" for p in plans(board) if p["state"] == "open"]}
     out["needs_an_agent"] = bool(look or began or closed or forgotten or testing and only_testing_left(board) or out["blocked"]["to_judge"] or out["requirements_to_tell"]
                                  or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or tidied or back or out["blocked"]["unblocked"]))
@@ -632,9 +708,13 @@ def untold(board: Board, found: dict) -> list[dict]:
 
 
 def close_sprint(board: Board, number: int, to: int | None) -> str:
+    """Closing the running sprint begins the next open one on GitHub: so it waits for that one's planning, and for a stage."""
     m = board.call("GET", f"/milestones/{number}")
     if m["state"] == "closed":
         return f"{m['title']} was already closed"
+    dated = open_sprints(board)
+    if len(dated) > 1 and dated[0]["number"] == number and (why := may_begin(board, number)):
+        raise Refused(f"{m['title']} is not closed: {why}")
     left = [i for i in board.pages(f"/issues?milestone={number}&state=open") if not i.get("pull_request")]
     if left and to is None:
         raise Refused(f"{m['title']} still has {len(left)} open: " + ", ".join(f"#{i['number']}" for i in left)
@@ -647,6 +727,26 @@ def close_sprint(board: Board, number: int, to: int | None) -> str:
             board.call("PATCH", f"/issues/{i['number']}", {"milestone": to})
     board.call("PATCH", f"/milestones/{number}", {"state": "closed"})
     return f"{m['title']} closed" + (f", {len(left)} carried over to {target['title']}" if left else "")
+
+
+def cancel_sprint(board: Board, number: int, reason: str, said: str, words: str = "en") -> str:
+    """Its goal is no longer wanted (a no at a stage, a change of plan): what is open in it goes back to the backlog with the reason, and the
+    milestone closes, marked so that it does not lower the velocity. Only with the user's words, never in a run with nobody there."""
+    if os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
+        raise Refused("nobody is here to say yes: a sprint is cancelled only after the user's answer")
+    if not reason.strip() or not said.strip():
+        raise Refused("--reason is why its goal is no longer wanted, --user-said the user's own words")
+    m = board.call("GET", f"/milestones/{number}")
+    if m["state"] == "closed":
+        raise Refused(f"{m['title']} is closed already")
+    left = [i for i in board.pages(f"/issues?milestone={number}&state=open") if not i.get("pull_request")]
+    note = {"en": "{s} was cancelled: {r}. This issue goes back to the backlog.", "it": "{s} è stato annullato: {r}. Questa issue torna nel backlog."}
+    for i in left:
+        board.call("PATCH", f"/issues/{i['number']}", {"milestone": None})
+        board.call("POST", f"/issues/{i['number']}/comments", {"body": note.get(words, note["en"]).format(s=m["title"], r=reason.strip())})
+    text = ((m.get("description") or "").rstrip() + f"\n\n{CANCELLED}\n> {said.strip()}\n\n{reason.strip()}").strip()
+    board.call("PATCH", f"/milestones/{number}", {"state": "closed", "description": text})
+    return f"{m['title']} cancelled: {len(left)} back in the backlog"
 
 
 def rules(provider: str) -> str:
@@ -710,6 +810,10 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
     e = sub.add_parser("close-sprint")
     e.add_argument("number", type=int, help="the milestone's number")
     e.add_argument("--to", type=int, help="the milestone that takes what is still open")
+    x = sub.add_parser("cancel-sprint")
+    x.add_argument("number", type=int, help="the milestone's number")
+    x.add_argument("--reason", required=True, help="why its goal is no longer wanted, in the project's language")
+    x.add_argument("--user-said", required=True, help="the user's own words")
     b = sub.add_parser("block")
     b.add_argument("number", type=int)
     b.add_argument("--waits-for", required=True, help="issues or pull requests (#15, #16), or words with a date YYYY-MM-DD")
@@ -757,14 +861,16 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
             print(say(board, a.number, lang(meta), a.missing, a.decision, a.pr))
         elif a.op == "close-sprint":
             print(close_sprint(board, a.number, a.to))
+        elif a.op == "cancel-sprint":
+            print(cancel_sprint(board, a.number, a.reason, a.user_said, lang(meta)))
         else:
             today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
             found = tasks_file.changes(a.root, tracker) if provider == "github" else None
             sys.modules.setdefault("flow", sys.modules[__name__])   # run as a script, plan.py must see this file and not a second copy
             import plan
             work = lambda: starts_alone(board) and bool(plan.decided_work(board, a.root, meta))  # noqa: E731
-            top_up = lambda sprint: plan.top_up(board, a.root, meta, sprint, a.apply)  # noqa: E731
-            print(json.dumps(check(board, provider, prefixes, a.apply, today, label, found, lang(meta), work, top_up), indent=2,
+            refresh = lambda sprint, later: plan.refresh(board, a.root, meta, sprint, later, a.apply)  # noqa: E731
+            print(json.dumps(check(board, provider, prefixes, a.apply, today, label, found, lang(meta), work, refresh), indent=2,
                              ensure_ascii=False))
     except Refused as err:
         print(err, file=sys.stderr)

@@ -18,7 +18,7 @@ quiet morning starts no agent, so the page waits for the next Sync. Its last lin
 | | Read from |
 |---|---|
 | **On time or late**, the title | the work left in the planned sprints, at the times measured on the last issues (`scrum-model.md` §Real times), against the last planned day; with fewer than three measured, at the average of the closed sprints that had enough work. The numbers are written under it. Two days are still on time; with neither it says that it is too early |
-| **Roadmap**: the sprints in order, the features of each with their progress, the issues when one is opened | sprints and issues: the tracker. Features: the `### US-` and `##` headings of `tasks.md`, through `tracker.issue_map`. The versions are marks along the sprints |
+| **Roadmap**: the sprints in order, the features of each with their progress, the issues when one is opened | sprints and issues: the tracker. Features: the `### US-` and `##` headings of `tasks.md`, through `tracker.issue_map`. The versions and the stages are marks along the sprints |
 | **Now**: waiting for the user, in progress, blocked | the labels `triage: to confirm`, `needs decision` and `blocked`, the state of the issues; on GitHub also the `Waits for:` reason |
 | **Quality**: open bugs by severity, is the next version ready | `severity:` labels; `triage.py blockers`, `book.py ready`, the checks of `develop`. What was not read is *not checked*, never a yes. It does not replace `git-flow/references/release-readiness.md` |
 | **Real times**: by sprint, the hours of work, those spent waiting for the user, those blocked | the `status:`, `needs decision` and `blocked` labels, by the day and hour they came and went |
@@ -34,7 +34,7 @@ quiet morning starts no agent, so the page waits for the next Sync. Its last lin
 ```
 
 Setup writes them with the plan of the sprints; a project without them gets them at the next Sync, from what is already
-decided. Moving something to another version is the user's choice (`prd-from-idea/references/scope-check.md`). A version is
+decided. The stages, where the work waits for the user's yes, are a section of their own, `## Stages` (`planning.md` §Stages). Moving something to another version is the user's choice (`prd-from-idea/references/scope-check.md`). A version is
 out when its tag or release exists: do not write it here.
 
 **A security problem never shows its details**: no title, no number, only that there is one. A bug nobody has judged keeps its

@@ -26,6 +26,9 @@ Between two values take the higher when the risk is `high` (§Risk): there is mo
 - The task's hint is `Estimated: 3 — <why>`. An older `tasks.md` has hours there (`4h`, `2-3d`): they still become points (≤2h→1, half a day→2, a day→3,
   2-3 days→5, a week→8, more→13), and an issue that has its points keeps them.
 - Tasks with no hint: batch-prompt the user once; default to unestimated rather than guessing.
+- **A spike first**, when one unknown could double a task's estimate (a library nobody here has used, a device, a service whose limits nobody knows):
+  a task of its own, `type: spike`, 3 points at most, with **one precise question** and, as its result, a written answer in the issue or under `docs/`.
+  The task it serves waits for it (`Before:`), and is estimated again with the answer.
 
 ## Workflow states
 `Backlog · Todo · In Progress · In Review · Done` (`meta.json#scrum.states`), mapped onto each tracker's own: Linear's
@@ -35,13 +38,16 @@ everywhere (`scrum.states.blocked_label`), since not every tracker has the state
 Who moves an issue and when: `flow.md`.
 
 ## Sprint planning
-An agent proposes, the user says yes: `planning.md`. The rules of the choice:
+**Before every sprint**, also one planned at Setup: the plan made at the start is a forecast, and each planning adapts the next sprint to what happened
+(the user's rule, 2026-12-30). An agent proposes, the user says yes, or their standing yes does: `planning.md`. The rules of the choice:
 
 0. Put the backlog in order: `backlog.md`.
-1. Determine the velocity target: `meta.json#scrum.velocity_target` if set, else the average completed points of the last 2-3 cycles **that had enough work**, else ask the user for the first cycle. A sprint whose
+1. Determine the velocity target: the average completed points of the last 2-3 cycles **that had enough work**; before one has finished, the project's
+   guess, `meta.json#scrum.velocity_target`, written at Setup; with neither, ask the user. A number the user gives for one sprint wins over both (`--velocity`). A sprint whose
    work was all done before its last day says how much there was to do, not how much fits: it counts only if it raises the average (`sprint_history.usual`).
 2. Pull issues from `Todo`/`Backlog` in priority order until the sum of estimates reaches the target (don't exceed by more than the smallest remaining item). **An issue with no acceptance criteria is not ready**, and is not taken: fix the issue first (`flow.md` §Ready, and done).
-3. Assign them to the active cycle; leave the rest in the backlog.
+3. Assign them to the active cycle; leave the rest in the backlog. A sprint planned ahead keeps its own issues first; what does not fit goes to the
+   sprint after it, the lowest priority first, never one already begun.
 4. Write the sprint's **test book** from the criteria of its issues, `docs/test-book/sprint-<n>.md`, with the `qa-testing` skill (§Draft). A feature that enters the sprint later extends the same book. It is run before the sprint is closed (`flow.md` §A sprint). Where that skill is not installed, skip this and say so once: the criteria on each issue are still checked before the merge.
 
 ## Velocity report (to chat)

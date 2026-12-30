@@ -160,9 +160,15 @@ today's text and says how many.
 
 **Close**, without asking, **when its goal is reached**: its features are all done, whatever the date and whether or not a next one is planned. The last day is only a
 limit: at the first Sync after it the sprint is closed with what is left carried over. A goal reached with something left that it did not need: do not wait for it, carry it over
-(`close-sprint --to`, once the next sprint exists) and say which in the report. On GitHub the first is `flow.py check --apply`: it closes the sprint, takes its open bugs along, moves the next ones forward by the days
-gained, and says `next_sprint_begins`; with no next one it says `sprint_closed`, and the open bugs go back among the issues with no sprint. An issue reopened later goes to the running sprint. Linear's cycles keep their dates: only pull the next issues in. Jira: propose
-it, its close cannot be undone. Steps 1, 2 and 6 are still due, at the next Sync. With no next sprint: `planning.md`.
+(`close-sprint --to`, once the next sprint exists) and say which in the report. **The next sprint begins only after its planning** (`planning.md`), also
+when it was planned at Setup: the user's yes to its proposal, or their standing yes. Until then the finished sprint stays open, so that nobody begins
+the next one's work, and `close-sprint` refuses to close it; nor does it close past a stage that waits for the user (`stage_waits`). On GitHub the first
+is `flow.py check --apply`: once the planning is done it closes the sprint, takes its open bugs along, moves the next ones by the days gained or lost (a
+sprint keeps its length), and says `next_sprint_begins`; with no next one it says `sprint_closed`, and the open bugs go back among the issues with no sprint.
+An issue reopened later goes to the running sprint. Linear's cycles keep their dates: only pull the next issues in, after the planning. Jira: propose it, its close cannot be undone.
+
+**The steps**, when the sprint closed by itself: step 5, the planning, came before (it is what let the next one begin, or `sprint_to_plan` asks for it now);
+steps 1, 2 and 6 are due at the next Sync.
 
 1. `flow.py check`, so that what is merged is where it should be. With `qa-testing` installed: the merged issues nobody tried
    (`rounds.py waiting`), which it closes or sends back; then the sprint's test book (`docs/test-book/sprint-<n>.md`), §Run, where what
@@ -172,9 +178,15 @@ it, its close cannot be undone. Steps 1, 2 and 6 are still due, at the next Sync
 3. What is still open goes to the next sprint, in the same state. Create that sprint first if it is missing. The same
    issue carried over for the second time is named to the user: too big, blocked, or no longer wanted.
 4. Close it with the tracker's own step. **Jira's close cannot be undone**: do step 3 first and read the sprint again.
-5. Put the backlog in order (`backlog.md`), then propose the next one and plan it after the user's yes (`planning.md`).
+5. The planning of the next sprint (`planning.md`): the backlog in order, then the proposal and the user's yes, or the standing yes. A sprint planned
+   ahead has it too.
 6. The **review** and the **retrospective** (`sprint-end.md`), short, in the same message as the report. The next sprint has
    already started: it waits for no answer.
+
+**Cancel**, when the goal of a sprint is no longer wanted (a no at a stage, a change of plan) and the user says so: `flow.py <root> cancel-sprint <n>
+--reason "…" --user-said "…"`. Its open issues go back to the backlog with the reason in a comment, and the milestone closes, marked so that it does not
+count in the velocity. What is in progress in it: ask first whether to stop it. Never in a run with nobody there. Linear and Jira: the same with their
+tools, the issues out of the cycle or sprint and the reason on each.
 
 ## A version
 

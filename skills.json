@@ -355,7 +355,7 @@
         "test_build.py",
         "test_night.py"
       ],
-      "skill_md_lines": 120,
+      "skill_md_lines": 121,
       "bundle": "dist/feature-build.skill"
     },
     {
@@ -415,7 +415,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 470,
+      "skill_md_lines": 480,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -596,7 +596,7 @@
         "test_project_page.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 150,
+      "skill_md_lines": 151,
       "bundle": "dist/scrum.skill"
     },
     {
