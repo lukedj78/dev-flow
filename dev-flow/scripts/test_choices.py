@@ -51,7 +51,7 @@ class Choices(unittest.TestCase):
         for c, answer, *keys in (("app", "agent", "web", "agent"), ("agent", "eve", "eve", "none"), ("shape", "agent-only", "single-app", "agent-only"),
                                  ("residency", "eu"), ("tracker", "github", "github", "linear")):
             self.assertEqual(self.record(c, answer, *keys), 0, c)
-        for c in ("access", "services", "cms", "measurement", "scope-rule", "velocity"):
+        for c in ("access", "services", "cms", "measurement", "scope-rule", "plan-scope", "stages", "velocity"):
             self.assertEqual(self.run_("skip", "--choice", c, "--why", "non serve qui").returncode, 0, c)
 
     def door(self) -> subprocess.CompletedProcess:
@@ -89,6 +89,7 @@ class Choices(unittest.TestCase):
         self.assertEqual(self.record("tracker", "trello", "github", "linear"), 1)
         self.assertEqual(self.record("tracker", "linear", "github", "linear"), 1)   # meta.json says github
         self.assertEqual(self.record("access", "passkey,social", "passkey", "password"), 1)
+        self.assertEqual(self.record("plan-scope", "full", "first_version", "full"), 1)   # scrum.plan_scope was not written
         self.assertEqual(self.record("tracker", "github", "github", "linear", said=" "), 1)
         self.assertEqual(self.run_("record", "--choice", "residency", "--answer", "eu", "--user-said", "sì").returncode, 1)  # no question
         self.assertEqual(self.run_("skip", "--choice", "app", "--why", "ovvio").returncode, 1)
@@ -107,7 +108,7 @@ class Choices(unittest.TestCase):
     def test_an_autonomous_run_goes_on_and_says_so(self) -> None:
         for c, answer in (("app", "agent"), ("agent", "eve"), ("shape", "agent-only"), ("residency", "eu"), ("tracker", "github")):
             self.run_("record", "--choice", c, "--answer", answer, "--assumed", "from the brief")
-        for c in ("access", "services", "cms", "measurement", "scope-rule", "velocity"):
+        for c in ("access", "services", "cms", "measurement", "scope-rule", "plan-scope", "stages", "velocity"):
             self.run_("skip", "--choice", c, "--why", "not in the brief")
         self.assertEqual(self.run_("confirm", "--assumed", "nobody there").returncode, 1)   # git was answered: the user is there
         self.change(lambda m: m["stack_config"].update(git_flow={"model": "free", "assumed": "nobody there"}))
@@ -132,7 +133,7 @@ class Choices(unittest.TestCase):
         """2026-12-30: seven planned questions were assumed with the user there, and show_state.py said nothing."""
         self.change(lambda m: (m.update(phase="idea_captured"), m["stack_config"].pop("choices"), m["stack"].update(framework="next", agent=None)))
         out = self.call("show_state.py", self.root).stdout
-        for c in ("residency", "measurement", "forms", "access", "agent", "scope-rule", "velocity"):
+        for c in ("residency", "measurement", "forms", "access", "agent", "scope-rule", "plan-scope", "stages", "velocity"):
             self.assertIn(f"✗ {c}: ", out)
         self.run_("record", "--choice", "agent", "--answer", "none", "--assumed", "no need seen")
         out = self.call("show_state.py", self.root).stdout

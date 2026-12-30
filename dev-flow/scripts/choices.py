@@ -47,6 +47,8 @@ CHOICES = {
     "cms": ("content edited by people who do not program", ("sanity", "none"), True),
     "measurement": ("measuring how the product is used", ("yes", "no"), True),
     "scope-rule": ("what lets a new feature in before launch", (), True),
+    "plan-scope": ("planning the first version only, or the whole project", ("first_version", "full"), True),
+    "stages": ("the points where the work waits for the user's yes", (), True),
     "velocity": ("how much work fits in the first sprint", (), True),
     "forms": ("the form library", ("tanstack-form", "react-hook-form"), True),
 }
@@ -78,6 +80,8 @@ def value(meta: dict, choice: str) -> object:
     stack = part(meta, "stack")
     if choice == "tracker":
         return part(meta, "tracker").get("provider")
+    if choice == "plan-scope":
+        return part(meta, "scrum").get("plan_scope") or "first_version"
     if choice == "agent":
         return stack.get("agent") or "none"
     return stack.get({"app": "framework", "residency": "data_residency", "forms": "forms"}.get(choice, ""))
@@ -85,7 +89,7 @@ def value(meta: dict, choice: str) -> object:
 
 def differs(meta: dict, choice: str, answer: str) -> str | None:
     now = value(meta, choice)
-    if choice not in ("app", "agent", "residency", "tracker", "forms"):
+    if choice not in ("app", "agent", "residency", "tracker", "forms", "plan-scope"):
         return None
     if choice == "forms" and now is None:
         now = part(part(part(meta, "stack"), "monorepo"), "web").get("forms")
