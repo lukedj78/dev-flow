@@ -3,7 +3,8 @@
 
     agents_app.py status  [--root R]                                       what is still to do (exit 1 when something is)
     agents_app.py decide  --answer yes|no --user-said "…"                  should the agents of this project work at night too?
-    agents_app.py decide  --answer later --until "after the first sprint" --user-said "…"
+                          --asked "<the question>" --option yes="<as shown>" --option no="<as shown>"   what the user read (asked.py)
+    agents_app.py decide  --answer later --until "after the first sprint" --user-said "…" --asked "…" --option …
     agents_app.py create  --repo O/N [--name N]                            a new App. The user presses Create, then Install
     agents_app.py connect --repo O/N --app <slug> --client-id <id> --key-file <file.pem>    an App they already have, with a new key
     agents_app.py forget  --repo O/N --user-said "…"                       takes the key out of the project
@@ -35,6 +36,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asked  # noqa: E402
+
+ANSWERS = ("yes", "no", "later")
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.\w")
 RECORD = ".github/agents-app.json"
 SECRET = "AGENTS_APP_KEY"
 PLACE = "agents"          # the GitHub environment that holds the key: only jobs of the default branch can read it
@@ -67,7 +73,7 @@ def load(root: Path) -> dict:
         return {}
     except ValueError as e:
         raise Refused(f"{RECORD} is not JSON ({e}): repair it, do not ask the user again") from e
-    if not isinstance(got, dict) or got.get("answer") not in ("yes", "no", "later") or not isinstance(got.get("app", {}), dict):
+    if not isinstance(got, dict) or got.get("answer") not in ANSWERS or not isinstance(got.get("app", {}), dict):
         raise Refused(f"{RECORD} has no valid `answer`: repair it, do not ask the user again")
     return got
 
@@ -100,18 +106,24 @@ def said(words: str) -> str:
         raise Refused("nobody is there to answer (BUG_TRIAGE_UNATTENDED): this waits for the user")
     if not words.strip():
         raise Refused("--user-said: their words, as they said them")
-    if re.search(r"[\w.+-]+@[\w-]+\.\w", words):
+    if EMAIL.search(words):
         raise Refused("the words hold an email address, and this file is committed: leave it out")
     return words.strip()
 
 
-def decide(root: Path, answer: str, words: str, until: str | None = None) -> str:
+def decide(root: Path, answer: str, words: str, until: str | None = None, question: str = "", options: list | None = None) -> str:
     words, old = said(words), load(root)
     if answer == "later" and not (until or "").strip():
         raise Refused("--until is missing: what has to happen before asking again")
     if answer != "yes" and old.get("app"):
         raise Refused("this project has an App connected: `forget` takes its key away first")
-    save(root, {"answer": answer, "user_said": words, "decided_at": now(), **({"until": until.strip()} if answer == "later" else {}),
+    try:
+        shown = asked.shown(question, options or [], answer, ANSWERS)
+    except ValueError as e:
+        raise Refused(str(e)) from None
+    if EMAIL.search(json.dumps(shown, ensure_ascii=False)):
+        raise Refused("the question or an option holds an email address, and this file is committed: leave it out")
+    save(root, {"answer": answer, "user_said": words, "asked": shown, "decided_at": now(), **({"until": until.strip()} if answer == "later" else {}),
                 **({"app": old["app"]} if old.get("app") else {})})
     return f"{RECORD} written: {answer}. {todo(root) or 'Nothing left to do'}"
 
@@ -411,7 +423,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--root", type=Path, default=Path("."))
     for x in ("create", "connect", "forget"):
         c[x].add_argument("--repo", required=True)
-    c["decide"].add_argument("--answer", required=True, choices=("yes", "no", "later"))
+    c["decide"].add_argument("--answer", required=True, choices=ANSWERS)
+    asked.add_arguments(c["decide"], ANSWERS)
     c["decide"].add_argument("--until")
     for x in ("decide", "forget"):
         c[x].add_argument("--user-said", required=True)
@@ -425,7 +438,7 @@ def main(argv: list[str] | None = None) -> int:
             left = todo(a.root)
             print(left or "nothing to do")
             return 1 if left else 0
-        print(decide(a.root, a.answer, a.user_said, a.until) if a.op == "decide" else create(a.root, a.repo, a.name) if a.op == "create" else
+        print(decide(a.root, a.answer, a.user_said, a.until, a.asked, a.option) if a.op == "decide" else create(a.root, a.repo, a.name) if a.op == "create" else
               connect(a.root, a.repo, a.app, a.client_id, a.key_file) if a.op == "connect" else forget(a.root, a.repo, a.user_said))
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)

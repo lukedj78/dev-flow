@@ -68,6 +68,6 @@ def remedy(root: Path) -> str:
     script = Path(__file__).resolve().parent / "ui_library.py"
     return (f"  Fix: ask the user (the options and their signals: dev-flow/references/stack-decisions.md), then\n"
             f"       python3 {script} decide {root} --ui <choice> --offered <every option shown> "
-            "--user-said \"<their words>\"\n"
+            "--asked \"<the question>\" --user-said \"<their words>\"\n"
             "       [--registry-namespace @name --registry-url https://<origin>/r/{name}.json --ui-sdk-version <x>]\n"
             "  There is no opt-out: a project with a web UI has a component library, and someone chose it.")
