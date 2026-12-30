@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — every sentence in the recap has the other possible answers beside it
+
+- **`choices.py recap` left them out for the choices without fixed options** (`services`, `scope-rule`, `stages`, `velocity`, `minimum-age`) when the answer came from a sentence of the user.
+- **`choices.py record --choice "other: <what it decides>"`** keeps an important answer that the list does not have. It was refused and had no place. It is in the recap,
+  the user confirms it, and it is never required.
+
 ### Security — the door keeps what a reader says about security private
 
 - **On a public repository, words of a reader that are about security are no longer published by git-flow's door**: the page says only that a doubt stops the merge, and the

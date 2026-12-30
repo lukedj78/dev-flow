@@ -60,7 +60,24 @@ CHOICES = {
 # changes, it is asked again. `applies` does the rest: `shape`, `forms` and `agent-authority` appear with the choice that needs them.
 DEPENDS = {"agent-authority": ("agent",), "services": ("app", "agent"), "shape": ("app",), "access": ("app",), "cms": ("app",)}
 AI = re.compile(r"\b(ai|llm|models?)\b", re.I)
+# The choices with no keys of their own: what else the user could have meant, for the recap of a sentence that nobody asked about.
+ALSO = {"minimum-age": "another age · anybody can sign up · still to settle with counsel", "services": "another provider for any of them",
+        "scope-rule": "other evidence · nothing new before launch · somebody else decides", "stages": "no stop at all · a stop after another version or story",
+        "velocity": "more work · less work"}
+OTHER = re.compile(r"other: [^\W_][^,:\n]{2,60}")   # an answer that matters and that this list does not have
 FRAMEWORKS = {"web": ("next", "monorepo"), "mobile": ("expo-rn", "monorepo"), "both": ("monorepo",), "agent": ("agent",)}
+
+
+def named(choice: str) -> str:
+    """--choice: one of the list, or `other: <what it decides>`."""
+    name = " ".join(choice.split())
+    if name in CHOICES:
+        return name
+    if not OTHER.fullmatch(name):
+        raise argparse.ArgumentTypeError(f"{choice!r}: one of {', '.join(CHOICES)}, or \"other: <what it decides>\" for an answer that the list does not have")
+    if (known := name[7:].lower().replace(" ", "-")) in (*CHOICES, "git", "ui"):
+        raise argparse.ArgumentTypeError(f"{known} is on the list: record it there")
+    return name
 
 
 def part(meta: dict, key: str) -> dict:
@@ -183,7 +200,7 @@ def problems(meta: dict, root: Path) -> list:
 
 def all_records(meta: dict) -> dict:
     """Every recorded choice, with the two that live elsewhere, in one shape."""
-    config, out = part(meta, "stack_config"), {c: r for c, r in records(meta).items() if c in CHOICES and isinstance(r, dict)}
+    config, out = part(meta, "stack_config"), {c: r for c, r in records(meta).items() if (c in CHOICES or OTHER.fullmatch(c)) and isinstance(r, dict)}
     if git := git_flow_gate.decision(meta):
         by = part(git, "protections")
         # what changes later on GitHub (verified_at, repository) is not part of the user's choice
@@ -230,7 +247,7 @@ def recap(meta: dict, root: Path) -> str:
         r = got.get(c)
         if not r:
             continue
-        what = {"git": "how the project uses Git", "ui": "the component library"}.get(c) or (CHOICES[c][0] if c in CHOICES else c)
+        what = {"git": "how the project uses Git", "ui": "the component library"}.get(c) or (CHOICES[c][0] if c in CHOICES else c[7:] if c.startswith("other: ") else c)
         lines.append(f"### {what[0].upper()}{what[1:]}: {r.get('answer') or 'not needed'}")
         if c == "minimum-age" and r.get("answer") == "open":
             lines.append("- ⚠ Still to settle, before anybody can sign up: the age the law asks for changes from country to country")
@@ -241,8 +258,8 @@ def recap(meta: dict, root: Path) -> str:
             lines.append(f"- ⚠ Decided by the agent, nobody was asked: {r['assumed']}")
         elif r.get("unprompted"):
             lines += [f"- Your words: «{r.get('user_said')}» ({r['unprompted']})", "- ⚠ You were not asked. Is this what you meant?"]
-            if c in CHOICES and CHOICES[c][1]:
-                lines.append("- It could also be: " + " · ".join(k for k in CHOICES[c][1] if k not in str(r.get("answer")).split(", ")))
+            keys = CHOICES[c][1] if c in CHOICES else ()
+            lines.append("- It could also be: " + (" · ".join(k for k in keys if k not in str(r.get("answer")).split(", ")) or ALSO.get(c, "something else: say it")))
         else:
             lines.append(f"- Question: {shown['question']}" if shown.get("question") else "- ⚠ The question was not recorded: is this what you chose?")
             labels = [str(o.get("label")) for o in shown.get("options") or [] if isinstance(o, dict)] or [str(x) for x in r.get("offered") or []]
@@ -366,7 +383,7 @@ def own_words(a: argparse.Namespace, said: str) -> str:
 
 
 def record(a: argparse.Namespace) -> str:
-    said, assumed, keys = a.user_said.strip(), a.assumed.strip(), CHOICES[a.choice][1]
+    said, assumed, keys = a.user_said.strip(), a.assumed.strip(), CHOICES[a.choice][1] if a.choice in CHOICES else ()
     either(said, assumed)
     answers = [x.strip() for x in a.answer.split(",") if x.strip()] if a.choice == "access" else [a.answer.strip()]
     if not answers or not all(answers) or keys and set(answers) - set(keys):
@@ -407,6 +424,8 @@ def record(a: argparse.Namespace) -> str:
 
 
 def skip(a: argparse.Namespace) -> str:
+    if a.choice not in CHOICES:
+        raise ValueError("an answer outside the list is recorded or left out: there is nothing to skip")
     if not CHOICES[a.choice][2]:
         raise ValueError(f"{a.choice} applies to every project that has it on the list: ask it")
     if not a.why.strip():
@@ -441,7 +460,7 @@ def main(argv: list[str] | None = None) -> int:
     for p in c.values():
         p.add_argument("root", type=Path)
     for x in ("record", "skip"):
-        c[x].add_argument("--choice", required=True, choices=tuple(CHOICES))
+        c[x].add_argument("--choice", required=True, type=named, metavar="NAME", help=f"{', '.join(CHOICES)}, or \"other: <what it decides>\"")
     c["record"].add_argument("--answer", required=True, help="the key of the answer; for access, more than one separated by commas")
     c["record"].add_argument("--asked", default="", metavar="QUESTION", help="the question, as the user read it")
     c["record"].add_argument("--option", action="append", default=[], metavar="KEY=LABEL", help="once for each option shown, as the user read it. For access, one option can hold more: email-code,passkey=\"…\"")
