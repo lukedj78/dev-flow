@@ -192,6 +192,9 @@ class TheBook(Case):
         (self.root / ".workflow" / "PRD.md").write_text("".join(f"- **US-{n}.** As a…\n" for n in (1, 2, 3, 4, 9)))
         self.assertEqual(b.problems(self.root, "sprint-7"), [])
         self.assertEqual([p[:4] for p in b.problems(self.root, "1.2.0")], ["US-3"])
+        with (self.root / ".workflow" / "PRD.md").open("a") as f:
+            f.write("- US-10. As a user\n")
+        self.assertIn("US-10 (line 6) mentioned but not read", b.problems(self.root, "1.2.0")[-1])
 
     def test_the_templates_do_not_pass_and_nothing_is_overwritten(self):
         self.assertIn("2.0.0.md to fill", b.new(self.root, "2.0.0"))

@@ -15,6 +15,13 @@ What a bump means here:
   neither the PRD, the tasks nor `compliance-audit` said so. The answer is an age, `none`, or `open`: dev-flow states no legal threshold, because it changes from country
   to country. It is asked before the first code; a project that already has code is not stopped. `compliance-audit` reports a missing or open answer.
 
+### Fixed — stories of the PRD lost without a word
+
+- **One reading of the stories, `story_lines.py`**, for `prd-from-idea`, `app-verification` and `qa-testing`. It also takes `**US-1. Title.** …`, with or without a bullet, and `### US-1 — Title`. Found on a real project, whose map
+  had 0 stories.
+- **What is not read is named, with its line**: by `scope.py check`, which now also says how many stories it read, by `verify_map.py scaffold`, which exits 1 and still writes the rest, and by the check of a release's test book.
+- **For a project that uses dev-flow**: nothing to change. Run `scope.py check` once: if it names a story, rewrite it as `- **US-N.** As a …` and run `verify_map.py scaffold` again.
+
 ### Fixed — the recap shows the data that leaves the EU, and records keep what was really chosen
 
 Found by fitness game while it recorded its earlier choices, 2026-12-30.
