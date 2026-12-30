@@ -39,8 +39,9 @@ the user's language:
 
 ```bash
 python3 <skills>/dev-flow/scripts/levels.py decide <root> --agent claude --light <model> low --standard <model> medium \
-    --deep <model> high --user-said "<their words>"     # --second-agent codex: who gives the second opinions
-python3 <skills>/dev-flow/scripts/levels.py decide <root> --as-session --user-said "<their words>"
+    --deep <model> high --user-said "<their words>" \
+    --asked "<the question>" --option levels="<as shown>" --option as-session="<as shown>"     # --second-agent codex: who gives the second opinions
+python3 <skills>/dev-flow/scripts/levels.py decide <root> --as-session --user-said "<their words>" --asked "…" --option …
 ```
 
 Once for each agent the project uses; the others stay. **Nobody to ask**: `--as-session --assumed "<why>"`, never a model,

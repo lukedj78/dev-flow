@@ -33,7 +33,13 @@ def project(root: Path, phase: str = "design_extracted", **stack) -> None:
                                         "wireframes": {"skipped": True, "reason": "not under test here"}})
 
 
+KEYS = ("eu-subjects", "categories", "residency-obligations", "avoid-cloud-act")
+SAID = tuple(x for k in KEYS for x in ("--asked", f"{k}=domanda {k}?", "--user-said", f"{k}=risposta {k}"))
+
+
 def run(*argv: str) -> tuple[int, str]:
+    if argv[0] == "decide" and not {"--asked", "--user-said", "--assumed"} & set(argv):
+        argv += SAID
     out = io.StringIO()
     with redirect_stdout(out):
         rc = dr.main(list(argv))
@@ -70,6 +76,65 @@ class Decide(unittest.TestCase):
             self.assertTrue((root / dr.REGISTER_MD).exists())
         self.assertEqual(dr.suggest(False, [], True, True), "none")
         self.assertEqual(dr.suggest(True, ["contact"], False, False), "eu")
+
+    def test_every_answer_has_its_question_and_words(self) -> None:
+        with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()) as err:
+            root = Path(d)
+            project(root)
+            go = ("decide", str(root), "--categories", "contact", "--residency-obligations", "no", "--avoid-cloud-act", "no", "--eu-subjects")
+            before = (root / ".workflow/meta.json").read_text()
+            self.assertEqual(run(*go, "yes", "--user-said", "eu-subjects=sì")[0], 1)                     # no question
+            self.assertEqual(run(*go, "yes", *SAID[:4])[0], 1)                                           # one answer for four
+            self.assertIn("categories, residency-obligations, avoid-cloud-act", err.getvalue())
+            self.assertEqual(run(*go, "yes", *SAID, "--assumed", "x")[0], 1)
+            self.assertEqual(run(*go, "yes", *SAID, "--asked", "altro=boh?")[0], 1)
+            self.assertEqual((root / ".workflow/meta.json").read_text(), before)
+            self.assertEqual(run(*go, "no", *SAID[:4])[0], 0)                                            # a no answers the others
+            self.assertEqual(run(*go, "yes", *SAID)[0], 0)
+            config = json.loads((root / ".workflow/meta.json").read_text())["stack_config"]
+            self.assertEqual(config["data_residency_answers"]["user_said"]["categories"], "risposta categories")
+            self.assertNotIn("choices", config)                                                          # an older project stays as it is
+            write(root, ".workflow/meta.json", {"phase": "prd_drafted", "stack": {}, "stack_config": {"choices": {}}})
+            run(*go, "yes", *SAID)
+            got = json.loads((root / ".workflow/meta.json").read_text())["stack_config"]["choices"]["residency"]
+            self.assertEqual(got["answer"], "eu")
+            self.assertIn("domanda avoid-cloud-act?", got["asked"]["question"])
+
+    def test_a_provider_is_picked_among_those_shown(self) -> None:
+        with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
+            root = Path(d)
+            project(root, data_residency="eu")
+            go = ("pick", str(root), "--service", "Database", "--name", "neon")
+            shown = ("--asked", "Quale database?", "--option", "neon=Neon, Francoforte", "--option", "scaleway=Scaleway, Parigi")
+            for bad in ((), shown, ("--user-said", "il primo"), (*shown[:4], "--user-said", "sì"), (*shown[:2], *shown[4:], "--option", "aiven=Aiven", "--user-said", "sì"),
+                        (*shown, "--user-said", "sì", "--assumed", "x")):
+                self.assertEqual(run(*go, *bad)[0], 1, bad)
+            rc, out = run(*go, *shown, "--user-said", "il primo", "--region", "iad1")
+            self.assertEqual(rc, 0)
+            self.assertIn("not in the EU", out)
+            meta = json.loads((root / ".workflow/meta.json").read_text())
+            self.assertEqual(meta["stack_config"]["service_picks"]["database"]["user_said"], "il primo")
+            import choices
+            self.assertFalse(any(x.startswith("services") for x in choices.problems(meta)))
+            self.assertIn("### Service: database: neon (iad1)", choices.recap(meta))
+
+    def test_no_category_is_lost(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            project(root)
+            go = ("decide", str(root), "--eu-subjects", "yes", "--categories", "contact,health", "--residency-obligations", "no", "--avoid-cloud-act", "no")
+            rc, out = run(*go, "--not-present", "tax")
+            self.assertEqual(rc, 0)
+            self.assertIn("nobody said yes or no to: identity-documents, biometric", out)
+            rest = ",".join(c for c in dr.CATEGORIES if c not in ("contact", "health"))
+            self.assertNotIn("nobody said", run(*go, "--not-present", rest)[1])
+            meta = json.loads((root / ".workflow/meta.json").read_text())
+            self.assertEqual(len(meta["stack_config"]["data_residency_answers"]["not_present"]), len(dr.CATEGORIES) - 2)
+            for bad in ("health", "salute"):   # in both lists, or not a category
+                self.assertEqual(run(*go, "--not-present", bad)[0], 1)
+            text = (Path(__file__).resolve().parents[1] / "references/eu-data-sovereignty.md").read_text()
+            for c in dr.CATEGORIES:            # each has its words for the user
+                self.assertIn(f"| `{c}` |", text)
 
     def test_unknown_category_refused(self) -> None:
         with tempfile.TemporaryDirectory() as d:

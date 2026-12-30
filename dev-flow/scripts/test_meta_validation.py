@@ -52,7 +52,8 @@ COMMANDS = {
     "inventory record": ["inventory.py", "record", "{root}", "--verdict", "skipped", "--reason", "x"],
     "data_residency add": ["data_residency.py", "add", "{root}", "--name", "V", "--service", "s", "--data", "d"],
     "data_residency decide": ["data_residency.py", "decide", "{root}", "--eu-subjects", "yes",
-                              "--residency-obligations", "no", "--avoid-cloud-act", "no"],
+                              "--residency-obligations", "no", "--avoid-cloud-act", "no", "--assumed", "x"],
+    "data_residency pick": ["data_residency.py", "pick", "{root}", "--service", "s", "--name", "V", "--assumed", "x"],
 }
 
 

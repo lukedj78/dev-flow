@@ -27,12 +27,66 @@ blocker** — the only thing the phase gate refuses is not having decided.
 | c | Do customers or sectors impose residency? (public administration, healthcare, finance, a contract clause) | Turns "prefer EU" into "must be EU", and often into "EU-controlled vendor" |
 | d | Must exposure to the US CLOUD Act be avoided? | Region does not answer it — control of the vendor does (§2) |
 
-Record them — never in prose only:
+### The words to ask with
+
+In the user's language, one card per question, each with the recommended answer first: take it from the PRD and the brief, and say what in them
+made you think so. A card holds two to four options, and (b) has eleven categories: **never group them inside the options.** A group hides the
+one that changes the obligations. The message above the card names all eleven, sorted by what you read; the card only asks if the sorting is right.
+
+> **1. Il prodotto userà dati di persone che si trovano nell'Unione europea?**
+> - **Sì**: vale il GDPR, e per ogni servizio ti propongo una sede europea.
+> - **No, nessuna**: niente vincoli sul luogo dei dati. Se poi arrivano utenti europei, la scelta si rifà.
+> - **Non lo so ancora**: lavoro come se fosse sì. Spostare i dati dopo costa molto di più.
+
+> **2. Quali dati terrà il prodotto?** Dal PRD ho ricavato questo:
+> **Sì, secondo me:** <ogni categoria, con la storia o la schermata da cui la ricavo>.
+> **No, secondo me:** <tutte le altre, una per una>.
+> - **Sì, è giusto così** · **Ne manca qualcuna** (quale?) · **Qualcuna è di troppo** (quale?)
+
+| Category | Say it as |
+|---|---|
+| `contact` | nome, email, telefono, indirizzo |
+| `usage` | come le persone usano il prodotto: pagine viste, azioni, dispositivo |
+| `location` | dove si trovano le persone |
+| `financial` | conti, carte, redditi, pagamenti |
+| `tax` | codice fiscale, partita IVA, dichiarazioni, fatture |
+| `identity-documents` | carta d'identità, passaporto, patente |
+| `health` | salute: referti, sintomi, farmaci, disabilità, anche dati di allenamento che dicono qualcosa della salute |
+| `biometric` | volto, impronta o voce usati per riconoscere una persona |
+| `minors` | dati di bambini e ragazzi |
+| `criminal` | condanne e reati |
+| `special-category-other` | origine etnica, opinioni politiche, religione, sindacato, dati genetici, vita sessuale |
+
+> **3. Un cliente, un contratto o il settore vi obbliga a tenere i dati in un certo posto?** Succede con pubblica amministrazione, sanità e finanza.
+> - **No** · **Sì** (quale obbligo?): propongo fornitori europei, non solo server in Europa · **Non lo so**: lo verifichiamo prima di creare gli account.
+
+> **4. Va evitato che le autorità americane possano chiedere i dati al fornitore?** Un'azienda americana può riceverne l'ordine anche se i server sono in Europa.
+> - **No, basta che i dati stiano in Europa**: più scelta di servizi, compresi quelli proposti di solito.
+> - **Sì**: dove esistono, propongo fornitori europei. Meno scelta, a volte più lavoro.
+
+A "no" to the first answers the other three: record `--residency-obligations no --avoid-cloud-act no` and do not ask them. Otherwise ask (b)
+always. A "non lo so" to 3 is recorded as `no` and written in `PRD.md` §Open questions; settle it before `project-infra-setup` creates an account,
+because a region cannot be changed after. In doubt whether something belongs to a category, put it among the yes and say so: the answer has legal consequences, and
+a DPO or counsel confirms it.
+
+Record them — never in prose only. Every category goes in `--categories` or in `--not-present`: the script names the ones that nobody mentioned.
 
 ```bash
 python3 dev-flow/scripts/data_residency.py decide <root> \
   --eu-subjects yes --categories identity-documents,tax,contact \
-  --residency-obligations no --avoid-cloud-act yes [--residency eu --reason "…"]
+  --not-present health,biometric,minors,financial,location,criminal,special-category-other,usage \
+  --residency-obligations no --avoid-cloud-act yes [--residency eu --reason "…"] \
+  --asked eu-subjects="<the question>" --user-said eu-subjects="<their words>" \
+  --asked categories="…" --user-said categories="…"     # and the same for residency-obligations and avoid-cloud-act
+```
+
+One answer does not cover four questions: the script names those without their question or words. On an autonomous run, `--assumed "<why>"`.
+
+**The provider of each service, as soon as the user picks it**, so that `module-add` does not ask again:
+
+```bash
+python3 dev-flow/scripts/data_residency.py pick <root> --service database --name neon --region aws-eu-central-1 \
+  --asked "<the question>" --option neon="<as shown>" --option scaleway="<as shown>" --user-said "<their words>"
 ```
 
 It writes `stack.data_residency`, `compliance.data_categories` and `stack_config.data_residency_answers`,
