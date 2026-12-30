@@ -18,6 +18,14 @@ What a bump means here:
 - **`install.sh` records the commit it installed** in `.dev-flow-version`. Skills installed before this have no record: the check says so until the next `./install.sh`.
 - `scrum` and `feature-build` ask for it only through `dev-flow` for now: two open pull requests are changing them.
 
+### Fixed — tasks left out in silence, and two smaller errors
+
+- **`scrum` and `wireframe-canvas`: a task with no text after its title is no longer dropped** (#165). `github_sync.py` and `wireframes.py comments` read only `- [ ] **Title** — text`, while `prd-to-tasks` writes the Setup
+  tasks without the dash. One reading now, `task_lines.py`, for both and for `tasks_file.py`. An open checkbox that cannot be read, or a task under no `## ` heading, stops the script with its line number.
+  **On a project already on GitHub**, run `github_sync.py <root> --repo O/N --dry-run`: it lists the tasks that never arrived. If somebody opened those issues by hand, record them first with `meta_tracker.py record-issues`.
+- **`dev-flow` proposes `url-to-design-md` too** after the PRD and after the tasks, on web, mobile and monorepo (#175).
+- **`url-to-design-md`: the record of an adopted style no longer contradicts itself** (#177). A value the source has is the source's also when written as a hex or a size, and a `from` that names nothing is refused.
+
 ### Added — a project with eve looks at what exists before it builds
 
 - **The integrations tour** (`eve-agent/references/integrations-tour.md`): as soon as a project opts into eve, and always before the agent is created, `eve-agent` looks at the ready-made channels, connections, extensions

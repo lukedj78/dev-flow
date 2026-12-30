@@ -103,8 +103,8 @@ After `monorepo-bootstrap`:
    → dev-flow → prd-from-idea Q6="both/monorepo" → stack.framework="monorepo"
    → phase: empty → prd_drafted
 
-2. user provides DESIGN.md or Figma
-   → figma-to-design-md or image-to-design-md
+2. user provides DESIGN.md, Figma, images or the URL of a site
+   → figma-to-design-md, image-to-design-md or url-to-design-md
    → phase: prd_drafted → design_extracted
 
 3. dev-flow routes to monorepo-bootstrap

@@ -191,6 +191,39 @@ class Build(Base):
         self.plan["colors"]["error"] = {"value": "#b3261e"}
         self.refused("needs a `why`")
 
+    def record(self):
+        self.staged()
+        text = (self.out / "design-source.md").read_text()
+        changed, _, rest = text.partition("## Rules of the source")
+        return changed, rest.partition("## Left out")[2]
+
+    def test_a_source_value_written_as_a_value_is_the_source_s(self):
+        # issue 177: the record said `not in the source` and `no role here: Ember` of a colour in use
+        self.plan["rounded"]["md"] = {"value": "3px", "why": "as the buttons"}
+        for entry in ({"value": "#e66f27", "why": "accent only"}, {"value": "#E66F27", "why": "accent only"},
+                      {"value": "#e66f27", "why": "accent only", "from": "Ember"}):
+            with self.subTest(entry):
+                self.plan["colors"]["tertiary"] = entry
+                changed, left = self.record()
+                self.assertNotIn("colors.tertiary", changed)
+                self.assertNotIn("rounded.md", changed)
+                self.assertNotIn("Ember", left)
+
+    def test_a_value_the_source_does_not_have_is_still_said(self):
+        self.plan["colors"]["tertiary"] = {"value": "#e66f28", "why": "ours"}
+        changed, left = self.record()
+        self.assertIn("| `colors.tertiary` | not in the source | #e66f28 | ours |", changed)
+        self.assertIn("Ember", left)
+
+    def test_a_moved_colour_names_where_it_started(self):
+        self.plan["colors"]["tertiary"] = {"value": "#e66f28", "why": "ours", "from": "Ember"}
+        changed, left = self.record()
+        self.assertIn("| `colors.tertiary` | #e66f27 | #e66f28 | ours |", changed)
+        self.assertNotIn("Ember", left)
+        self.plan["colors"]["tertiary"]["from"] = "Embre"
+        (self.out / "DESIGN.md").unlink()
+        self.refused("`from` names `Embre`")
+
     def test_a_name_the_source_does_not_have(self):
         self.plan["colors"]["primary"] = "Lagoon"
         self.refused("`Lagoon` is not in the source")

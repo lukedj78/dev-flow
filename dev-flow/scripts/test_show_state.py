@@ -65,6 +65,13 @@ class Routing(unittest.TestCase):
         self.assertEqual(ss.next_step("shipping", "next"), ss.COMMON_NEXT["empty"])
 
 
+    def test_every_entrance_to_the_design_is_proposed(self) -> None:
+        for stack in ("next", "expo-rn", "monorepo"):
+            for phase in ("prd_drafted", "tasks_split"):
+                with self.subTest(stack=stack, phase=phase):
+                    self.assertIn("url-to-design-md", ss.next_step(phase, stack))
+
+
 class TestLayers(unittest.TestCase):
     def test_the_stack_test_enum(self) -> None:
         for good in ("vitest", "vitest+playwright", "jest-expo+rntl+maestro"):

@@ -67,6 +67,7 @@ so nothing of ours can pass for something that was read.
 
 - **Colours**: the nine roles above are required. `secondary`, `tertiary` and `inverse-surface` are
   optional and come with their ink. `{"value", "why", "from": "Ash"}` records a source colour you moved.
+  A value the source already has counts as the source's, by name or by hex: it is no change.
 - **Components**: declare at least `button-primary` and `card`; the preview draws the buttons you
   declare, on the card and on the page. A button with no `backgroundColor` is an outlined one.
 - **A colour that changes job** (a divider's brown used for muted text) is a departure: record it.

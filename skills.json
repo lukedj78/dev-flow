@@ -589,6 +589,7 @@
         "ready.py",
         "sprint_history.py",
         "task_key.py",
+        "task_lines.py",
         "tasks_file.py",
         "test_backlog.py",
         "test_changed.py",
@@ -637,6 +638,7 @@
       ],
       "scripts": [
         "meta_io.py",
+        "task_lines.py",
         "test_wireframes.py",
         "wireframes.py"
       ],
