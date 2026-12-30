@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — fewer questions to the user, fewer fixes sent back
+
+- **`app-security`: an archive that is an exact copy of its sources no longer stops at the user.** The project names them in `.github/security-review.json` (`copies`, read from the base branch) and
+  `change_review.py start` compares them byte for byte. One difference, and it stops as before. The sources that the change touches
+  are read in the archive's place, documents included. A change too large for the quick read (80 KB) still stops. dev-flow names its own `dist/*.skill`.
+- **`bug-fix`: who corrects tries the neighbouring cases before the second agent reads**, and lists them in the pull request. The second agent refuses a fix without the list, unless the change has no logic.
+
 ### Added — bugs and planned features in the same night, on GitHub Actions
 
 - **`jobs.py` accepts the `build` job on GitHub Actions once the agents' App is connected**, next to the fixes. `feature-build/scripts/night.py` does it in five jobs: who builds and who reads hold no token, and the
