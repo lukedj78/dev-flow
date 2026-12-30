@@ -129,6 +129,12 @@ class Changed(unittest.TestCase):
         self.assertEqual(self.run_cli("told", "2")[0], 0)
         self.assertEqual(self.apply()["look_at"], [])
 
+    def test_what_is_merged_and_waits_for_the_tester_keeps_its_criteria(self) -> None:
+        self.hub.issue(1, "status: in testing", body=BODY)
+        self.tasks(LOGIN.replace("shows an error", "locks") + LOGOUT)
+        self.assertIn("merged", self.apply()["look_at"][0]["why"])
+        self.assertEqual((self.hub.issues[1]["body"], self.hub.comments.get(1)), (BODY, None))
+
     def test_a_cut_task_leaves_its_sprint_with_the_reason(self) -> None:
         self.hub.issues[2]["milestone"] = {"number": 3}
         self.tasks(LOGIN + "- [ ] ~~**Logout** — ends the session~~ cut 2026-12-28: sessions — they expire alone\n")

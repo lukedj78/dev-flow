@@ -71,7 +71,9 @@ The rule is the user's (2026-12-30): **a closed issue is one that was tried**. S
 - **Nobody waits for it**: the next issue begins, also one that comes after this one, because the code is there. Nobody takes this one either.
 - **The sprint ends when its features are tried**: one in testing is not finished yet. `check` lists them in `to_test`, and asks for an agent when nothing
   else is left: start the tester, do not close them by hand.
-- A person who closes one has tried it themselves: it stays closed. So do the issues closed before this rule. A hotfix was tried before it went out.
+- A person who closes one has tried it themselves: it stays closed. One who reopens it after the tester closed it is not contradicted: `check` names it in `look_at`.
+  The issues closed before this rule stay closed. A hotfix was tried before it went out.
+- **One that waits for more than a day** makes `check` ask for an agent: nobody is trying it.
 
 ### Ready, and done
 
@@ -145,7 +147,7 @@ on GitHub):
 |---|---|
 | Not started, or waiting | as above |
 | In progress, in review | as above, and named to whoever is working on it: the report's first lines |
-| Closed | the issue is not touched. What changed is new work: a new task, then `told` |
+| In testing, closed | the issue is not touched: the tester tries what was asked when it was built. What changed is new work: a new task, then `told` |
 | Cut from `tasks.md` | the reason in a comment, out of its sprint, never closed or deleted. Under way: ask whether to stop |
 | Renamed | same text, new title: the issue follows. Only a similar title: decide, then `changed.py <root> link <issue> <task_key>`; `github_sync.py` does not create the second issue meanwhile |
 

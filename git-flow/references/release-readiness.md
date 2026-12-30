@@ -5,7 +5,7 @@ one line what is missing and goes on with it.
 
 ## When to look
 
-- A merge into `develop` closed the last open issue planned for the version.
+- The last open issue planned for the version was closed: by the tester, or by the merge into `develop` where there is none.
 - A sprint that ends a release is closed (`scrum`).
 - The user asks: "is it ready?", "when do we release?".
 

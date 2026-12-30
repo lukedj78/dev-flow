@@ -292,18 +292,76 @@ class Flow(unittest.TestCase):
         self.merged(base="main")
         self.assertEqual([m["to"] for m in self.check("--apply")["moves"]], ["done"])
 
+    def test_who_reopens_what_the_tester_passed_is_not_contradicted(self) -> None:
+        self.hub.issue(1, "status: in progress", reason="reopened")
+        self.merged()
+        self.saw("tried", "2026-12-28T11:00:00Z")
+        got = self.check("--apply")
+        self.assertEqual((got["moves"], len(got["look_at"]), got["needs_an_agent"], self.hub.writes), ([], 1, True, []))
+
+    def test_the_last_merge_counts_whatever_the_order(self) -> None:
+        self.merged()
+        first = {**self.hub.prs[0], "merged_at": "2026-12-28T10:00:00Z"}
+        for prs in ([first, {**first, "number": 12, "merged_at": "2026-12-28T15:00:00Z"}], [{**first, "number": 12, "merged_at": "2026-12-28T15:00:00Z"}, first]):
+            self.hub.comments.clear()
+            self.saw("reopened", "2026-12-28T12:00:00Z")
+            self.hub.issue(1, "status: in review", reason="reopened")
+            self.hub.prs = prs
+            self.assertEqual([(m["to"], m["pr"]) for m in self.check("--apply")["moves"]], [("in_testing", 12)])
+        self.hub.prs = [{**first, "base": {"ref": "main"}, "head": {"ref": "release/1.0.0", "sha": "a"}, "merged_at": "2026-12-29T15:00:00Z"}, first]
+        self.assertEqual((self.check("--apply")["moves"], self.hub.issues[1]["state"]), ([], "open"))   # a release does not try it
+
+    def test_a_second_fix_closed_unmerged_goes_back(self) -> None:
+        self.hub.issue(1, "status: in review")
+        self.merged()
+        self.hub.prs.insert(0, pr(12, "Closes #1", merged=False))
+        self.saw("reopened", "2026-12-28T12:00:00Z")
+        self.assertEqual([m["to"] for m in self.check("--apply")["moves"]], ["todo"])
+        self.assertEqual((self.hub.names(1), self.check("--apply")["moves"]), (set(), []))
+
+    def test_a_question_on_an_issue_in_testing_stays(self) -> None:
+        self.hub.issue(1, "status: in review")
+        self.merged()
+        self.check("--apply")
+        self.assertEqual(self.run_cli("say", "1", "--decision", "Which total?")[0], 0)
+        self.hub.writes.clear()
+        self.assertEqual(self.check("--apply")["needs_decision"], ["#1"])
+        self.assertEqual(self.hub.writes, [])
+
+    def test_the_failure_written_by_an_app_counts(self) -> None:
+        self.hub.issue(1)
+        self.merged()
+        self.saw("reopened", "2026-12-28T12:00:00Z")
+        self.hub.comments[1][0].update(author_association="NONE", user={"login": "agent[bot]", "type": "Bot"})
+        self.assertEqual(self.check("--apply")["moves"], [])
+
+    def test_a_hotfix_with_main_as_default_and_what_was_closed_before_the_merge(self) -> None:
+        self.hub.issue(1)
+        self.merged(base="main", branch="hotfix/1.0.1")
+        issue = {"state": "closed", "state_reason": "completed", "closed_at": "2026-12-28T10:00:02Z", "labels": [{"name": "status: in review"}], "number": 1}
+        board = flow.Board("o/r", self.hub)
+        board.tester = True
+        e = flow.expected(self.hub.prs, "github", set(), {"main", "develop"})["1"]
+        self.assertEqual(flow.after_merge(board, issue, e, "main"), "done")
+        e.update(base="develop", head="feature/x")
+        self.assertEqual(flow.after_merge(board, issue, e, "main"), "in_testing")
+        self.assertEqual(flow.after_merge(board, {**issue, "closed_at": "2026-12-28T08:00:00Z"}, e, "main"), "done")
+
     def test_the_sprint_waits_for_the_tester_and_asks_for_one(self) -> None:
         self.merged()
         self.hub.prs = []
         self.hub.milestones = {n: {"number": n, "title": f"Sprint {n}", "state": "open", "due_on": f"2099-01-{n:02}T00:00:00Z", "open_issues": 1,
                                    "closed_issues": int(n == 3)} for n in (3, 17)}
-        self.hub.issue(1, "status: in testing", milestone=3)
+        now = flow.datetime.now(flow.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.hub.issue(1, "status: in testing", milestone=3, updated_at=now)
         got = self.check("--apply")
         self.assertEqual((got["next_sprint_begins"], got["to_test"], got["needs_an_agent"]), (None, ["#1"], True))
         self.assertEqual(got["in_progress_without_a_pull_request"], [])
         self.hub.issue(2, milestone=3)
         got = self.check("--apply")
         self.assertFalse(got["needs_an_agent"], got)
+        self.hub.issues[1]["updated_at"] = "2026-12-01T00:00:00Z"   # nobody tries it
+        self.assertTrue(self.check("--apply")["needs_an_agent"])
 
     def test_what_waited_for_an_issue_in_testing_can_begin(self) -> None:
         self.hub.issue(1, "status: in testing")

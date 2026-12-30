@@ -104,7 +104,7 @@ other question asked once (`bug-triage/references/unattended.md`).
    to you; a key that starts with `live/`: run the check of
    the published version again once the fix is out (`bug-triage/references/production-check.md`). `fix.py merge` has moved the
    issue already: closed, or on GitHub with a test book open as `status: in testing`, which only the tester
-   closes. When the door merges it, `scrum/scripts/flow.py <root> check --apply` does that. Do what it says is left, if anything. **A hotfix** is merged on the user's yes, not by
+   closes. GitHub may close it a moment later: run `scrum/scripts/flow.py <root> check --apply` after every merge, also the door's, and it is open again. Do what it says is left, if anything. **A hotfix** is merged on the user's yes, not by
    `fix.py`, and GitHub does not close its issue: once it is published, `triage.py shipped N --commit <merge commit>`. Left open, it
    stops the next release.
 

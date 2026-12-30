@@ -97,6 +97,11 @@ class Finished(unittest.TestCase):
         self.assertIn("back to work", self.tried(n, "fails", text="The total stays 0"))
         self.assertEqual((self.hub.issues[n]["state"], self.hub.names(n), self.waiting()), ("open", set(), []))
 
+    def test_a_severity_put_by_hand_does_not_keep_it_in_testing(self):
+        n = self.hub.add(labels=["bug", "severity: S3", tr.TESTING])
+        self.assertIn("back to work", self.tried(n, "fails"))
+        self.assertNotIn(tr.TESTING, self.hub.names(n))
+
     def test_a_merged_bug_in_testing(self):
         n = self.hub.add(labels=["bug"], body="<!-- bug-report test-book/a -->\nx")
         tr.apply(self.t, n, "S2", "reproduced", "unreleased", "why", second="S2")

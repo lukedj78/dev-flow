@@ -117,7 +117,7 @@ def tried(t, n, outcome: str, commit: str, started: int, text: str, now: datetim
             stands(t, n, True)
             return f"{tr.ref(n)}: {outcome}, closed, {minutes} min"
         return f"{tr.ref(n)}: {outcome}, {minutes} min"
-    if t.severity_of(i):   # a bug: the triage's own rules say whether it is still the same one
+    if t.severity_of(i) and (not testing or t.own_comment(n, kind="severity")):   # a bug: the triage's own rules say whether it is still the same one
         said = tr.reopen(t, n, text, now, **trace) + f", {minutes} min"
         stands(t, n, False)
         return said

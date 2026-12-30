@@ -100,9 +100,9 @@ A feature whose issue is still in development gets no bug: write what you saw on
 The build has the fix: check that its merge is in the commit you test, or you would reopen a good one. Then repeat the case,
 or the steps of the issue when no case covers it. The pull request and its green tests prove nothing here.
 
-- **It works**: record the case, and look at its closest neighbour (the other quantity, the other language).
-- **It still fails**: file it again with the same key, `triage.py file --key test-book/<case id> --from "test book, <case id>"`. It finds the closed issue and
-  reopens it, with what you saw and the commit. An issue that someone else reported has another key: `triage.py reopen N
+- **It works**: `rounds.py tried N --works`, which closes the issue, then record the case, and look at its closest neighbour (the other quantity, the other language).
+- **It still fails**: file it again with the same key, `triage.py file --key test-book/<case id> --from "test book, <case id>"`. It finds the issue, in testing or closed, and
+  sends it back, with what you saw and the commit. An issue that someone else reported has another key: `triage.py reopen N
   --text-file …`. Then record the case as `fail` with that number.
 - Refused because a release came out since: it is a new issue that cites the old one.
 

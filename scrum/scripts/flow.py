@@ -118,8 +118,9 @@ def expected(prs: list[dict], provider: str, prefixes: set[str], bases: set[str]
                 state = "done" if finishes else "in_progress"
             else:
                 state = "in_progress"   # merged into another piece of work, not yet where the work goes
-            if key not in out or rank[state] > rank[out[key]["state"]]:
-                out[key] = {"state": state, "pr": pr["number"], "base": pr["base"]["ref"], "merged_at": pr.get("merged_at")}
+            # of two merged ones the last merge counts, and not the one somebody commented on last
+            if key not in out or (rank[state], pr.get("merged_at") or "") > (rank[out[key]["state"]], out[key]["merged_at"] or ""):
+                out[key] = {"state": state, "pr": pr["number"], "base": pr["base"]["ref"], "head": pr["head"]["ref"], "merged_at": pr.get("merged_at")}
     for e in out.values():
         e["state"] = "in_progress" if e["state"] == "draft" else e["state"]
     return out
@@ -194,7 +195,7 @@ def last_try(board: Board, number: int) -> tuple[datetime, bool] | None:
     """(when, did it work) of the tester's last trial."""
     for c in reversed(board.pages(f"/issues/{number}/comments")):
         m = TRIED.match(c.get("body") or "")
-        if m and can_write(board, c):
+        if m and (can_write(board, c) or (c.get("user") or {}).get("type") == "Bot"):   # the tester may work as an app, as triage.py allows
             try:
                 kind = json.loads(m.group(1)).get("kind")
             except ValueError:
@@ -206,14 +207,17 @@ def last_try(board: Board, number: int) -> tuple[datetime, bool] | None:
 
 def after_merge(board: Board, issue: dict, e: dict, default: str) -> str:
     """Where merged work goes: `in_testing`, `done`, `back` (the tester sent it back after this merge), or `look`."""
-    if not board.tester or e["base"] in ("main", "master") and default == "develop":   # a hotfix was tried before it went out
+    if board.tester and in_testing(issue):
+        return "in_testing"
+    # a hotfix and a release were tried before they went out
+    if not board.tester or e["base"] in ("main", "master") and (default == "develop" or e["head"].startswith(("hotfix/", "release/"))):
         return "look" if issue["state"] == "open" and issue.get("state_reason") == "reopened" else "done"
     merged = moment(e["merged_at"])
     if issue["state"] == "closed":
         # GitHub closes it with the merge and leaves the label. Closed later, or with no label, somebody was done with it
         left = {x["name"].lower() for x in issue["labels"]} & {BUG_LOCK, *(l for l, _ in LABELS.values())}
         if not left or issue.get("state_reason") in ("not_planned", "duplicate") or not issue.get("closed_at") \
-                or moment(issue["closed_at"]) - merged > BY_ITSELF:
+                or not -timedelta(minutes=1) < moment(issue["closed_at"]) - merged < BY_ITSELF:
             return "done"
         try:
             if moment(board.call("GET", "/releases/latest")["published_at"]) > merged:
@@ -221,10 +225,10 @@ def after_merge(board: Board, issue: dict, e: dict, default: str) -> str:
         except RuntimeError as err:
             if "404" not in str(err):
                 raise
-    elif in_testing(issue):
-        return "in_testing"
     tried = last_try(board, issue["number"])
     if tried and tried[0] > merged:
+        if tried[1] and issue["state"] == "open" and issue.get("state_reason") == "reopened":
+            return "look"   # it worked for the tester and not for who reopened it: theirs to say
         return "done" if tried[1] else "back"
     if not tried and issue["state"] == "open" and issue.get("state_reason") == "reopened":
         return "look"
@@ -464,13 +468,20 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
         if issue.get("pull_request"):
             continue
         now, goal = board.state(issue), after_merge(board, issue, e, default) if e["state"] == "done" else e["state"]
-        if goal == "back":
-            continue   # it is work again, whatever the old pull request says
+        if goal == "back":   # it is work again, whatever the old pull request says
+            if now == "in_review" and BUG_LOCK not in {x["name"].lower() for x in issue["labels"]}:   # its new one was closed unmerged
+                if apply:
+                    board.move(issue, "todo")
+                    write_status(board, issue, "todo", words, only_if_there=True)
+                moves.append({"issue": f"#{key}", "from": now, "to": "todo", "pr": e["pr"]})
+            continue
         if goal == "in_testing":
             if apply:
                 if now != goal:
                     board.move(issue, goal)
-                write_status(board, issue, goal, words, WORDS[words]["tester"], pr=e["pr"])
+                told = status_of(board, issue["number"])
+                if now != goal or not told or told[1].get("pr") != e["pr"] or WORDS[words][goal] not in told[0]["body"]:   # a question written meanwhile stays
+                    write_status(board, issue, goal, words, WORDS[words]["tester"], pr=e["pr"])
             if now != goal:
                 moves.append({"issue": f"#{key}", "from": now, "to": goal, "pr": e["pr"]})
             testing.append(f"#{key}")
@@ -512,8 +523,9 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
             told = status_of(board, n)
             if not told or (told[1].get("pr"), told[1].get("sha")) != (p, heads[p]):
                 old.append({"issue": f"#{n}", "pr": p})
-    testing += [f"#{i['number']}" for i in board.pages(f"/issues?state=open&labels={quote(LABELS['in_testing'][0])}")
-                if not i.get("pull_request") and f"#{i['number']}" not in testing]
+    trials = [i for i in board.pages(f"/issues?state=open&labels={quote(LABELS['in_testing'][0])}") if not i.get("pull_request")]
+    testing += [f"#{i['number']}" for i in trials if f"#{i['number']}" not in testing]
+    forgotten = any(date.fromisoformat(i["updated_at"][:10]) < date.fromisoformat(today) - timedelta(days=1) for i in trials)
     began, back = advance(board, apply, today, top_up), come_back(board, apply)
     out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "back_in_the_sprint": back, "labels_off": tidied, "to_test": testing, "look_at": look, "in_progress_without_a_pull_request": stalled,
            "status_to_write": old,
@@ -522,7 +534,7 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
            "requirements_to_tell": untold(board, found) if found else [],
            "sprints_past_their_end": due_sprints(board, today), "sprint_to_plan": to_plan(board, today, work),
            "proposals_waiting": [f"#{p['number']}" for p in plans(board) if p["state"] == "open"]}
-    out["needs_an_agent"] = bool(look or began or testing and only_testing_left(board) or out["blocked"]["to_judge"] or out["requirements_to_tell"]
+    out["needs_an_agent"] = bool(look or began or forgotten or testing and only_testing_left(board) or out["blocked"]["to_judge"] or out["requirements_to_tell"]
                                  or out["sprints_past_their_end"] or out["sprint_to_plan"] or not apply and (moves or tidied or back or out["blocked"]["unblocked"]))
     return out
 
