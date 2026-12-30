@@ -44,6 +44,10 @@ DOOR = ".github/door.json"
 AT_ONCE, ROUNDS = 1, 2   # one issue at a time; two corrections after the first reading
 LATE = (1, 2, 3, 5, 9)   # seconds between one look and the next at a list that GitHub updates late
 MARK = re.compile(r"\A<!-- feature-build (\{.*?\}) -->")
+WHERE = {"en": {"claim": "the pull request", "ok": "the merge; a second agent has read it and said yes", "no": "the corrections a second agent asked for",
+                "dropped": "an agent that goes on from where the last one stopped"},
+         "it": {"claim": "la pull request", "ok": "l'unione; un secondo agente l'ha riletta e ha detto sì", "no": "le correzioni chieste da un secondo agente",
+                "dropped": "un agente che riprenda da dove si è fermato l'ultimo"}}
 BAD = ("failure", "timed_out", "cancelled", "action_required", "stale", "startup_failure")
 
 
@@ -90,6 +94,15 @@ def say(board: flow.Board, n: int, state: dict, text: str) -> dict:
     return board.call("POST", f"/issues/{n}/comments", {"body": f"<!-- feature-build {data} -->\n{text}"})
 
 
+def tell(board: flow.Board, n: int, meta: dict, step: str = "", decision: str = "", pr: int | None = None) -> None:
+    """The issue says where it stands. The step itself is done: when this fails, say so and go on."""
+    words = flow.lang(meta)
+    try:
+        flow.say(board, n, words, WHERE[words].get(step, ""), decision, pr)
+    except (Refused, RuntimeError) as e:
+        print(f"the status comment on #{n} was not written: {e}", file=sys.stderr)
+
+
 def held(board: flow.Board, issue: dict, said: list) -> dict | None:
     """The claim that holds the issue now. Back in Todo (stopped, given back, reopened by the tester), nobody holds it."""
     if board.state(issue) not in ("in_progress", "in_review"):
@@ -128,6 +141,8 @@ def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict) -> str 
         return "a bug: `bug-fix` takes it"
     if str((scrum.get("states") or {}).get("blocked_label") or "blocked").lower() in names:
         return "blocked: its last `Waits for:` comment says by what"
+    if flow.DECIDE[0] in names:
+        return "waits for a decision: the question is in its status comment"
     if not can_write(board, issue):
         return "written by somebody who cannot write to the repository: a person takes it into the plan first"
     parts = issue.get("sub_issues_summary") or {}
@@ -242,13 +257,14 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
     if token not in first:
         give_back(board, n, "dropped", "Another build took the last place a moment before.", branch)
         raise Refused("another build took the last place a moment before")
+    tell(board, n, meta, "claim")
     return brief(board, issue, branch)
 
 
 def brief(board: flow.Board, issue: dict, branch: str | None) -> dict:
     """What the builder works from: the issue, and the comments of who can write to the repository. Nobody else's words."""
     comments = [c for c in board.pages(f"/issues/{issue['number']}/comments")]
-    ours = [c for c in comments if can_write(board, c) and not MARK.match(c.get("body") or "")]
+    ours = [c for c in comments if can_write(board, c) and not MARK.match(c.get("body") or "") and not flow.STATUS.match(c.get("body") or "")]
     return {"issue": issue["number"], "title": issue["title"], "risk": (tag(issue, "risk") or "").lower() or None,
             "body": issue.get("body") or "", "comments": [{"by": c["user"]["login"], "text": c["body"]} for c in ours],
             "left_out": sum(not can_write(board, c) for c in comments), "go_on_from_branch": branch}
@@ -287,7 +303,7 @@ def readings(board: flow.Board, p: int, since: str) -> list[dict]:
     return [s for c, s in records(board, p) if s.get("kind") == "review" and c["created_at"] >= since]
 
 
-def review(board: flow.Board, p: int, sha: str, verdict: str, text: str, by: str | None) -> str:
+def review(board: flow.Board, meta: dict, p: int, sha: str, verdict: str, text: str, by: str | None) -> str:
     pr = board.call("GET", f"/pulls/{p}")
     if pr["state"] != "open":
         raise Refused(f"pull request {p} is not open")
@@ -303,6 +319,8 @@ def review(board: flow.Board, p: int, sha: str, verdict: str, text: str, by: str
     issue = board.call("GET", f"/issues/{n}")
     if not pr.get("draft") and board.state(issue) == "in_progress":
         board.move(issue, "in_review")   # whoever opened it may have forgotten the board
+    if verdict != "rules":   # then comes `stop`, with the question
+        tell(board, n, meta, verdict, pr=p)
     if verdict == "ok":
         return "ok: `ready` says what is left"
     if verdict == "rules":
@@ -423,7 +441,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         elif a.op == "files":
             out = add_files(board, a.number, a.files)
         elif a.op == "review":
-            out = review(board, a.number, a.sha, a.verdict, a.text_file.read_text(encoding="utf-8"), a.by)
+            out = review(board, meta, a.number, a.sha, a.verdict, a.text_file.read_text(encoding="utf-8"), a.by)
         elif a.op == "ready":
             out = ready(board, a.number)
         elif a.op == "setup":
@@ -433,8 +451,10 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
             if a.op == "stop":
                 flow.block(board, a.number, a.waits_for, label)   # the question first: a stop with no reason helps nobody
                 give_back(board, a.number, "stopped", "Stopped: it needs an answer.", a.branch)
+                tell(board, a.number, meta, decision=a.waits_for)
             else:
                 give_back(board, a.number, "dropped", a.text, a.branch)
+                tell(board, a.number, meta, "dropped")
             out = f"#{a.number} given back"
         print(out if isinstance(out, str) else json.dumps(out, indent=2, ensure_ascii=False))
     except Refused as e:

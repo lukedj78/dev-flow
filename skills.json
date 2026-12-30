@@ -157,7 +157,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 193,
+      "skill_md_lines": 196,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -353,7 +353,7 @@
         "build.py",
         "test_build.py"
       ],
-      "skill_md_lines": 110,
+      "skill_md_lines": 111,
       "bundle": "dist/feature-build.skill"
     },
     {
@@ -589,7 +589,7 @@
         "test_project_page.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 149,
+      "skill_md_lines": 150,
       "bundle": "dist/scrum.skill"
     },
     {

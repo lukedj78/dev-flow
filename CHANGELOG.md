@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — an issue in review says what it waits for
+
+- **One comment on the issue, rewritten at each step**: the pull request, what is missing, what has to be decided (`scrum` `flow.py say`). `feature-build` writes
+  it by itself; `flow.py check` names the ones older than the last push, and closes the comment when the work is merged or dropped. The triage does
+  not take it for an answer or for a change to the report.
+- **The label `needs decision`**, only while a person has to choose, the merge included. The project's page counts it under "waiting for you".
+  The rule is in the block that `flow.py install` writes in `AGENTS.md`: a project that had already started is told at its next session.
+  GitHub; on Linear and Jira the agent does it with their tools. Tried on made-up answers of GitHub, not on a real issue yet.
+
 ### Changed
 
 - **`release-testing` is now `qa-testing`.** The old name said "only at the end, before a release", while the skill tries every finished

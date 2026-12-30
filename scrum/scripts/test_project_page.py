@@ -251,12 +251,14 @@ class Page(unittest.TestCase):
         items = [{"key": "#1", "title": "Pay", "url": "https://github.com/o/r/issues/1", "state": "done", "sprint": self.sprint["name"], "points": 3},
                  {"key": "#77", "title": "Anyone reads orders", "url": "https://github.com/o/r/issues/77", "state": "open", "step": "in_progress",
                   "sprint": self.sprint["name"], "labels": ["bug", "severity: S1", "kind: security", "blocked"]},
-                 {"key": "#78", "title": "Strange address", "state": "open", "labels": ["bug", "triage: to confirm"]}]
+                 {"key": "#78", "title": "Strange address", "state": "open", "labels": ["bug", "triage: to confirm"]},
+                 {"key": "#79", "title": "Filters", "state": "open", "labels": ["blocked", "needs decision"]}]
         code, said, page = self.run_page(data={"unit": "points", "sprints": [self.sprint], "items": items, "published": {},
-                                               "waits": {"#77": "the leak in /orders"}})
+                                               "waits": {"#77": "the leak in /orders", "#79": "which colour?"}})
         self.assertEqual(code, 0, said)
         for hidden in ("Anyone reads", "#77", "issues/77", "the leak", "Strange address"):
             self.assertNotIn(hidden, page)
+        self.assertRegex(page, r"<b>2</b>Waiting for you</h3>.*Filters<small>Waits for: which colour\?")
         for shown in ("Pay by card", "A security problem", "#78", "Is 1.0.0 ready?", "next version", 'id="roadmap"'):
             self.assertIn(shown, page)
 

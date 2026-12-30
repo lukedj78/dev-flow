@@ -90,6 +90,9 @@ other question asked once (`bug-triage/references/unattended.md`).
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |
    | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug |
+
+   On GitHub, with `scrum` installed, the issue says it too, here and after steps 6 and 7: `scrum/scripts/flow.py <root> say N --pr P --missing "…"`, and for `user`
+   `--decision "<the question>"`, which puts on the label `needs decision`. Never for a `sec:` bug; of a `kind: security` one, only the state.
 9. **After the merge**, delete the branch, unless another open pull request is based on it, and watch CI on the base branch.
    Red because of this: revert first, through a pull request, then look again. Red for another reason, or green at the second try:
    `bug-triage/references/own-tests.md`. Verify on the running app when the project has a `verify-<app>` manual.
