@@ -7,6 +7,9 @@
 and level of detail win over the list below; how each heading is filled stays as written here.
 
 **The body, in the project's language, these headings in this order:**
+0. `**Da dove arriva:**` (*Where it comes from*): one line, first of all, with its link pinned like the others. From the plan: the PRD story (`PRD.md, US-9`), or
+   `tasks.md` for a setup task. Born after the plan: the idea or the request it started as, who decided it by role, and when (`idea approved on
+   30 December, #196`). Never a person's name. Never left out, whatever the project's format. On new issues: the old ones are not rewritten for it.
 1. One intro line: sprint (milestone), priority, epic and user story, and why the task matters or what it blocks.
 2. `**Cosa fare:**` (*What to do*): one to three concrete sentences, then `Riferimento:` with the link to the task line in `tasks.md`.
 3. `## Cosa è stato deciso` (*What was decided*): six to ten bullets, each `**topic** — the concrete decision ([file#Ln](link))`, drawn from the story and its acceptance, the technical constraints, non-goals, the *what exists already* rows, open questions and the research notes. **Every link is pinned to a commit SHA** (`/blob/<sha>/…#L<n>`), so a later edit does not move it, and **every line number is checked with `grep -n`**. A recommendation that no source made is labelled *Proposta* (proposal), never presented as decided.

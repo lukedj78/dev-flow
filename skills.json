@@ -193,7 +193,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 247,
+      "skill_md_lines": 252,
       "bundle": "dist/bug-triage.skill"
     },
     {

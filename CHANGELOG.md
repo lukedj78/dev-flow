@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — every new issue says where it comes from
+
+- **A bug**: `bug-triage` `triage.py file` wants `--from` and refuses without it. It becomes the first line of the issue, *Da dove arriva* (*Where it
+  comes from* when the project's first language is not Italian): a test, the work during which it was found, a kind of person. An address in it is refused.
+  The project's own tests and the check of the published version write it by themselves. A scheduled job that calls `file` with its own words has to add it.
+- **A task**: the same line opens the issue standard of `scrum`, with the link to the PRD story or to the approved idea.
+- It changes no severity, and the issues already open stay as they are.
+
 ### Added — a new idea is weighed before it is planned
 
 - **An idea born after the plan** (`prd-from-idea/references/scope-check.md`) is weighed with the user before the scope check. Small and clear: the

@@ -35,12 +35,17 @@ GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the 
 
 ## Report — the same door for everyone
 
-`triage.py file --key <key>` opens the issue and leaves the severity to the triage: a tester that also judges its own
+`triage.py file --key <key> --from "<where it comes from>"` opens the issue and leaves the severity to the triage: a tester that also judges its own
 finding is judged by nobody. The project's own unit and end-to-end tests come in here too, when one is red on the branch everybody
 merges into: one issue per cause, never one per test (`scripts/own_tests.py`, `references/own-tests.md`). On a pull request a red
 test is fixed there, with no issue. The key is the failing check's stable name (`e2e/pay.spec.ts:card`); for a person's
 report, a short slug. A check that fails every night finds its open issue and adds nothing; when that issue was closed as a
 duplicate, it finds the original. When a fix closed it and no release came out since, the fix did not work: `file` reopens it.
+
+**`--from` says where the bug comes from**, and the script refuses without it: it becomes the first line of the issue (*Da dove arriva*).
+A few words in the project's language: which test (`nightly test, e2e/pay.spec.ts`), what somebody was doing (`found while working on #177`),
+or which kind of person and where (`a customer, on the published site`). **Never who**: no name, no address. It is there to find the source again
+and to see which checks find the bugs; it is no evidence, and the severity never rests on it.
 
 The body, in the project's language: steps, expected, observed, evidence (log lines, a screenshot, the `request_id`),
 the version or commit, and where it was seen. **Never an end user's personal data**: an internal id, redacted logs, no

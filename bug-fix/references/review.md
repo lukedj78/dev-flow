@@ -73,7 +73,7 @@ logic also gets `spec-review`'s Risk axis, and every one with code in it
 gets `app-security`'s quick read, with the light review on a doubt (`change-review.md`). Write what you checked, not that it looks good.
 
 **A bug you meet on the way** that is not this one: say it in your answer to whoever called you, with the steps, and it goes through
-`triage.py file`. It is not a reason for a `no`. A hole in security: `bug-triage/references/security.md`, never on the pull request.
+`triage.py file --from "found while reading #N"`. It is not a reason for a `no`. A hole in security: `bug-triage/references/security.md`, never on the pull request.
 
 ## A second reading
 

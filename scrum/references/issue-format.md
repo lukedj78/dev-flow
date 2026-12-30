@@ -59,6 +59,8 @@ Language: <it> · Detail: <full | short> · Repository: <public | private>
 
 ## Task
 
+**Da dove arriva:** <the PRD story, or the approved idea with its date and issue; linked>
+
 <one intro line: sprint, priority, epic, story, why it matters>
 
 **Cosa fare:** <one to three sentences>
@@ -83,6 +85,8 @@ Stima: <hours, points>. Fonti: <files>.
 
 ## Bug
 
+**Da dove arriva:** <written by `triage.py file --from`: which test, which work, or which kind of person; never who>
+
 **Passi:** 1. … 2. …
 **Atteso:** …
 **Osservato:** …
@@ -92,7 +96,7 @@ Stima: <hours, points>. Fonti: <files>.
 **In questo progetto anche:** <the fields from question 4>
 ````
 
-*Short* keeps the intro line, *Cosa fare*, *Criteri di accettazione*, *Dipendenze* and the estimate. The rules for
+*Short* keeps *Da dove arriva*, the intro line, *Cosa fare*, *Criteri di accettazione*, *Dipendenze* and the estimate. The rules for
 filling each heading (pinned links, checked line numbers, proposals labelled as such) are in `issue-standard.md` and
 hold for both.
 
@@ -109,7 +113,7 @@ hold for both.
 
 ## Bugs: what cannot be changed here
 
-`bug-triage` owns the bug. A project **adds** fields, it never removes the fixed ones: steps, expected, observed,
+`bug-triage` owns the bug. A project **adds** fields, it never removes the fixed ones: where it comes from, steps, expected, observed,
 evidence, version or commit, where. Severity, priority and lane are **not** in the body: the triage decides them and
 writes them as labels, so a report that claims one is ignored. An end user's personal data never goes in.
 
