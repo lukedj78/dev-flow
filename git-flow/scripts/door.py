@@ -573,6 +573,26 @@ def said_in(text: str, language: str | None) -> str:
     return text
 
 
+def to_the_tester(repo: str, issues: list, pr: dict, develop: str) -> None:
+    """Where the project has a test book a merged issue stays open, in testing, until the tester closes it (scrum/references/flow.md). GitHub
+    closes it with the merge, now or in a moment: with this label on, `flow.py check` knows it again. This never undoes the merge either."""
+    try:
+        gh(f"repos/{repo}/contents/docs/test-book?ref={develop}")
+    except gf.CannotCheck:
+        return
+    for i in issues:
+        if i.get("state") == "closed" and ((i.get("closed_at") or "") < (pr.get("merged_at") or "") or i.get("state_reason") in ("not_planned", "duplicate")):
+            continue   # closed before, or by somebody
+        try:
+            gh(f"repos/{repo}/issues/{i['number']}/labels", "POST", {"labels": [fix.tr.TESTING]})
+            if i.get("state") == "closed":
+                gh(f"repos/{repo}/issues/{i['number']}", "PATCH", {"state": "open", "state_reason": "reopened"})
+            for name in {x["name"] for x in i["labels"]} & set(fix.tr.BOARD) - {fix.tr.TESTING}:
+                gh(f"repos/{repo}/issues/{i['number']}/labels/{quote(name, safe='')}", "DELETE")
+        except gf.CannotCheck as e:
+            print(f"#{i['number']} is not put in testing: {e}", file=sys.stderr)
+
+
 def free(repo: str, issues: list) -> None:
     """`bug-fix` counts the bugs in work by this label, and here it is the door that ends them. The merge is done: this never undoes it."""
     for i in issues:
@@ -627,7 +647,10 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
             gh(f"repos/{repo}/pulls/{n}/merge", "PUT", {"sha": sha, "merge_method": "merge"})
             for name in own.get("after_merge", []):
                 gh(f"repos/{repo}/actions/workflows/{name}/dispatches", "POST", {"ref": cfg["develop"]})
-            free(repo, requests(repo, gh(f"repos/{repo}/pulls/{n}")))
+            merged = gh(f"repos/{repo}/pulls/{n}")
+            issues = requests(repo, merged)
+            to_the_tester(repo, issues, merged, cfg["develop"])   # before `free`: its label is what says that the work was going on
+            free(repo, issues)
     return what, f"#{n} {what}{'' if on else ' (watch: nothing merged)'}: {'; '.join(why)}"
 
 

@@ -1,7 +1,7 @@
 ---
 name: qa-testing
 description: >-
-  Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails is reopened), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It follows a written test book (cases with steps and expected result) that starts from the acceptance criteria and grows with every feature, then explores freely. What fails goes to `bug-triage`; a failed must-pass case keeps the version from being ready. Any coding agent, any tracker, web and mobile. Triggers: "test book", "piano di test", "casi di test", "fai provare l'app", "collauda la release", "prova solo il carrello", "agente tester", "QA", "test plan", "test the release", "exploratory testing". Not for: automated tests in the code (`write-tests`, `rn-write-tests`), how to launch and drive the app (`app-verification`), severity (`bug-triage`), fixes (`bug-fix`), diffs (`spec-review`), publishing (`git-flow`).
+  Give a project its QA, in layers: a testing agent that did not write the code uses the running app as a customer would, on every finished task or fix (what fails goes back), on each sprint, on one area or feature when asked, and on the whole application before a release and every two weeks. It follows a written test book (cases with steps and expected result) that starts from the acceptance criteria and grows with every feature, then explores freely. What fails goes to `bug-triage`; a failed must-pass case keeps the version from being ready. Any coding agent, any tracker, web and mobile. Triggers: "test book", "piano di test", "casi di test", "fai provare l'app", "collauda la release", "prova solo il carrello", "agente tester", "QA", "test plan", "test the release", "exploratory testing". Not for: automated tests in the code (`write-tests`, `rn-write-tests`), how to launch and drive the app (`app-verification`), severity (`bug-triage`), fixes (`bug-fix`), diffs (`spec-review`), publishing (`git-flow`).
 ---
 
 # qa-testing — the test book, and the agent that carries it out
@@ -16,7 +16,7 @@ rule is the user's (2026-12-28).
 
 | Layer | What the tester tries | When | What fails |
 |---|---|---|---|
-| **1. One issue** | the acceptance criteria of a task, the steps of a fixed bug. Nothing else | each time one is finished, inside the sprint | **that same issue is reopened**, with what was seen. No new bug |
+| **1. One issue** | the acceptance criteria of a task, the steps of a fixed bug. Nothing else | each time one is finished, inside the sprint | **that same issue goes back to work**, with what was seen. No new bug |
 | **2. One area, or one feature** | its cases, plus the critical paths that go through it | when the user asks ("only the cart"), or layer 1 found something serious | a bug, through `bug-triage` |
 | **3. The sprint** | the sprint's cases, plus the critical paths | before the sprint closes | a bug. It never holds the sprint open |
 | **4. Everything** | the whole application: every case of the product, of the version and of its sprints | before every release; every two weeks when none came out | a bug. Before a release, a failed must-pass case, or an S1 or S2, stops it |
@@ -72,7 +72,7 @@ No sprints here? One book per release is enough. How to write a case: `reference
 
 ```bash
 rounds="python3 <skills>/qa-testing/scripts/rounds.py"
-$rounds waiting --repo O/N --since <the sprint's first day>     # finished, and not tried since
+$rounds waiting --repo O/N --since <the sprint's first day>     # merged, and not tried yet
 $rounds tried 31 --repo O/N --works --commit <sha> --started <second> --text-file seen.md      # or --fails, --nothing-to-see
 $rounds times --repo O/N --since <the sprint's first day>
 ```
@@ -83,7 +83,8 @@ $rounds times --repo O/N --since <the sprint's first day>
    kept for the whole sprint.
 3. **Only the criteria** (for a bug, its steps), about ten minutes an issue. No book, no exploration, no neighbours: the
    sprint's round is for those. Something else looks broken: a report through `bug-triage`, on its own.
-4. **It works**: a comment, and it stays closed. **It does not**: `--fails` reopens *that* issue with what was seen, and it
+4. **It works**: a comment that says what was tried, and the script closes it. Until then, on GitHub, a merged issue is open with the label
+   `status: in testing` (`scrum/references/flow.md` §Merged is not tried). **It does not**: `--fails` sends *that* issue back to work with what was seen, and it
    is the first work to take back, before anything new. No second issue. The comment matters: the sprint's retrospective reads
    it. After a release came out it is a bug, and the script says so.
 5. **Twice on the same issue**: tell the user. A criterion two people read differently is the likely cause.

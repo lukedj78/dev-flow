@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — a closed issue is one that was tried
+
+- **A merge no longer closes the issue** where the project has a tester (GitHub, a test book, `qa-testing` installed): it stays open with `status: in testing`, and its status
+  comment says that the trial is missing. The tester writes what it tried and closes it, or sends it back to work with the reason. The same for tasks and for bugs.
+- `scrum` `flow.py check --apply` puts it there, also when GitHub closed it with the merge, and lists it in `to_test`; `git-flow`'s door does the same when it merges. What a person closed by hand, what is already closed and a
+  hotfix stay as they are. The sprint ends when its features are tried; one that comes after an issue in testing can begin.
+- `bug-fix` and `feature-build` do not take an issue in testing; `bug-triage` shows it apart, and a serious bug nobody has tried yet stops a release.
+- Without a tester, and on Linear and Jira, a merge is Done as before. The rules in a project's `AGENTS.md` have to be written again: `flow.py install --check` says so.
+  Tried on made-up answers of GitHub, and read-only on Mini Shop, where nothing old would move; not on a real merge yet.
+
 ### Fixed — a feature waits for its second agent also where the door is on
 
 - **`feature-build` opens a draft where the door is on**: the door merges whatever is not a draft as soon as its checks pass, read or not. `build.py ready` accepts the draft, and once everything is there

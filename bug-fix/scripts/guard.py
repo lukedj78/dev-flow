@@ -290,7 +290,7 @@ def pending(t: tr.Tracker, limit: int = 20, meta: dict | None = None) -> tuple[l
                 set_aside(t, i["number"], [x for x in last[0].get("why") or [] if x in WORDS["en"]] or ["unsure"], dig, meta or {})
     q = tr.queue(t)
     out = [i["number"] for k in ("confirmed", "answered", "new", "question") for i in q[k]]
-    lane = [i for i in t.open_issues() if t.severity_of(i) and not tr.names_of(i) & {ASIDE, tr.INFO, tr.DOING, tr.CONFIRM, "duplicate"}]
+    lane = [i for i in t.open_issues() if t.severity_of(i) and not tr.names_of(i) & {ASIDE, tr.INFO, tr.DOING, tr.CONFIRM, tr.TESTING, "duplicate"}]
     out += [i["number"] for i in lane if i["number"] not in out
             and (judged(t, i["number"]) or {}).get("digest") != digest(written(t, i["number"], i))]
     return out[:limit], back

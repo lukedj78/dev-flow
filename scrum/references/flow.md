@@ -12,8 +12,9 @@ tracker; each adapter (`linear.md`, `jira.md`, `github.md`) has its own way to m
 | Pull request opened | In Review | the pull request names the issue (below). It stays here while it waits for the user |
 | Changes asked, work resumes | In Review | the pull request is still open; its own checks say the rest |
 | A criterion fails on the running app, before the merge | In Progress | the pull request goes back to draft; a comment says which criterion and what happens instead. No bug is opened (§Ready, and done) |
-| Merged into the branch the work goes to (`develop` with git-flow, else the default) | Done | every tracker, bug or task. What has shipped is told by the release, not by the board |
-| Done, and the tester finds a criterion that fails | Todo, reopened | `qa-testing` §One finished issue does it, with what was seen in a comment. The first to take back. No bug is opened |
+| Merged into the branch the work goes to (`develop` with git-flow, else the default) | **In testing** where the project has a tester (§Merged is not tried), else Done | every tracker, bug or task. What has shipped is told by the release, not by the board |
+| In testing, and it works | Done | the tester writes what it tried and closes it (`qa-testing` §One finished issue). Nobody else does |
+| In testing or Done, and the tester finds a criterion that fails | Todo | the same step does it, with what was seen in a comment. The first to take back. No bug is opened |
 | Merged, but it was a part (`Refs`) | stays In Progress | |
 | The pull request with its requirements and screens (`Refs`, from a `docs/` branch), open or merged | unchanged | nobody has begun the work yet |
 | Pull request closed unmerged, or work dropped | Todo | a comment: what was tried, what is left |
@@ -34,7 +35,7 @@ Three rules keep it safe with other hands on the same board:
 **Naming the issue** is what lets anything else follow. GitHub: `Closes #12` in the description. Linear and Jira: the
 key in the branch (`feature/LUC-12-login`) **and** in the title (`LUC-12 Login`); their GitHub integrations read those.
 Several issues in one pull request: only as `git-flow` §Several people allows, each with its own `Closes`. A part of the work: `Refs #12`, `Part of LUC-12`. `Closes` works by itself only when the pull request targets the
-default branch, so after a merge look, and close it if it is still open.
+default branch, so after a merge run `flow.py check --apply`, which puts it where it should be.
 
 Bugs: `bug-fix` makes these moves for the bug it holds, and `feature-build` for the issue it builds.
 
@@ -57,6 +58,23 @@ alone, because the triage there would take the comment for new text.
 
 No state for each step (*being read*, *being corrected*): they would be too many, and late.
 
+### Merged is not tried
+
+The rule is the user's (2026-12-30): **a closed issue is one that was tried**. So a merge does not close it. On GitHub it stays open with the label
+`status: in testing`, and its status comment says that the trial is missing, until the independent tester closes it or sends it back.
+
+- **Where**: GitHub, in a project that has a test book (`docs/test-book/`) with `qa-testing` installed. Elsewhere nobody would ever close it, and a merge
+  is Done as before. So it is on Linear and Jira, whose own integrations close at the merge.
+- **Keep writing `Closes #N`**: it is what ties the pull request to the issue. GitHub then closes the issue by itself when the pull request targets the default
+  branch, and `check --apply` opens it again at once as *in testing*: run it right after each merge. To spare the back and forth, the user can turn that off once,
+  in the repository's Settings, General, Issues, *Auto-close issues with merged linked pull requests*. The API has no such switch.
+- **Nobody waits for it**: the next issue begins, also one that comes after this one, because the code is there. Nobody takes this one either.
+- **The sprint ends when its features are tried**: one in testing is not finished yet. `check` lists them in `to_test`, and asks for an agent when nothing
+  else is left: start the tester, do not close them by hand.
+- A person who closes one has tried it themselves: it stays closed. One who reopens it after the tester closed it is not contradicted: `check` names it in `look_at`.
+  The issues closed before this rule stay closed. A hotfix was tried before it went out.
+- **One that waits for more than a day**, and not for an answer of the user, makes `check` ask for an agent: nobody is trying it.
+
 ### Ready, and done
 
 The rule is the user's (2026-12-28): **an issue is ready when it has acceptance criteria**, so that whoever does it tests
@@ -67,7 +85,7 @@ it as part of the work.
 - **Done**: before the merge each criterion is tried on the running app, and the pull request says how each one went.
 - **One that fails is still this issue's work**: back to In Progress with the comment, fixed, tried again. It opens no bug.
 - **After the merge the independent tester tries them again**, issue by issue, while the work goes on (`qa-testing` §One
-  finished issue, where installed). What fails reopens that issue, so that no known bug is carried along.
+  finished issue, where installed), and only then is it closed. What fails goes back to work, so that no known bug is carried along.
 - **Any other problem found after Done is a bug**: `bug-triage`. So is a criterion that fails at the sprint's round, or once a
   release came out.
 
@@ -129,7 +147,7 @@ on GitHub):
 |---|---|
 | Not started, or waiting | as above |
 | In progress, in review | as above, and named to whoever is working on it: the report's first lines |
-| Closed | the issue is not touched. What changed is new work: a new task, then `told` |
+| In testing, closed | the issue is not touched: the tester tries what was asked when it was built. What changed is new work: a new task, then `told` |
 | Cut from `tasks.md` | the reason in a comment, out of its sprint, never closed or deleted. Under way: ask whether to stop |
 | Renamed | same text, new title: the issue follows. Only a similar title: decide, then `changed.py <root> link <issue> <task_key>`; `github_sync.py` does not create the second issue meanwhile |
 
@@ -145,8 +163,8 @@ today's text and says how many.
 gained, and says `next_sprint_begins`. An issue reopened later goes to the running sprint. Linear's cycles keep their dates: only pull the next issues in. Jira: propose
 it, its close cannot be undone. Steps 1, 2 and 6 are still due, at the next Sync. With no next sprint: `planning.md`.
 
-1. `flow.py check`, so that what is merged counts as done. With `qa-testing` installed: the finished issues nobody tried
-   (`rounds.py waiting`), which can still reopen; then the sprint's test book (`docs/test-book/sprint-<n>.md`), §Run, where what
+1. `flow.py check`, so that what is merged is where it should be. With `qa-testing` installed: the merged issues nobody tried
+   (`rounds.py waiting`), which it closes or sends back; then the sprint's test book (`docs/test-book/sprint-<n>.md`), §Run, where what
    fails is a bug. It informs the report and never holds the closing back; if it was not run, the report says so. The
    report has the line of `rounds.py times`: how many were tried, sent back, and how long it took.
 2. The velocity report (`scrum-model.md`), taken **before** anything moves: committed, done, carried over.

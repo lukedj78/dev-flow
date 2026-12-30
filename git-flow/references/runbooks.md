@@ -38,7 +38,8 @@ prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
 8. [Back-merge](#back-merge). Then delete `release/1.2.0`, if GitHub has not done it at the merge.
 
 Issues: GitHub honours `Closes #n` [only on the default branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue).
-With `develop` as default, an issue closes when the work is integrated, not when it ships.
+With `develop` as default, an issue closes when the work is integrated, not when it ships; with a test book, when the tester has tried it
+(`scrum/references/flow.md` §Merged is not tried).
 
 ## Publish by hand
 

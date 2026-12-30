@@ -107,8 +107,8 @@ def apply(board: Board, found: dict, t: dict, record: bool) -> tuple[dict, list[
         n, short = row["issue"].lstrip("#"), {"issue": row["issue"], "title": row["title"]}
         issue = board.call("GET", f"/issues/{n}")
         state = board.state(issue)
-        if state == "done":
-            look.append({**short, "why": "closed, and its task changed since: is it new work? Then a new task, and `told`"})
+        if state in ("done", "in_testing"):   # the tester tries what was asked when it was built
+            look.append({**short, "why": f"{'closed' if state == 'done' else 'merged'}, and its task changed since: is it new work? Then a new task, and `told`"})
             continue
         again = was_told(board, n, row["rev"])
         if row["rev"] == "cut":

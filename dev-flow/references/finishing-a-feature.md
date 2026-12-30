@@ -108,10 +108,10 @@ section warns about.
 
 ## After the merge
 
-**Its issue is Done on the tracker**, today and not at the next sprint: `scrum/references/flow.md`.
+**Its issue moves on the tracker**, today and not at the next sprint: in testing where the project has a tester, else Done (`scrum/references/flow.md`).
 
 **Then the tester tries it**, another agent, on a build that has it: `qa-testing` §One finished issue, where installed. You
-go on with the next one. If it comes back reopened, that is the next one.
+go on with the next one. It closes the issue, not you. If it comes back, that is the next one.
 
 `set-phase feature_complete` when the planned work is done — then `app-verification`, the five gates,
 deploy. The level is recorded in `meta.json#spec_review.level`; it never bumps `phase` and never

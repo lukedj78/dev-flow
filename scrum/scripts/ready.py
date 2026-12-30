@@ -24,7 +24,7 @@ def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> lis
     By title only one the project wrote: anybody can open an issue with the title of another and hold it."""
     n, body = issue["number"], (issue.get("body") or "").replace("\r\n", "\n")
     try:
-        found = {x["number"] for x in board.pages(f"/issues/{n}/dependencies/blocked_by") if x["state"] == "open"}
+        found = {x["number"] for x in board.pages(f"/issues/{n}/dependencies/blocked_by") if x["state"] == "open" and not flow.in_testing(x)}
     except RuntimeError as e:
         if "404" not in str(e):
             raise
@@ -35,4 +35,4 @@ def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> lis
         text = before.group(1)
         found |= {int(x) for x in re.findall(r"(?<![\w/])#(\d+)\b", text)} & set(open_ones)
         found |= {k for k, i in open_ones.items() if len(i["title"]) > 8 and i["title"].lower() in text.lower() and can_write(board, i)}
-    return sorted(found - {n})
+    return sorted(k for k in found - {n} if k not in open_ones or not flow.in_testing(open_ones[k]))   # in testing: merged, it can be built upon
