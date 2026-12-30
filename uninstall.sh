@@ -195,7 +195,7 @@ done
 if [ -d "$SKILLS_DIR/bootstrap" ] && rmdir "$SKILLS_DIR/bootstrap" 2>/dev/null; then
   echo "  ✓ bootstrap/ removed"
 fi
-rm -f "$MANIFEST"
+rm -f "$MANIFEST" "$SKILLS_DIR/.dev-flow-version"
 
 # The most recent backup install.sh made. Timestamped names sort chronologically. The pattern is the exact
 # timestamp: `-backup-*` also matched a user's own `skills-backup-manual`, which sorts after every date and

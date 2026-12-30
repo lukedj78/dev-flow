@@ -17,6 +17,23 @@ The whole point of this skill is that the user can say *"continue building this 
 
 If the user is clearly inside one phase (e.g., "improve the auth module", "regenerate the pricing page from this screenshot"), call the relevant specialist skill directly — don't route through the orchestrator.
 
+## First, at the start of every job: is dev-flow current?
+
+```bash
+python3 <skills>/dev-flow/scripts/version_check.py <root>
+```
+
+Before any other step, once per conversation, also when the work goes straight to a specialist skill; `show_state.py` prints the same lines first.
+It compares this dev-flow with `main`, and the files dev-flow copied into the project with its own. Whatever it finds, **tell the user in your first
+message**, in their language: how far behind, and which files. Then:
+
+- **dev-flow is behind.** A clone made for this session (a cloud container): run the command it prints, now, and read the open `SKILL.md` files again.
+  Skills installed on the user's computer: give them the command, or run it if they have already said to keep dev-flow current. Never start on the old rules in silence.
+- **The project's copies are old.** Propose the update: a pull request of its own in the project, never mixed with the job. The job does not wait for it.
+- **It could not check** (no network, an install with no version): say so, and go on. Not checked is not up to date.
+
+With nobody there, update the session's own clone, write the rest in the report and go on.
+
 ## The contract
 
 `.workflow/` is the load-bearing convention. **`references/contracts.md`** defines the folder layout, the `meta.json` schema, the `phase` enum, and which skill owns which file. Read the part you are about to act on before acting — the phase enum and the folder layout on a routing turn, §stack at the stack decision, the owning skill's rows before invoking it — rather than the whole file every turn. **Do not improvise.** If a skill behaves in a way the contract doesn't describe, fix the contract or fix the skill — never silently diverge.
@@ -336,6 +353,7 @@ The full reference — every flag, the phase gates `set-phase` holds, the drift 
 an artifact — is **`references/scripts.md`**.
 
 - `scripts/init_workflow.py <root> [--name …]` — create `.workflow/` with a fresh `meta.json`.
+- `scripts/version_check.py <root>` — is this dev-flow the latest on `main`, and are the project's copies of its files current. First, in every job.
 - `scripts/show_state.py <root>` — current phase, files present, the proposed next step and any missing gate.
 - `scripts/update_meta.py <root> record-artifact | set-phase | append-history` — the only way to change
   `meta.json`; `set-phase` and `append-history --phase-after` hold the phase gates.

@@ -20,6 +20,7 @@ A file that does not import unittest (launch-audit's) is a plain script and runs
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -40,7 +41,9 @@ def suites(only: list[str]) -> list[Path]:
 def run(path: Path) -> tuple[bool, str]:
     uses_unittest = re.search(r"^import unittest|^from unittest", path.read_text(), re.M)
     cmd = [sys.executable, "-m", "unittest", path.stem] if uses_unittest else [sys.executable, path.name]
-    r = subprocess.run(cmd, cwd=path.parent, capture_output=True, text=True)
+    # show_state.py asks GitHub whether dev-flow is current: a suite must not depend on the network, nor on this branch's age
+    env = {**os.environ, "DEV_FLOW_VERSION_CHECK": "off"}
+    r = subprocess.run(cmd, cwd=path.parent, capture_output=True, text=True, env=env)
     out = r.stdout + r.stderr
     if r.returncode != 0:
         return False, out
