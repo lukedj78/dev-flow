@@ -370,11 +370,14 @@ UNKNOWN = "\0"
 FROM_FILE = re.compile(r"\0<([^\0]*)\0")   # what a file holds: it can still be read
 KEYWORDS = {"", "if", "then", "elif", "else", "while", "until", "do", "{", "!", "function"}
 WRAPPERS = {"sudo", "doas", "env", "command", "builtin", "exec", "time", "timeout", "nohup", "nice", "ionice", "stdbuf", "setsid", "xargs",
-            "parallel", "find", "watch", "flock", "caffeinate", "coproc", "function"}
+            "parallel", "find", "watch", "flock", "caffeinate", "coproc", "function", "su", "runuser", "pkexec", "chroot", "unshare",
+            "nsenter", "systemd-run", "strace", "ltrace", "script", "unbuffer", "taskset", "chrt", "setarch", "busybox", "gtimeout", "genv",
+            "xvfb-run", "dbus-run-session", "fakeroot", "direnv", "mise", "npx"}
+TAKE_A_LINE = {"watch", "parallel", "flock", "su", "runuser", "script"}   # one of their words can be a whole command line
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
 WEB = {"curl", "wget", "http", "https", "xh"}
 CODE = re.compile(r"python[\d.]*|node|deno|bun|ruby|perl|php")
-KNOWN = {"git", "gh", "hub", "eval", "rm", "mv", "sed", "tee", "cp", "truncate"} | SHELLS | WEB
+KNOWN = {"git", "gh", "hub", "eval", "alias", "trap", "rm", "mv", "sed", "tee", "cp", "truncate"} | SHELLS | WEB
 
 
 class Command:
@@ -383,6 +386,7 @@ class Command:
         self.before = before              # the command that writes into this one, through a pipe
         self.fed: str | None = None       # a here-document or a here-string
         self.writes: list[str] = []
+        self.sets: list[str] = []         # the variables set for this command alone
 
 
 class Reader:
@@ -410,8 +414,9 @@ class Reader:
                 cur.fed = f"\0<{w}\0"
             elif was:
                 cur.writes.append(w)
-            elif not cur.words and re.match(r"\w+\+?=", w):
+            elif not cur.words and re.match(r"\w+(\[[^\]]*\])?\+?=", w):
                 name, _, value = w.partition("=")
+                cur.sets.append(w)
                 self.learn(name, value)
             elif bare and re.fullmatch(r"\{[^{}]*,[^{}]*\}", w):
                 cur.words += w[1:-1].split(",")
@@ -421,7 +426,7 @@ class Reader:
         def end_command(pipe: bool = False) -> None:
             nonlocal cur
             end_word()
-            if cur.words or cur.writes:
+            if cur.words or cur.writes or cur.sets:
                 if cur.words[:1] and cur.words[0] in ("export", "declare", "local", "readonly", "typeset"):
                     for w in cur.words[1:]:
                         if "=" in w:
@@ -607,27 +612,51 @@ def fed(c: Command) -> str | None:
     return c.fed if c.fed is not None else output(c.before) if c.before else None
 
 
+def starts(words: list[str]) -> list[int]:
+    return [n for n, w in enumerate(words) if Path(w).name.lower() in KNOWN or w[:1] == UNKNOWN or CODE.fullmatch(Path(w).name)]
+
+
+def unwrapped(c: Command) -> list[Command]:
+    """The command without what stands in front of it. After a wrapper (`env`, `timeout`…) the program can be any of the words, because an
+    option or a variable can look like one too: each is judged, not only the first."""
+    words, out = c.words, []
+    while words and words[0] in KEYWORDS:
+        words = words[1:]
+    c.words = words
+    prog = Path(words[0]).name if words else ""
+    if prog not in WRAPPERS:
+        return [c]
+    if prog in ("env", "genv"):   # -S hands over several words in one
+        for n, w in enumerate(words):
+            m = re.match(r"(?:-[a-zA-Z0]*S|--split-string(?:=|$))(.*)$", w, re.S)
+            if m:
+                line = [m.group(1)] if m.group(1) else words[n + 1:n + 2]
+                words = words[:n] + re.sub(r"[\"']", "", " ".join(line)).split() + words[n + 1 + (not m.group(1)):]
+                break
+    if prog in TAKE_A_LINE:
+        out += [x for a in words[1:] if re.search(r"\s", a) for x in simple(a)]
+    if prog in ("watch", "parallel"):   # they join their words and hand them to a shell
+        out += simple("command " + " ".join(words[1:]))
+    at = starts(words[1:])
+    if prog in ("xargs", "parallel"):
+        given = fed(c) or UNKNOWN
+        if UNKNOWN not in given:
+            words = [w.replace("{}", given) for w in words]
+        more = given.split()
+        at += [len(words) - 1 + n for n in starts(more[:50])] if UNKNOWN not in given else []
+        words = words + more
+    for n in at:
+        one = Command(c.before)
+        one.words, one.fed, one.writes, one.sets = words[n + 1:], c.fed, c.writes, c.sets + words[1:n + 1]
+        out.append(one)
+    return out or [c]
+
+
 def simple(text: str) -> list[Command]:
     """The commands in a shell line that matter here, without what stands in front of them, and the ones handed to another shell."""
     out = []
-    for c in commands(text):
+    for c in [one for c in commands(text) for one in unwrapped(c)]:
         words = c.words
-        while words:
-            prog = Path(words[0]).name
-            if words[0] in KEYWORDS:
-                words = words[1:]
-            elif prog in WRAPPERS:
-                if prog in ("watch", "parallel", "flock"):
-                    out += [x for a in words[1:] if re.search(r"\s", a) for x in simple(a)]
-                at = next((n for n, w in enumerate(words) if n and (Path(w).name.lower() in KNOWN or w[:1] == UNKNOWN or CODE.fullmatch(Path(w).name))), 0)
-                if prog in ("xargs", "parallel") and at:
-                    words = words + (fed(c) or UNKNOWN).split()
-                if not at:
-                    break
-                words = words[at:]
-            else:
-                break
-        c.words = words
         out.append(c)
         if not words:
             continue
@@ -845,6 +874,8 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
     if any(ENFORCEMENT.search(w) for w in written):
         no.append("those files are the git-flow enforcement: the user changes them, not an agent.")
     for c in found:
+        if any(re.match(r"GIT_CONFIG\w*=.*core\.hookspath", x, re.I | re.S) for x in c.sets + c.words):
+            no.append("core.hooksPath is not overridden: the hooks are part of the flow.")
         if not c.words:
             continue
         w = c.words
@@ -856,9 +887,12 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
             while args and args[0].startswith("-"):
                 if args[0] == "-C" and len(args) > 1:
                     where = where / args[1]
-                if args[0] == "-c" and len(args) > 1 and args[1].lower().startswith("core.hookspath"):
+                setting = args[0].partition("=")[2] or (args + [""])[1] if re.match(r"-c$|--config-env(=|$)", args[0]) else ""
+                if setting.lower().startswith("alias."):
+                    no.append("no alias inside a command: a short name hides what runs.")
+                if setting.lower().startswith("core.hookspath"):
                     no.append("core.hooksPath is not overridden: the hooks are part of the flow.")
-                args = args[2:] if args[0] in ("-C", "-c", "--git-dir", "--work-tree") else args[1:]
+                args = args[2:] if args[0] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source") else args[1:]
             if not args:
                 continue
             sub, rest = args[0], args[1:]

@@ -347,6 +347,37 @@ class Hooks(Repo):
         'gh search prs merge', 'gh api -X PUT repos/o/r/pulls/5/update-branch', 'gh $CMD', 'xargs -n1 gh pr view < l',
     )
 
+    WRAPPED = (
+        'env A=/x/git git push origin main', 'env GH=/usr/bin/gh gh pr merge 5 --merge', 'sudo -u git gh pr merge 5',
+        'exec -a git gh pr merge 5', 'timeout $T gh pr merge 5', 'env --chdir=/x/git git push origin main',
+        'sudo --user=git gh pr merge 5', 'flock /x/git git push origin main', 'find . -name git -exec gh pr merge 5 \\;',
+        "env -S 'gh pr merge 5'", "env -S'gh pr' merge 5", "env --split-string='A=1 gh pr merge 5'", "su me -c 'gh pr merge 5'",
+        "script -qc 'gh pr merge 5' /dev/null", 'strace -f gh pr merge 5', 'busybox env gh pr merge 5', 'watch gh "pr merge" 5',
+        "echo 'gh pr merge 5' | xargs -I{} sh -c '{}'", 'echo gh pr merge 5 | xargs env', 'A[0]=1 gh pr merge 5',
+        "command trap 'gh pr merge 5' EXIT", 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git push',
+        'env GIT_CONFIG_KEY_0=core.hooksPath git commit -m x', 'export GIT_CONFIG_KEY_0=core.hooksPath; git push',
+        'GIT_CONFIG_PARAMETERS="\'core.hooksPath=/x\'" git commit -m x', 'git --config-env=core.hooksPath=X commit -m x',
+        'git --config-env core.hooksPath=X commit -m x', 'git --namespace x push origin main', 'git -c alias.p=push p origin main',
+        'env A=1 git push origin main', 'env A=/x/git env B=/x/gh timeout 5 gh pr merge 5', 'xargs -a /x/git gh pr merge',
+        'time env A=/x/python3 gh pr merge 5', 'nice -n 5 env -u git gh pr merge 5',
+    )
+    NOT_WRAPPED = (
+        'env A=/x/git git push origin feature/x', 'timeout 5 git commit -m "see gh pr merge 5"', 'env A=1 npm test', 'find . -name gh',
+        'npx tsc', 'sudo apt install gh', 'env GH=/usr/bin/gh gh pr view 5', 'ls | xargs grep git', 'watch gh pr checks 5',
+        "X='gh pr merge 5' env npm test", 'env "NOTE=see gh pr merge 5" npm test', 'nohup git push origin feature/x &',
+        'git -c user.name=x commit -m y', 'GIT_CONFIG_GLOBAL=/dev/null git status', 'time git log --grep gh',
+        'git ls-files | xargs git add', 'xargs -I{} git show {} < l', 'A[0]=1', 'npx prettier --write git',
+    )
+
+    def test_the_program_after_a_wrapper_is_found_whatever_the_words_before_it_look_like(self) -> None:
+        self.g("switch", "-q", "-c", "feature/x")
+        for c in self.WRAPPED:
+            with self.subTest(c):
+                self.assertTrue(self.why(c))
+        for c in self.NOT_WRAPPED:
+            with self.subTest(c):
+                self.assertEqual(self.why(c), [])
+
     def test_a_merge_is_recognised_however_it_is_written_and_ordinary_work_passes(self) -> None:
         (self.r / "read.graphql").write_text("query { viewer { login } }")
         (self.r / "m.graphql").write_text("mutation { mergePullRequest(input: {}) { clientMutationId } }")
@@ -1001,7 +1032,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (10, "ef15983d7f85db9f"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (10, "fa4c9a92229fadb0"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

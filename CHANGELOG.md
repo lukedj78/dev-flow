@@ -13,6 +13,8 @@ What a bump means here:
 
 - **`gitflow.py merge` refused every pull request before `setup`**, those with only the PRD or the wireframes too, and agents merged them another way (found by fitness game, 2026-12-30). Now documents
   go in when nothing is red. Everything else is refused with what to do: `setup` first, which does not need the scaffold. GitHub is asked whether git-flow is there, not the folder.
+- **The agent hook reads commands with something in front of them better**: it judges the program that really runs, and
+  ordinary commands pass as before.
 - **For a project that uses git-flow**: it goes to version 10, taken with `setup` as always. Nothing changes where it is installed.
 
 ### Fixed — every sentence in the recap has the other possible answers beside it
