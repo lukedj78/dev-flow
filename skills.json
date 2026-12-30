@@ -157,7 +157,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 213,
+      "skill_md_lines": 216,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -189,7 +189,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 254,
+      "skill_md_lines": 257,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -318,13 +318,15 @@
         "test_surfaces.py",
         "test_ui_library_gate.py",
         "test_update_meta.py",
+        "test_version_check.py",
         "test_wireframes_gate.py",
         "ui_library.py",
         "ui_library_gate.py",
         "update_meta.py",
+        "version_check.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 352,
+      "skill_md_lines": 370,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -404,7 +406,7 @@
         "test_door.py",
         "test_gitflow.py"
       ],
-      "skill_md_lines": 289,
+      "skill_md_lines": 292,
       "bundle": "dist/git-flow.skill"
     },
     {

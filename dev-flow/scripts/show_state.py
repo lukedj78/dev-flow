@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -17,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import meta_io  # noqa: E402 — reads meta.json, refusing an invalid one with exit 2
 import surfaces  # noqa: E402 — what the project is made of, the one place that decides it
 import phases  # noqa: E402 — the phase enum and its aliases, shared with update_meta.py
+import version_check  # noqa: E402 — is this dev-flow the latest, and are the project's copies its own
 
 # Next-step proposals per phase, keyed by `stack.framework`: THE routing table. dev-flow/SKILL.md
 # §Stack-aware routing does not restate it — scripts/sync_routing_table.py renders this dict into it, and
@@ -426,7 +428,6 @@ def levels_line(meta: dict) -> str | None:
 
 
 TRIAGE_SCRIPT = Path(__file__).resolve().parents[2] / "bug-triage" / "scripts" / "triage.py"   # jobs.py reads the tracker with it
-GITFLOW_SCRIPT = Path(__file__).resolve().parents[2] / "git-flow" / "scripts" / "gitflow.py"
 
 
 def jobs_line(meta: dict, root: Path) -> str | None:
@@ -496,22 +497,6 @@ def settings_line(chosen: dict, root: Path) -> str | None:
             "remember it — git_flow.py repo <root> --repo <owner/name> --apply")
 
 
-def gate_update(root: Path) -> str | None:
-    """The project's copy of git-flow is older than the installed skill. Silent when the skill is not there to compare."""
-    def number(path: Path) -> int | None:
-        try:
-            m = re.search(r"^VERSION = (\d+)", path.read_text(encoding="utf-8"), re.M)
-        except (OSError, ValueError):
-            return None
-        return int(m.group(1)) if m else 0
-
-    have, latest = number(root / ".github" / "git-flow" / "gitflow.py"), number(GITFLOW_SCRIPT)
-    if have is None or latest is None or have >= latest:
-        return None
-    return (f"This project's git-flow is an older copy ({have or 'no version'}, the skill has {latest}): propose the update to "
-            "the user in one line, git-flow §Updating a project")
-
-
 def git_line(meta: dict, root: Path) -> str | None:
     """Before the first code: that the choice is still open. After it: where work starts, if git-flow was chosen.
     For `free` only the repository's settings, while unconfirmed. Silent for a project scaffolded before the question existed."""
@@ -533,7 +518,6 @@ def git_line(meta: dict, root: Path) -> str | None:
     if missing:
         return (f"Git: git-flow was chosen but {', '.join(missing)} is missing — nothing checks a pull request. "
                 "Run git-flow's setup" + (f". {settings}" if settings else ""))
-    update = gate_update(root)
     p = chosen.get("protections") or {}
     if p.get("verified_at"):
         state = f"GitHub enforced it on {str(p['verified_at'])[:10]}; gitflow.py verify --repo <owner/name> says whether it still does"
@@ -549,7 +533,7 @@ def git_line(meta: dict, root: Path) -> str | None:
         state = ("who turns the protections on was never asked — ask once, then git_flow.py protections <root> "
                  "--by agent|user --user-said \"<their words>\" --asked \"<the question>\" --option agent=\"…\" --option user=\"…\"")
     return f"Git: git-flow — branch from {dev}, pull request to {dev}; {main} takes only release/ and hotfix/. {state}" + (
-        f". {settings}" if settings else "") + (f". {update}" if update else "")
+        f". {settings}" if settings else "")
 
 
 def release_line(meta: dict) -> str | None:
@@ -718,6 +702,8 @@ def main() -> int:
     args = ap.parse_args()
 
     root = args.project_root.resolve()
+    if os.environ.get("DEV_FLOW_VERSION_CHECK") != "off":   # first: old rules make everything below less true
+        print("\n".join(version_check.report(root)[1]) + "\n")
     workflow = root / '.workflow'
     meta_path = workflow / 'meta.json'
 

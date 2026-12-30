@@ -13,12 +13,21 @@ What a bump means here:
 
 - **The answer to another question no longer counts as a choice.** On a real project "free" was recorded for Git with the answer to a card about GitHub and Vercel. `git_flow.py decide` and `protections`,
   `ui_library.py decide` and `agents_app.py decide` now want the question as the user read it (`--asked`) and refuse an answer that was not among the options. `eve_integrations.py` refuses a pick that is not in the list shown.
-- **The questions that nobody asked are seen at the start** (`dev-flow/scripts/choices.py`). Another project had seven planned questions never asked, and nothing said so. `show_state.py` now prints every choice from the idea on:
+- **The questions that nobody asked are seen at the start** (`dev-flow/scripts/choices.py`). The same project had seven planned questions never asked, and nothing said so. `show_state.py` now prints every choice from the idea on:
   asked, assumed, left to the agent, skipped with its reason, or missing.
 - **The first code waits for the user's yes on the recap**: question, options, answer and their words for each choice. No script can tell whether a question was really asked; the user can.
 - **On an existing project** nothing is blocked and every recorded choice stays valid. Who calls those four commands must add `--asked` and the options. `choices.py recap <root>` shows what was recorded, and the first
   `choices.py record` or `skip` puts the project on the list like a new one.
 - Not covered yet: `jobs.py`, `levels.py` and the approvals (merge, release, canvas), which still keep only the user's words.
+
+### Added — dev-flow says when it is behind, at the start of every job
+
+- **`dev-flow/scripts/version_check.py`** compares the dev-flow in use with `main`, and tells the user before the work: how many commits behind, and the command that updates it.
+  It works from a clone (cloud) and from the copies `install.sh` makes (a computer), on every runtime. `show_state.py` prints it first; `bug-fix`, `bug-triage`, `git-flow` and the bootstrap files ask for it.
+- **It names the files dev-flow copied into the project that are not the same any more** (`gitflow.py`, the `registry-intake` hook, the write-time guard, the two lint scripts) and the workflows that download
+  dev-flow at an older commit. Files generated for a project are not compared. It changes nothing: updating a project is still a pull request there.
+- **`install.sh` records the commit it installed** in `.dev-flow-version`. Skills installed before this have no record: the check says so until the next `./install.sh`.
+- `scrum` and `feature-build` ask for it only through `dev-flow` for now: two open pull requests are changing them.
 
 ### Fixed — tasks left out in silence, and two smaller errors
 

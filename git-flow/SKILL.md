@@ -9,6 +9,9 @@ description: >-
 One invariant carries the rest: **`main` only ever receives a tagged release, and everything on `main` is in the
 next one.** Every rule below keeps it true, and each rule that can be code is code (`scripts/gitflow.py`).
 
+**First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
+(`dev-flow/SKILL.md` §First, at the start of every job).
+
 ## Pick the mode
 
 | State | Go to |
@@ -136,7 +139,7 @@ command; it changes only what differs. For a project whose git-flow is older tha
 ### Updating a project
 
 Each project runs its own copy of the gate, so a change here reaches it only through a pull request. The user does not
-have to remember it: `show_state.py` compares the two copies. Without dev-flow, compare the line `VERSION =` of
+have to remember it: `dev-flow/scripts/version_check.py` compares the two copies. Without dev-flow, compare the line `VERSION =` of
 `.github/git-flow/gitflow.py` with this skill's; none means older. When the project's is lower, propose the update in one line.
 
 1. On a `chore/git-flow-update` branch from `develop`: `python3 <skills>/git-flow/scripts/gitflow.py setup <root>`. No other
