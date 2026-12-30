@@ -356,6 +356,17 @@ class Jobs(unittest.TestCase):
     def test_the_board_job_says_that_nobody_is_there(self):   # any scheduler: plan.py apply refuses only when it is told
         self.assertIn("BUG_TRIAGE_UNATTENDED=1", jobs.PROMPTS["board"])
 
+    def test_the_record_a_project_already_has_is_read_and_renamed_at_the_next_answer(self):
+        old = self.root / ".github" / "bug-jobs.json"
+        old.parent.mkdir()
+        jobs.decide(self.root, "yes", "sì", jobs=["triage"], new_issues=False, **YES)
+        jobs.created(self.root, "triage", "link", ["schedule"])
+        (self.root / jobs.RECORD).rename(old)
+        self.assertIsNone(jobs.todo(self.root))                      # what runs goes on running, nobody is asked again
+        jobs.decide(self.root, "yes", "anche le correzioni", jobs=BOTH, new_issues=False, **YES)
+        self.assertFalse(old.exists())
+        self.assertEqual(self.record()["created"], {"triage": {"ref": "link", "on": ["schedule"]}})
+
     def test_a_broken_record_is_not_a_missing_answer(self):
         (self.root / ".github").mkdir()
         for text in ("{", "[]", '{"answer": "maybe"}', '{"answer": "yes"}', '{"answer": "yes", "jobs": ["x"]}'):

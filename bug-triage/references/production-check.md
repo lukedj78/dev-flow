@@ -86,12 +86,12 @@ Any other test runner works, if it reads `LIVE_URL` and writes a JUnit file.
 
 ## Every night, or when the user says
 
-Job `live` of the one question (`references/unattended.md`). An hour before the triage unless the user picks other hours
+Job `live` of the one question (`dev-flow/references/jobs.md`). An hour before the triage unless the user picks other hours
 or days, for example `--when live="07:15,19:15 mon-fri"`. **It always runs on GitHub Actions**, also when the other jobs
 run elsewhere, because a scheduled agent would spend the plan only to start a test:
 
 ```bash
-python3 <skills>/bug-triage/scripts/jobs.py workflow --job live --url https://<address> \
+python3 <skills>/dev-flow/scripts/jobs.py workflow --job live --url https://<address> \
     --install "npm ci && npx playwright install --with-deps chromium" \
     --run "npx playwright test -c playwright.live.config.ts" --junit live.xml \
     --secret LIVE_EMAIL --secret LIVE_PASSWORD > .github/workflows/production-check.yml

@@ -220,9 +220,9 @@ goes to the user's lane and the run goes on. End with `triage.py report`: first 
 issue that is still, for how long and who has to move it.
 
 **Setting it up is a step you guide, not something the user remembers.** At the end of any run with the user there,
-`scripts/jobs.py status`: if it was never asked, ask the one question of `references/unattended.md` (what runs, where, when,
+`dev-flow/scripts/jobs.py status`: if it was never asked, ask the one question of `dev-flow/references/jobs.md` (what runs, where, when,
 what it spends; the morning check of the board, the night test of the app, the check of the published version and the building of planned issues join it where they fit), record the answer, and on a yes create the jobs. Any code agent, any tracker; where each one can run:
-`references/schedulers.md`. No job without that yes.
+`dev-flow/references/schedulers.md`. No job without that yes.
 
 ## Handing over
 

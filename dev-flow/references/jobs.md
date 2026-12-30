@@ -6,21 +6,21 @@
 2. **Triage** runs at a fixed hour, on a new issue, and whenever the user asks. Two runs that overlap do no harm: a
    decided issue leaves the queue, one being examined is refused to a second run for two hours (`start`), and a second `apply` changes
    nothing.
-3. **Nobody who reads an issue can act.** `references/untrusted-text.md` has the path: one agent without tools reads, a script acts. The
+3. **Nobody who reads an issue can act.** `bug-triage/references/untrusted-text.md` has the path: one agent without tools reads, a script acts. The
    second agent is one more of those, at the deep level (`dev-flow/references/levels.md`).
 4. **The fix** starts from `ready` (`bug-fix/references/unattended.md`), an hour after the triage, and right after one that left a P0 or a P1. A separate job.
 5. **The user** reads one summary, answers the delicate ones, and from there works on it live with an agent.
 
 ## The guided step: ask once, in every project
 
-The user never has to remember this. `scripts/jobs.py status` says what is left; in a dev-flow project
+The user never has to remember this. `dev-flow/scripts/jobs.py status` says what is left; in a dev-flow project
 `show_state.py` prints it from `module_added` on, until it is answered and done. Any code agent can take the step, on
 any tracker (GitHub, Jira, Linear).
 
 **Before asking**, find out two things, so that the question describes what will really happen:
 
 - **Where they will run.** The tool you are in, if it can start an agent with the user's computer off; otherwise GitHub
-  Actions with the same agent. `references/schedulers.md` has the table. Name it, and the alternative.
+  Actions with the same agent. `dev-flow/references/schedulers.md` has the table. Name it, and the alternative.
 - **How a new issue starts it** on this tracker: same file, §At every new issue.
 
 Then one question, in the user's language, with your recommendation first:
@@ -48,9 +48,9 @@ new task starts a run as well, which finds nothing and stops, but is not free. *
 each project**; a yes given elsewhere, or silence, is not one. Record the words:
 
 ```bash
-python3 <skills>/bug-triage/scripts/jobs.py decide --answer yes --jobs triage,fix,test,board \
+python3 <skills>/dev-flow/scripts/jobs.py decide --answer yes --jobs triage,fix,test,board \
     --where <claude|github-actions|…> --at 02:07 --tz Europe/Rome --user-said "<their words>"      # --no-new-issues: only the fixed hour; --no-urgent: fixes only at night
-python3 <skills>/bug-triage/scripts/jobs.py decide --answer later --until "<what has to happen>" --user-said "…"
+python3 <skills>/dev-flow/scripts/jobs.py decide --answer later --until "<what has to happen>" --user-said "…"
 ```
 
 A `no` is never asked again. Pick a minute off the hour: jobs set on the hour start late.
@@ -65,17 +65,17 @@ The yes covers this whole section: do it, do not hand the user a list. What only
 paste a secret) is one message with the link and the exact values.
 
 1. **`jobs.py show --repo O/N`** prints each job: name, prompt, hours, access. Create them as printed, by
-   `references/schedulers.md`, with the model and effort it prints when the scheduler takes them (each job has its level,
+   `dev-flow/references/schedulers.md`, with the model and effort it prints when the scheduler takes them (each job has its level,
    `dev-flow/references/levels.md`; not chosen yet: ask it in this same sitting). That repository only, no connectors; on Jira and Linear
-   the job needs the variables listed under `environment` (`references/other-trackers.md` §Once).
+   the job needs the variables listed under `environment` (`bug-triage/references/other-trackers.md` §Once).
 2. **What the fix needs first**: CI that runs the tests, and GitHub Actions, the only place where the agent that fixes can be kept without a token
-   (`untrusted-text.md`). Elsewhere `show` says `blocked`: the user starts the fixes and is there. Say it in the question. With no CI yet, create the triage now and the fix when CI is there: the
+   (`bug-triage/references/untrusted-text.md`). Elsewhere `show` says `blocked`: the user starts the fixes and is there. Say it in the question. With no CI yet, create the triage now and the fix when CI is there: the
    yes holds, and `status` keeps naming it.
 3. **Run each once, now, and read the run**: it found the skill, read the queue, could start the reading agents, ended with
    the report. A job nobody has seen work is not created.
 4. **`jobs.py created --job triage --ref <link> --on schedule --on new-issue`**, only for the triggers that exist
    (`--job fix`: `schedule`, `urgent`). Then commit
-   `.github/bug-jobs.json`, together with `bug-fix.json` when that is new.
+   `.github/jobs.json`, together with `bug-fix.json` when that is new.
 5. Tell the user in two lines: what runs when, and the link where they can switch it off.
 
 More runs than the user said yes to (another hour, a new trigger) is a new question. Fewer is not.
@@ -86,14 +86,14 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
   tracker, never the repository.
 - **The night test** (`qa-testing`), two hours before the triage, so what it files is decided the same night: Issues
   write, Contents read, and what the app needs to start, with test accounts. On a day with nothing merged it stops. It starts with
-  the project's own unit and end-to-end tests (`references/own-tests.md`), then uses the app.
+  the project's own unit and end-to-end tests (`bug-triage/references/own-tests.md`), then uses the app.
 - **The nightly security review** (`app-security`), three hours before the triage: Contents read with the whole history, Issues
-  write, Commit statuses write. Read only. (Public code only: also the private repository of `references/security.md`, and not on
+  write, Commit statuses write. Read only. (Public code only: also the private repository of `bug-triage/references/security.md`, and not on
   GitHub Actions, whose log is public: the workflow stops there and says so.) When it has read
   something it runs `triage.py reviewed`, and the triage's report opens with when it ran and how long it took, never with what
   it found; no trace of it is said too. Measured on two real changes, one agent: 18 seconds and
   about 77,000 tokens on a small one, 63 seconds and about 107,000 on one of 33 files; a whole day read at once, not yet.
-- **The check of the published version** (`references/production-check.md`), an hour before the triage: no agent. Contents
+- **The check of the published version** (`bug-triage/references/production-check.md`), an hour before the triage: no agent. Contents
   read, Issues write, and a test account.
 - **The planned issues** (`feature-build`), two hours after the triage: Contents, Issues and Pull requests write, as the user, so that the
   checks start. Not on GitHub Actions. It never merges, and begins at most `a_night` issues.
@@ -101,7 +101,7 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
   has exactly that and never next to an agent, so "triage never touches code" is a fact. Where the job acts as the user (Claude's scheduled
   tasks), it is only an instruction in the prompt: branch protection is what holds.
 - **Public code only**, security reports: the job also needs Issues read and write on the private one
-  (`references/security.md`). On GitHub Actions it does without, and says so.
+  (`bug-triage/references/security.md`). On GitHub Actions it does without, and says so.
 - **No production credentials in any job**: `guard.py` and `fix.py` stop when they see an address or a key of live data.
 - `BUG_TRIAGE_UNATTENDED` keeps an honest agent from answering for the user. It is not a lock.
 - **An S1 in production** should not wait for the morning summary: if the job has a way to reach the user (a push, a

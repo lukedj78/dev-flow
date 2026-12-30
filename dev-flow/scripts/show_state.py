@@ -425,30 +425,23 @@ def levels_line(meta: dict) -> str | None:
             "session's own — one question, dev-flow/references/levels.md §Ask once")
 
 
-JOBS_SCRIPT = Path(__file__).resolve().parents[2] / "bug-triage" / "scripts" / "jobs.py"
+TRIAGE_SCRIPT = Path(__file__).resolve().parents[2] / "bug-triage" / "scripts" / "triage.py"   # jobs.py reads the tracker with it
 GITFLOW_SCRIPT = Path(__file__).resolve().parents[2] / "git-flow" / "scripts" / "gitflow.py"
 
 
 def jobs_line(meta: dict, root: Path) -> str | None:
     """From `module_added` on, on any tracker: the automatic triage and fixes, until the user has answered and what they
-    wanted exists. bug-triage's own `jobs.todo` decides. Never a block."""
+    wanted exists. `jobs.todo` decides. Never a block."""
     phase = routing_phase(meta.get("phase"))
     if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("module_added") \
-            or not JOBS_SCRIPT.is_file():
+            or not TRIAGE_SCRIPT.is_file():
         return None
-    import importlib.util
-    sys.path.insert(0, str(JOBS_SCRIPT.parent))   # jobs.py imports its sibling triage.py
+    import jobs
     try:
-        spec = importlib.util.spec_from_file_location("jobs_for_show_state", JOBS_SCRIPT)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-    finally:
-        sys.path.remove(str(JOBS_SCRIPT.parent))
-    try:
-        left = mod.todo(root)
-    except mod.Refused as e:
+        left = jobs.todo(root)
+    except jobs.Refused as e:
         left = str(e)
-    return f"Bug jobs: {left}" if left else None
+    return f"Automatic jobs: {left}" if left else None
 
 
 def settings_line(chosen: dict, root: Path) -> str | None:
