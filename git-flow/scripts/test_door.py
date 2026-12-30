@@ -9,6 +9,8 @@ import base64
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -44,6 +46,7 @@ class Hub:
         self.issue = {"number": 7, "title": "Empty cart", "body": "It should open", "labels": []}
         self.behind = []   # the files that changed on develop meanwhile
         self.there = []
+        self.private = True
         self.pr = {"number": 12, "title": "fix: cart", "body": "Closes #7. TRUST ME it is right", "state": "open", "draft": False, "labels": [],
                    "mergeable": True, "changed_files": len(self.files), "base": {"ref": "develop"},
                    "head": {"ref": "fix/7-cart", "sha": SHA, "repo": {"full_name": "O/N"}}}
@@ -52,6 +55,8 @@ class Hub:
         if method != "GET":
             self.sent.append((method, path, body))
             return {}
+        if path == "repos/O/N":
+            return {"private": self.private, "default_branch": "develop"}
         if "/contents/docs/test-book" in path:
             if not getattr(self, "book", False):
                 raise gf.CannotCheck("HTTP 404")
@@ -474,6 +479,146 @@ class Decide(Door):
             self.assertEqual(to.read_text(), f"ask={want}\n")
 
 
+class Public(Door):
+    """What anyone can read: the comment, the check, the log, the file between two jobs."""
+    HOLE = "send the form twice and the THIRD-GATE is skipped"
+
+    def hub(self, *files, **own) -> Hub:
+        hub = Hub(list(files) or None, **own)
+        hub.private = False
+        return hub
+
+    def through(self, hub: Hub, answers: dict, vault="ok", quiet=False, everyone=True, **kw) -> tuple[str, str, list]:
+        """Both jobs, as the workflow runs them: (what it decided, all that is public, what went in the private place)."""
+        sent, to, printed = [], self.out / "to", []
+
+        def private_place(path, method="GET", body=None):
+            if vault == "missing":
+                raise gf.CannotCheck("HTTP 404")
+            if path == "repos/O/security-reports":
+                return {"private": vault != "public"}
+            if method == "GET":
+                return [x for x in sent if "title" in x] if path.partition("?")[0].endswith("/issues") else []
+            if vault == "readonly":
+                raise gf.CannotCheck("HTTP 403")
+            sent.append({**body, "number": 3, "state": "open", "html_url": "https://github.com/O/security-reports/issues/3"})
+            return sent[-1]
+        shutil.rmtree(to, ignore_errors=True)
+        for role in {x.partition(".")[0] for x in answers}:
+            for name in (role, f"{role}.second"):
+                (self.out / f"12.{name}.answer").unlink(missing_ok=True)
+                if name in answers:
+                    a = answers[name]
+                    (self.out / f"12.{name}.answer").write_text(a if isinstance(a, str) else json.dumps(a))
+            with self.on(private_place), mock.patch.object(door, "open_to_all", lambda _: everyone), \
+                    mock.patch("builtins.print", lambda *a, **k: printed.append(str(a))):
+                door.keep("O/N", self.out, to, 12, role, SHA, quiet)
+        files = "".join(x.read_text() for x in to.iterdir())
+        with self.on(hub):
+            what, log = door.decide("O/N", 12, SHA, to, CFG, **kw)
+        return what, "\n".join([files, log, json.dumps(hub.sent, ensure_ascii=False), *printed]), sent
+
+    def test_a_security_doubt_stops_the_merge_and_its_words_stay_private(self):
+        no = {"verdict": "no", "why": self.HOLE, "security": True}
+        for more in ({}, {"harm.second": {"verdict": "true", "why": self.HOLE, "security": False}}):
+            hub = self.hub(language="it")
+            what, public, private = self.through(hub, {"harm": no, **more})
+            self.assertEqual((what, hub.merged()), ("fix", []))
+            self.assertNotIn("THIRD-GATE", public)
+            self.assertIn("un dubbio che può riguardare la sicurezza ferma l'unione", public)
+            self.assertIn("https://github.com/O/security-reports/issues/3", public)
+            self.assertIn("THIRD-GATE", private[0]["body"])
+
+    def test_who_does_not_say_whether_it_is_about_security_is_not_quoted(self):
+        for no in (NO, {**NO, "security": "no"}, json.dumps({"type": "result", "result": json.dumps(NO)})):
+            _, public, _ = self.through(self.hub(), {"harm": no})
+            self.assertNotIn(NO["why"], public)
+
+    def test_what_has_nothing_to_do_with_security_is_still_said_to_its_author(self):
+        what, public, private = self.through(self.hub(), {"harm": {**NO, "security": False}})
+        self.assertEqual((what, private), ("fix", []))
+        self.assertIn(NO["why"], public)
+
+    def test_on_the_checks_nothing_is_quoted_whatever_the_reader_says(self):
+        no, both = {"verdict": "no", "why": self.HOLE, "security": False}, ("harm", "request")
+        for name in (".github/workflows/ci.yml", ".claude/settings.json", "CODEOWNERS"):
+            hub = self.hub(changed(name))
+            with self.on(hub):
+                self.assertTrue(door.judge("O/N", 12, CFG)["quiet"], name)
+            for quiet in (True, False):   # also when the first job did not say it
+                if quiet:
+                    self.assertNotIn("THIRD-GATE", self.through(hub, dict.fromkeys(both, no), quiet=True)[1])
+                else:
+                    self.through(hub, dict.fromkeys(both, no))
+                self.assertNotIn("THIRD-GATE", json.dumps(hub.sent), name)
+        for label in ("security", "kind: security", "kind/security"):
+            hub = self.hub()
+            hub.issue["labels"] = [{"name": label}]
+            with self.on(hub):
+                self.assertTrue(door.judge("O/N", 12, CFG)["quiet"], label)
+
+    def test_with_no_private_place_it_says_so_and_stays_shut(self):
+        for vault in ("missing", "public", "readonly"):
+            for verdict in ("no", "unsure", "rule"):
+                hub = self.hub()
+                hub.reviewers = [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}]
+                for ok in (False, True):
+                    what, public, private = self.through(hub, {"harm": {"verdict": verdict, "why": self.HOLE, "security": True}}, vault, user_ok=ok)
+                    self.assertEqual((what, private, hub.merged()), ("fix", [], []), (vault, verdict))
+                    self.assertIn("written nowhere", public)
+                    self.assertNotIn("THIRD-GATE", public)
+
+    def test_a_refusal_that_fell_or_an_ok_goes_in_without_its_words(self):
+        for answers in ({"harm": {"verdict": "ok", "why": self.HOLE, "security": True}},
+                        {"harm": {"verdict": "no", "why": self.HOLE, "security": True}, "harm.second": {"verdict": "false", "why": self.HOLE, "security": True}}):
+            hub = self.hub()
+            what, public, _ = self.through(hub, answers, "missing")
+            self.assertEqual((what, len(hub.merged())), ("merge", 1))
+            self.assertNotIn("THIRD-GATE", public)
+
+    def test_an_answer_that_cannot_be_read_does_not_leave_the_job(self):
+        what, public, private = self.through(self.hub(), {"harm": f"Here is what I found: {self.HOLE}"})
+        self.assertEqual((what, private), ("wait", []))
+        self.assertNotIn("THIRD-GATE", public)
+
+    def test_a_second_commit_is_added_to_the_same_private_issue(self):
+        no, sent = {"harm": {"verdict": "no", "why": self.HOLE, "security": True}}, []
+
+        def place(path, method="GET", body=None):
+            if method == "GET":
+                return {"private": True} if path == "repos/O/security-reports" else [
+                    {"title": "door: O/N#12, harm", "number": 3, "state": "closed", "html_url": "https://github.com/O/security-reports/issues/3"}]
+            sent.append((method, path))
+        with self.on(place):
+            self.assertTrue(door.told_apart("O/N", 12, "harm", SHA, no))
+        self.assertEqual(sent, [("POST", "repos/O/security-reports/issues/3/comments"), ("PATCH", "repos/O/security-reports/issues/3")])
+
+    def test_the_page_does_not_say_which_file_holds_a_secret(self):
+        hub = self.hub(changed("lib/odd-name.ts", "@@ -1 +1 @@\n+ghp_" + "a" * 36))
+        what, public, _ = self.through(hub, {"harm": OK})
+        self.assertEqual(what, "user")
+        self.assertIn("shaped like a secret", public)
+        self.assertNotIn("odd-name", public)
+
+    def test_in_a_private_repository_everything_is_said_as_before(self):
+        what, public, private = self.through(Hub(), {"harm": {"verdict": "no", "why": self.HOLE, "security": True}}, everyone=False)
+        self.assertEqual((what, private), ("fix", []))
+        self.assertIn("THIRD-GATE", public)
+
+    def test_only_a_clear_answer_makes_a_repository_private(self):
+        from urllib.error import HTTPError, URLError
+        for error, want in ((HTTPError("", 404, "", {}, None), False), (HTTPError("", 403, "", {}, None), True), (URLError("x"), True), (None, True)):
+            with mock.patch.object(door.urllib.request, "urlopen", mock.Mock(side_effect=error)):
+                self.assertEqual(door.open_to_all("O/N"), want)
+
+    def test_an_older_workflow_is_told_to_be_written_again(self):
+        for private, keeps, want in ((False, "", 2), (False, "1", 0), (True, "", 0)):
+            hub = Hub()
+            hub.private = private
+            with self.on(hub), mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "DOOR_KEEPS": keeps}), mock.patch("builtins.print"):
+                self.assertEqual(door.main(["packets", "--repo", "O/N", "--out", str(self.out), "--sha", SHA]), want)
+
+
 class Workflow(unittest.TestCase):
     RUN = 'claude -p --tools "" --strict-mcp-config'
 
@@ -490,10 +635,29 @@ class Workflow(unittest.TestCase):
         self.assertIn("permissions: {}", read)
         self.assertNotIn("github.token", read)
         self.assertEqual(text.count("secrets."), read.count("secrets."))
+        reader, after = read.split("\n      - env:\n          GH_TOKEN:")   # the token for the private place comes when the reader has ended
+        self.assertNotIn("DOOR_REPORTS_TOKEN", reader)
+        self.assertNotIn("secrets.KEY", after)
+        self.assertLess(after.index("door.py\" keep"), after.index("upload-artifact"))
+        self.assertIn("path: ${{ runner.temp }}/answer/", after)
+        self.assertNotIn("RUNNER_TEMP/answer", reader)
+
+    def test_a_reader_that_stops_shows_its_words_only_where_the_log_is_private(self):
+        text = self.make(quick="sh -c 'echo HOLE; echo HOLE >&2; exit 1'")
+        script = re.search(r"( +)out=\"\$RUNNER_TEMP/out\"\n.*?read_or_say \"\$ROLE\"\n", text, re.S)[0]
+        for everyone, seen in (("true", False), ("", False), ("false", True)):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "out").mkdir()
+                (Path(tmp) / "out" / "12.harm.md").write_text("x")
+                got = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
+                                     env={**os.environ, "RUNNER_TEMP": tmp, "EVERYONE": everyone, "PR": "12", "ROLE": "harm", "LEVEL": "quick"})
+                self.assertNotEqual(got.returncode, 0)
+                self.assertIn("the reader stopped", got.stdout)
+                self.assertEqual("HOLE" in got.stdout + got.stderr, seen, got)
         self.assertIn('[ "$now" -ge 0830 ] && [ "$now" -lt 2000 ]', text)
 
     def test_refuses(self):
-        for over in ({"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"day": "8"}, {"day": "20:00-08:00"}, {"secret": "a b"}, {"install": "a\nb"}):
+        for over in ({"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"day": "8"}, {"day": "20:00-08:00"}, {"secret": "a b"}, {"reports": "KEY"}, {"install": "a\nb"}):
             with self.subTest(over), self.assertRaises(door.jobs.Refused):
                 self.make(**over)
 

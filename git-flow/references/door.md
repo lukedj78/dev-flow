@@ -24,13 +24,29 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
   shows it with a test or a try on the running app; the second time it is the user's.
 - What needs the user is never asked at night: the runs started by a pull request do not prepare it. It is asked once for each commit, and GitHub keeps the question open for 30 days.
 
+## What it says in public
+
+On a public repository the comment, the check, the run's log and its files can be read by anyone. There, when a reader's words are about security, the page says only
+that a doubt which may concern security stops the merge. The words go in the owner's private repository of `bug-triage/references/security.md`, one issue for each pull request and reader, and
+the page links to it: nobody else can open that link. In a private repository everything stays on the pull request.
+
+- **In doubt it is private**: a reader who does not say whether it is about security, an answer that cannot be read, and any reading of a change to the
+  checks, to the agents' instructions or to an issue with the label `security` or `kind: security`.
+- **No private place, or it cannot be reached**: the door says so and does not let the change in, not even with the user's ok. When the place is there, run the job `read` again, or push.
+- The author, an agent too, needs access to that repository to read why. What it answers on the pull request says nothing of it.
+- **What was already published stays readable** in the history of an edited comment and in the logs and files of old runs: with the user's yes, delete them.
+
+**The private place, once.** The user creates `security-reports` (private; another name: the repository variable `BUG_SECURITY_REPO`, `owner/name`), then a
+[fine-grained token](https://github.com/settings/personal-access-tokens/new) for that repository alone, with *Issues: read and write*, and saves it as the secret
+`DOOR_REPORTS_TOKEN` of the project. You never see it. Only the step after the reader has it.
+
 ## Turn it on
 
 1. `door.py replay --repo O/N --last 60`: what it would have done. Show the user how many would have asked them, and why.
 2. The user makes the readers' key (`claude setup-token`) and saves it as a repository secret. You never see it.
 3. `door.py workflow … --after ci --after git-flow` into `.github/workflows/door.yml`, and `.github/door.json` with `"mode": "watch"`. It is a
    change to the checks: the user merges it. If the project's checks run on push, add `workflow_dispatch` to them and name them in
-   `after_merge`: GitHub starts no workflow for a merge made by a workflow.
+   `after_merge`: GitHub starts no workflow for a merge made by a workflow. On public code, the private place above comes first.
 4. For the user's ok: *Settings, Environments*, `door`, *Required reviewers*. On a private repository GitHub asks for a paid plan. With no
    person named there the door refuses the ok instead of taking it for given.
    The readers' command with `--output-format json` puts on the pull request how many tokens they used.
@@ -43,7 +59,8 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
   judged against. What closes this is an account or a token for the agents without those rights.
 - A workflow added on a branch could write a check with the same name. The door never lets such a change in by itself, but whether GitHub
   takes that check for the required one was not tried.
+- Whether words are about security is the reader's own judgement, except on the changes listed above. One that says no by mistake is published.
 - Readers are the same model as the author. Fresh eyes, not different ones.
 
 Verified: the decisions on made-up answers of GitHub (`test_door.py`), the weight on a real project's merged pull requests, the readers on four
-changes. Not verified: the workflow on GitHub Actions, the button, the required check.
+changes, what is public and what is not with a made-up private repository. Not verified: the workflow on GitHub Actions, the button, the required check.
