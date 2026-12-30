@@ -9,6 +9,17 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a choice of the user is asked, recorded with its question, and read back to them
+
+- **The answer to another question no longer counts as a choice.** On a real project "free" was recorded for Git with the answer to a card about GitHub and Vercel. `git_flow.py decide` and `protections`,
+  `ui_library.py decide` and `agents_app.py decide` now want the question as the user read it (`--asked`) and refuse an answer that was not among the options. `eve_integrations.py` refuses a pick that is not in the list shown.
+- **The questions that nobody asked are seen at the start** (`dev-flow/scripts/choices.py`). Another project had seven planned questions never asked, and nothing said so. `show_state.py` now prints every choice from the idea on:
+  asked, assumed, left to the agent, skipped with its reason, or missing.
+- **The first code waits for the user's yes on the recap**: question, options, answer and their words for each choice. No script can tell whether a question was really asked; the user can.
+- **On an existing project** nothing is blocked and every recorded choice stays valid. Who calls those four commands must add `--asked` and the options. `choices.py recap <root>` shows what was recorded, and the first
+  `choices.py record` or `skip` puts the project on the list like a new one.
+- Not covered yet: `jobs.py`, `levels.py` and the approvals (merge, release, canvas), which still keep only the user's words.
+
 ### Fixed — tasks left out in silence, and two smaller errors
 
 - **`scrum` and `wireframe-canvas`: a task with no text after its title is no longer dropped** (#165). `github_sync.py` and `wireframes.py comments` read only `- [ ] **Title** — text`, while `prd-to-tasks` writes the Setup

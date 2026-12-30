@@ -261,10 +261,12 @@
         "stack-monorepo.md"
       ],
       "scripts": [
+        "asked.py",
         "board_check.py",
         "board_check_gate.py",
         "boundaries_gate.py",
         "check_drift.py",
+        "choices.py",
         "data_residency.py",
         "data_residency_gate.py",
         "debt_audit.py",
@@ -292,6 +294,7 @@
         "surfaces.py",
         "test_board_check.py",
         "test_boundaries_gate.py",
+        "test_choices.py",
         "test_contract_version.py",
         "test_data_residency.py",
         "test_debt_audit.py",
@@ -321,7 +324,7 @@
         "update_meta.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 350,
+      "skill_md_lines": 352,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -418,7 +421,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 470,
+      "skill_md_lines": 475,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -461,6 +464,7 @@
       ],
       "scripts": [
         "agents_app.py",
+        "asked.py",
         "make_issues.py",
         "test_agents_app.py",
         "test_project_infra_setup.py"

@@ -1,0 +1,144 @@
+"""choices.py and its door in update_meta.py: no choice of the user is silent, and the recap has their yes.
+
+    cd dev-flow/scripts && python3 -m unittest test_choices -v
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import choices  # noqa: E402
+
+GIT = {"model": "free", "user_said": "liberi"}
+
+
+class Choices(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.call("init_workflow.py", self.root)
+        self.path = self.root / ".workflow/meta.json"
+        self.change(lambda m: m.update(phase="design_extracted", wireframes={"skipped": True, "reason": "t"}, inventory={"verdict": "skipped", "reason": "t"}, tracker={"provider": "github"}))
+        self.change(lambda m: m["stack"].update(framework="agent", agent="eve", data_residency="eu", registry_intake="none"))
+        self.change(lambda m: m["stack_config"].update(git_flow=GIT, registry_intake_reason="t", eve_integrations={"skipped": "t"}))
+
+    def call(self, script: str, *a) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(HERE / script), *map(str, a)], capture_output=True, text=True)
+
+    def meta(self) -> dict:
+        return json.loads(self.path.read_text())
+
+    def change(self, edit) -> None:
+        meta = self.meta()
+        edit(meta)
+        self.path.write_text(json.dumps(meta))
+
+    def run_(self, cmd: str, *a) -> subprocess.CompletedProcess:
+        return self.call("choices.py", cmd, self.root, *a)
+
+    def record(self, choice: str, answer: str, *keys: str, said: str = "sì") -> int:
+        shown = [x for k in keys for x in ("--option", f"{k}=opzione {k}")]
+        return self.run_("record", "--choice", choice, "--answer", answer, "--asked", f"Domanda {choice}?", *shown, "--user-said", said).returncode
+
+    def settle(self) -> None:
+        for c, answer, *keys in (("app", "agent", "web", "agent"), ("agent", "eve", "eve", "none"), ("shape", "agent-only", "single-app", "agent-only"),
+                                 ("residency", "eu"), ("tracker", "github", "github", "linear")):
+            self.assertEqual(self.record(c, answer, *keys), 0, c)
+        for c in ("access", "services", "cms", "measurement", "scope-rule", "velocity"):
+            self.assertEqual(self.run_("skip", "--choice", c, "--why", "non serve qui").returncode, 0, c)
+
+    def door(self) -> subprocess.CompletedProcess:
+        return self.call("update_meta.py", self.root, "set-phase", "scaffolded")
+
+    def test_the_first_code_waits_for_every_question_and_for_the_yes(self) -> None:
+        r = self.door()
+        self.assertEqual(r.returncode, 1)
+        for c in ("app", "agent", "shape", "residency", "tracker", "access", "services", "cms", "measurement"):
+            self.assertIn(f"{c}: ", r.stderr)
+        self.assertNotIn("forms: ", r.stderr)              # no web here
+        self.assertIn("never asked", self.call("show_state.py", self.root).stdout)   # seen before the scaffold
+        self.assertEqual(self.run_("confirm", "--user-said", "ok").returncode, 1)    # nothing to confirm yet
+        self.settle()
+        self.assertIn("has not seen the recap", self.door().stderr)
+        self.assertEqual(self.run_("confirm", "--user-said", "tutto giusto").returncode, 0)
+        r = self.door()
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_a_choice_changed_after_the_yes_asks_again(self) -> None:
+        self.settle()
+        self.run_("confirm", "--user-said", "ok")
+        self.assertTrue(choices.verify(self.root, self.meta())[0])
+        self.assertEqual(self.record("shape", "single-app", "single-app", "agent-only"), 0)
+        self.assertIn("after the user confirmed", choices.verify(self.root, self.meta())[1])
+        self.run_("confirm", "--user-said", "ok")
+        self.change(lambda m: m["stack_config"]["git_flow"].update(repository={"name": "o/r"}))   # not a choice
+        self.assertTrue(choices.verify(self.root, self.meta())[0])
+        self.change(lambda m: m["tracker"].update(provider="jira"))                                # changed without the user
+        self.assertIn("tracker: the user's answer is 'github'", choices.verify(self.root, self.meta())[1])
+
+    def test_refused_records_write_nothing(self) -> None:
+        self.assertEqual(self.record("tracker", "github"), 1)                       # no options
+        self.assertEqual(self.record("tracker", "github", "linear", "jira"), 1)     # not one of them
+        self.assertEqual(self.record("tracker", "trello", "github", "linear"), 1)
+        self.assertEqual(self.record("tracker", "linear", "github", "linear"), 1)   # meta.json says github
+        self.assertEqual(self.record("access", "passkey,social", "passkey", "password"), 1)
+        self.assertEqual(self.record("tracker", "github", "github", "linear", said=" "), 1)
+        self.assertEqual(self.run_("record", "--choice", "residency", "--answer", "eu", "--user-said", "sì").returncode, 1)  # no question
+        self.assertEqual(self.run_("skip", "--choice", "app", "--why", "ovvio").returncode, 1)
+        self.assertEqual(self.run_("skip", "--choice", "cms", "--why", " ").returncode, 1)
+        self.assertEqual(self.meta()["stack_config"]["choices"], {})
+        self.assertEqual(self.record("access", "passkey,password", "passkey", "password"), 0)
+
+    def test_the_recap_shows_what_the_user_has_to_check(self) -> None:
+        self.record("tracker", "github", "github", "linear", said="il primo")
+        self.run_("record", "--choice", "agent", "--answer", "eve", "--assumed", "nobody there")
+        out = self.run_("recap").stdout
+        for text in ("Question: Domanda tracker?", "opzione github · opzione linear", "«il primo»", "Decided by the agent, nobody was asked",
+                     "The question was not recorded", "Still missing", "app: "):   # the third is git's, recorded before questions were kept
+            self.assertIn(text, out)
+
+    def test_an_autonomous_run_goes_on_and_says_so(self) -> None:
+        for c, answer in (("app", "agent"), ("agent", "eve"), ("shape", "agent-only"), ("residency", "eu"), ("tracker", "github")):
+            self.run_("record", "--choice", c, "--answer", answer, "--assumed", "from the brief")
+        for c in ("access", "services", "cms", "measurement", "scope-rule", "velocity"):
+            self.run_("skip", "--choice", c, "--why", "not in the brief")
+        self.assertEqual(self.run_("confirm", "--assumed", "nobody there").returncode, 1)   # git was answered: the user is there
+        self.change(lambda m: m["stack_config"].update(git_flow={"model": "free", "assumed": "nobody there"}))
+        self.assertEqual(self.run_("confirm", "--assumed", "nobody there").returncode, 0)
+        self.assertIn("confirmed by nobody", self.call("show_state.py", self.root).stdout)
+        self.assertEqual(self.door().returncode, 0)
+
+    def test_a_web_project_has_its_forms_and_its_library(self) -> None:
+        self.change(lambda m: m["stack"].update(framework="next", agent=None))
+        left = "\n".join(choices.problems(self.meta()))
+        self.assertIn("forms: ", left)
+        self.assertIn("ui: ", left)
+        self.assertNotIn("shape: ", left)
+
+    def test_an_older_project_is_not_stopped(self) -> None:
+        self.change(lambda m: m["stack_config"].pop("choices"))
+        self.assertIn("Nothing is blocked", self.call("show_state.py", self.root).stdout)
+        self.assertEqual(self.door().returncode, 0)
+        self.assertNotIn("Choices:", self.call("show_state.py", self.root).stdout)   # there is code now
+
+    def test_the_seven_questions_never_asked_on_a_real_project(self) -> None:
+        """2026-12-30: seven planned questions were assumed with the user there, and show_state.py said nothing."""
+        self.change(lambda m: (m.update(phase="idea_captured"), m["stack_config"].pop("choices"), m["stack"].update(framework="next", agent=None)))
+        out = self.call("show_state.py", self.root).stdout
+        for c in ("residency", "measurement", "forms", "access", "agent", "scope-rule", "velocity"):
+            self.assertIn(f"✗ {c}: ", out)
+        self.run_("record", "--choice", "agent", "--answer", "none", "--assumed", "no need seen")
+        out = self.call("show_state.py", self.root).stdout
+        self.assertIn("agent: none — ASSUMED, nobody was asked", out)
+        self.assertIn("refused until", out)                                          # one record puts it on the list
+
+
+if __name__ == "__main__":
+    unittest.main()

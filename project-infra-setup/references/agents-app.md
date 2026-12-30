@@ -27,7 +27,8 @@ One question, in the user's language, with your recommendation first. Explain it
 Not on GitHub, or no repository: do not ask. Record the answer with their words; a `no` is not asked again:
 
 ```bash
-python3 <skills>/project-infra-setup/scripts/agents_app.py decide --root <root> --answer yes --user-said "<their words>"
+python3 <skills>/project-infra-setup/scripts/agents_app.py decide --root <root> --answer yes --user-said "<their words>" \
+    --asked "<the question>" --option yes="<as shown>" --option later="<as shown>" --option no="<as shown>"
 ```
 
 ## Connect it

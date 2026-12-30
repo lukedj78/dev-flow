@@ -65,6 +65,7 @@ def _init(root: Path, meta_path: Path, name: str | None) -> int:
             "framework": None, "ui": None, "auth": None, "db": None,
             "payments": None, "deploy": None,
         },
+        "stack_config": {"choices": {}},  # every choice of the user goes in here before there is code: choices.py
         "history": [],
     }
     meta_io.write_json(meta_path, meta)

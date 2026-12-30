@@ -348,6 +348,12 @@ def gate_refusal(root: Path, meta: dict, cur_idx: int, new_idx: int, current: st
         refusal = refused(git_flow_gate, "the user's choice between git-flow and free")
         if refusal:
             return refusal
+        # Every choice that is the user's, and their yes on the recap: a question nobody asked shows here, not in the product.
+        import choices
+
+        refusal = refused(choices, "the user's choices, all asked and confirmed")
+        if refusal:
+            return refusal
     if new_idx >= PHASES.index("page_generated"):
         passed, why = git_flow_gate.verify_installed(root, meta)
         if not passed:

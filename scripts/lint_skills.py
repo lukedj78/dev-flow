@@ -766,6 +766,8 @@ VENDORED_SOURCE = [
     *(("dev-flow/scripts/meta_io.py", f"{skill}/scripts/meta_io.py")
       for skill in ("app-verification", "design-md-to-app", "forms", "founder-intelligence", "registry-intake",
                     "release-intelligence", "scrum", "spec-review", "wireframe-canvas")),
+    # What the user was shown when they chose, beside their words.
+    ("dev-flow/scripts/asked.py", "project-infra-setup/scripts/asked.py"),
     # How a task line of tasks.md is read. wireframe-canvas had a pattern of its own and lost the Setup tasks (issue 165).
     ("scrum/scripts/task_lines.py", "wireframe-canvas/scripts/task_lines.py"),
     # What a project is made of (web, mobile, agent, api, cli, other). One answer for every skill: app-security
