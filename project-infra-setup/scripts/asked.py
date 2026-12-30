@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from datetime import datetime, timezone
 
 ASK = "Ask the user that question with its options, then record it."
 
@@ -46,3 +47,22 @@ def shown(asked: str, options: list, chosen: str, keys: tuple, about: str | None
     if about and not re.search(about, " ".join([text, *(r["label"] for r in rows)]), re.I):
         raise ValueError(f"neither the question nor its options name what is being recorded: these words answer something else. {ASK}")
     return {"question": text, "options": rows}
+
+
+def add_when(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--decided-at", default="", metavar="ISO", help="when the user answered, if it was not now: 2026-12-28 or 2026-12-28T15:04:00Z")
+
+
+def when(given: str, old: object, new: dict, now: str) -> str:
+    """The moment of the answer. `given` when it is known; the one already recorded when the same answer, in the same words, is
+    recorded again; otherwise `now`. ValueError when `given` is not a past date."""
+    if given := (given or "").strip():
+        try:
+            at = datetime.fromisoformat(given.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError(f"--decided-at {given!r}: write 2026-12-28 or 2026-12-28T15:04:00Z") from None
+        if (at if at.tzinfo else at.replace(tzinfo=timezone.utc)) > datetime.now(timezone.utc):
+            raise ValueError(f"--decided-at {given!r} is in the future")
+        return given
+    same = isinstance(old, dict) and new.get("user_said") and all(old.get(k) == v for k, v in new.items())
+    return str(old.get("decided_at") or now) if same else now

@@ -123,7 +123,7 @@ def decide(root: Path, answer: str, words: str, until: str | None = None, questi
         raise Refused(str(e)) from None
     if EMAIL.search(json.dumps(shown, ensure_ascii=False)):
         raise Refused("the question or an option holds an email address, and this file is committed: leave it out")
-    save(root, {"answer": answer, "user_said": words, "asked": shown, "decided_at": now(), **({"until": until.strip()} if answer == "later" else {}),
+    save(root, {"answer": answer, "user_said": words, "asked": shown, "decided_at": asked.when("", old, {"answer": answer, "user_said": words}, now()), **({"until": until.strip()} if answer == "later" else {}),
                 **({"app": old["app"]} if old.get("app") else {})})
     return f"{RECORD} written: {answer}. {todo(root) or 'Nothing left to do'}"
 

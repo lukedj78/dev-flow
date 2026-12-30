@@ -16,6 +16,34 @@ What a bump means here:
 - **What is not read is named, with its line**: by `scope.py check`, which now also says how many stories it read, by `verify_map.py scaffold`, which exits 1 and still writes the rest, and by the check of a release's test book.
 - **For a project that uses dev-flow**: nothing to change. Run `scope.py check` once: if it names a story, rewrite it as `- **US-N.** As a …` and run `verify_map.py scaffold` again.
 
+### Fixed — the recap shows the data that leaves the EU, and records keep what was really chosen
+
+Found by fitness game while it recorded its earlier choices, 2026-12-30.
+
+- **A service had one region**, so Resend passed for `eu` with its accounts, addresses and logs in the US. `data_residency.py pick --also "<data>=<region>"` names each
+  part that lives elsewhere, and the recap opens with all that leaves the EU or that nobody checked. Nothing is blocked.
+- **An option that joins two answers** ("code by email, plus a passkey") is recorded as one: `--option email-code,passkey="…"`.
+- **The four answers on where the data lives count also when they came before the first `record`.** They were left out of the list without a word.
+- **An answer recorded again keeps its moment**, and `--decided-at` gives the real one of an answer that came earlier.
+- **A PRD with the stories of every version and `scrum.plan_scope` left at `first_version`** is now reported.
+- `choices.py list` says what the project does today beside each missing choice: one message to the user replaces reading old conversations again.
+
+### Fixed — an answer the user had already written is not asked again
+
+- **`choices.py record --unprompted "<link or file>"`** takes a sentence written before the question. Without options it was refused, so "a game in the
+  browser" had to be asked again. The recap shows these first, with the sentence and the other possible answers, and they do not count until the
+  user confirms them: `confirm` wants them named, and an autonomous run cannot confirm them. Where the data lives, Git and the component library are still asked.
+
+### Fixed — wireframe comments already posted were taken for missing
+
+Found by fitness game on its real issues, 2026-12-30, before anything was written.
+
+- **`comments --update` listed 53 issues as having no comment**, and following it would have posted a second one on each. It did not know the comments whose first line an agent had put in Italian by hand, nor any comment signed by
+  a cloud session. Now whatever shows the screens counts: it is rewritten, or listed in `left_alone` with the reason, and never answered with a second comment. `--adopt reworded` takes the translated ones together, after the user's yes.
+- **With `--changed` or `--screens`** the issues with no changed screen stay out of `to_post` and `left_alone` too. Those with no comment yet are named apart.
+- **`comments` without `--update` is refused on GitHub once the screens are on the issues.**
+- The signature under a comment stays when it is rewritten.
+
 ### Fixed — what an agent may do is asked, and a later choice opens the questions it changes
 
 - **With `ui-sdk`, nothing noticed that the Agent authority questions were never asked.** A PRD said "no agent operates the interface", written by the

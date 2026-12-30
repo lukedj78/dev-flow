@@ -42,7 +42,12 @@ python3 $C confirm <root> --user-said "<their words>"
   `meta_tracker.py`, `data_residency.py`), then here. `data_residency.py decide` and `pick` write on this list by themselves. The words quoted answer *that* question: an answer to another card is not a choice.
 - **What was not on the list of options is refused.** If the user answered something else, ask again with it among the options.
 - **This adds no question.** One that the project does not need is skipped, and the reason is about the project ("no account in any story"),
-  never about time. One that they already answered in their brief is recorded with those words, and as the question the one they answer.
+  never about time. One that they had already answered in their own words is not asked again: next point.
+- **An answer written before the question** ("voglio un gioco nel browser") is recorded with `--unprompted "<link to the message, or the file with
+  their text>"` in place of `--asked` and `--option`, and `--user-said` with the whole sentence, copied. Only when the sentence says it: what you
+  deduce ("a game, so probably web") is a question to ask. **It does not count until they confirm it**: the recap puts these first, each with
+  its sentence and the other possible answers, and `confirm` wants their names, `--unprompted app,tracker`. One they correct is recorded
+  again. Never for where the data lives, which is four questions, nor for a choice opened again; Git and the component library are always asked.
 - **With the user there, nothing is assumed.** `--assumed` is for a run where nobody can answer.
 - **Before the first code, show the whole recap**, in their language, with every `⚠` line, and ask if it is right. Do not shorten it: a script
   cannot tell whether a question was really asked, and the user can. What they correct is recorded again, then `confirm`. A choice changed
@@ -50,6 +55,12 @@ python3 $C confirm <root> --user-said "<their words>"
 - **An answer can be opened again by a later one.** Each record keeps the answers it rested on (`given`). When the agent changes, `services`
   and `agent-authority` are asked again; when what is being built changes, `services`, `shape`, `access` and `cms`. Ask with the new fact in
   the question, and record it even if the answer stays the same. Services picked one by one only need the AI provider.
+
+- **An option that joins two answers** is one option with both keys: `--answer email-code,passkey --option email-code,passkey="Code by email, plus a passkey"`.
+- **`--decided-at`** when the answer came earlier than its record. The same answer recorded again in the same words keeps its moment by itself.
+- **A project already under way does not need its old conversations read again.** `list` names what is missing with what the project does today. Show
+  the user those in one message, each as a question with its options and today's value first, and record what they answer. Go back to a conversation
+  only for an answer they say they gave differently.
 
 **Enforced:** `set-phase` refuses the first phase with code while one is missing, differs from the project's files, or the recap has no yes.
 `show_state.py` prints the whole list from the idea on, and once there is code only what a later choice has opened, which stops nothing. A project that began before this list is told and never stopped; the first `record` or

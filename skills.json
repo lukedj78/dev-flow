@@ -428,7 +428,7 @@
         "test_scope.py",
         "test_story_lines.py"
       ],
-      "skill_md_lines": 503,
+      "skill_md_lines": 505,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -652,7 +652,7 @@
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 197,
+      "skill_md_lines": 201,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {

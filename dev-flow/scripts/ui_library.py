@@ -85,6 +85,10 @@ def cmd_decide(a: argparse.Namespace) -> int:
         question = asked.question(a.asked)
     except ValueError as e:
         problems.append(str(e))
+    try:
+        asked.when(a.decided_at, None, {}, "")
+    except ValueError as e:
+        problems.append(str(e))
     if a.delegated is not None and not a.delegated.strip():
         problems.append("--delegated is why you chose this one")
     registry = None
@@ -120,10 +124,11 @@ def cmd_decide(a: argparse.Namespace) -> int:
             stack.pop("ui_base", None)
         if registry is not None or "ui_registry" in stack:
             stack["ui_registry"] = registry
-        meta.setdefault("stack_config", {})["ui_decision"] = {
+        old = meta.setdefault("stack_config", {}).get("ui_decision")
+        meta["stack_config"]["ui_decision"] = {
             "ui": a.ui, "registry": registry["namespace"] if registry else None, "offered": offered,
             "asked": {"question": question},
-            "user_said": a.user_said.strip(), "decided_at": now_iso(),
+            "user_said": a.user_said.strip(), "decided_at": asked.when(a.decided_at, old, {"ui": a.ui, "user_said": a.user_said.strip()}, now_iso()),
             **({"delegated": a.delegated.strip()} if a.delegated else {})}
         meta["updated_at"] = now_iso()
         meta_io.write_json(path, meta)
@@ -166,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--offered", required=True, help="comma-separated: the options the user was shown")
     d.add_argument("--asked", default="", help="the question, as the user read it")
     d.add_argument("--user-said", required=True, help="the user's choice, quoted")
+    asked.add_when(d)
     d.add_argument("--delegated", metavar="WHY", help="the user left the choice to you: why this one")
     d.add_argument("--ui-base", choices=UI_BASES)
     d.add_argument("--registry-namespace")
