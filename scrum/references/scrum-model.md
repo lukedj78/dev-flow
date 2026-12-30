@@ -47,11 +47,12 @@ Who moves an issue and when: `flow.md`.
    work was all done before its last day says how much there was to do, not how much fits: it counts only if it raises the average (`sprint_history.usual`).
 2. Pull issues from `Todo`/`Backlog` in priority order until the sum of estimates reaches the target (don't exceed by more than the smallest remaining item). **An issue with no acceptance criteria is not ready**, and is not taken: fix the issue first (`flow.md` §Ready, and done).
 3. Assign them to the active cycle; leave the rest in the backlog. A sprint planned ahead keeps its own issues first; what does not fit goes to the
-   sprint after it, the lowest priority first, never one already begun.
+   sprint after it, the lowest priority first, never one already begun, and every sprint after it follows, to the last, a version keeping its own
+   sprints (`planning.md` §The rest of the plan).
 4. Write the sprint's **test book** from the criteria of its issues, `docs/test-book/sprint-<n>.md`, with the `qa-testing` skill (§Draft). A feature that enters the sprint later extends the same book. It is run before the sprint is closed (`flow.md` §A sprint). Where that skill is not installed, skip this and say so once: the criteria on each issue are still checked before the merge.
 
 ## Velocity report (to chat)
-For the active/last cycle report: committed points, completed points, carry-over, blocked issues (by label), and the rolling velocity (the last 3 cycles that count, §Sprint planning). Then the real times (below), with the wait for the user on its own. The same numbers, with the burndown, are on the project's page (`project-page.md`).
+For the active/last cycle report: committed points, completed points, carry-over, blocked issues (by label), and the rolling velocity (the last 3 cycles that count, §Sprint planning). Then the real times (below), with the wait for the user on its own, and the forecast's alerts: the sprints left, packed again at that velocity, with the versions' dates from the real times, against the first plan (`plan.py forecast`, `sprint-end.md` §The forecast). The same numbers, with the burndown, are on the project's page (`project-page.md`).
 
 ## Real times
 

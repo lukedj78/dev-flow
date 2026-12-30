@@ -395,7 +395,7 @@ def render(project: str, provider: str, repo: str | None, data: dict, sprints_md
             "burn": {**{k: shown[k] for k in ("start", "end", "committed", "days")}, "length": length} if shown and shown["days"] else None,
             "velocity": [{**{k: s[k] for k in ("name", "committed", "done", "carried")}, "short": short(s["name"], i + 1)} for i, s in enumerate(sprints)]}
     fill = {"lang": lang, "title": esc(w["title"].format(p=project)), "search": esc(w["search"]), "project": esc(project),
-            "sample": f'<p class="sample">{w["sample"]}</p>' if sample else "", "finding": esc(top), "say": esc(reason), "nav": nav, **sections,
+            "sample": f'<p class="sample">{w["sample"]}</p>' if sample else "", "finding": esc(top), "say": esc(reason) + "".join(f'</p><p class="say"><b>{esc(a)}</b>' for a in (more or {}).get("alerts") or []), "nav": nav, **sections,
             "burndown": burn, "figures": figures, "velocity": velocity, "reports": told,
             "footer": "".join(f"<p>{esc(x)}</p>" for x in notes),
             "data": json.dumps(page, ensure_ascii=False).replace("<", "\\u003c")}
@@ -442,7 +442,7 @@ def gather(root: Path, meta: dict, data: dict, sprints_md: str, now: datetime, r
     versions = state.versions(sprints_md, data["published"] if "published" in data else state.published(root, repo, call))
     following = next((v for v in versions if not v["published"]), None)
     times = state.times(items, data["sprints"], now)
-    return {"items": items, "rows": rows, "versions": versions, "times": times, "stages": state.stages(sprints_md),
+    return {"items": items, "rows": rows, "versions": versions, "times": times, "stages": state.stages(sprints_md), "alerts": state.forecast_alerts(sprints_md),
             "pace": state.pace(items, data["calendar"], data["sprints"], data["unit"], now.date(), times["forecast"]),
             "checks": (data.get("checks") or state.checks(root, following, rows, repo, call)) if following else None}
 

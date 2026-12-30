@@ -17,7 +17,7 @@ quiet morning starts no agent, so the page waits for the next Sync. Its last lin
 
 | | Read from |
 |---|---|
-| **On time or late**, the title | the work left in the planned sprints, at the times measured on the last issues (`scrum-model.md` §Real times), against the last planned day; with fewer than three measured, at the average of the closed sprints that had enough work. The numbers are written under it. Two days are still on time; with neither it says that it is too early |
+| **On time or late**, the title | the work left in the planned sprints, at the times measured on the last issues (`scrum-model.md` §Real times), against the last planned day; with fewer than three measured, at the average of the closed sprints that had enough work. The numbers are written under it. Two days are still on time; with neither it says that it is too early. Under it, the alerts of the last forecast (`sprint-end.md` §The forecast): a version that slips, a project that grew |
 | **Roadmap**: the sprints in order, the features of each with their progress, the issues when one is opened | sprints and issues: the tracker. Features: the `### US-` and `##` headings of `tasks.md`, through `tracker.issue_map`. The versions and the stages are marks along the sprints |
 | **Now**: waiting for the user, in progress, blocked | the labels `triage: to confirm`, `needs decision` and `blocked`, the state of the issues; on GitHub also the `Waits for:` reason |
 | **Quality**: open bugs by severity, is the next version ready | `severity:` labels; `triage.py blockers`, `book.py ready`, the checks of `develop`. What was not read is *not checked*, never a yes. It does not replace `git-flow/references/release-readiness.md` |

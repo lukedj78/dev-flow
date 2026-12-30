@@ -420,7 +420,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 480,
+      "skill_md_lines": 492,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -433,7 +433,7 @@
         "contracts.md"
       ],
       "scripts": [],
-      "skill_md_lines": 141,
+      "skill_md_lines": 145,
       "bundle": "dist/prd-to-tasks.skill"
     },
     {
@@ -602,7 +602,7 @@
         "test_project_page.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 151,
+      "skill_md_lines": 156,
       "bundle": "dist/scrum.skill"
     },
     {

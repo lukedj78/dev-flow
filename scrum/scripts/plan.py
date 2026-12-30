@@ -9,6 +9,7 @@
     plan.py <root> [--repo O/N] refresh [--apply]      with that rule: the planning of the sprint planned ahead, now (check --apply does it as it begins)
     plan.py <root> [--repo O/N] stage --after 4 --question "…" [--who "…"]       a stage: after milestone 4 the work goes on only with the user's yes
     plan.py <root> [--repo O/N] stage-answer 66 --user-said "…" [--no]           their answer to it
+    plan.py <root> [--repo O/N] forecast [--write] [--lang it]      the sprints left, again, at the real velocity: when each version comes, against the first plan
 
 First what the current sprint leaves open, then serious bugs (outside the target), then the backlog by priority, up to what the last
 sprints finished. **Every sprint has this planning, also one planned ahead at Setup** (the user's rule, 2026-12-30): then its own issues come first,
@@ -54,7 +55,10 @@ TEXT = {
            "carried": "already started or planned, not finished", "bug": "a serious bug ({}), outside the count", "first": "#{} waits for it",
            "priority": "priority {}", "none": "no priority", "guess": "the project's guess, until a sprint has finished",
            "planned": "planned for this sprint", "started": "already begun", "forward": "brought forward from the sprint after", "moves": "moves to {}",
-           "backlog": "the backlog"},
+           "backlog": "the backlog", "rest": "The rest of the plan", "rest_intro": "With your yes the sprints after this one follow, to the last, at {n} {u} a sprint:",
+           "rest_move": "- #{i}: {a} → {b}", "rest_more": "- and {n} more moves", "rest_new": "- a new sprint: {s}", "rest_gone": "- {s} is no longer needed",
+           "rest_stage": "- the stage #{i} comes after {s}", "rest_version": "- version {v}: {s}", "rest_same": "Nothing else moves.", "none": "no sprint",
+           "bugs": "Open bugs, beside the sprints (the velocity holds the usual share of them): {}.", "no_bugs": "No open bug.", "unjudged": "not judged yet"},
     "it": {"title": "Proposta: {}", "intro": "**{goal}**\n\nDal {start} al {end}. {n} issue, {sum} {unit} su {target} ({source}).",
            "points": "punti", "issues": "issue", "in": "Entra, in quest'ordine", "out": "Resta fuori", "notes": "Da sapere", "ideas": "Idee da approvare",
            "idea_title": "Idee dopo {}", "ask_alone": "Lo sprint è cominciato con queste issue, come hai chiesto. **Le idee aspettano te**: di' quali vuoi "
@@ -70,7 +74,10 @@ TEXT = {
            "carried": "già cominciata o prevista, non finita", "bug": "un bug serio ({}), fuori dal conto", "first": "la aspetta la #{}",
            "priority": "priorità {}", "none": "senza priorità", "guess": "l'ipotesi del progetto, finché uno sprint non è finito",
            "planned": "prevista per questo sprint", "started": "già cominciata", "forward": "anticipata dallo sprint dopo", "moves": "passa a {}",
-           "backlog": "il backlog"}}
+           "backlog": "il backlog", "rest": "Il resto del piano", "rest_intro": "Con il tuo sì gli sprint dopo questo seguono, fino all'ultimo, con {n} {u} a sprint:",
+           "rest_move": "- #{i}: {a} → {b}", "rest_more": "- e altri {n} spostamenti", "rest_new": "- uno sprint nuovo: {s}", "rest_gone": "- {s} non serve più",
+           "rest_stage": "- la tappa #{i} viene dopo {s}", "rest_version": "- versione {v}: {s}", "rest_same": "Il resto non cambia.", "none": "nessuno sprint",
+           "bugs": "Bug aperti, a fianco degli sprint (la velocity ne tiene già la parte solita): {}.", "no_bugs": "Nessun bug aperto.", "unjudged": "da giudicare"}}
 STAGE = {
     "en": {"title": "Stage after {s}: {q}", "body": "**{q}**\n\nThe sprints after **{s}** begin only after your yes. Say yes, or no, to the agent you work "
                                                      "with: closing this issue says nothing.\n\nWho decides: {who}."},
@@ -103,9 +110,13 @@ def capacity(history: dict, given: int | None, guess: int | None = None) -> tupl
     raise flow.Refused("no sprint has finished anything yet, so nobody knows how much fits: ask the user, then --velocity N")
 
 
+def sprints_md(root: Path | None) -> str:
+    path = root / ".workflow" / "sprints.md" if root else None
+    return path.read_text(encoding="utf-8") if path and path.is_file() else ""
+
+
 def written_order(root: Path) -> dict[int, int]:
-    path = root / ".workflow" / "sprints.md"
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    text = sprints_md(root)
     return {int(x): k for k, x in reversed(list(enumerate(re.findall(r"(?<![\w/])#(\d+)\b", text))))}
 
 
@@ -120,7 +131,7 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
     bug_label = str(scrum.get("bug_label") or "bug").lower()
     levels = {str(v).lower(): k for k, v in (scrum.get("severity_labels") or {}).items()}
     open_ones = {i["number"]: i for i in board.pages("/issues?state=open") if not i.get("pull_request")
-                 and flow.PLAN_LABEL not in {x["name"].lower() for x in i["labels"]}}
+                 and not {flow.PLAN_LABEL, flow.STAGE_LABEL} & {x["name"].lower() for x in i["labels"]}}
     order, taken, out, waiting, used, group = written_order(root), {}, [], [], 0.0, {}
 
     def names(i: dict) -> set:
@@ -245,7 +256,7 @@ def refresh(board: flow.Board, root: Path, meta: dict, sprint: dict, later: dict
         target, source = capacity(history, None, scrum.get("velocity_target"))
     except flow.Refused:
         return {"kept_as_planned": "nobody knows how much fits yet"}
-    rows, out = choose(board, root, meta, None, target, history["unit"] == "points", decided(board), sprint["number"], later and later["number"])
+    rows, out = choose(board, root, meta, None, target, history["unit"] == "points", decided(board), sprint["number"], same_part(board, root, sprint, later))
     if not any(r["why"][0] in ("planned", "started", "first") for r in rows) and any(o["planned"] for o in out):
         return {"kept_as_planned": "no issue of it is ready (criteria, estimate, what it waits for): its planning needs a person"}
     held = {i["number"] for i in board.pages(f"/issues?milestone={sprint['number']}&state=open")}
@@ -255,10 +266,170 @@ def refresh(board: flow.Board, root: Path, meta: dict, sprint: dict, later: dict
         board.call("PATCH", f"/issues/{n}", {"milestone": sprint["number"]})
     for o in moved if apply else []:
         board.call("PATCH", f"/issues/{o['issue']}", {"milestone": later and later["number"]})
+    rest = rest_of_plan(board, root, meta, sprint, target, history["unit"] == "points", [o["issue"] for o in moved], [] if apply else added)
+    rest = move_rest(board, root, rest) if apply else {k: v for k, v in rest.items() if k != "_do"}
     unit = TEXT["en"]["points" if history["unit"] == "points" else "issues"]
     return {"fits": f"{target:g} {unit}, {TEXT['en'][source[0]].format(*source[1:])}", "added": [f"#{n}" for n in added],
             "moved_later": [{"issue": f"#{o['issue']}", "to": later["title"] if later else "the backlog", "why": OUT["en"][o["why"][0]].format(*o["why"][1:])}
-                            for o in moved]}
+                            for o in moved], "rest": rest}
+
+
+def open_bugs(board: flow.Board, meta: dict, lang: str) -> str:
+    """The open bugs by severity, for the planning: `S2 #12; S3 #14 #15`."""
+    scrum = meta.get("scrum") or {}
+    bug_label = str(scrum.get("bug_label") or "bug").lower()
+    levels = {str(v).lower(): k for k, v in (scrum.get("severity_labels") or {}).items()}
+    found: dict[str, list[int]] = {}
+    for i in board.pages("/issues?state=open"):
+        names = {x["name"].lower() for x in i["labels"]}
+        level = next((levels[x] for x in names if x in levels), tag(i, "severity"))
+        if not i.get("pull_request") and (bug_label in names or level):
+            found.setdefault(level or "~", []).append(i["number"])
+    t = TEXT[lang]
+    return t["bugs"].format("; ".join(f"{t['unjudged'] if k == '~' else k} " + " ".join(f"#{n}" for n in sorted(v)) for k, v in sorted(found.items()))) \
+        if found else t["no_bugs"]
+
+
+def same_part(board: flow.Board, root: Path | None, sprint: dict, later: dict | None) -> int | None:
+    """The sprint after this one, when its work may come earlier into this one: of the same version, and no stage between them."""
+    if not later or flow.stage_holds(board, sprint["number"]):
+        return None
+    owner = {n: v["name"] for v in reversed(project_state.versions(sprints_md(root), {})) for n in v["sprints"]}
+    return later["number"] if owner.get(project_state.number_in(sprint["title"])) == owner.get(project_state.number_in(later["title"])) else None
+
+
+def rest_of_plan(board: flow.Board, root: Path | None, meta: dict, after: dict, target: float, by_points: bool,
+                 carry: list[int] = (), skip: list[int] = (), extra: list[dict] = ()) -> dict:
+    """The sprints after `after`, packed again in order at what fits, to the last: what does not fit moves on, what fits comes earlier, and
+    past the last sprint new ones are made. The sprints are slots of time, and the work moves through them. A version keeps its work, and its
+    sprints stay its own: when it needs one more, the versions after it move by one sprint, and when it needs one less they come earlier. A stage
+    stays after the work it waits for. Nothing begun moves, and no bug: bugs run beside the sprints.
+    `carry`: issues of `after` that do not fit in it, first in its version; `skip`: issues that enter `after`; `extra`: decided work in no
+    sprint, at the end (the forecast)."""
+    scrum = meta.get("scrum") or {}
+    weeks = int(scrum.get("cadence_weeks") or 2)
+    bug_label = str(scrum.get("bug_label") or "bug").lower()
+    levels = {str(v).lower() for v in (scrum.get("severity_labels") or {}).values()}
+    dated = flow.open_sprints(board)
+    at = next(k for k, m in enumerate(dated) if m["number"] == after["number"])
+    title = {m["number"]: m["title"] for m in dated}
+    rest = [m for m in dated[at + 1:] if flow.SPRINT.match(m["title"])]
+    text, order = sprints_md(root), written_order(root) if root else {}
+    owner: dict[int, str] = {}
+    for v in project_state.versions(text, {}):
+        for n in v["sprints"]:
+            owner.setdefault(n, v["name"])
+    stops = {s["after"]: s for s in flow.stages(board) if s["answer"] != "yes"}
+    names = lambda i: {x["name"].lower() for x in i["labels"]}  # noqa: E731
+    weigh = lambda i: (p if (p := sprint_history.points_of([x["name"] for x in i["labels"]])) is not None else 1) if by_points else 1  # noqa: E731
+    rank = lambda i: (tag(i, "priority") or "P9", order.get(i["number"], 10**6), i["number"])  # noqa: E731
+
+    def work(m: dict) -> list[dict]:
+        return sorted((i for i in board.pages(f"/issues?milestone={m['number']}&state=open") if not i.get("pull_request")
+                       and i["number"] not in skip and i["number"] not in carry and not (i.get("sub_issues_summary") or {}).get("total")
+                       and bug_label not in names(i) and not names(i) & levels and not tag(i, "severity")
+                       and not names(i) & {flow.PLAN_LABEL, flow.STAGE_LABEL}), key=rank)
+    parts: list[dict] = []
+    for m in [after, *rest]:
+        v = owner.get(project_state.number_in(m["title"]))
+        if not parts or parts[-1]["version"] != v or parts[-1]["stage"]:
+            parts.append({"version": v, "sprints": [], "stage": None, "work": []})
+        parts[-1]["sprints"].append(m)
+        parts[-1]["stage"] = stops.get(m["number"])
+        parts[-1]["work"] += [board.call("GET", f"/issues/{n}") for n in carry] if m is after else work(m)
+    if extra:
+        parts.append({"version": None, "sprints": [], "stage": None, "work": list(extra)})
+    top = max([int(x) for m in board.pages("/milestones?state=all") for x in re.findall(r"^sprint\s+(\d+)", m["title"], re.I)] or [0])
+    last = date.fromisoformat((rest or [after])[-1]["due_on"][:10])
+    slots, made = list(rest), []
+
+    def slot(k: int) -> dict:
+        while k >= len(slots):
+            made.append({"number": None, "title": f"Sprint {top + len(made) + 1}", "due_on": f"{last + timedelta(days=7 * weeks * (len(made) + 1))}T00:00:00Z"})
+            slots.append(made[-1])
+        return slots[k]
+    moves, kept, held, stages, where, load = [], [], {}, [], 0, {}
+    for part in parts:
+        bins: list[list[dict]] = []
+        for i in part["work"]:
+            if not bins or bins[-1] and sum(map(weigh, bins[-1])) + weigh(i) > target:
+                bins.append([])
+            bins[-1].append(i)
+        part["slots"] = [slot(where + k) for k in range(len(bins))]
+        for to, b in zip(part["slots"], bins):
+            load[to["title"]] = sum(map(weigh, b))
+            for i in b:
+                now = (i.get("milestone") or {}).get("number")
+                if now == to["number"]:
+                    continue
+                if now is not None and board.state(i) != "todo":
+                    kept.append(f"#{i['number']}")   # begun: it stays where it is
+                else:
+                    moves.append({"issue": i["number"], "from": title.get(now), "to": to["title"]})
+        where += len(bins)
+        end = part["slots"][-1] if part["slots"] else slots[where - 1] if where else after
+        part["end"] = end
+        if part["stage"] and part["stage"]["after"] != end["number"]:
+            stages.append({"stage": part["stage"], "to": end})
+        if part["version"]:
+            held.setdefault(part["version"], []).extend(m for m in [*(x for x in part["sprints"] if x is after), *part["slots"]])
+    emptied = [m for m in rest[where:]]
+    spans = {}
+    numbers_now = {project_state.number_in(m["title"]) for m in [after, *rest]}
+    for v in project_state.versions(text, {}):
+        if v["name"] in held:
+            new = sorted({*(n for n in v["sprints"] if n not in numbers_now), *(project_state.number_in(m["title"]) for m in held[v["name"]])})
+            if new != v["sprints"]:
+                spans[v["name"]] = new
+    ends = {}
+    for part in parts:
+        if part["version"]:
+            ends[part["version"]] = part["end"]["due_on"][:10]
+    return {"fits": target, "moves": [{**x, "issue": f"#{x['issue']}"} for x in moves], "new_sprints": [m["title"] for m in made],
+            "emptied": [m["title"] for m in emptied], "kept_begun": kept,
+            "stages": [{"stage": f"#{x['stage']['number']}", "after": x["to"]["title"]} for x in stages],
+            "versions": {v: [f"Sprint {n}" for n in ns] for v, ns in spans.items()}, "ends": ends,
+            "sprints": [{"sprint": m["title"], "ends": m["due_on"][:10], "points": load[m["title"]]} for m in slots[:where]],
+            "_do": {"moves": moves, "made": made, "emptied": emptied, "stages": stages, "spans": spans,
+                    "order": [(part["version"], [i["number"] for i in part["work"]]) for part in parts]}}
+
+
+def move_rest(board: flow.Board, root: Path | None, got: dict) -> dict:
+    """Does what `rest_of_plan` found: the new sprints, the issues moved, the emptied sprints closed, the stages and the versions after the
+    work they follow, in `.workflow/sprints.md` too."""
+    do = got.pop("_do")
+    number = {m["title"]: m["number"] for m in flow.open_sprints(board)}
+    for m in do["made"]:
+        number[m["title"]] = board.call("POST", "/milestones", {"title": m["title"], "due_on": m["due_on"]})["number"]
+    for x in do["moves"]:
+        board.call("PATCH", f"/issues/{x['issue']}", {"milestone": number[x["to"]]})
+    for m in do["emptied"]:
+        if not any(not i.get("pull_request") for i in board.pages(f"/issues?milestone={m['number']}&state=open")):
+            board.call("PATCH", f"/milestones/{m['number']}", {"state": "closed", "description": f"{flow.CANCELLED}\nNo work left for it: the plan got shorter."})
+    for x in do["stages"]:
+        issue = board.call("GET", f"/issues/{x['stage']['number']}")
+        m = flow.STAGE_MARK.match(issue.get("body") or "")
+        was = project_state.number_in(board.call("GET", f"/milestones/{x['stage']['after']}")["title"])
+        new = number.get(x["to"]["title"], x["to"]["number"])
+        mark = json.dumps({**json.loads(m.group(1)), "after": new}, ensure_ascii=False).replace(">", "\\u003e")
+        named = lambda text: re.sub(rf"\bSprint\s+{was}\b(?:\s+—[^:*\n]*)?", x["to"]["title"], text)  # noqa: E731
+        board.call("PATCH", f"/issues/{issue['number']}", {"title": named(issue["title"]),
+                                                            "body": f"<!-- dev-flow:stage {mark} -->" + named(issue["body"][m.end():])})
+    text = sprints_md(root)
+    if root and text and (do["spans"] or do["stages"]):
+        renumber = {project_state.number_in(board.call("GET", f"/milestones/{x['stage']['after']}")["title"]): project_state.number_in(x["to"]["title"])
+                    for x in do["stages"]}
+        out, inside = [], ""
+        for line in text.splitlines(keepends=True):
+            if line.startswith("#"):
+                inside = "v" if re.match(r"^#+\s+(?:versions|versioni)\s*$", line, re.I) else "s" if re.match(r"^#+\s+(?:stages|tappe)\s*$", line, re.I) else ""
+            elif inside == "v" and (m := project_state.VERSION.match(line)) and m.group(1) in do["spans"]:
+                line = re.sub(r"\(([^()]*)\)(\s*\.?\s*)$", "(" + ", ".join(f"Sprint {n}" for n in do["spans"][m.group(1)]) + r")\2", line)
+            elif inside == "s" and (m := project_state.STAGE.match(line)) and int(m.group(1)) in renumber:
+                line = line[:m.start(1)] + str(renumber[int(m.group(1))]) + line[m.end(1):]
+            out.append(line)
+        (root / ".workflow" / "sprints.md").write_text("".join(out), encoding="utf-8")
+    return got
 
 
 def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | None, given: int | None, notes: str, lang: str,
@@ -275,7 +446,7 @@ def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | 
     by_points = history["unit"] == "points"
     target, source = capacity(history, given, scrum.get("velocity_target"))
     rows, out = choose(board, root, meta, current["number"] if current else None, target, by_points, decided(board) if alone else None,
-                       nxt and nxt["number"], later and later["number"])
+                       nxt and nxt["number"], same_part(board, root, nxt, later) if nxt else None)
     if alone and all(r["bug"] for r in rows):
         rows = []   # bugs run beside the sprints: with nothing else there is no sprint to make
     if not rows and not ideas.strip():
@@ -295,20 +466,34 @@ def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | 
     ahead = issue_times.forecast(items, [s["name"] for s in history["sprints"]], [known.get(r["issue"], r) for r in rows if not r["bug"]],
                                  datetime.now(timezone.utc))
     pace = [t["times"].format(n=ahead["measured"], t=issue_times.lasts(ahead["work"], lang), e=issue_times.lasts(ahead["hours"], lang))] if ahead else []
-    goes = t["moves"].format(later["title"] if later else t["backlog"])
-    line = lambda r, text: f"- #{r['issue']}{r['title']}: {text}" + (f" → {goes}" if r.get("planned") else "")  # noqa: E731
+    rest = rest_of_plan(board, root, meta, nxt, target, by_points, [o["issue"] for o in out if o["planned"]], [r["issue"] for r in rows]) if nxt else None
+    lands = {x["issue"]: x["to"] for x in (rest or {}).get("moves") or []}
+    goes = lambda r: t["moves"].format(lands.get(f"#{r['issue']}") or (later["title"] if later else t["backlog"]))  # noqa: E731
+    line = lambda r, text: f"- #{r['issue']}{r['title']}: {text}" + (f" → {goes(r)}" if r.get("planned") else "")  # noqa: E731
+    told = []
+    if rest:
+        moved = [m for m in rest["moves"] if m["from"] != nxt["title"]]
+        told = [*(t["rest_move"].format(i=m["issue"][1:], a=m["from"] or t["backlog"], b=m["to"]) for m in moved[:12]),
+                *([t["rest_more"].format(n=len(moved) - 12)] if len(moved) > 12 else []),
+                *(t["rest_new"].format(s=x) for x in rest["new_sprints"]), *(t["rest_gone"].format(s=x) for x in rest["emptied"]),
+                *(t["rest_stage"].format(i=x["stage"][1:], s=x["after"]) for x in rest["stages"]),
+                *(t["rest_version"].format(v=v, s=", ".join(x)) for v, x in rest["versions"].items())]
+        told = [t["rest_intro"].format(n=f"{target:g}", u=t["points" if by_points else "issues"]), "", *told] if told else [t["rest_same"]]
     say = lambda r: t[r["why"][0]].format(*r["why"][1:]) + (f", {r['points']:g} {t['points']}" if r["points"] and by_points else "")  # noqa: E731
     head = [t["intro"].format(goal=name, start=start, end=end, n=len(rows), sum=f"{sum(r['points'] for r in rows):g}",
                               unit=t["points" if by_points else "issues"], target=f"{target:g}", source=t[source[0]].format(*source[1:])),
-            "", " ".join([*pace, t["limit"]]), "", f"## {t['in']}", "", *(f"{k}. #{r['issue']}{r['title']}: {say(r)}" for k, r in enumerate(rows, 1))]
+            "", " ".join([*pace, t["limit"]]), "", open_bugs(board, meta, lang), "", f"## {t['in']}", "", *(f"{k}. #{r['issue']}{r['title']}: {say(r)}" for k, r in enumerate(rows, 1))]
     body = "\n".join([*(head if rows else []),
                       *(["", f"## {t['out']}", "", *(line(r, o[r["why"][0]].format(*r["why"][1:])) for r in out)] if out else []),
+                      *(["", f"## {t['rest']}", "", *told] if told else []),
                       *(["", f"## {t['ideas']}", "", t["idea_note"], "", ideas.strip()] if ideas.strip() else []),
                       *(["", f"## {t['notes']}", "", notes.strip()] if notes.strip() else []),
                       "", t["ask" if not alone else "ask_alone" if rows else "ask_only"]]).strip()
     state = {"after": last["number"] if last else None, "name": name, "start": start.isoformat(), "due": end.isoformat(), "issues": [r["issue"] for r in rows],
              **({"only_ideas": True} if alone and not rows else {}),
-             **({"milestone": nxt["number"], "later": later and later["number"], "moved": [o["issue"] for o in out if o["planned"]]} if nxt else {})}
+             **({"milestone": nxt["number"], "later": later and later["number"], "moved": [o["issue"] for o in out if o["planned"]],
+                 "fits": target, "by_points": by_points, "planned": sorted(i["number"] for i in board.pages(f"/issues?milestone={nxt['number']}&state=open"))}
+                if nxt else {})}
     room = target - sum(r["points"] for r in rows)
     return {"title": t["idea_title"].format(last["title"]) if alone and last else t["title"].format(name), "state": state, "body": body,
             "room": f"{room:g} {TEXT['en']['points' if by_points else 'issues']} of {target:g} are free" if room >= target / 4 else ""}
@@ -372,7 +557,7 @@ def fill(board: flow.Board, plan: dict, numbers: list[int], today: date) -> dict
             "next": begin + ("then " if begin else "") + "write the sprint in .workflow/sprints.md in this order, then its test book (references/planning.md)"}
 
 
-def apply(board: flow.Board, n: int, said: str, without: list[int], add: list[int], today: date) -> dict:
+def apply(board: flow.Board, n: int, said: str, without: list[int], add: list[int], today: date, root: Path | None = None, meta: dict | None = None) -> dict:
     if os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
         raise flow.Refused("nobody is here to say yes: a sprint is planned only after the user's answer")
     if not said.strip():
@@ -391,6 +576,10 @@ def apply(board: flow.Board, n: int, said: str, without: list[int], add: list[in
     if not add and not set(plan["issues"]) - set(without):
         raise flow.Refused("no issue is left to put in it: write the ideas the user chose as issues first, then --add")
     got = fill(board, plan, [*(k for k in plan["issues"] if k not in without), *(k for k in add if k not in plan["issues"])], today)
+    if plan.get("milestone") and plan.get("fits"):   # the sprints after it follow, to the last
+        sprint = board.call("GET", f"/milestones/{plan['milestone']}")
+        got["rest"] = move_rest(board, root, rest_of_plan(board, root, meta or {}, sprint, plan["fits"], plan.get("by_points", True),
+                                                          [*got.get("moved_later", []), *(k for k in without if k in plan.get("planned", []))], []))
     board.call("POST", f"/issues/{n}/comments",
                {"body": f"**{plan['name']}**: " + ", ".join(f"#{x}" for x in [*got["in_order"], *got["with_the_close_of_the_current_one"]]) + f"\n\n> {said.strip()}"})
     mark = json.dumps({**plan, "yes": today.isoformat()}, sort_keys=True, ensure_ascii=False).replace(">", "\\u003e")
@@ -464,6 +653,114 @@ def stage_answer(board: flow.Board, n: int, said: str, no: bool) -> str:
             f"#{n}: yes. The sprint after it begins with its planning (references/planning.md)")
 
 
+FORECAST = re.compile(r"<!-- dev-flow:forecast (\{.*?\}) -->.*?<!-- /dev-flow:forecast -->\n*", re.S)
+SEEN = {
+    "en": {"head": "Forecast", "said": "Made again on {d}, at {n} {u} a sprint ({f}).", "base": "Base, {d}", "now": "Today",
+           "points": "Points", "issues": "Issues", "sprints": "Sprints", "version": "Version {v}", "pace": "The work left ends around {d}.",
+           "from_times": "The dates come from the times measured on {m} issues, as on the project page; the sprints are those the plan needs at what fits.",
+           "from_plan": "Too few issues measured yet: the dates are the ends of the sprints, at what fits and the sprint length.",
+           "alerts": "Alerts", "slips": "Version {v} slips by {n} sprint(s): {f}, in the base {b}.", "grows": "The project has grown by {p}%: {n} {u}, in the base {b}.",
+           "none": "No alert."},
+    "it": {"head": "Previsione", "said": "Rifatta il {d}, con {n} {u} a sprint ({f}).", "base": "Base, {d}", "now": "Oggi",
+           "points": "Punti", "issues": "Issue", "sprints": "Sprint", "version": "Versione {v}", "pace": "Il lavoro che resta finisce verso il {d}.",
+           "from_times": "Le date vengono dai tempi misurati su {m} issue, come nella pagina del progetto; gli sprint sono quelli che il piano chiede a quanto ci sta.",
+           "from_plan": "Ancora poche issue misurate: le date sono le fine degli sprint, a quanto ci sta e alla durata dello sprint.",
+           "alerts": "Allarmi", "slips": "La versione {v} slitta di {n} sprint: {f}, nella base {b}.", "grows": "Il progetto è cresciuto del {p}%: {n} {u}, nella base {b}.",
+           "none": "Nessun allarme."}}
+
+
+def forecast(board: flow.Board, root: Path, meta: dict, today: date, lang: str = "en", said: str = "") -> dict:
+    """The work left, packed again in order at what really fits (`rest_of_plan`, after the running sprint, with the decided work in no sprint
+    at the end): how many sprints are left, when each version comes. The dates come from the times measured on the issues
+    (`issue_times.forecast`, the same as the project page's *On time or late*), each version at the end of the work up to it in that order;
+    with too few measured, from the ends of the sprints the work was packed in. The first forecast is the base, kept in `.workflow/sprints.md`; an alert
+    when a version slips by a sprint or more, or the project grows by more than 20% (`scrum.forecast_alerts`). It moves no issue: the planning
+    of each sprint does, with the user's yes. `said`: the user's yes to new dates, and today's forecast becomes the base."""
+    if said and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
+        raise flow.Refused("a new base needs the user's yes: nobody is here to give it")
+    scrum = meta.get("scrum") or {}
+    weeks, limits = int(scrum.get("cadence_weeks") or 2), {"version_sprints": 1, "growth_percent": 20, **(scrum.get("forecast_alerts") or {})}
+    now = datetime.now(timezone.utc)
+    history = sprint_history.github(board, weeks, now, str((scrum.get("states") or {}).get("blocked_label") or "blocked"))
+    by_points = history["unit"] == "points"
+    target, source = capacity(history, None, scrum.get("velocity_target"))
+    dated = flow.open_sprints(board)
+    if not dated:
+        raise flow.Refused("no sprint is open: there is nothing to forecast")
+    place = {m["title"] for m in dated}
+    items = project_state.described(history["items"], scrum, {})
+    chosen = decided(board)
+    number = lambda i: int(i["key"][1:])  # noqa: E731
+    weigh = lambda i: (i["points"] or 0) if by_points else 1  # noqa: E731
+    work = [i for i in items if not i["bug"] and i["state"] == "open" and (i["sprint"] in place or not i["sprint"] and number(i) in chosen)]
+    loose = {number(i) for i in work if not i["sprint"]}   # decided, in no sprint yet: after the planned work
+    extra = sorted((i for i in board.pages("/issues?state=open") if i["number"] in loose), key=lambda i: (tag(i, "priority") or "P9", i["number"]))
+    rest = rest_of_plan(board, root, meta, dated[0], target, by_points, extra=extra)
+    running = dated[0]["title"]
+    text = sprints_md(root)
+    known, names = {number(i): i for i in items}, [x["name"] for x in history["sprints"]]
+    ahead, ends = [i for i in work if i["sprint"] == running], {}
+    for v, numbers in rest["_do"]["order"]:
+        ahead += [known[n] for n in numbers if n in known]
+        if v:
+            ends[v] = ahead[:]                               # a version ends with the work up to it, in the plan's order
+    pace = issue_times.forecast(items, names, ahead, now) if ahead else None
+    if pace:
+        ends = {v: issue_times.forecast(items, names, left, now)["ends"] for v, left in ends.items()}
+    else:
+        ends = rest["ends"]
+    end = pace["ends"] if pace else (rest["sprints"] or [{"ends": dated[0]["due_on"][:10]}])[-1]["ends"]
+    versions = [{"name": v, "forecast": d} for v, d in ends.items()]
+    closed = sum(1 for m in board.pages("/milestones?state=all") if m["state"] == "closed" and flow.SPRINT.match(m["title"]) and flow.CANCELLED not in (m.get("description") or ""))
+    total = sum(weigh(i) for i in items if not i["bug"] and i["state"] != "dropped" and (i["sprint"] or number(i) in chosen))
+    now_is = {"date": today.isoformat(), "points": total, "sprints": closed + 1 + len(rest["sprints"]), "versions": {v["name"]: v["forecast"] for v in versions}}
+    m = FORECAST.search(text)
+    base = (None if said else json.loads(m.group(1)).get("base") if m else None) or {**now_is, **({"said": said} if said else {})}
+    alerts, t = [], SEEN[lang]
+    unit = TEXT[lang]["points" if by_points else "issues"]
+    for v in versions:
+        was = base["versions"].get(v["name"])
+        late = (date.fromisoformat(v["forecast"]) - date.fromisoformat(was)).days // (7 * weeks) if was else 0
+        if was and late >= limits["version_sprints"]:
+            alerts.append(t["slips"].format(v=v["name"], n=late, f=v["forecast"], b=was))
+    growth = round(100 * (total - base["points"]) / base["points"]) if base["points"] else 0
+    if growth > limits["growth_percent"]:
+        alerts.append(t["grows"].format(p=growth, n=f"{total:g}", u=unit, b=f"{base['points']:g}"))
+    return {"fits": f"{target:g} {TEXT['en']['points' if by_points else 'issues']}, {TEXT['en'][source[0]].format(*source[1:])}",
+            "said": t["said"].format(d=today.isoformat(), n=f"{target:g}", u=unit, f=TEXT[lang][source[0]].format(*source[1:])) + " "
+                    + (t["from_times"].format(m=pace["measured"]) if pace else t["from_plan"]),
+            "dates_from": "times" if pace else "sprints",
+            "sprints": [{"sprint": running, "ends": dated[0]["due_on"][:10], "points": sum(weigh(i) for i in work if i["sprint"] == running)}, *rest["sprints"]],
+            "moves": rest["moves"], "new_sprints": rest["new_sprints"],
+            "versions": versions, "base": base, "now": now_is, "growth_percent": growth, "alerts": alerts, "expected_end": end}
+
+
+def forecast_block(got: dict, lang: str) -> str:
+    """The part of `.workflow/sprints.md` that holds the forecast. No issue number in it: `sprints.md` orders the work by the numbers it names."""
+    t, base, now = SEEN[lang], got["base"], got["now"]
+    grow = f" ({got['growth_percent']:+d}%)" if got["growth_percent"] else ""
+    rows = [f"| {t['points']} | {base['points']:g} | {now['points']:g}{grow} |", f"| {t['sprints']} | {base['sprints']} | {now['sprints']} |",
+            *(f"| {t['version'].format(v=v)} | {base['versions'].get(v, '—')} | {d} |" for v, d in now["versions"].items())]
+    mark = json.dumps({"base": base, "alerts": got["alerts"]}, sort_keys=True, ensure_ascii=False).replace(">", "\\u003e")
+    return "\n".join([f"<!-- dev-flow:forecast {mark} -->", f"## {t['head']}", "", got["said"] + (" " + t["pace"].format(d=got["expected_end"]) if got["expected_end"] else ""), "",
+                      f"| | {t['base'].format(d=base['date'])} | {t['now']} |", "|---|---|---|", *rows, "",
+                      f"**{t['alerts']}**: " + (" ".join(got["alerts"]) if got["alerts"] else t["none"]), "<!-- /dev-flow:forecast -->", "", ""])
+
+
+def write_forecast(root: Path, got: dict, lang: str) -> str:
+    path = root / ".workflow" / "sprints.md"
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    block = forecast_block(got, lang)
+    if FORECAST.search(text):
+        text = FORECAST.sub(lambda _: block, text, count=1)
+    else:
+        head = text.split("\n", 1) if text.startswith("# ") else ["", text]
+        text = (head[0] + "\n\n" if head[0] else "") + block + head[1].lstrip("\n")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return f"{path} written: commit it with the sprint's review and retrospective"
+
+
 def rule(root: Path, words: str, ask: bool) -> str:
     if not words.strip():
         raise flow.Refused("--user-said: their words, as they said them")
@@ -506,6 +803,10 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
     h.add_argument("number", type=int)
     h.add_argument("--user-said", required=True)
     h.add_argument("--no", action="store_true", help="the user said no")
+    k = sub.add_parser("forecast")
+    k.add_argument("--write", action="store_true", help="put it in .workflow/sprints.md, the first time as the base")
+    k.add_argument("--lang", choices=tuple(TEXT), default="en")
+    k.add_argument("--new-base", metavar="USER_SAID", default="", help="the user said yes to the new dates: their words, and today's forecast is the base")
     a = ap.parse_args(argv)
     meta = meta_io.load_or_exit(a.root / ".workflow" / "meta.json")
     tracker = meta.get("tracker") or {}
@@ -516,7 +817,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
     board = flow.Board(repo, api).of_project(meta)
     try:
         if a.op == "apply":
-            print(json.dumps(apply(board, a.number, a.user_said, a.without, a.add, datetime.now(timezone.utc).date()), indent=2, ensure_ascii=False))
+            print(json.dumps(apply(board, a.number, a.user_said, a.without, a.add, datetime.now(timezone.utc).date(), a.root, meta), indent=2, ensure_ascii=False))
             return 0
         if a.op == "rule":
             print(rule(a.root, a.user_said, a.ask))
@@ -526,6 +827,12 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
             return 0
         if a.op == "stage-answer":
             print(stage_answer(board, a.number, a.user_said, a.no))
+            return 0
+        if a.op == "forecast":
+            got = forecast(board, a.root, meta, datetime.now(timezone.utc).date(), a.lang, a.new_base.strip())
+            print(json.dumps(got, indent=2, ensure_ascii=False))
+            if a.write:
+                print(write_forecast(a.root, got, a.lang), file=sys.stderr)
             return 0
         if a.op == "refresh":
             if not flow.starts_alone(board):
