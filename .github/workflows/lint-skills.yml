@@ -108,6 +108,16 @@ jobs:
         with:
           node-version: "22"
 
+      # The design lint's tests run ESLint and Oxlint for real, on the versions setup_design_lint.py installs, and lint the
+      # templates the scaffold copies. Without these packages they skip, and a template that breaks our own rules goes through.
+      - name: Install what the design-lint tests run
+        run: |
+          pins=$(cd design-md-to-app/scripts && python3 -c "import setup_design_lint as s; print(f'@shadcn/lint@{s.VERSION} oxlint@{s.OXLINT_VERSION}')")
+          mkdir -p "$RUNNER_TEMP/design-lint" && cd "$RUNNER_TEMP/design-lint" && npm init -y >/dev/null
+          npm install --no-audit --no-fund --ignore-scripts $pins eslint@10 eslint-config-next@16 next@16 typescript@5 tailwindcss@4
+          echo "DESIGN_LINT_NODE_PROJECT=$PWD" >> "$GITHUB_ENV"
+          echo "DESIGN_LINT_OXLINT_PROJECT=$PWD" >> "$GITHUB_ENV"
+
       # One step for every suite: run_skill_tests.py discovers each <skill>/scripts/test_*.py tracked
       # by git, fails on a red suite and on one that ran zero tests, and prints the skips. CI used to
       # name the files one by one and ran 4 of 17.

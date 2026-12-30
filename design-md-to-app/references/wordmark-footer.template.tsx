@@ -4,6 +4,8 @@ import { Link } from "@/i18n/navigation";
 
 // The project's name is a brand, not copy: it is not translated. Write it once (or import the site config).
 const SITE = { name: "Notarius" };
+// Read when the module loads, not while the page renders: with Cache Components a `new Date()` in a render stops the build.
+const YEAR = new Date().getFullYear();
 
 const COLUMNS = [
   { key: "product", links: [{ href: "/", key: "dashboard" }, { href: "/pratiche", key: "cases" }, { href: "/clienti", key: "clients" }] },
@@ -35,15 +37,15 @@ const COLUMNS = [
 export async function WordmarkFooter() {
   const t = await getTranslations("SiteFooter");
   return (
-    <footer className="bg-background-primary text-primary border-t border-outline">
+    <footer className="bg-background text-primary border-t">
       <div className="mx-auto max-w-[1280px] px-6 lg:px-12 pt-16 pb-10 space-y-10">
         {/* Meta row */}
         <div className="flex flex-wrap items-start justify-between gap-6 text-sm">
-          <p className="text-on-surface max-w-md">{t("description")}</p>
-          <div className="flex flex-wrap gap-x-10 gap-y-3 text-on-surface-variant">
+          <p className="text-foreground max-w-md">{t("description")}</p>
+          <div className="flex flex-wrap gap-x-10 gap-y-3 text-muted-foreground">
             {COLUMNS.map((col) => (
               <div key={col.key} className="space-y-2">
-                <p className="font-semibold text-on-surface">{t(`columns.${col.key}`)}</p>
+                <p className="font-semibold text-foreground">{t(`columns.${col.key}`)}</p>
                 {col.links.map((l) => (
                   <Link key={l.href} href={l.href} className="block hover:text-primary">
                     {t(`links.${l.key}`)}
@@ -62,8 +64,8 @@ export async function WordmarkFooter() {
         </div>
 
         {/* Legal row */}
-        <div className="pt-6 border-t border-primary/20 text-xs text-on-surface-variant">
-          {t("legal", { year: new Date().getFullYear(), name: SITE.name })}
+        <div className="pt-6 border-t border-primary/20 text-xs text-muted-foreground">
+          {t("legal", { year: YEAR, name: SITE.name })}
         </div>
       </div>
     </footer>

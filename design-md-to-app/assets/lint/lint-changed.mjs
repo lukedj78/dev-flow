@@ -20,7 +20,7 @@ const zero = new Set(zi >= 0 ? (args[zi + 1] ?? "").split(",").filter(Boolean) :
 
 const tryGit = (...a) => {
   try {
-    return execFileSync("git", a, { encoding: "utf8" }).trim()
+    return execFileSync("git", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()
   } catch {
     return ""
   }

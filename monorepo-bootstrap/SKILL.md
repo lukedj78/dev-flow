@@ -118,6 +118,8 @@ Invoke `design-md-to-app` with:
 - Special instruction, topology `"web-agent"` / `"web-only"`: tell `design-md-to-app` to use its shadcn monorepo mode (`shadcn init --monorepo`) targeting the `packages/ui/` slot reserved in Step 3, instead of the single-app `components/ui/` layout.
 - Skip the `/showcase` route's auto-creation if user already wants minimalist setup; otherwise let `design-md-to-app` create it as normal.
 
+The configuration needs the user's own yes here too (`dev-flow/scripts/scaffold_config.py <project-root>`, exit 0), before `apps/web` is created. Keep TypeScript 5 or 6 in the workspace: ESLint stops on 7, and Oxlint is wired only for a single app.
+
 Update `meta.json#stack.monorepo.web` with any user choices recorded by design-md-to-app.
 
 ### Step 5 — Scaffold `apps/mobile/` via `rn-bootstrap` (topology `"web-mobile"` only)

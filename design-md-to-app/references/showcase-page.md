@@ -24,7 +24,7 @@ export default function Showcase() {
   return (
     <>
       <SiteTopNav />
-      <main className="bg-surface text-on-surface">
+      <main className="bg-background text-foreground">
         { the sections here }
       </main>
       <WordmarkFooter />
@@ -38,12 +38,12 @@ The site-shell has two components, both **mandatory** and both written by this s
 **`<SiteTopNav>`** at `components/shared/site/site-top-nav.tsx`:
 - Container `mx-auto max-w-[1280px] px-6 lg:px-12 h-14 flex items-center gap-8`.
 - Brand on the left: small logo box (`size-7 rounded-md bg-primary text-surface`) with the project initial + project name in `text-sm font-semibold`.
-- Nav links in the middle: 4–6 links to the project's main routes (`/`, `/showcase`, plus 2–4 product routes), `text-sm text-on-surface-variant hover:text-on-surface`.
+- Nav links in the middle: 4–6 links to the project's main routes (`/`, `/showcase`, plus 2–4 product routes), `text-sm text-muted-foreground hover:text-foreground`.
 - Right side: a secondary text link (sign in) + the project's primary CTA as a small `<Button>` named for what it does.
 - **Every label is a message** (`getTranslations("SiteNav")`, en + it — golden rule 2) and `Link` comes from
   `@/i18n/navigation`; the project's name is a brand constant, not a message. Start from
   `references/site-top-nav.template.tsx`, which shows the keys for both locales.
-- Background `bg-surface` with `border-b border-outline`.
+- Background `bg-surface` with `border-b border-border`.
 
 **`<SiteFooter>`** at `components/shared/site/site-footer.tsx` (or `wordmark-footer.tsx` if the wordmark variant is chosen — see below):
 
@@ -62,7 +62,7 @@ The footer **must be DESIGN.md-faithful**. Hardcoding the same wordmark template
 3. **If the DESIGN.md is silent on the footer, OR explicitly describes a wordmark/marquee footer**, default to the WordmarkFooter pattern below. Editorial / portfolio / brand-focused projects (Aetherfield, Notarius, Wisely-style) live here — a giant lowercase project name **is** the footer's identity.
 
 4. **End with a legal row** whatever the pattern: `© {year} {name}`, the legal links and any regional note
-   (hosting region, VAT number), as one translated message in `text-xs text-on-surface-variant`. **No generator
+   (hosting region, VAT number), as one translated message in `text-xs text-muted-foreground`. **No generator
    signature.** This is the client's page; that the scaffold came from DESIGN.md is recorded in
    `_design-md-mapping.json` and visible on `/showcase`, which are ours.
 
@@ -94,14 +94,14 @@ The site-shell is what makes the showcase **a complete document about the design
 #### The skeleton — every section follows this exact wrapper
 
 ```tsx
-<section className="border-b border-outline">
+<section className="border-b border-border">
   <div className="mx-auto max-w-[1280px] px-6 lg:px-12 py-20 space-y-10">
     <div className="space-y-3">
       <Eyebrow>{ section name uppercase }</Eyebrow>
       <h2 className="text-3xl">
         { brand-voice tagline, ends with period }
       </h2>
-      <p className="text-base text-on-surface-variant">
+      <p className="text-base text-muted-foreground">
         { 1–2 sentence description with token references in <code> chips }
       </p>
     </div>
@@ -143,7 +143,7 @@ Same wrapper, but `py-20` and the h1 is bigger (`72px / 80px / -0.02em / 600`). 
 **3. Typography — ladder with spec-in-mono + DOMAIN-CONTEXTUAL samples.**
 - Three-column grid `[140px_240px_1fr]` with `divide-y divide-outline`.
 - Column 1: token name (regular weight, 14px).
-- Column 2: spec in `text-[12px] tracking-wide uppercase font-mono text-on-surface-variant` — e.g., `"Inter · 32 / 40 · 600 · -0.01em"`.
+- Column 2: spec in `text-[12px] tracking-wide uppercase font-mono text-muted-foreground` — e.g., `"Inter · 32 / 40 · 600 · -0.01em"`.
 - Column 3: sample rendered AT the actual size and weight via inline style.
 - **Sample is real product copy.** Examples by domain:
   - Notary CRM: `"Compravendita immobile via Roma 12"`, `"P.IVA 01234567890 · 3 pratiche aperte"`
@@ -170,7 +170,7 @@ Same wrapper, but `py-20` and the h1 is bigger (`72px / 80px / -0.02em / 600`). 
 
 **6. Inputs & forms — labeled with uppercase mono, with one error state.**
 - Grid `sm:grid-cols-2 gap-6 max-w-2xl`.
-- Each label uses `text-[12px] font-medium tracking-wide uppercase text-on-surface-variant`.
+- Each label uses `text-[12px] font-medium tracking-wide uppercase text-muted-foreground`.
 - Inputs use the radius scale (`rounded-sm` on most systems = 4px).
 - **Include exactly one input in error state** (red border + helper text in error color) so the spec's error-handling story is visible.
 - Sample copy from the domain (e.g., `"Bianchi srl"`, `"VRDMRA80…"`, `"api-gateway"`, `"us-east-1"`).
@@ -185,19 +185,19 @@ Same wrapper, but `py-20` and the h1 is bigger (`72px / 80px / -0.02em / 600`). 
 
 **8. Radius scale + Spacing scale (two sub-sections).**
 - **Radius**: `flex flex-wrap gap-6` of `size-24` squares with each radius applied + label.
-- **Spacing**: `<ul className="space-y-3">` with rows `[name] [px] [horizontal bar]`. The bar is `h-3 bg-on-surface rounded-sm` and width = the actual spacing token. Visualizes the rhythm.
+- **Spacing**: `<ul className="space-y-3">` with rows `[name] [px] [horizontal bar]`. The bar is `h-3 bg-foreground rounded-sm` and width = the actual spacing token. Visualizes the rhythm.
 
 **9. Do's and Don'ts — VERBATIM from the DESIGN.md.**
 - Two cards `grid sm:grid-cols-2 gap-6`, both `bg-surface-bright`.
-- Left card: heading `DO` in `text-on-surface`, list of 3–4 do-rules from `## Do's and Don'ts` in DESIGN.md.
-- Right card: heading `DON'T` in `text-on-surface`, list of 3–4 don't-rules.
-- Use `<strong className="text-on-surface">` to highlight key terms (color names, tokens) inside the prose.
+- Left card: heading `DO` in `text-foreground`, list of 3–4 do-rules from `## Do's and Don'ts` in DESIGN.md.
+- Right card: heading `DON'T` in `text-foreground`, list of 3–4 don't-rules.
+- Use `<strong className="text-foreground">` to highlight key terms (color names, tokens) inside the prose.
 
 #### Footer
 
 ```tsx
-<footer className="border-t border-outline">
-  <div className="mx-auto max-w-[1280px] px-6 lg:px-12 py-10 text-center font-mono text-[12px] tracking-wide uppercase text-on-surface-variant">
+<footer className="border-t border-border">
+  <div className="mx-auto max-w-[1280px] px-6 lg:px-12 py-10 text-center font-mono text-[12px] tracking-wide uppercase text-muted-foreground">
     Generated from .workflow/DESIGN.md · See registry.json + .workflow/screenshots
   </div>
 </footer>
