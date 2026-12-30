@@ -141,7 +141,7 @@ attracts an interview more strongly than five abstract questions do. So:
    - **A library or registry the user's documents name is a signal** for the fifth option, alongside the two above:
      run `dev-flow/scripts/ui_library.py signals <root>` and read the mentions back with the question (cpq-platform,
      2026-12-19: the PRD named ui-agent's Knowledge Graph, nobody asked whether the whole UI came from ui-agent).
-   - **Record the answer only with `dev-flow/scripts/ui_library.py decide`** (`--offered`, `--user-said`), never by
+   - **Record the answer only with `dev-flow/scripts/ui_library.py decide`** (`--asked`, `--offered`, `--user-said`), never by
      editing `stack.ui`: the wireframe approval and every phase with code refuse a web project without it
      (`dev-flow/references/stack-decisions.md` §The component library).
 
@@ -241,7 +241,7 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    as `Assumed:`.
 8c. **Come lavoriamo su Git: Git flow o liberi?** — ask it with `AskUserQuestion`, right after the tracker. The
    options (Git flow comes in two, by who turns GitHub's protections on, so that it is never asked later), which one to recommend and why: `dev-flow/references/stack-decisions.md` §How the project uses Git. Record
-   it with `dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"` (git-flow:
+   it with `dev-flow/scripts/git_flow.py decide <root> --model git-flow|free --user-said "<their words>"` plus `--asked` and one `--option` for each option shown (git-flow:
    plus `--protections agent|user`); the scaffold
    is refused without it. On an autonomous run: `--model free --assumed "<why>"`, listed as `Assumed:`.
 
@@ -251,6 +251,11 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    people come back often: no password to lose. Write the answer in the PRD, in the story that signs in, with what happens when it fails.
    `module-add auth` wires it (`module-add/references/module-auth.md`). On an autonomous run: the code by email, as `Assumed:`.
 
+**Record every answer as it comes, and read them all back.** Each of these is on the list of `dev-flow/scripts/choices.py`: `record` it with the
+question and the options as shown, or `skip` it with the reason when the project does not need it. Before handing off, `choices.py list` must name
+nothing missing that belongs to this interview; what comes later (`velocity`, `services`, `ui`) may wait. The user's yes on the whole recap comes before the
+first code (`dev-flow/references/stack-decisions.md` §The list of choices).
+
 If the user pastes a long brief, parse it and ask only the unanswered questions. Don't make them re-state things they already wrote.
 
 #### Autonomous runs — nobody to interview
@@ -259,7 +264,7 @@ When no one can answer — a background or `claude -p` session, a batch rebuild 
 
 1. Answer each question **from the brief**: the pasted idea, the converted document under `.workflow/_source/`, a transcript. Prefer the source's own words; cite the section, page or timestamp that decided it.
 2. Where the brief is silent, take the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → **no default**: write `needs a human: component library` (the gate refuses the wireframe approval and the scaffold without the user's choice); Q8 → `"tanstack-form"`; Q9 → `null`; 8c → `free`; 8d → the code by email; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
-3. Record every derived or defaulted answer in **`PRD.md` §Open questions** as `Assumed: <answer> — because <source | contract default>`, and in the `history` entry as `inputs.assumptions`. That list *is* the interview, deferred: the user reviews it instead of answering live.
+3. Record every derived or defaulted answer in **`PRD.md` §Open questions** as `Assumed: <answer> — because <source | contract default>`, and in the `history` entry as `inputs.assumptions`. That list *is* the interview, deferred: the user reviews it instead of answering live. The same answers go in `choices.py record … --assumed`, then `confirm --assumed`.
 4. **No measurement without an explicit request.** If the brief does not ask to measure usage, leave `## Measurement` out and `stack.analytics` unset; do not record it as an open question.
 5. **Never derive the topology shape** when Q9 is `eve` (single app / monorepo / agent-only): write `needs a human: shape`, draft everything in the PRD that does not depend on it, and hand off.
 

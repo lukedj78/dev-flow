@@ -15,6 +15,17 @@ What a bump means here:
   sprint is written again, on the same issue. Another one gets its own, and the command names those still open. Ideas alone, and the sprint that starts after them, are two proposals.
 - Text already lost is on GitHub: the issue's *edited* menu shows the earlier versions.
 
+### Fixed — a choice of the user is asked, recorded with its question, and read back to them
+
+- **The answer to another question no longer counts as a choice.** On a real project "free" was recorded for Git with the answer to a card about GitHub and Vercel. `git_flow.py decide` and `protections`,
+  `ui_library.py decide` and `agents_app.py decide` now want the question as the user read it (`--asked`) and refuse an answer that was not among the options. `eve_integrations.py` refuses a pick that is not in the list shown.
+- **The questions that nobody asked are seen at the start** (`dev-flow/scripts/choices.py`). The same project had seven planned questions never asked, and nothing said so. `show_state.py` now prints every choice from the idea on:
+  asked, assumed, left to the agent, skipped with its reason, or missing.
+- **The first code waits for the user's yes on the recap**: question, options, answer and their words for each choice. No script can tell whether a question was really asked; the user can.
+- **On an existing project** nothing is blocked and every recorded choice stays valid. Who calls those four commands must add `--asked` and the options. `choices.py recap <root>` shows what was recorded, and the first
+  `choices.py record` or `skip` puts the project on the list like a new one.
+- Not covered yet: `jobs.py`, `levels.py` and the approvals (merge, release, canvas), which still keep only the user's words.
+
 ### Added — the rest of the plan follows each planning, and the forecast against the first plan
 
 - **The rest of the plan follows** (the user's rule, 2026-12-30: every sprint made at the start, and at each planning everything after it moves). With
