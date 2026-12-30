@@ -633,6 +633,9 @@ class Gate(unittest.TestCase):
             self.expect("merge")
         for name, patch, seen in (("app/a.tsx", '-      "flex gap-2",\n+      "flex gap-4",', True), ("lib/button.ts", "+export const b = cva('x')", True),
                                   ("tailwind.config.ts", "+x", True), ("app/a.tsx", '-<p className="a">One</p>\n+<p className="a">Two</p>', False),
+                                  ("app/a.html", "-<style>a{width:1px}</style>\n+<style>a{width:9px}</style>", True), ("app/a.tsx", "-  cn(b, s.a)\n+  cn(b, s.b)", True),
+                                  ("app/a.html", "-<p class=a>\n+<p class=b>", True), ("app/a.vue", "-  width: 1px;\n+  width: 9px;", True),
+                                  ("app/a.tsx", "+  toast('block this user')", False), ("app/a.tsx", "+  name: string;", False),
                                   ("app/a.tsx", "+<p className={a}>", True), ("lib/ai.ts", "+const m = 'text-embedding-3'", False)):
             self.assertEqual(bool(fix.looks_change([self.hub.f(name, 1, 1, patch=patch)])), seen, (name, patch))
         self.hub.comments[9] = self.hub.comments[9][:2]
@@ -693,6 +696,34 @@ class Gate(unittest.TestCase):
         self.setUp()
         with self.assertRaisesRegex(fix.Refused, "whose door is on"):
             fix.merge(self.t, 9, words="yes")
+
+    def test_a_yes_covers_only_what_was_asked(self):
+        self.door()
+        review = self.hub.comments[9].pop()
+        self.hub.files.append(self.hub.f("lib/engine.ts", 60, 0))
+        with self.assertRaisesRegex(fix.Refused, "no question that a yes would settle"):
+            fix.merge(self.t, 9, words="yes go")   # nobody has read it: the question may still change
+        self.assertEqual(self.hub.writes, [])
+        self.hub.comments[9].append(review)
+        fix.merge(self.t, 9, words="long is fine")
+        self.assertEqual(fix.gate(self.t, 9)[0], "door")
+        self.hub.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "rules"}')
+        got, why = fix.gate(self.t, 9)
+        self.assertEqual((got, "business rule" in why[0], len(why)), ("user", True, 1))
+        fix.merge(self.t, 9, words="and the rule too")
+        self.assertEqual(fix.gate(self.t, 9)[0], "door")
+        self.hub.issue["labels"].append({"name": tr.CONFIRM})
+        self.expect("user")
+        self.hub.pr["draft"] = False
+        self.assertNotIn("--user-said", "\n".join(fix.gate(self.t, 9)[1]))
+
+    def test_the_branches_the_door_takes_by_default_are_git_flows(self):
+        path = Path(__file__).resolve().parents[2] / "git-flow" / "scripts"
+        if not (path / "gitflow.py").exists():
+            self.skipTest("git-flow is not installed next to this skill")
+        text = (path / "gitflow.py").read_text("utf-8")
+        listed = text[text.index('"topic_prefixes": [') + 18:]
+        self.assertEqual(tuple(json.loads(listed[:listed.index("]") + 1])), fix.TOPICS)
 
     def test_a_question_of_the_door_is_the_users_and_a_refusal_is_work(self):
         self.door(draft=False)

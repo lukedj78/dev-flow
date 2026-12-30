@@ -34,13 +34,15 @@ there, for functions and bugs alike. `gate` then answers `door` instead of `merg
 
 - **It stays a draft until it is proved, read and green**: the door takes whatever is not a draft as soon as its checks pass, and does not know that a second agent was
   expected. Open to it with something missing, `gate` says to make it a draft again. A plan of GitHub without drafts cannot use the two together.
-- **Still asked here**, because the door does not ask it: the second agent's `rules`, a bug that waits for the user's answer, a fork, text from outside on the issue with the
-  user away, tests removed, shortened or skipped, more logic than `max_logic_lines`, `"merges": "user"` in git-flow's `config.json`. The user's yes to a rule, the tests, the size or `merges` is
-  recorded for that commit: `fix.py merge P --user-here --user-said "<their words>"`.
-- **Asked by the door, not here**: what deletes data or changes the database, what is installed or run, agents' instructions, the files that judge, secrets, lines nobody can read.
-- **Asked by nobody any more: this is what turning the door on changes.** A new address or a command in the code, a secret that is read, a fix near data, access or payments, and with the
-  user away more than 40 lines, are read by the door's readers, at the deep level when they weigh `high`, and go in on their yes. `"high": "user"` in `door.json` asks the user for
-  what weighs `high`. Tell the user this before they turn it on.
+- **Still asked here**: the second agent's `rules`, a bug that waits for the user's answer, a fork, text from outside on the issue with the user away, tests removed, shortened or
+  skipped, more logic than `max_logic_lines`, `"merges": "user"` in git-flow's `config.json`. The user's yes to a rule, the tests, the size or `merges` is recorded with
+  `fix.py merge P --user-here --user-said "<their words>"`, for that commit and for what was asked then: a question that comes up later is asked. A test that is removed or
+  shortened, and a fork, the door may ask about too.
+- **Asked by the door, not here**: what deletes data or changes the database, what is installed or run, agents' instructions, the files that judge, secrets written in the code, lines nobody can
+  read; and, unless `door.json` says `"high": "alone"`, whatever weighs `high`: a new address, a command, a secret that is read. With `"alone"` its deep readers' yes is enough for these.
+- **Asked by nobody any more: this is what turning the door on changes.** What weighs `medium` goes in on its readers' yes: a fix near data, access or payments, and with the user away
+  more than 40 lines. So do the project's papers (`PRD.md`, `DESIGN.md`, the pages of `verify-<app>`) unless a reader finds a new rule in them, a test that reaches outside or reads a
+  secret, and a picture. Tell the user this before they turn it on.
 - `user` because **the door asks**: its question is in its comment, and the user answers there. Do not push meanwhile: a new commit starts it again.
 - A release, a hotfix and a security fix do not pass there: everything above holds for them as it is. In `watch` nothing changes.
 
