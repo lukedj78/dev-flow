@@ -16,6 +16,12 @@ What a bump means here:
   `plan.py stage-answer` has a yes. `next` says `stage_waits`, and `flow.py check` says it at once. Bugs are not held: they run beside the sprints.
 - **`--user-asked` goes past a stage only knowingly**: `claim` names the stage first, then takes the issue with `--past-stage <n>`, and writes it on the issue.
 
+### Added — a canvas that changes after its approval
+
+- **`wireframes.py comments --update --ref <sha>`** rewrites, on GitHub, the wireframe comments already on the issues instead of leaving them to be edited one by one. It shows the list first; `--apply` writes.
+  It also recognises the comments posted before this version, which carry no mark. A comment where a person changed a line is left alone and listed; `--adopt` takes the ones the user agrees to overwrite.
+- **`wireframes.py approve --amend --screens A2 --user-said "…"`** records a change approved later beside the first approval, in `meta.json#wireframes.amendments`. Running `approve` again used to replace the first words and date.
+
 ### Fixed — parallel pull requests and `.workflow/meta.json`
 
 - **`dev-flow/scripts/meta_merge.py` resolves a conflict in `meta.json` with one command.** Two branches that each recorded a step always conflicted, and the JSON was joined by hand at every pull request. Now both histories stay whole,
