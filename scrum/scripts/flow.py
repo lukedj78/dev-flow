@@ -11,7 +11,7 @@
 `check` works for every tracker, because the work is always on GitHub. A pull request names its issue with
 `Closes #12` (GitHub), or with the key in the branch, the title or after a closing word (`LUC-12`, `SHOP-12`).
 Open means in review, draft in progress, merged done, closed unmerged back to todo. `Refs` / `Part of` marks a part:
-its merge does not finish the issue. On GitHub `--apply` makes the moves; on Linear and Jira the list is printed and
+its merge does not finish the issue; from a `docs/` branch it says nothing of the state, as the requirements come before the work. On GitHub `--apply` makes the moves; on Linear and Jira the list is printed and
 the agent makes them with the tracker's tools (references/flow.md). An issue somebody reopened is reported, never
 closed again. On GitHub `check` also takes the label off a blocked issue once everything it waits for is closed as
 done, and names in `status_to_write` the issues whose comment is older than the last push. It says in `needs_an_agent` whether anything is left that a script cannot do. Pull requests of outsiders count only once merged. Needs `gh` logged in. Stdlib only.
@@ -105,6 +105,8 @@ def expected(prs: list[dict], provider: str, prefixes: set[str], bases: set[str]
         if not merged and pr.get("author_association") not in TRUSTED:
             continue
         for key, finishes in named(pr, provider, prefixes).items():
+            if not finishes and pr["head"]["ref"].startswith("docs/"):
+                continue   # the requirements and the screens of work that nobody has begun
             if pr["state"] == "open":
                 state = "draft" if pr.get("draft") else "in_review"
             elif not merged:

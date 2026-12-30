@@ -178,6 +178,13 @@ class Flow(unittest.TestCase):
                         pr(12, "Closes #3"), pr(13, "Closes #3", state="open")]
         self.assertEqual([(m["issue"], m["to"]) for m in self.check()["moves"]], [("#3", "in_review")])
 
+    def test_the_requirements_of_an_issue_do_not_put_it_in_progress(self) -> None:
+        for n in (1, 2, 3):
+            self.hub.issue(n)
+        self.hub.prs = [pr(10, "Refs #1", branch="docs/1-requirements"), pr(11, "Refs #2", branch="docs/2-screens", state="open"),
+                        pr(12, "Closes #3", branch="docs/3-guide"), pr(13, "Refs #2")]
+        self.assertEqual([(m["issue"], m["to"], m["pr"]) for m in self.check()["moves"]], [("#2", "in_progress", 13), ("#3", "done", 12)])
+
     def test_the_label_left_on_an_issue_github_closed_itself_comes_off(self) -> None:
         self.hub.issue(1, "status: in review", "area: catalog", state="closed", reason="completed")
         self.hub.prs = [pr(10, "Closes #1")]

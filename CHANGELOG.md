@@ -9,6 +9,11 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — an issue nobody has begun stays To do
+
+- `scrum` `flow.py check`: a pull request with the requirements and the screens of an issue (`Refs #12`, from a `docs/` branch) no longer moves it to
+  In Progress or In Review. The work begins with `claim` or `start`. Seen on a real project, on three issues of a sprint just planned.
+
 ### Added — an issue in review says what it waits for
 
 - **One comment on the issue, rewritten at each step**: the pull request, what is missing, what has to be decided (`scrum` `flow.py say`). `feature-build` writes
