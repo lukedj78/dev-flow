@@ -27,6 +27,16 @@ Found by fitness game while it recorded its earlier choices, 2026-12-30.
   browser" had to be asked again. The recap shows these first, with the sentence and the other possible answers, and they do not count until the
   user confirms them: `confirm` wants them named, and an autonomous run cannot confirm them. Where the data lives, Git and the component library are still asked.
 
+### Fixed — wireframe comments already posted were taken for missing
+
+Found by fitness game on its real issues, 2026-12-30, before anything was written.
+
+- **`comments --update` listed 53 issues as having no comment**, and following it would have posted a second one on each. It did not know the comments whose first line an agent had put in Italian by hand, nor any comment signed by
+  a cloud session. Now whatever shows the screens counts: it is rewritten, or listed in `left_alone` with the reason, and never answered with a second comment. `--adopt reworded` takes the translated ones together, after the user's yes.
+- **With `--changed` or `--screens`** the issues with no changed screen stay out of `to_post` and `left_alone` too. Those with no comment yet are named apart.
+- **`comments` without `--update` is refused on GitHub once the screens are on the issues.**
+- The signature under a comment stays when it is rewritten.
+
 ### Fixed — what an agent may do is asked, and a later choice opens the questions it changes
 
 - **With `ui-sdk`, nothing noticed that the Agent authority questions were never asked.** A PRD said "no agent operates the interface", written by the
