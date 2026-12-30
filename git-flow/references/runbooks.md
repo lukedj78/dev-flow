@@ -27,7 +27,8 @@ Start each one with `git fetch origin --tags --prune` and a clean tree. **PR** m
 5. Test the release's preview: `book.py ready 1.2.0` lists the must-pass cases to run again on this code
    (`qa-testing`). Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
    moving meanwhile.
-6. Ask again for serious bugs, because days may have passed: `bug-triage`'s `triage.py blockers --repo <owner/name>` at exit 0. One found
+6. Ask again for serious bugs, because days may have passed: `bug-triage`'s `triage.py blockers --repo <owner/name>` at exit 0, or at exit 4 when the user said yes knowing that
+   the private security reports were not checked (`release-readiness.md`). One found
    only on `develop`, in work that is not in this release, is named to the user and does not hold it. With the user's go-ahead (the yes to the proposal, if nothing they approved changed since), PR `release/1.2.0` → `main`. On a host that deploys the production branch, this merge
    is the deploy: follow `vercel-deploy` for staging it.
 7. **GitHub tags and publishes it by itself**: the `git-flow publish` job starts at the merge, puts `v1.2.0` on the merge

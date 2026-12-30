@@ -16,6 +16,14 @@ What a bump means here:
 - **For a project with a door**: write `.github/workflows/door.yml` again with `door.py workflow`; changing only the commit is refused on public code. Public code also needs the private repository and the
   secret `DOOR_REPORTS_TOKEN` (`git-flow/references/door.md` §What it says in public). The user does both, and merges the pull request.
 
+### Fixed — a requirement no longer sends the whole test book back, and a release can be decided without the private reports
+
+- **`book.py`: `.workflow/` and the `verify-<app>` manuals are not code.** A change to the PRD, the plan or a manual no longer asks for every must-pass case again, nor stops a result while it is in no commit. The rest
+  of `.claude/`, an agent's instructions and the other documents still count: an app can read them.
+- **`triage.py blockers` has a third answer, exit 4**: no serious bug among those that can be read, and the private security reports could not be read. It was 3, as with a real blocker, so point 3 of
+  `release-readiness.md` could never be a yes without a `security-reports` repository. It is still not a yes: the proposal says it in its own line and the user decides.
+- **For a project that uses dev-flow**: a script of yours that reads the exit code of `blockers` must know 4. The project's page already shows it as *not checked*.
+
 ### Added — the minimum age to sign up is asked
 
 - **A product with accounts now has the question** (`minimum-age` on the list of choices, `prd-from-idea` 8e). "No data of minors" was recorded while anybody could sign up, and

@@ -20,7 +20,7 @@ checked**. Not checked is never a yes: a check that did not run, an unreadable t
 |---|---|---|
 | 1 | **Everything planned is in.** Every issue of the version is closed by a pull request merged into `develop`; what was left out is named, with where it went | The plan: the version's milestone, Jira's fix version, or the sprints of this release (`.workflow/sprints.md`). A closed issue is not enough: find its merge. Then the other way round, what is in without being planned: `git log --first-parent --oneline origin/main..origin/develop` |
 | 2 | **The CI is green** on that exact commit | `gh api repos/<owner/name>/commits/<sha>/check-runs`, with the required checks of `config.json`. Missing, running or skipped is not green |
-| 3 | **No serious bug is open.** No S1 or S2, nothing in `triage: to confirm`, nothing still without a severity | `bug-triage`: triage the new ones first, then `triage.py blockers --repo <owner/name>` at exit 0. It names each one. S3 and S4 do not stop a release; list them |
+| 3 | **No serious bug is open.** No S1 or S2, nothing in `triage: to confirm`, nothing still without a severity | `bug-triage`: triage the new ones first, then `triage.py blockers --repo <owner/name>` at exit 0. Exit 3: it names each one. Exit 4: *not checked*, and the user decides (below). S3 and S4 do not stop a release; list them |
 | 4 | **The project's checks were done on this code** | Requirements: `spec-review`. The whole application tried by an agent that did not write it: `qa-testing`, `book.py ready <X.Y.Z>` at exit 0. Then the pre-deploy gates that apply to the stack, with what makes each one stale: `vercel-deploy/references/deploy-checklist.md` §2; on mobile, dev-flow's `feature_complete` row |
 | 5 | **The user can judge it.** They tried the app, or have in front of them what the version contains and what it does not | The proposal below, with a link to try it |
 
@@ -32,6 +32,10 @@ checked**. Not checked is never a yes: a check that did not run, an unreadable t
 - **The test book is the exception: it does stop.** A must-pass case that failed, was blocked, or ran on older code makes
   point 4 a no; so does a version with no book. The other failures go in the proposal, and in the release notes, as
   known problems.
+- **Point 3 at exit 4**: no serious bug among those that can be read, and the private security reports could not be read (no `security-reports` repository, or no access
+  from here). It is not a yes and it does not hold the release for ever: with the other points at yes, propose, and say it in the proposal, in its own line: "Non ho potuto controllare le segnalazioni
+  di sicurezza private: se ce n'è una grave, qui non si vede". Give the two ways: publish knowing it, or make it readable first (`bug-triage/references/security.md` §The private
+  repository, once). Their yes to that line is recorded in the release pull request. Never leave the line out, and never answer it for them.
 - **An important release** (the first public one, new payments or personal data, an app handed to a client): add two lines on
   the two security checks that never start alone, the full audit and Strix, with their time and cost
   (`app-security/SKILL.md` §Four levels). They do not hold the release: the user chooses.
@@ -43,7 +47,7 @@ checked**. Not checked is never a yes: a check that did not run, an unreadable t
 
 ## Points 1 to 4 are not all yes
 
-Do not propose. Do what is missing if it is yours to do; otherwise tell the user the one thing you need. If the user
+Do not propose, except for point 3 at exit 4 (above). Do what is missing if it is yours to do; otherwise tell the user the one thing you need. If the user
 wants to release anyway, that is their choice: say what is open, in one line each, and record it in the
 release pull request. This does not open the gate: a red required check still stops the merge.
 

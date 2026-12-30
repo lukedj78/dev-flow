@@ -32,7 +32,8 @@
     triage.py sources --repo O/N                         the documents where this project writes its rules, in order
     triage.py ready   --repo O/N [--json] [--urgent]     the agents' lane: what a fix can start on, by priority; only P0 and P1
     triage.py doing   --repo O/N                         taken by a fix and not finished
-    triage.py blockers --repo O/N                        what stops a release; exit 3 when there is something (reads only)
+    triage.py blockers --repo O/N                        what stops a release (reads only): exit 3 when there is something, 4 when nothing
+                                                         does but the private security reports could not be read: the user decides
     triage.py shipped N --repo O/N --commit C            its fix is in the published version: close it
     triage.py reopen  N --repo O/N --text-file F         its fix does not work: back to the fixing agents, same issue
     triage.py no-picture N --repo O/N --why "…"          GitHub: why a bug that can be seen, or its pull request, has no picture
@@ -1759,7 +1760,7 @@ def main(argv=None) -> int:
                 both = [x for x in (vault_of(t), t) if x]
             except (Refused, RuntimeError) as e:
                 print(f"security reports NOT CHECKED: {e}", file=sys.stderr)
-                unread = True
+                unread, cause = True, str(e).split(". ")[0].split("; ")[0]
             else:
                 unread = False
         if getattr(a, "area", None) and mixed(t, a.root):
@@ -1796,8 +1797,15 @@ def main(argv=None) -> int:
                 for i in doing(x):
                     print(f"{ref(i['number'])}\t{name_of(x, i)}")
         elif a.cmd == "blockers":
-            rows = [r for x in both for r in blockers(x)] + ["security reports — not checked, see above"] * unread
-            print("\n".join(rows) or "no bug stops a release")
+            rows = [r for x in both for r in blockers(x)]
+            # two answers, never one: what stops it, and what nobody could look at. Not checked is no yes, and no bug either
+            blind = [f"security reports — not checked: {cause}"] if unread else []
+            if blind and not rows:
+                rows = ["no bug stops a release, among those that can be read"]
+                blind.append("a serious hole reported there would not show here. The user decides, knowing this (release-readiness.md, point 3)")
+                print("\n".join(rows + blind))
+                return 4
+            print("\n".join(rows + blind) or "no bug stops a release")
             return 3 if rows else 0
         elif a.cmd == "start":
             print(start(t, a.number))
