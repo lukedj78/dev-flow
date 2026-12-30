@@ -36,14 +36,15 @@ rounds.py tried 31 --repo O/N --works --commit 1a2b3c4 --started 1767000000 --te
 
 | | |
 |---|---|
-| `--works` | every criterion holds. The issue stays closed |
-| `--fails` | one does not. Do it once more for exact steps, and say which one, what you expected, what happened, device and language. **The script reopens that same issue: open no other** |
-| `--nothing-to-see` | no criterion can be tried from the app. Say why. Some can: try those, and name the rest in the text |
+| `--works` | every criterion holds. **The script writes your text on the issue and closes it**: never close one by hand |
+| `--fails` | one does not. Do it once more for exact steps, and say which one, what you expected, what happened, device and language. **The script puts that same issue back to work: open no other** |
+| `--nothing-to-see` | no criterion can be tried from the app. Say why, and it is closed too. Some can: try those, and name the rest in the text |
 
-**A criterion with two readings** is not a fail and not a pass: record nothing, and put the question to whoever started you.
+**The user reads this text on GitHub**: the project's language, words for a person who does not read code.
+**A criterion with two readings** is not a fail and not a pass: record nothing, the issue stays in testing, and put the question to whoever started you.
 Broken but in no criterion: a report of its own, below. A security hole: never on the issue, below too.
 **A security issue that holds**: `--works`, with the outcome and nothing that helps an attack. **It does not hold**: no script and
-nothing on the tracker, tell only whoever started you, with the exact steps.
+nothing on the tracker, so it stays in testing: tell only whoever started you, with the exact steps.
 
 ## Each case
 
@@ -99,9 +100,9 @@ A feature whose issue is still in development gets no bug: write what you saw on
 The build has the fix: check that its merge is in the commit you test, or you would reopen a good one. Then repeat the case,
 or the steps of the issue when no case covers it. The pull request and its green tests prove nothing here.
 
-- **It works**: record the case, and look at its closest neighbour (the other quantity, the other language).
-- **It still fails**: file it again with the same key, `triage.py file --key test-book/<case id> --from "test book, <case id>"`. It finds the closed issue and
-  reopens it, with what you saw and the commit. An issue that someone else reported has another key: `triage.py reopen N
+- **It works**: `rounds.py tried N --works`, which closes the issue, then record the case, and look at its closest neighbour (the other quantity, the other language).
+- **It still fails**: file it again with the same key, `triage.py file --key test-book/<case id> --from "test book, <case id>"`. It finds the issue, in testing or closed, and
+  sends it back, with what you saw and the commit. An issue that someone else reported has another key: `triage.py reopen N
   --text-file …`. Then record the case as `fail` with that number.
 - Refused because a release came out since: it is a new issue that cites the old one.
 

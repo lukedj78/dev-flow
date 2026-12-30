@@ -43,7 +43,7 @@ WORDS = {
         "past": "Earlier sprints", "later": "Later", "later_say": "Planned, in no sprint yet", "running_now": "now", "bugs_f": "Fixes", "other": "Other work",
         "nothing": "Nothing here yet.", "out": "out since {d}", "next": "next version", "planned_v": "planned",
         "now": "Now", "wait_you": "Waiting for you", "doing": "In progress", "stuck": "Blocked", "nobody": "Nothing.", "waits": "Waits for: {w}", "no_reason": "No reason written.",
-        "s_done": "done", "s_todo": "to do", "s_in_progress": "in progress", "s_in_review": "in review", "s_blocked": "blocked", "secret": "A security problem",
+        "s_done": "done", "s_todo": "to do", "s_in_progress": "in progress", "s_in_review": "in review", "s_in_testing": "in testing", "s_blocked": "blocked", "secret": "A security problem",
         "unjudged": "A bug nobody has judged yet",
         "quality": "Quality", "open_bugs": "Open bugs by severity", "S1": "very serious", "S2": "serious", "S3": "medium", "S4": "small", "to_judge": "{n} still to be judged.", "secrets": "{n} of the open ones are about security: details only in the tracker.",
         "no_bugs": "None is open.", "release": "Is {v} ready?", "no_version": "No next version is written in the plan.",
@@ -80,7 +80,7 @@ WORDS = {
         "past": "Sprint precedenti", "later": "Più avanti", "later_say": "Previsto, ancora in nessuno sprint", "running_now": "adesso", "bugs_f": "Correzioni", "other": "Altro lavoro",
         "nothing": "Ancora niente.", "out": "pubblicata il {d}", "next": "prossima versione", "planned_v": "prevista",
         "now": "Adesso", "wait_you": "Aspettano te", "doing": "In corso", "stuck": "Bloccate", "nobody": "Niente.", "waits": "Aspetta: {w}", "no_reason": "Il motivo non è scritto.",
-        "s_done": "chiusa", "s_todo": "da fare", "s_in_progress": "in corso", "s_in_review": "in revisione", "s_blocked": "bloccata", "secret": "Un problema di sicurezza",
+        "s_done": "chiusa", "s_todo": "da fare", "s_in_progress": "in corso", "s_in_review": "in revisione", "s_in_testing": "in prova", "s_blocked": "bloccata", "secret": "Un problema di sicurezza",
         "unjudged": "Un bug ancora da valutare",
         "quality": "Qualità", "open_bugs": "Bug aperti per gravità", "S1": "gravissimi", "S2": "gravi", "S3": "medi", "S4": "piccoli", "to_judge": "Ancora da valutare: {n}.", "secrets": "Di quelli aperti, riguardano la sicurezza: {n}. I dettagli sono solo nel tracker.",
         "no_bugs": "Nessuno è aperto.", "release": "La {v} è pronta?", "no_version": "Nel piano non è scritta una prossima versione.",
@@ -365,8 +365,8 @@ def checked(data: dict) -> dict:
             date.fromisoformat(d["date"]), float(d["left"]), float(d["scope"])
     for i in data.get("items", []):
         if not isinstance(i, dict) or i.get("state") not in ("open", "done", "dropped") or not {"key", "title"} <= set(i) \
-                or i.setdefault("step", "todo") not in ("todo", "in_progress", "in_review"):
-            raise ValueError("each item needs key, title, state (open, done, dropped) and step (todo, in_progress, in_review)")
+                or i.setdefault("step", "todo") not in ("todo", "in_progress", "in_review", "in_testing"):
+            raise ValueError("each item needs key, title, state (open, done, dropped) and step (todo, in_progress, in_review, in_testing)")
         i.setdefault("sprint", None), i.setdefault("points", None), i.setdefault("labels", [])
     if "items" in data:
         data.setdefault("calendar", [{k: s[k] for k in ("name", "start", "end", "state")} for s in data["sprints"]])

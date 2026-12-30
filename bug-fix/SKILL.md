@@ -100,10 +100,11 @@ other question asked once (`bug-triage/references/unattended.md`).
 9. **After the merge**, delete the branch, unless another open pull request is based on it, and watch CI on the base branch.
    Red because of this: revert first, through a pull request, then look again. Red for another reason, or green at the second try:
    `bug-triage/references/own-tests.md`. Verify on the running app when the project has a `verify-<app>` manual.
-   With `qa-testing` installed the tester tries every fixed bug, by its steps (§One finished issue): a failure
-   reopens the issue by itself; a key that starts with `live/`: run the check of
-   the published version again once the fix is out (`bug-triage/references/production-check.md`). `fix.py merge` has closed the
-   issue already, on every tracker: do what it says is left, if anything. **A hotfix** is merged on the user's yes, not by
+   With `qa-testing` installed the tester tries every fixed bug, by its steps (§One finished issue): it closes the issue, or sends it back
+   to you; a key that starts with `live/`: run the check of
+   the published version again once the fix is out (`bug-triage/references/production-check.md`). `fix.py merge` has moved the
+   issue already: closed, or on GitHub with a test book open as `status: in testing`, which only the tester
+   closes. GitHub may close it a moment later: run `scrum/scripts/flow.py <root> check --apply` after every merge, also the door's, and it is open again. Do what it says is left, if anything. **A hotfix** is merged on the user's yes, not by
    `fix.py`, and GitHub does not close its issue: once it is published, `triage.py shipped N --commit <merge commit>`. Left open, it
    stops the next release.
 

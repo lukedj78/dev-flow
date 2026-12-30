@@ -91,8 +91,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
 8. **Take the next one now**, without waiting for the merge: `ready` has freed the place, as long as its last commit is the one
    that was read: a push, a `no`, or a `ready` that now refuses puts it back to work, before anything new. The next one starts from the integration branch, never from
    the branch that waits; an issue that needs it is left out by `next` until the merge (`comes after`). `nothing_new` says when to end instead.
-9. **After each merge**, before going on: the branch goes, the issue is Done, the tester tries it (`qa-testing` §One finished issue): what fails
-   reopens it, and it comes back in `next`. A pull request that now conflicts: a draft again where the door is on, merge the integration branch into it, push, a new reading, `ready`.
+9. **After each merge**, before going on: the branch goes, `scrum/scripts/flow.py <root> check --apply` puts the issue in testing (Done where there is no tester), the tester tries it
+   (`qa-testing` §One finished issue) and closes it: what fails comes back in `next`. Never close it yourself. A pull request that now conflicts: a draft again where the door is on, merge the integration branch into it, push, a new reading, `ready`.
 
 ## Stopping
 

@@ -449,6 +449,13 @@ class Gate(unittest.TestCase):
         self.assertEqual(put, [("PUT", "repos/o/r/pulls/9/merge", {"sha": "abc", "merge_method": "squash"})])
         self.assertNotIn(fix.DOING, tr.names_of(self.hub.issue))
 
+    def test_with_a_tester_the_merged_bug_waits_for_its_trial(self):
+        self.assertIn("until the tester has tried it", fix.merge(self.t, 9, tester=True))
+        self.assertIn(tr.TESTING, tr.names_of(self.hub.issue))
+        self.assertNotIn(fix.DOING, tr.names_of(self.hub.issue))
+        self.assertFalse([w for w in self.hub.writes if w[0] == "PATCH" and w[1].endswith("issues/1")])   # not closed
+        self.assertEqual(tr.ready(self.t), [])                                                           # and nobody fixes it again
+
     def test_without_the_users_standing_yes_nothing_merges(self):
         del self.hub.contents[fix.CONFIG]
         self.expect("user", "has not said yes")

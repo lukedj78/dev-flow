@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """rounds.py — the tester's small round and the periodic one: what waits for it, what it saw, how long it took.
 
-    rounds.py waiting  --repo O/N [--since 2027-01-04]   issues finished and not tried by the tester since they were closed
+    rounds.py waiting  --repo O/N [--since 2027-01-04]   issues finished and not tried by the tester: on GitHub the open ones with
+                                              `status: in testing`, and what was closed without a trial
                        [--ours]               with nobody there: only those written by who can write to the repository
     rounds.py tried N  --repo O/N --works|--fails|--nothing-to-see --commit SHA --started "$(date +%s)" --text-file F
-                                              one finished issue, task or bug: what was seen, as a comment on it. `--fails`
-                                              reopens that same issue. `--started` is the second its round began
+                                              one finished issue, task or bug: what was seen, as a comment on it, then it is
+                                              closed. `--fails` sends that same issue back to work. `--started` is the second its round began
     rounds.py times    --repo O/N [--since …]            how many were tried, how many went back, how many minutes each took
     rounds.py full-due  --repo O/N                       is the whole application due for a run? exit 1 when it is
     rounds.py full-done --repo O/N --commit SHA --cases 60 --failed 7 --started "$(date +%s)"
@@ -37,6 +38,7 @@ DAYS = 14
 TRACE = "full-test-run"
 EVERY = re.compile(r"^Full run: *(?:every (\d+) days?\b.*|(never)\b.*)$", re.M | re.I)
 SEEN = ("tried", "reopened")
+STATUS = re.compile(r"\A(<!-- dev-flow:status \{.*?\} -->)\n\*\*[^*\n]+\*\*( · #\d+)?")
 
 
 def day(since: str | None, now: datetime) -> str:
@@ -73,9 +75,23 @@ def finished(t, i: dict) -> bool:
 def waiting(t, since: str) -> list:
     """What shipped was tried with its release: only what came after it waits."""
     out = tr.released_at(t)
+    merged = [i for i in t.open_issues() if tr.TESTING in tr.names_of(i)]   # it stays open until somebody tries it, however long
     start = max(tr.when(since), out) if out else tr.when(since)
-    return [i for i in t.closed_issues(since) if i.get("closed_at") and tr.when(i["closed_at"]) >= start
+    return merged + [i for i in t.closed_issues(since) if i.get("closed_at") and tr.when(i["closed_at"]) >= start
             and finished(t, i) and not tried_since_closed(t, i)]
+
+
+def stands(t, n, passed: bool) -> None:
+    """The comment that says where the issue stands (scrum/scripts/flow.py) says it still: only rewritten, never written here."""
+    if type(t) is not tr.Tracker:
+        return
+    for c in reversed(t.pages(f"issues/{n}/comments")):
+        m = STATUS.match(c["body"] or "")
+        if m and (c.get("author_association") in tr.TRUSTED or (c.get("user") or {}).get("type") == "Bot"):
+            state, missing = (("Chiusa" if passed else "Da fare", "**Manca:** la correzione di quello che ha visto il tester") if t.italian
+                              else ("Done" if passed else "To do", "**Missing:** the correction of what the tester saw"))
+            t.edit_comment(n, c["id"], f"{m.group(1)}\n**{state}**{m.group(2) or ''}" + ("" if passed else f"\n\n{missing}"))
+            return
 
 
 def tried(t, n, outcome: str, commit: str, started: int, text: str, now: datetime | None = None) -> str:
@@ -83,26 +99,37 @@ def tried(t, n, outcome: str, commit: str, started: int, text: str, now: datetim
     if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
         raise tr.Refused("--commit is the one the tested build was made from, and it must have this work")
     minutes, i = took(started, now), t.any_issue(n)
-    if i["state"] == "open":
+    testing = i["state"] == "open" and tr.TESTING in tr.names_of(i)
+    if i["state"] == "open" and not testing:
         raise tr.Refused(f"{tr.ref(n)} is open: whoever has it is not done, or it went back already. Write what you saw as a comment")
-    if not finished(t, i):
+    if not testing and not finished(t, i):
         raise tr.Refused(f"{tr.ref(n)} was not closed by finished work: there is nothing to try")
-    if outcome != "fails" and tried_since_closed(t, i):   # a later build can break it again: a failure is never refused
+    if outcome != "fails" and not testing and tried_since_closed(t, i):   # a later build can break it again: a failure is never refused
         before = last_seen(t, i)[1].get("commit") or ""
         if before and (before.startswith(commit) or commit.startswith(before)):
             raise tr.Refused(f"{tr.ref(n)} was tried already, on this same commit: nothing to add")
     trace = {"commit": commit, "minutes": minutes}
     if outcome != "fails":
         t.say(n, {**trace, "kind": "tried", "result": outcome}, text)
+        if testing:   # what was seen first, then the closing: closed means tried
+            t.close(n, "completed")
+            t.drop(n, i, [*tr.BOARD, tr.DOING])
+            stands(t, n, True)
+            return f"{tr.ref(n)}: {outcome}, closed, {minutes} min"
         return f"{tr.ref(n)}: {outcome}, {minutes} min"
-    if t.severity_of(i):   # a bug: the triage's own rules say whether it is still the same one
-        return tr.reopen(t, n, text, now, **trace) + f", {minutes} min"
-    out = tr.released_at(t)
+    if t.severity_of(i) and (not testing or t.own_comment(n, kind="severity")):   # a bug: the triage's own rules say whether it is still the same one
+        said = tr.reopen(t, n, text, now, **trace) + f", {minutes} min"
+        stands(t, n, False)
+        return said
+    out = None if testing else tr.released_at(t)
     if out and out > tr.when(i["closed_at"]):
         raise tr.Refused(f"{tr.ref(n)} stays closed: a release came out after it. It is a bug now: `triage.py file`, and cite it")
     before = sum(s.get("kind") == "reopened" for _, s in t.own_comments(n))
     t.say(n, {**trace, "kind": "reopened"}, text)
-    t.reopen(n)
+    t.drop(n, i, tr.BOARD)
+    if not testing:
+        t.reopen(n)
+    stands(t, n, False)
     return f"{tr.ref(n)} reopened, back to work, {minutes} min" + (
         f". It went back {before + 1} times now: tell the user, the criteria may be wrong" if before else "")
 

@@ -9,7 +9,8 @@ works before each sprint closes, before each release, and when asked.
 
 ## The rules, with nobody there
 
-1. **Nothing landed on the integration branch in the last 24 hours**: say so and stop.
+1. **Nothing landed on the integration branch in the last 24 hours, and `rounds.py waiting --ours` is empty**: say so and stop. Nothing landed
+   but something waits: try only that.
 2. Work on that branch's last commit, on a build started here. Never production, never a shared database.
 3. **The project's own tests first**, unit then end-to-end, by `bug-triage/references/own-tests.md`: `own_tests.py run`, then one
    issue per cause, never one per test. They cost nothing next to an agent that uses the app, and what they already

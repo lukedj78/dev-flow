@@ -812,7 +812,9 @@ def checks(t: tr.Tracker, sha: str) -> list:
         page += 1
 
 
-def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False, words: str | None = None) -> str:
+def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False, words: str | None = None,
+          tester: bool = False) -> str:
+    """`tester`: the project has one, and it closes the bug once it has tried it."""
     b = b or t
     first = Pull(t, n, (b, private) if private else None)
     if words:
@@ -838,12 +840,14 @@ def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | Non
     # `sha` makes GitHub refuse if anyone pushed after the gate read it
     got = t.api("PUT", f"repos/{t.repo}/pulls/{n}/merge", {"sha": p.sha, "merge_method": method})
     bug = p.bugs(b)[0]
-    left = moved(b, bug, "done")
+    testing = tester and type(b) is tr.Tracker   # GitHub, and not a private one
+    left = moved(b, bug, "in_testing" if testing else "done")
     try:
         b.drop(bug, b.any_issue(bug), [DOING, AGAIN, tr.PAUSED, tr.PUBLISH])
     except (Refused, RuntimeError) as e:   # the merge is done: never report it as failed
         left += f". {tr.ref(bug)} keeps the label {DOING!r}: {e}"
-    return f"pull request {n} merged into {p.base} as {got['sha'][:9]}; now watch the checks on {p.base}{left}"
+    return f"pull request {n} merged into {p.base} as {got['sha'][:9]}; now watch the checks on {p.base}{left}" + (
+        f". {tr.ref(bug)} stays open, `{tr.TESTING}`, until the tester has tried it" if testing else "")
 
 
 def setup(root: Path, checks_: list, words: str, max_logic: int, delicate: list, method: str,
@@ -1032,7 +1036,8 @@ def main(argv=None) -> int:
             print(verdict + "\n" + "\n".join(f"- {x}" for x in why))
             return 0 if verdict in ("merge", "door") else 3
         elif a.cmd == "merge":
-            print(merge(t, a.number, bugs(), secret, away, tr.said(a.user_said) if a.user_said else None))
+            print(merge(t, a.number, bugs(), secret, away, tr.said(a.user_said) if a.user_said else None,
+                        tr.has_tester(getattr(a, "root", None) or Path("."))))
         else:
             print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method, a.at_once))
     except Refused as e:
