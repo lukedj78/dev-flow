@@ -64,12 +64,11 @@ What a bump means here:
 ### Added — dev-flow says when it is behind, at the start of every job
 
 - **`dev-flow/scripts/version_check.py`** compares the dev-flow in use with `main`, and tells the user before the work: how many commits behind, and the command that updates it.
-  It works from a clone (cloud) and from the copies `install.sh` makes (a computer), on every runtime. `show_state.py` prints it first; `bug-fix`, `bug-triage`, `git-flow` and the bootstrap files ask for it.
+  It works from a clone (cloud) and from the copies `install.sh` makes (a computer), on every runtime. `show_state.py` prints it first; `bug-fix`, `bug-triage`, `git-flow`, `scrum`, `feature-build` and the bootstrap files ask for it.
 - **It names the files dev-flow copied into the project that are not the same any more** (`gitflow.py`, the `registry-intake` hook, the write-time guard, the two lint scripts) and the workflows that download
   dev-flow at an older commit. Files generated for a project are not compared. It changes nothing: updating a project is still a pull request there.
 - **`install.sh` records the commit it installed** in `.dev-flow-version`. Skills installed before this have no record: the check says so until the next `./install.sh`.
 - The command it gives names the skills folder that is behind: a computer can have two for one runtime (`~/.codex/skills` and `~/.codex/dev-flow-skills`), and only the default one was updated.
-- `scrum` and `feature-build` ask for it only through `dev-flow` for now: two open pull requests are changing them.
 
 ### Fixed — tasks left out in silence, and two smaller errors
 

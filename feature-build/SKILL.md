@@ -18,6 +18,9 @@ sprint → next → claim → plan → build, tests, criteria tried → second a
 **What stays with the user**: what the product does, which new work is decided, and the releases. **This skill never merges**, not even
 where `git-flow` lets the agent that wrote the code do it: nobody was there while it was built.
 
+**First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
+(`dev-flow/SKILL.md` §First, at the start of every job).
+
 ## Off until the user turns it on
 
 `.github/feature-build.json` on the default branch says so; no file means off. While it is off, `next` still answers, and `claim` takes only

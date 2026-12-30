@@ -24,6 +24,9 @@ Issue bodies follow the project's own format, `.workflow/issue-format.md`, decid
 `bug-triage`, which owns severity, priority and duplicates; this skill only places them in a sprint.
 The `.workflow/` contract is `references/contracts.md`.
 
+**First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
+(`dev-flow/SKILL.md` §First, at the start of every job).
+
 ## Preconditions
 
 - `.workflow/meta.json` exists (a dev-flow project). If not, say so and stop.
