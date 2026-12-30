@@ -201,7 +201,8 @@ class Flow(unittest.TestCase):
         self.assertEqual((self.hub.milestones[3]["state"], self.hub.issues[7]["milestone"]), ("closed", 17))
         self.assertEqual([self.hub.milestones[n]["due_on"][:10] for n in (17, 18, 28)], ["2026-02-12", "2026-02-18", "2026-02-23"])
         self.hub.milestones = {3: self.hub.milestones[3], 4: {**sprint(4, 2), "due_on": "2099-01-01T00:00:00Z"}}
-        self.hub.issue(1, reason="reopened", milestone={"number": 3, "state": "closed"})
+        for n, who in ((1, "x"), (3, "reader")):
+            self.hub.issue(n, reason="reopened", milestone={"number": 3, "state": "closed"}, author_association="OWNER", user={"login": who})
         self.hub.issue(2, milestone={"number": 3, "state": "closed"})
         got = self.check("--apply")
         self.assertEqual((got["next_sprint_begins"], got["back_in_the_sprint"]), (None, ["#1"]))

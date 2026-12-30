@@ -271,13 +271,15 @@ def advance(board: Board, apply: bool, today: str, top_up=None) -> dict | None:
 
 
 def come_back(board: Board, apply: bool) -> list[str]:
-    """Reopened after its sprint was closed, by the tester or a person: it goes to the running one, or nobody would take it."""
+    """Reopened after its sprint was closed, by the tester or a person: it goes to the running one, or nobody would take it.
+    Not one written by somebody outside the project: its author can reopen it, and would hold the next sprint back."""
     dated = [m for m in board.pages("/milestones?state=open") if m.get("due_on")]
     if not dated:
         return []
     out, to = [], min(dated, key=lambda m: (m["due_on"], m["number"]))["number"]
     for i in board.pages("/issues?state=open"):
-        if not i.get("pull_request") and i.get("state_reason") == "reopened" and (i.get("milestone") or {}).get("state") == "closed":
+        if not i.get("pull_request") and i.get("state_reason") == "reopened" and (i.get("milestone") or {}).get("state") == "closed" \
+                and can_write(board, i):
             if apply:
                 board.call("PATCH", f"/issues/{i['number']}", {"milestone": to})
             out.append(f"#{i['number']}")
