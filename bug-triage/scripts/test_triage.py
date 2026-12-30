@@ -783,7 +783,12 @@ class Security(Base):
             self.assertEqual(go("shipped", "sec:1", "--commit", "fee1dead"), 0)   # the commit is looked for in the code
             self.assertEqual(go("duplicate", "1", "--of", "sec:1", "--text-file", "x"), 2)
             self.hub.vault = None
-            self.assertEqual(go("blockers"), 3)   # not checked is not a yes
+            out.truncate(0)
+            self.assertEqual(go("blockers"), 4)   # not checked is not a yes, and is not a bug either
+            self.assertIn("among those that can be read\nsecurity reports — not checked: no private place", out.getvalue())
+            self.hub.add("new", ["bug"])
+            self.assertEqual(go("blockers"), 3)   # a bug that can be seen wins
+            self.assertIn("security reports — not checked", out.getvalue().split("not triaged")[1])
             self.assertEqual(go("ready"), 0)
         self.assertNotIn("receipt", out.getvalue() + err.getvalue())
         self.assertIn("NOT CHECKED", err.getvalue())

@@ -399,8 +399,9 @@ class State(unittest.TestCase):
         version, rows = {"name": "1.0.0", "sprints": [1]}, [{"name": "Sprint 1", "features": {"A": [{"state": "done"}]}}]
         nothing = st.checks(Path("."), version, rows, "o/r", run=lambda *a: None)
         self.assertEqual([c["ok"] for c in nothing.values()], [True, None, None, None])
-        said = {"triage.py": (3, "security reports — not checked, see above\n"), "book.py": (2, "")}
-        self.assertIsNone(st.checks(Path("."), version, rows, "o/r", run=lambda _, s, *a: said[s])["bugs"]["ok"])
+        for code in (3, 4):   # 3 from a bug-triage that does not know the answer 4 yet
+            said = {"triage.py": (code, "security reports — not checked: no access\n"), "book.py": (2, "")}
+            self.assertIsNone(st.checks(Path("."), version, rows, "o/r", run=lambda _, s, *a: said[s])["bugs"]["ok"])
         said = {"triage.py": (0, "no bug stops a release\n"), "book.py": (1, json.dumps({"failed": ["x"], "to_run": []}))}
 
         def call(method, path):
