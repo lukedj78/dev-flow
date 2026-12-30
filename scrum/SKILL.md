@@ -114,7 +114,7 @@ setting would change for other people too (a Linear team with more members).
 - **Then the planning of the next sprint**, which starts from them, from the open bugs and from the velocity just measured
   (`references/planning.md`). With the yes, every sprint after it follows, to the last (§The rest of the plan), and the forecast is
   made again: `plan.py <root> forecast --write` (`sprint-end.md` §The forecast), its alerts in the same message.
-- **Close the sprint whose goal is reached**, or whose last day has passed, and start the next **after its planning** (`flow.md` §A sprint). With its features done and the next one planned and approved, `check --apply` has closed it and begun the next; `sprint_to_plan` asks for the planning; `stage_waits` for the user's answer at a stage.
+- **Close the sprint whose goal is reached**, or whose last day has passed, and start the next **after its planning** (`flow.md` §A sprint). With its features done and the next one planned and approved, `check --apply` has closed it and begun the next; with no next one it closes nothing and says `sprint_goal_reached`: the sprint's end, then `close-sprint`; `sprint_to_plan` asks for the planning; `stage_waits` for the user's answer at a stage.
 - **Push new tasks**: each `tasks.md` line whose `task_key` is not in `issue_map` (GitHub: `github_sync.py` does
   exactly this; `--milestone` puts that run's new issues straight into the current sprint). Never push an existing
   issue again — the tracker owns status, ordering, estimates.

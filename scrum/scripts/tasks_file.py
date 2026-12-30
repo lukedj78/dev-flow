@@ -16,11 +16,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import task_lines  # noqa: E402
 from task_key import task_key  # noqa: E402
 
 TASKS = ".workflow/tasks.md"
-SKIP = ("Non-goals", "Open questions")
-TASK = re.compile(r"^- \[[ xX]\] \*\*(.+?)\*\*(?: — |\s*)(.*)$")
 HINT = re.compile(r"^\s*- (?:Estimated|Priority|Area|Risk):", re.I)
 CUT = re.compile(r"\s*\bcut\b\s*(.*)$", re.I)
 VERSIONS = 200   # how far back in the history of tasks.md an old text is looked for
@@ -30,27 +29,16 @@ ALIKE = 0.6      # two titles closer than this may be one task renamed
 def tasks(text: str) -> dict[str, dict]:
     """Every task by its key: title, lines (as github_sync writes them in the issue), cut, why, rev."""
     out: dict[str, dict] = {}
-    cur, skip = None, False
-    for line in text.splitlines():
-        if line.startswith("## "):
-            cur, skip = None, line[3:].strip().startswith(SKIP)
-            continue
-        plain = line.replace("~~", "")
-        m = TASK.match(plain)
-        if m and not skip:
-            cut, body, why = "~~" in line.split("**")[0], m.group(2), ""
-            if cut:
-                body, _, tail = line.split("**", 2)[-1].rpartition("~~")
-                body = re.sub(r"^\s*— ", "", body)
-                why = CUT.sub(r"\1", tail).strip()
-            head = (line.rpartition("~~")[0].replace("~~", "") if cut else plain).split(" — ")[0]
-            cur = {"title": m.group(1), "lines": [body.strip()] if body.strip() else [], "cut": cut, "why": why}
-            out.setdefault(task_key(head), cur)
-        elif cur is not None and line.startswith("  "):
-            if not HINT.match(line):
-                cur["lines"].append(plain[2:].rstrip())
-        elif line.strip():
-            cur = None
+    for t in task_lines.read(text)[0]:
+        line, cut, body, why = t["line"], t["cut"], t["body"], ""
+        if cut:
+            body, _, tail = line.split("**", 2)[-1].rpartition("~~")
+            body = re.sub(r"^\s*— ", "", body)
+            why = CUT.sub(r"\1", tail).strip()
+        head = (line.rpartition("~~")[0] if cut else line).replace("~~", "").split(" — ")[0]
+        lines = [body.strip()] if body.strip() else []
+        lines += [x.replace("~~", "")[2:].rstrip() for x in t["extra"] if not HINT.match(x)]
+        out.setdefault(task_key(head), {"title": t["title"], "lines": lines, "cut": cut, "why": why})
     for t in out.values():
         while t["lines"] and not t["lines"][-1]:
             t["lines"].pop()

@@ -55,7 +55,7 @@ GitHub Projects v2 is **not** used: the rule is milestones, and the projects alr
 | The forecast | `plan.py <root> forecast --write [--lang it]`, after the planning: the sprints left and each version's date against the base, and the alerts (`sprint-end.md` §The forecast). `--new-base "…"` after the user's yes to new dates |
 | A stage | `plan.py <root> stage --after <milestone> --question "…"`; the user's answer: `plan.py <root> stage-answer <n> --user-said "…" [--no]` |
 | Backlog before planning | `backlog.py <root>`, then `backlog.md`. A part of a split issue: `gh api repos/O/N/issues/12/sub_issues -F sub_issue_id=<the part's id, not its number>` |
-| Close a sprint | `flow.py <root> close-sprint 3 --to 4` (milestone numbers) — moves what is open, then closes; refused when issues are open and no next sprint is named, and while the next one has had no planning |
+| Close a sprint | `flow.py <root> close-sprint 3 --to 4` (milestone numbers) — moves what is open, then closes; open bugs only, and no next sprint: they leave it, for `bug-fix`. Refused when other issues are open and no next sprint is named, and while the next one has had no planning |
 | Cancel a sprint | `flow.py <root> cancel-sprint 4 --reason "…" --user-said "…"` — its open issues back to the backlog, with the reason (`flow.md` §A sprint) |
 
 **In a cloud session `gh issue`, `gh label` and `gh pr` are refused** (they speak GraphQL). The scripts here already use `gh api`; for the rows

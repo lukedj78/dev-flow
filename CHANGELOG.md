@@ -40,6 +40,9 @@ What a bump means here:
 - `plan.py propose` proposes the sprint planned ahead, in its own milestone; `apply` keeps the user's words as the yes; `plan.py refresh` does it now with the
   standing yes. `close-sprint` refuses to begin a sprint with no planning. `backlog.py` reads the next `scrum.refine_ahead` sprints too (2).
 - **A sprint that begins late keeps its length**: it and the ones after it move later by the same days, as they already moved earlier.
+- **A sprint whose work is done with no next one planned no longer closes by itself**: `flow.py check --apply` says `sprint_goal_reached` (was
+  `sprint_closed`) and changes nothing, so its review, its retrospective and the planning of what follows come first; then `close-sprint`, which
+  now lets its open bugs leave it when no next sprint is named.
 - **How much fits is the real velocity as soon as a sprint has finished**: `scrum.velocity_target` is the project's guess, written at Setup in points,
   never in hours (`github.md`), and no longer wins over the sprints that finished. `--velocity` still does, for one sprint.
 - A project already under way changes nothing: its milestones stay, and become the forecast. Its next sprint asks for its planning.
@@ -53,10 +56,19 @@ What a bump means here:
 - **A spike before an unknown** that could double an estimate: 3 points at most, one question, a written answer (`scrum-model.md` §Estimates).
 - Tried on a made-up GitHub only; no real project has begun a sprint with it yet.
 
+### Fixed — tasks left out in silence, and two smaller errors
+
+- **`scrum` and `wireframe-canvas`: a task with no text after its title is no longer dropped** (#165). `github_sync.py` and `wireframes.py comments` read only `- [ ] **Title** — text`, while `prd-to-tasks` writes the Setup
+  tasks without the dash. One reading now, `task_lines.py`, for both and for `tasks_file.py`. An open checkbox that cannot be read, or a task under no `## ` heading, stops the script with its line number.
+  **On a project already on GitHub**, run `github_sync.py <root> --repo O/N --dry-run`: it lists the tasks that never arrived. If somebody opened those issues by hand, record them first with `meta_tracker.py record-issues`.
+- **`dev-flow` proposes `url-to-design-md` too** after the PRD and after the tasks, on web, mobile and monorepo (#175).
+- **`url-to-design-md`: the record of an adopted style no longer contradicts itself** (#177). A value the source has is the source's also when written as a hex or a size, and a `from` that names nothing is refused.
+
 ### Added — a project with eve looks at what exists before it builds
 
 - **The integrations tour** (`eve-agent/references/integrations-tour.md`): as soon as a project opts into eve, and always before the agent is created, `eve-agent` looks at the ready-made channels, connections, extensions
   and memory and gives the user a short list, with what each item would do in that project. Only what the user picks is installed.
+- **The list starts from a recommended set**: one tool to see what the agent does (Langfuse or Sentry), the place where people reach it, and four more only when the project needs them. Advice, checked by no gate.
 - **It is skipped only with a reason.** `dev-flow/scripts/eve_integrations.py` records the choice or the skip; `set-phase` refuses `scaffolded` without one. A project already past it is told, not stopped.
 - `eve-registry-porting` no longer names evex, which closed in November. `dev-flow/references/resources.md` keeps the note.
 
@@ -66,7 +78,7 @@ What a bump means here:
 - **Each issue has its real time** (`scrum/scripts/issue_times.py`), from the first change to the merge, read from the labels' history. Dates come from it once three issues are measured. The time spent waiting
   for the user's answer and the time blocked stand apart, on the project's page and in the report. An issue marked in progress only with its pull request is not counted.
 - **A sprint that ran out of work no longer lowers the velocity**: it can only raise it.
-- **A sprint closes when its goal is reached**, also with no next one planned; its last day is a limit. `flow.py check` says `sprint_closed`.
+- **A sprint closes when its goal is reached**, also with no next one planned; its last day is a limit. After its review and its planning (above).
 - On GitHub a sprint no longer seems to begin before its milestone was created.
 - Tried on a real project: two sprints, five issues measured, 2 h 30 of work and 1 h 20 waiting for an answer. Linear and Jira give no waits, and were tried only against stand-ins.
 

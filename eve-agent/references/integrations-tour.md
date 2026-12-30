@@ -23,7 +23,7 @@ FIRST), not another tour. Repeat it only when the product changes what it does, 
    and `eve registry view <kind>/<name>`; the search also covers the skills on skills.sh, written by the community.
 3. **Then the community catalogues, for ideas**: atomeve.dev, eveagents.dev, agentcn. They publish whole agents: what
    is useful is a part of one, and it goes through `eve-registry-porting`. Never proposed as ready to install.
-4. **Choose.** Five to ten items, one per need. Two services that do the same job are one line, with the one you
+4. **Choose**, starting from §The recommended start. Five to ten items, one per need. Two services that do the same job are one line, with the one you
    would take. Leave out what no need asks for, and anything that spends money unless the product is about that.
 5. **Write the list** in `docs/eve-integrations.md`, in the user's language: name with its link, what it would do
    here, what to watch (cost, account needed, personal data that leaves, text written by strangers), and your
@@ -38,6 +38,24 @@ python3 dev-flow/scripts/eve_integrations.py record <root> --list docs/eve-integ
 
 Each one picked is then one ordinary addition in Capability mode, with its eval (or a task in `tasks.md`). The tour
 itself installs nothing.
+
+## The recommended start
+
+Where the list begins. It is advice, chosen by the user on 2026-12-30 as *recommended, not required*: no gate checks
+it, and the user can turn down any line. Say which lines you left out because the project has no such need.
+
+| Recommended | When |
+|---|---|
+| One tool to see what the agent did and where it failed: [Langfuse](https://eve.dev/integrations/langfuse) **or** [Sentry](https://eve.dev/integrations/sentry-instrumentation), never both. Sentry if the project already uses it | every project |
+| The place where people reach the agent, such as [Web Chat](https://eve.dev/integrations/eve) for a site | every project where people talk to it |
+| [File memory](https://eve.dev/integrations/file) | the agent must remember its users |
+| [GitHub Tools](https://eve.dev/integrations/github-tools), [Context7](https://eve.dev/integrations/context7) | the agent works on code |
+| [agent-browser](https://eve.dev/integrations/agent-browser) | the agent has to use web pages |
+| [Self-Improvement](https://eve.dev/integrations/self-improvement) | later, once there is real use to learn from |
+
+Three habits go with it: a confirmation before every action that writes or spends, each customer's data kept apart, some
+automatic tests from the first day. They are not part of the choice. `eve-agent` already has its own, stricter rules
+for them (`SKILL.md`: approval on side effects, session ownership, the baseline eval), and those stay as they are.
 
 ## Skipping it
 

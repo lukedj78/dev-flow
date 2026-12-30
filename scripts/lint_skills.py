@@ -766,6 +766,8 @@ VENDORED_SOURCE = [
     *(("dev-flow/scripts/meta_io.py", f"{skill}/scripts/meta_io.py")
       for skill in ("app-verification", "design-md-to-app", "forms", "founder-intelligence", "registry-intake",
                     "release-intelligence", "scrum", "spec-review", "wireframe-canvas")),
+    # How a task line of tasks.md is read. wireframe-canvas had a pattern of its own and lost the Setup tasks (issue 165).
+    ("scrum/scripts/task_lines.py", "wireframe-canvas/scripts/task_lines.py"),
     # What a project is made of (web, mobile, agent, api, cli, other). One answer for every skill: app-security
     # had its own Next/Expo detection and missed Expo configured by app.config.ts (2026-10-18).
     *(("dev-flow/scripts/surfaces.py", f"{skill}/scripts/surfaces.py") for skill in ("app-security", "app-verification", "module-add")),

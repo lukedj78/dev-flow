@@ -164,7 +164,8 @@ limit: at the first Sync after it the sprint is closed with what is left carried
 when it was planned at Setup: the user's yes to its proposal, or their standing yes. Until then the finished sprint stays open, so that nobody begins
 the next one's work, and `close-sprint` refuses to close it; nor does it close past a stage that waits for the user (`stage_waits`). On GitHub the first
 is `flow.py check --apply`: once the planning is done it closes the sprint, takes its open bugs along, moves the next ones by the days gained or lost (a
-sprint keeps its length), and says `next_sprint_begins`; with no next one it says `sprint_closed`, and the open bugs go back among the issues with no sprint.
+sprint keeps its length), and says `next_sprint_begins`. With no next one it says `sprint_goal_reached` and **closes nothing**: the review, the
+retrospective and the planning of what follows come first (§The steps, `sprint_to_plan`), then `close-sprint`, and its open bugs go back among the issues with no sprint.
 An issue reopened later goes to the running sprint. **Never close a sprint's milestone by hand**: the next one would become the running sprint with
 no planning, and `feature-build` would take its work. Linear's cycles keep their dates: only pull the next issues in, after the planning. Jira: propose it, its close cannot be undone.
 
@@ -183,7 +184,7 @@ or `sprint_to_plan` asks for it now), steps 1 to 3 are due at the next Sync, and
    it follows, to the last (§The rest of the plan), and the forecast is made again (`sprint-end.md` §The forecast).
 5. What is still open goes to the next sprint, in the same state. The same issue carried over for the second time is named to the user: too big,
    blocked, or no longer wanted.
-6. Close it with the tracker's own step (on GitHub `check --apply` does 5 and 6). **Jira's close cannot be undone**: do step 5 first and read the
+6. Close it with the tracker's own step (on GitHub `check --apply` does 5 and 6 once the next one has its yes; with no next one, `close-sprint`). **Jira's close cannot be undone**: do step 5 first and read the
    sprint again.
 
 **Cancel**, when the goal of a sprint is no longer wanted (a no at a stage, a change of plan) and the user says so: `flow.py <root> cancel-sprint <n>

@@ -483,18 +483,12 @@ def advance(board: Board, apply: bool, today: str, refresh=None) -> dict | None:
             "added": [], "moved_later": [], **planned}
 
 
-def reached(board: Board, apply: bool) -> str | None:
-    """The running sprint has done everything and no other is planned: it closes now, its last day is only a limit. A bug still open leaves it, for
-    `bug-fix` and the sprint that comes. With a next one planned, `advance` does it."""
+def reached(board: Board) -> str | None:
+    """The running sprint has done everything and no other is planned: its last day is only a limit, and its end comes now. It does not close
+    by itself: first its review, its retrospective and the planning of what follows (`sprint_to_plan`), then `close-sprint`, which lets a
+    bug still open leave it, for `bug-fix` and the sprint that comes. With a next one planned, `advance` closes it after that one's planning."""
     dated = [m for m in board.pages("/milestones?state=open") if m.get("due_on")]
-    if len(dated) != 1 or not finished(board, dated[0]):
-        return None
-    if apply:
-        for i in board.pages(f"/issues?milestone={dated[0]['number']}&state=open"):
-            if not i.get("pull_request"):
-                board.call("PATCH", f"/issues/{i['number']}", {"milestone": None})
-        close_sprint(board, dated[0]["number"], None)
-    return dated[0]["title"]
+    return dated[0]["title"] if len(dated) == 1 and finished(board, dated[0]) else None
 
 
 def come_back(board: Board, apply: bool) -> list[str]:
@@ -621,8 +615,8 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
     forgotten = any(date.fromisoformat(i["updated_at"][:10]) < date.fromisoformat(today) - timedelta(days=1) for i in trials
                     if DECIDE[0] not in {x["name"].lower() for x in i["labels"]})   # that one waits for a person
     began, back = advance(board, apply, today, refresh), come_back(board, apply)
-    closed = None if began else reached(board, apply)
-    out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "sprint_closed": closed, "back_in_the_sprint": back, "labels_off": tidied, "to_test": testing, "look_at": look, "in_progress_without_a_pull_request": stalled,
+    closed = None if began else reached(board)
+    out = {"applied": apply, "moves": moves, "next_sprint_begins": began, "sprint_goal_reached": closed, "back_in_the_sprint": back, "labels_off": tidied, "to_test": testing, "look_at": look, "in_progress_without_a_pull_request": stalled,
            "status_to_write": old,
            "needs_decision": [f"#{i['number']}" for i in board.pages(f"/issues?state=open&labels={quote(DECIDE[0])}") if not i.get("pull_request")],
            "blocked": recheck(board, label, apply, today),
@@ -716,6 +710,11 @@ def close_sprint(board: Board, number: int, to: int | None) -> str:
     if len(dated) > 1 and dated[0]["number"] == number and (why := may_begin(board, number)):
         raise Refused(f"{m['title']} is not closed: {why}")
     left = [i for i in board.pages(f"/issues?milestone={number}&state=open") if not i.get("pull_request")]
+    if left and to is None and all(is_bug(i, board.bug_label) for i in left):   # bugs run beside the sprints: they leave it
+        for i in left:
+            board.call("PATCH", f"/issues/{i['number']}", {"milestone": None})
+        board.call("PATCH", f"/milestones/{number}", {"state": "closed"})
+        return f"{m['title']} closed, {len(left)} open bug(s) left it for bug-fix"
     if left and to is None:
         raise Refused(f"{m['title']} still has {len(left)} open: " + ", ".join(f"#{i['number']}" for i in left)
                       + ". Name the next sprint with --to")
