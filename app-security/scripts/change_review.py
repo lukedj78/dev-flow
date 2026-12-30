@@ -21,17 +21,22 @@ Stdlib only.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
+import io
 import json
 import os
 import re
 import secrets
 import shlex
+import stat
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from pathlib import Path
 
 PIN = "ff8913ca900023b4b50b7d0db54fb9c321d7d29f"
@@ -68,6 +73,7 @@ ORDERS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$|(^|/)(\.
 CONTROLS = re.compile(r"^\.github/(workflows/|git-flow/|bug-fix\.json$|feature-build\.json$|next-sprint\.json$|door\.json$|security-review\.json$|CODEOWNERS$)|(^|/)CODEOWNERS$|^\.githooks/|"
                       r"(^|/)\.claude/(agents/|hooks/|settings[^/]*\.json$)", re.I)
 SOURCE = re.compile(r"\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|php|cs|sh|sql|vue|svelte|astro|html?|css|json|ya?ml|toml)$", re.I)
+WORDS = re.compile(r"\.(mdx?|txt|rst|adoc)$", re.I)   # shown also with an odd byte inside: an agent reads them
 LOCK = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)$")
 # Shown by its number: a carriage return, a change of writing direction or a letter of no width makes code look like something else
 UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e"
@@ -127,7 +133,7 @@ def config(root: Path, base: str) -> dict:
     got = subprocess.run(["git", "-C", str(root), "show", f"{base}:{CONFIG}"], capture_output=True, text=True)
     if got.returncode:
         git(root, "rev-parse", "--verify", f"{base}^{{commit}}")  # a wrong base is an error, a missing file is not
-        return {"review": "delicate", "also": []}
+        return {"review": "delicate", "also": [], "copies": []}
     try:
         c = json.loads(got.stdout)
         also = c.get("also", [])
@@ -135,9 +141,14 @@ def config(root: Path, base: str) -> dict:
             raise ValueError("`review` is delicate, all or off; `also` is a list of patterns")
         for x in also:
             re.compile(x)
+        copies = c.get("copies", [])
+        if not isinstance(copies, list) or not all(
+                isinstance(x, dict) and isinstance(x.get("file"), str) and x["file"].count("{name}") == 1 and isinstance(x.get("of"), str) and x["of"].strip("/")
+                and isinstance(x.get("leave_out", []), list) and all(isinstance(y, str) for y in x.get("leave_out", [])) for x in copies):
+            raise ValueError('`copies` is a list of {"file": "dist/{name}.zip", "of": "{name}", "leave_out": ["tests"]}')
     except (ValueError, AttributeError, TypeError, re.error) as e:
         raise CannotRun(f"{CONFIG} on {base} is not valid: {e}") from e
-    return {"review": c.get("review", "delicate"), "also": also}
+    return {"review": c.get("review", "delicate"), "also": also, "copies": copies}
 
 
 def text_at(root: Path, head: str, file: str) -> str:
@@ -146,7 +157,10 @@ def text_at(root: Path, head: str, file: str) -> str:
 
 
 def touched(root: Path, base: str, head: str) -> list[str]:
-    return [f for f in git(root, "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", f"{base}...{head}").split("\0") if f]
+    got = [f for f in git(root, "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", f"{base}...{head}").split("\0") if f]
+    if odd := next((f for f in got if "\ufffd" in f or "\n" in f or got.count(f) > 1), None):   # not text: two different files could be read under this one name
+        raise CannotRun(f"{ascii(odd)}: a file name that can't be read")
+    return got
 
 
 def matters(file: str) -> bool:
@@ -156,6 +170,111 @@ def matters(file: str) -> bool:
 def changed(root: Path, base: str, head: str, also: list[str] = ()) -> list[str]:
     """The files of the change that can alter what the program does, and those that the project listed."""
     return [f for f in touched(root, base, head) if matters(f) or any(re.search(p, f, re.I) for p in also)]
+
+
+def copy_of(cfg: dict, file: str) -> tuple[str, list[str]] | None:
+    """(the folder that this archive is a copy of, what the archive leaves out), when the project says that it is one."""
+    for x in cfg["copies"]:
+        before, after = x["file"].split("{name}")
+        if m := re.fullmatch(re.escape(before) + r"([\w-][\w.-]*)" + re.escape(after), file):
+            return x["of"].replace("{name}", m.group(1)).strip("/"), x.get("leave_out", [])
+    return None
+
+
+def packed(raw: bytes) -> dict[str, tuple[bytes, int, bytes]]:
+    """{name: (the stored bytes, their method, the entry as the index writes it)}. ValueError unless the file is, byte for byte, what a plain zip with
+    those entries would be: its two descriptions of an entry agree and nothing is left between them, so that every program takes out the same thing."""
+    sign, disk, first, here, count, size, start_, note = struct.unpack("<4s4H2IH", raw[-22:])
+    if sign != b"PK\5\6" or disk or first or note or here != count or start_ + size + 22 != len(raw):
+        raise ValueError("it holds something that is not one of its files")
+    out, at, row = {}, 0, start_
+    for _ in range(count):
+        entry = raw[row:row + 46]
+        (sign, made, needs, flags, method, clock, day, crc, small, full, long, extra, remark, disk, _, mode, where) = struct.unpack("<4s6H3I5H2I", entry)
+        name = raw[row + 46:row + 46 + long]
+        said = name.decode("utf-8" if flags else "ascii")
+        if (sign != b"PK\1\2" or flags not in (0, 0x800) or method not in (0, 8) or needs > 20 or extra or remark or disk or where != at or "\\" in said or "\ufffd" in said or not said.isprintable() or UNSEEN.search(said)
+                or raw[at:at + 30 + long] != struct.pack("<4s5H3I2H", b"PK\3\4", needs, flags, method, clock, day, crc, small, full, long, 0) + name):
+            raise ValueError(f"{ascii(said)} is not written as a plain zip writes it")
+        if mode & 0x10 or stat.S_IFMT(mode >> 16) not in (0, stat.S_IFREG) or mode >> 16 & 0o7000:
+            raise ValueError(f"{said} is not a plain file")
+        if said in out:
+            raise ValueError(f"{said} is there twice")
+        out[said] = (raw[at + 30 + long:at + 30 + long + small], method, entry)
+        at, row = at + 30 + long + small, row + 46 + long
+    if at != start_ or row != len(raw) - 22:
+        raise ValueError("it holds something that is not one of its files")
+    return out
+
+
+def differs(root: Path, head: str, file: str, of: str, leave_out: list[str]) -> str | None:
+    """Why this zip is not exactly the folder `of` as the same commit has it, or None when it is. Nothing is run or unpacked on disk. Strict on
+    purpose: whatever one program could read from the archive and another not see is a difference."""
+    want = {}
+    try:
+        for row in git(root, "ls-tree", "-r", "-z", "--full-tree", head, "--", of).split("\0"):
+            if not row:
+                continue
+            (mode, kind, oid), path = row.split("\t", 1)[0].split(), row.split("\t", 1)[1]
+            inside = path.removeprefix(f"{of}/")
+            if left_from(inside, leave_out):
+                continue
+            if kind != "blob" or mode == "120000":
+                return f"{path} is a link or another repository"
+            want[inside] = (oid, mode == "100755")
+        mode, kind, own = git(root, "ls-tree", "--full-tree", "-z", head, "--", file).split("\t", 1)[0].split()
+        if kind != "blob" or mode != "100644":   # a link with the same bytes would open another file
+            return "it is not a plain file"
+        oids = [own, *(oid for oid, _ in want.values())]
+        got = io.BytesIO(subprocess.run(["git", "-C", str(root), "cat-file", "--batch"], input="\n".join(oids).encode(), capture_output=True, check=True).stdout)
+        blobs = []
+        for _ in oids:
+            blobs.append(got.read(int(got.readline().split()[2])))
+            got.read(1)
+        inside_ = packed(blobs[0])
+        if odd := sorted(set(inside_) ^ set(want)):
+            return f"{ascii(odd[0])[1:-1]} is only in {'the archive' if odd[0] in inside_ else of}"
+        for (name, (_, runs)), text in zip(want.items(), blobs[1:]):
+            data, method, entry = inside_[name]
+            if method:   # never more than one byte past the source: an archive that grows without end is a difference, not a full memory
+                z = zlib.decompressobj(-15)
+                data = z.decompress(data, len(text) + 1)
+                if not z.eof or z.unused_data or z.unconsumed_tail:
+                    return f"{name} is not the one in {of}"
+            crc, full, mode = struct.unpack("<I", entry[16:20])[0], struct.unpack("<I", entry[24:28])[0], struct.unpack("<I", entry[38:42])[0] >> 16
+            if data != text or full != len(text) or crc != zlib.crc32(text) or mode & 0o777 not in (0o600, 0o644, *([0o755] if runs else [])):
+                return f"{name} is not the one in {of}"
+    except (CannotRun, subprocess.CalledProcessError, OSError, IndexError, ValueError, struct.error, zlib.error) as e:
+        return str(e) if isinstance(e, ValueError) and not isinstance(e, UnicodeError) else f"it can't be compared: {e}"
+    return None if want else f"there is nothing in {of}"
+
+
+def left_from(inside: str, leave_out: list[str]) -> bool:
+    return any(fnmatch.fnmatchcase(part, x) for part in inside.split("/") for x in leave_out)
+
+
+def only_copies(root: Path, base: str, head: str, cfg: dict, every: list[str], code: list[str]) -> tuple[list[str], list[str]]:
+    """(the archives of the change that need no reader, those that should be copies and are not). What is new in them is in the sources that the same change touches, and those go into `code`, also
+    the documents: in an archive that is installed they are the instructions of an agent, and nobody else would read them."""
+    same, odd = [], []
+    fork = git(root, "merge-base", base, head).strip()
+    here = {f for f in git(root, "ls-tree", "-r", "--full-tree", "--name-only", "-z", head).split("\0") if f}
+    before = {f for f in git(root, "ls-tree", "-r", "--full-tree", "--name-only", "-z", fork).split("\0") if f}
+    for f in list(code):
+        if not (its := copy_of(cfg, f)) or f not in here or any(re.search(p, f, re.I) for p in cfg["also"]):
+            continue
+        of, leave_out = its
+        why = differs(root, head, f, of, leave_out)
+        if not why and (f in before or any(x.startswith(f"{of}/") for x in before)) and (f not in before or differs(root, fork, f, of, leave_out)):
+            why = "before this change it was not one either, so it holds sources that this change does not show"
+        if why:
+            print(f"{f} is not a copy of {of}: {why}. No reader opens it: the user decides")
+            odd.append(f)
+        else:
+            same.append(f)
+            code.remove(f)
+        code += [x for x in every if x.startswith(f"{of}/") and x not in code and not left_from(x.removeprefix(f"{of}/"), leave_out)]
+    return same, odd
 
 
 def direct(cfg: dict, files: list[str]) -> dict[str, list[str]]:
@@ -320,7 +439,9 @@ def quick_packet(root: Path, base: str, head: str, files: list[str]) -> tuple[st
                               f"{base}...{head}", "--", f":(top,literal){f}"], capture_output=True)
         if got.returncode:
             raise CannotRun(f"git diff {f}: {got.stderr.decode(errors='replace')[:300]}")
-        if b"\0" in got.stdout and not SOURCE.search(f):
+        if not got.stdout:   # git answers nothing for a name it did not recognise: a reader would call an empty change clear
+            raise CannotRun(f"git shows no change in {ascii(f)}: its name can't be read")
+        if b"\0" in got.stdout and not SOURCE.search(f) and not WORDS.search(f):
             parts.append(f"{f}: a binary file, not shown. It is a doubt if the program runs or loads it.\n")
         else:
             parts.append(shown(got.stdout.decode("utf-8", errors="replace")))
@@ -489,7 +610,12 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     cfg = config(root, base if night else chosen)
     every = [] if night or files else touched(root, base, head)
     code = [] if night or files else changed(root, base, head, cfg["also"])
+    same, odd = only_copies(root, base, head, cfg, every, code) if any(copy_of(cfg, f) for f in code) else ([], [])
+    if same:
+        print(f"{len(same)} archive(s) hold exactly their sources, compared by a rule and not read: {', '.join(same[:5])}{' …' if len(same) > 5 else ''}")
     reasons = {} if night or files else direct(cfg, code)
+    if odd:   # known to hold something else: two readers who can't see inside must not be the ones to clear it
+        reasons["an archive is not the copy of its sources that the project says"] = odd
     if because:
         reasons[because] = files or []
     repo = None if night or files else repo   # only a pull request has a merge to hold
@@ -508,7 +634,7 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
         (out / x).unlink(missing_ok=True)
     skill()   # missing or changed: said now, not after the quick read
     state = {"kind": "night" if night else "files" if files else "change", "pr": pr, "base": git(root, "rev-parse", base).strip(),
-             "head": sha, "repo": repo, "why": reasons, "whole": bool(files), "started": time.time(), "stage": "review", "files": every, "code": code}
+             "head": sha, "repo": repo, "why": reasons, "whole": bool(files), "started": time.time(), "stage": "review", "files": every, "code": code, "same": same}
     if code:
         text, state["end"], state["rule"] = quick_packet(root, base, head, code)
         if text and not reasons:
@@ -520,7 +646,7 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     if state["stage"] == "review":
         if review_packet(root, out, state):
             # no quick read came before: what the review does not open, nobody has read
-            state["unopened"] = unread(out, state, sorted({*code, *(files or []), *sum(reasons.values(), [])}))
+            state["unopened"] = sorted({*unread(out, state, sorted({*code, *(files or []), *sum(reasons.values(), [])})), *odd})
         elif code or files or reasons:   # there was something to judge, and the review does not open that kind of file
             mark(repo, pr, sha, "failure")
             print(NOT_JUDGED, file=sys.stderr)
@@ -655,7 +781,8 @@ def finish_quick(root: Path, out: Path, state: dict, by: str | None = None, took
         print(NOT_JUDGED, file=sys.stderr)
         return 2
     # A doubt about a file that the review does not open must not end in its "nothing found" on the others
-    state["unopened"] = sorted({*not_opened(out, named), *(unread(out, state, state["code"]) if vague else [])})
+    state["unopened"] = sorted({*not_opened(out, [f for f in named if f not in state.get("same", [])]),
+                                *(unread(out, state, state["code"]) if vague else [])})
     (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
     print("result: go on with the light security review, now")
     ask(root, out, state)
