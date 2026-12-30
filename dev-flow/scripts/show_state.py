@@ -531,7 +531,7 @@ def git_line(meta: dict, root: Path) -> str | None:
         state = "protections NOT confirmed on GitHub: the user kept this step — give them the command, git-flow §Step 2.6"
     else:
         state = ("who turns the protections on was never asked — ask once, then git_flow.py protections <root> "
-                 "--by agent|user --user-said \"<their words>\"")
+                 "--by agent|user --user-said \"<their words>\" --asked \"<the question>\" --option agent=\"…\" --option user=\"…\"")
     return f"Git: git-flow — branch from {dev}, pull request to {dev}; {main} takes only release/ and hotfix/. {state}" + (
         f". {settings}" if settings else "")
 
@@ -862,6 +862,12 @@ def main() -> int:
     if (note := observability_line(meta, root)):
         print(note)
         print()
+    if phase_norm != "empty":
+        import choices
+
+        if (note := choices.note(meta, phase_norm not in PRE_CODE_PHASES or bool(behind))):
+            print(note)
+            print()
     if (note := tracker_line(meta, root)):
         print(note)
         print()
