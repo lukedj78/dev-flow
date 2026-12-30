@@ -43,6 +43,16 @@ class Backlog(unittest.TestCase):
         self.assertEqual((first["area"], first["risk"]), ("cart", "high"))
         self.assertEqual(hub.writes, [])
 
+    def test_the_next_planned_sprints_are_put_in_order_too(self) -> None:
+        hub = Hub()
+        for n, due in ((1, "2027-01-10"), (2, "2027-01-24"), (3, "2027-02-07"), (4, "2027-02-21")):
+            hub.milestones[n] = {"number": n, "title": f"Sprint {n}", "state": "open", "due_on": f"{due}T00:00:00Z", "open_issues": 1}
+            hub.issue(10 + n, "priority: P2", "estimate: 3", milestone=n, updated_at=OLD)
+        hub.issue(20, "priority: P1", "estimate: 2")
+        got = backlog.review(Board("o/r", hub), "blocked", datetime(2026, 12, 28, tzinfo=timezone.utc), 90, ahead=2)
+        self.assertEqual([(r["issue"], r.get("sprint")) for r in got["backlog"]], [("#20", None), ("#12", "Sprint 2"), ("#13", "Sprint 3")])
+        self.assertEqual((got["stale"], got["no_risk"]), ([], ["#12", "#13", "#20"]))
+
     def test_a_strangers_title_is_not_printed(self) -> None:
         hub = Hub()
         for n, who, kind in ((1, "x", "OWNER"), (2, "z", "NONE"), (3, "reader", "MEMBER")):

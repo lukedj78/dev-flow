@@ -136,6 +136,10 @@ If the user wants to move tasks into beads/GitHub Issues/Linear, point at the fi
 
 - **Don't invent acceptance criteria.** If the PRD doesn't specify them for a story, ask the user before writing tasks for that story. A task with vague acceptance is worse than no task.
 - **Don't generate a 100-task list from a 3-story MVP.** If the math gives you more than ~15 tasks, you're over-decomposing. Merge.
+  **The whole plan** (`meta.json#scrum.plan_scope: full`, the PRD's *— forecast* story sections): the limit holds for each version or stage, not for
+  the project. The first is split as always. The later ones get their tasks too, under their own `##` heading, with `(forecast)` after the
+  title: estimated and ordered, so that the plan shows the whole effort, and written again at the planning of their sprint
+  (`scrum/references/planning.md`); their acceptance is what the PRD knows today, never invented.
 - **Don't include tasks for non-goals.** They're explicitly out of scope. List them under `## Non-goals` so they stay visible but not actionable.
 - **Tag setup tasks with the owning skill.** "Set up auth" should always say `*(addressed by module-add auth)*` — this is the bridge between the task list and the skill ecosystem.
 - **One file, one project.** Don't shard `tasks.md` across multiple files.
