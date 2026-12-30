@@ -29,7 +29,7 @@ class Tour(unittest.TestCase):
             "stack_config": {"registry_intake_reason": "t", "git_flow": {"model": "free", "user_said": "t"}},
             "wireframes": {"skipped": True, "reason": "t"}}))
 
-    def listing(self, text: str = "| connection/stripe | payments |\n") -> None:
+    def listing(self, text: str = "| connection/stripe | payments |\n| [File memory](https://eve.dev/integrations/file) | remembers |\n") -> None:
         (self.root / "docs").mkdir(exist_ok=True)
         (self.root / "docs/eve-integrations.md").write_text(text)
 
@@ -62,6 +62,12 @@ class Tour(unittest.TestCase):
         r = self.run_("update_meta.py", str(self.root), "append-history", "--skill", "eve-agent", "--phase-after", "scaffolded")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn(WHY, r.stderr)
+
+    def test_only_what_was_shown_can_be_picked(self) -> None:
+        self.listing()
+        r = self.record("connection/stripe,extension/github-tools", "--user-said", "sì")
+        self.assertEqual((r.returncode, "extension/github-tools" in r.stderr, "connection/stripe" in r.stderr), (1, True, False))
+        self.assertEqual(self.saved(), {})
 
     def test_none_is_an_answer(self) -> None:
         self.listing()

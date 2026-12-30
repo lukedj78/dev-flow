@@ -18,6 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import choices  # noqa: E402
 import meta_io  # noqa: E402
 import meta_merge  # noqa: E402
 
@@ -170,6 +171,18 @@ class Joined(Repo):
                    lambda m: m.update(spec_review={"last_run_at": "2026-12-03T00:00:00Z"}))
         self.join()
         self.assertEqual(self.meta()["spec_review"]["skipped"]["quote"], "salta")
+
+    def test_answers_of_both_sides_stay_and_the_recap_is_asked_again(self) -> None:
+        def answer(choice, at):
+            def change(m):
+                m["stack_config"]["choices"] = {choice: {"answer": "none", "user_said": "no", "decided_at": at}}
+                m["stack_config"][choices.CONFIRMED] = {"user_said": "ok", "digest": choices.digest(m), "at": at}
+            return change
+        self.clash(answer("cms", "2026-12-02T00:00:00Z"), answer("agent", "2026-12-03T00:00:00Z"))
+        self.join()
+        config = self.meta()["stack_config"]
+        self.assertEqual(set(config["choices"]), {"cms", "agent"})
+        self.assertNotEqual(config[choices.CONFIRMED]["digest"], choices.digest(self.meta()))
 
     def test_nothing_in_conflict(self) -> None:
         self.assertIn("nothing to do", self.join())
