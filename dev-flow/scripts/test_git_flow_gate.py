@@ -23,6 +23,10 @@ import update_meta  # noqa: E402
 from phases import PHASES  # noqa: E402
 
 
+ASKED = ("--asked", "Come lavoriamo su Git?", "--option", "git-flow=Git flow, le protezioni le attivi tu", "--option", "free=Liberi")
+WHO = ("--asked", "Chi accende le protezioni?", "--option", "agent=Tu", "--option", "user=Io")
+
+
 class Case(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -38,6 +42,7 @@ class Case(unittest.TestCase):
         self._tmp.cleanup()
 
     def decide(self, *a: str) -> int:
+        a = a + ASKED if "--user-said" in a and "--asked" not in a else a
         return subprocess.run([sys.executable, str(HERE / "git_flow.py"), "decide", str(self.root), *a],
                               capture_output=True, text=True).returncode
 
@@ -69,8 +74,29 @@ class Decide(Case):
         self.assertTrue(gate.verify(self.root, self.meta())[0])
 
     def run_it(self, *a: str) -> int:
+        a = a + WHO if a[0] == "protections" and "--asked" not in a else a
         return subprocess.run([sys.executable, str(HERE / "git_flow.py"), a[0], str(self.root), *a[1:]],
                               capture_output=True, text=True).returncode
+
+    def test_the_answer_to_another_question_is_no_choice(self) -> None:
+        """2026-12-30: `free` recorded with the answer to a card about GitHub and Vercel. Git flow was never proposed."""
+        said = ("--model", "free", "--user-said", "va bene, GitHub e Vercel")
+        both = ("--option", "git-flow=Git flow", "--option", "free=Liberi")
+        for shown in (("--asked", ""), ("--asked", "Come lavoriamo su Git?"), ("--asked", " ", *both),
+                      ("--asked", "Git flow?", "--option", "free=Liberi"),                              # told, not asked
+                      ("--asked", "Git flow?", "--option", "git-flow=Git flow", "--option", "git-flow=Git flow, tu"),
+                      ("--asked", "Git flow?", "--option", "vercel=Vercel", *both), ("--asked", "Git flow?", "--option", "free", *both),
+                      ("--asked", "Uso GitHub e Vercel?", "--option", "free=Sì", "--option", "git-flow=No")):
+            with self.subTest(shown=shown):
+                self.assertEqual(self.decide(*said, *shown), 1)
+        self.assertNotIn("stack_config", self.meta())
+        self.assertEqual(self.decide(*said, "--asked", "Come lavoriamo\nsu Git?", *both), 0)
+        self.assertEqual(self.meta()["stack_config"]["git_flow"]["asked"], {
+            "question": "Come lavoriamo su Git?", "options": [{"key": "git-flow", "label": "Git flow"}, {"key": "free", "label": "Liberi"}]})
+        self.assertNotEqual(self.decide("--model", "free", "--assumed", "nobody", *ASKED), 0)
+
+    def test_a_choice_recorded_before_the_question_was_kept_still_counts(self) -> None:
+        self.assertTrue(gate.verify(self.root, {"stack_config": {"git_flow": {"model": "free", "user_said": "liberi"}}})[0])
 
     def test_a_choice_left_to_the_agent_says_so_and_gives_no_access(self) -> None:
         fai = ("--user-said", "fai tu", "--delegated", "one version live")

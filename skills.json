@@ -132,7 +132,7 @@
         "test_verify_map.py",
         "verify_map.py"
       ],
-      "skill_md_lines": 228,
+      "skill_md_lines": 231,
       "bundle": "dist/app-verification.skill"
     },
     {
@@ -157,7 +157,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 216,
+      "skill_md_lines": 217,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -189,7 +189,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 257,
+      "skill_md_lines": 265,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -261,10 +261,12 @@
         "stack-monorepo.md"
       ],
       "scripts": [
+        "asked.py",
         "board_check.py",
         "board_check_gate.py",
         "boundaries_gate.py",
         "check_drift.py",
+        "choices.py",
         "data_residency.py",
         "data_residency_gate.py",
         "debt_audit.py",
@@ -292,6 +294,7 @@
         "surfaces.py",
         "test_board_check.py",
         "test_boundaries_gate.py",
+        "test_choices.py",
         "test_contract_version.py",
         "test_data_residency.py",
         "test_debt_audit.py",
@@ -323,7 +326,7 @@
         "version_check.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 368,
+      "skill_md_lines": 370,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -420,7 +423,7 @@
         "scope.py",
         "test_scope.py"
       ],
-      "skill_md_lines": 492,
+      "skill_md_lines": 497,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -463,6 +466,7 @@
       ],
       "scripts": [
         "agents_app.py",
+        "asked.py",
         "make_issues.py",
         "test_agents_app.py",
         "test_project_infra_setup.py"

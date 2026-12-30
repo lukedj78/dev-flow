@@ -161,7 +161,7 @@ Whoever decides from GitHub sees words and a diff, not the screen. So, when a sc
 
 | | Pictures |
 |---|---|
-| A bug that can be seen | what is wrong, on its issue, right after filing it |
+| A bug that can be seen | what is wrong, on its issue, and how it should be when that exists. `bug-triage`'s `file --shot` puts it there while filing |
 | A fix or a change to a screen | `before` and `after`, same page, width and data, on the pull request |
 | A new feature | the result, on the pull request: desktop and phone when both matter |
 
@@ -170,6 +170,9 @@ python3 <skills>/app-verification/scripts/attach.py 31 --repo O/N --only-test-da
     --shot "before=.verification/evidence/<ts>/cart-before.png" --shot "after=.verification/evidence/<ts>/cart-after.png"
 ```
 
+- **What is seen is not always a page.** The image of a shared link (`og:image`): save what its address answers (`curl -o preview.png`), and beside it the
+  drawing it comes from. A PDF or an email: the page or the message, opened and photographed. The file must be PNG, JPEG or WebP.
+- **It cannot be made**: write why, `bug-triage/scripts/triage.py no-picture N --repo O/N --why "…"`, on the issue or the pull request.
 - **Look at each picture before you send it.** `--only-test-data` says that no real person's data, key or token is in it. On a public
   repository everyone sees it.
 - **Nothing to see, no picture**: a change in the logic is shown by its test. Never a security hole: the script refuses an issue

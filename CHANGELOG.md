@@ -16,6 +16,27 @@ What a bump means here:
   `plan.py stage-answer` has a yes. `next` says `stage_waits`, and `flow.py check` says it at once. Bugs are not held: they run beside the sprints.
 - **`--user-asked` goes past a stage only knowingly**: `claim` names the stage first, then takes the issue with `--past-stage <n>`, and writes it on the issue.
 
+### Added — a bug that can be seen is shown, before and after
+
+- **`triage.py file` wants a picture or the reason why there is none**: `--shot "as it is=a.png" --only-test-data`, or `--no-picture "<why>"`. The picture goes on the new issue by itself. With nobody
+  there nothing is refused.
+- **A bug of `kind: interface` is held at four points until it has one of the two**: `apply`, `check`, `fix.py gate` (on the pull request, also for a change of styles) and the tester's `rounds.py tried --works`.
+  A picture put there by hand counts; a bot's badge does not. Other kinds are not held, and a security hole is never asked for one. GitHub only.
+- **Bugs are never opened by hand**: found on a real project, where an issue written straight on GitHub skipped the origin, the picture and the triage. The note `app-verification` writes in `AGENTS.md` says it too.
+- What is seen may be no page: the image of a shared link, a PDF, an email.
+- **For a project that uses dev-flow**: open interface bugs with no picture now appear in `check`. Give each one a picture or `no-picture N --why "…"`. Run `verify_map.py scaffold` again to get the new line in `AGENTS.md`.
+
+### Fixed — a choice of the user is asked, recorded with its question, and read back to them
+
+- **The answer to another question no longer counts as a choice.** On a real project "free" was recorded for Git with the answer to a card about GitHub and Vercel. `git_flow.py decide` and `protections`,
+  `ui_library.py decide` and `agents_app.py decide` now want the question as the user read it (`--asked`) and refuse an answer that was not among the options. `eve_integrations.py` refuses a pick that is not in the list shown.
+- **The questions that nobody asked are seen at the start** (`dev-flow/scripts/choices.py`). The same project had seven planned questions never asked, and nothing said so. `show_state.py` now prints every choice from the idea on:
+  asked, assumed, left to the agent, skipped with its reason, or missing.
+- **The first code waits for the user's yes on the recap**: question, options, answer and their words for each choice. No script can tell whether a question was really asked; the user can.
+- **On an existing project** nothing is blocked and every recorded choice stays valid. Who calls those four commands must add `--asked` and the options. `choices.py recap <root>` shows what was recorded, and the first
+  `choices.py record` or `skip` puts the project on the list like a new one.
+- Not covered yet: `jobs.py`, `levels.py` and the approvals (merge, release, canvas), which still keep only the user's words.
+
 ### Added — the rest of the plan follows each planning, and the forecast against the first plan
 
 - **The rest of the plan follows** (the user's rule, 2026-12-30: every sprint made at the start, and at each planning everything after it moves). With

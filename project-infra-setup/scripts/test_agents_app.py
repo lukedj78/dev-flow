@@ -37,6 +37,7 @@ def made_key() -> str:
 
 
 PEM = made_key()
+SHOWN = {"question": "Vuoi che gli agenti lavorino anche di notte?", "options": ["yes=Sì", "later=Più avanti", "no=No"]}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -96,27 +97,35 @@ class App(unittest.TestCase):
         return {"permissions": self.rights, "repository_selection": self.selection}
 
     def yes(self):
-        app.decide(self.root, "yes", "sì, anche di notte")
+        app.decide(self.root, "yes", "sì, anche di notte", **SHOWN)
 
     # --- the question
     def test_the_question_is_asked_once(self):
         self.assertIn("never asked", app.todo(self.root))
         with self.assertRaises(app.Refused):
-            app.decide(self.root, "later", "dopo")
-        app.decide(self.root, "later", "dopo", "the first sprint")
+            app.decide(self.root, "later", "dopo", **SHOWN)
+        app.decide(self.root, "later", "dopo", "the first sprint", **SHOWN)
         self.assertIn("the first sprint", app.todo(self.root))
-        app.decide(self.root, "no", "no")
+        app.decide(self.root, "no", "no", **SHOWN)
         self.assertIsNone(app.todo(self.root))
         self.yes()
         self.assertIn("not connected yet", app.todo(self.root))
         self.assertIsNone(app.connected(self.root))
+
+    def test_an_answer_that_was_not_offered_is_refused(self):
+        for bad in ({}, {**SHOWN, "options": ["later=Più avanti", "no=No"]}, {**SHOWN, "question": "scrivo a a@b.it?"}):
+            with self.assertRaises(app.Refused):
+                app.decide(self.root, "yes", "sì", **bad)
+        self.assertEqual(app.load(self.root), {})
+        self.yes()
+        self.assertEqual(app.load(self.root)["asked"]["question"], SHOWN["question"])
 
     def test_nobody_there_or_no_yes(self):
         with self.assertRaisesRegex(app.Refused, "not said yes"):
             app.create(self.root, "o/shop", None)
         for bad in ("", "scrivi a a@b.it"):
             with self.assertRaises(app.Refused):
-                app.decide(self.root, "yes", bad)
+                app.decide(self.root, "yes", bad, **SHOWN)
         self.yes()
         for k, v in (("BUG_TRIAGE_UNATTENDED", "1"), ("CLAUDE_CODE_REMOTE", "true")):
             with mock.patch.dict(os.environ, {k: v}), self.assertRaises(app.Refused):
@@ -225,7 +234,7 @@ class App(unittest.TestCase):
         self.assertIn("Delete", text)
         self.assertEqual(len(self.sent), 1)
         with self.assertRaisesRegex(app.Refused, "forget"):
-            app.decide(self.root, "no", "no")
+            app.decide(self.root, "no", "no", **SHOWN)
         app.forget(self.root, "o/shop", "spegni")
         self.assertEqual(self.sent[-1][0], ("delete", "AGENTS_APP_KEY", "--repo", "o/shop", "--env", "agents"))
         self.assertIsNone(app.connected(self.root))
