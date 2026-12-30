@@ -413,6 +413,32 @@ class PlannedAhead(Case):
         self.assertEqual(self.run_it("stage", "--after", 1, "--question", "Again?")[0], 3)   # answered: a new one is asked of the user first
         self.assertEqual(self.run_it("apply", 9, "--user-said", "yes")[0], 0)
 
+    def test_a_stage_holds_also_when_the_milestone_before_it_was_closed_by_hand(self) -> None:
+        self.run_it("stage", "--after", 1, "--question", "Does it hold?")
+        self.work(9, "bug", "severity: S2", milestone=2)
+        self.hub.milestones[1]["state"] = "closed"
+        board = flow.Board("o/r", self.hub)
+        self.assertEqual(flow.stage_waits(board, "2026-01-05"), {"stage": "#8", "after": "Sprint 1 — Shop", "answer": "none yet"})
+        self.assertIn("#8", flow.may_begin(board, 2))                # nor does the sprint after the next
+        for told in (None, 7):
+            with self.assertRaises(flow.Refused):
+                flow.start(flow.Board("o/r", self.hub), 3, told)
+        self.assertIn("in progress", flow.start(flow.Board("o/r", self.hub), 3, 8))
+        self.assertIn("in progress", flow.start(flow.Board("o/r", self.hub), 9))   # a bug runs beside the sprints
+        self.assertIn("in progress", flow.start(flow.Board("o/r", self.hub), 7))   # in no sprint
+        self.run_it("stage-answer", 8, "--user-said", "yes")
+        self.assertIn("in progress", flow.start(flow.Board("o/r", self.hub), 4))
+
+    def test_the_sprints_before_a_stage_go_on(self) -> None:
+        self.run_it("stage", "--after", 2, "--question", "Does it hold?")
+        self.hub.milestones[1]["state"] = "closed"
+        board = flow.Board("o/r", self.hub)
+        self.assertEqual((flow.stage_before(board, 2), flow.stage_before(board, 3)["number"]), (None, 8))
+        self.hub.milestones[2]["due_on"] = None                      # its day is lost: the number in the title tells the order
+        self.assertEqual((flow.stage_before(board, 1), flow.stage_before(board, 3)["number"]), (None, 8))
+        del self.hub.milestones[2]                                  # deleted: still held, until the user answers
+        self.assertEqual((flow.stage_before(board, 1), flow.stage_before(board, 3)["number"]), (None, 8))
+
     def test_with_the_standing_yes_the_planning_is_done_as_it_begins(self) -> None:
         self.hub.files[flow.PLAN_RULE] = {"decided_work": "starts"}
         code, out = self.run_it("refresh")

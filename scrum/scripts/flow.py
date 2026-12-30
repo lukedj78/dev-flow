@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """flow.py — keep the board in step with the work: what state each issue should be in, read from the pull requests.
 
-    flow.py <root> start 12                       GitHub: work begins on #12
+    flow.py <root> start 12 [--past-stage 66]     GitHub: work begins on #12; past a stage only when the user, told of it, still wants it
     flow.py <root> check [--apply]                compare every issue a pull request names with its state
     flow.py <root> close-sprint 3 [--to 4]        GitHub: carry over what is open, then close milestone 3
     flow.py <root> cancel-sprint 4 --reason "…" --user-said "…"   GitHub: its goal is no longer wanted; its issues go back to the backlog
@@ -245,7 +245,7 @@ def after_merge(board: Board, issue: dict, e: dict, default: str) -> str:
     return "in_testing"
 
 
-def start(board: Board, number: int) -> str:
+def start(board: Board, number: int, told: int | None = None) -> str:
     issue = board.call("GET", f"/issues/{number}")
     if issue.get("pull_request"):
         raise Refused(f"#{number} is a pull request, not an issue")
@@ -253,6 +253,8 @@ def start(board: Board, number: int) -> str:
     if now != "todo":
         who = ", ".join(a["login"] for a in issue.get("assignees") or []) or "nobody is assigned"
         raise Refused(f"#{number} is already {now.replace('_', ' ')} ({who}): take another, or continue its branch")
+    if why := past_stage(board, issue, told):
+        raise Refused(f"#{number} is {why}")
     board.move(issue, "in_progress")
     return f"#{number} in progress"
 
@@ -415,9 +417,40 @@ def stages(board: Board) -> list[dict]:
     return out
 
 
+def stage_before(board: Board, sprint: int | None, or_after_it: bool = False) -> dict | None:
+    """The first stage that comes before this sprint and has no yes: its work waits, whether the milestones before it are open or were closed by
+    hand. A no holds too, until the user decides what follows. The sprints are in the order of their last days; one with none, or no longer there, goes by its number."""
+    waits = [s for s in stages(board) if s["answer"] != "yes"] if sprint is not None else []
+    if not waits:
+        return None
+    known = {m["number"]: m for m in board.pages("/milestones?state=all")}
+
+    def comes_before(a: int, b: int) -> bool:
+        x, y = known.get(a, {}), known.get(b, {})
+        if x.get("due_on") and y.get("due_on"):
+            return (x["due_on"], a) < (y["due_on"], b)
+        n = [re.match(r"sprint\s+(\d+)", m.get("title") or "", re.I) for m in (x, y)]
+        return int(n[0].group(1)) < int(n[1].group(1)) if all(n) else a < b
+    return next((s for s in sorted(waits, key=lambda s: s["number"]) if or_after_it and s["after"] == sprint or comes_before(s["after"], sprint)), None)
+
+
 def stage_holds(board: Board, sprint: int) -> dict | None:
-    """The stage after this sprint, while the user has not said yes to it: no sprint after it begins. A no holds too, until they decide what follows."""
-    return next((s for s in stages(board) if s["after"] == sprint and s["answer"] != "yes"), None)
+    """The stage after this sprint, or one before it, while the user has not said yes to it: no sprint after it begins."""
+    return stage_before(board, sprint, or_after_it=True)
+
+
+def past_stage(board: Board, issue: dict, told: int | None = None) -> str | None:
+    """Why work on this issue does not begin: it is in a sprint after a stage with no yes. A bug runs beside the sprints. `told`: the stage the
+    user was told of, and wants this issue anyway."""
+    at = (issue.get("milestone") or {}).get("number")
+    memo = board.__dict__.setdefault("stage_before", {})   # one answer for each sprint in a run
+    if at not in memo:
+        memo[at] = stage_before(board, at)
+    s = memo[at]
+    if not s or s["number"] == told or is_bug(issue, board.bug_label):
+        return None
+    return (f"after the stage #{s['number']}, which has {'a no' if s['answer'] else 'no answer'} from the user: ask them its question (plan.py stage-answer). "
+            f"If they are told so and want this one anyway: --past-stage {s['number']}")
 
 
 def said_yes(board: Board, sprint: int) -> bool:
@@ -528,12 +561,14 @@ def to_plan(board: Board, today: str, work=None) -> dict | None:
 
 
 def stage_waits(board: Board, today: str) -> dict | None:
-    """The sprint before a stage is done, or about to end, and the user has not said yes: the question goes to them, with what was done."""
+    """The sprint before a stage is done, or about to end, and the user has not said yes: the question goes to them, with what was done.
+    At once when the running sprint is already past it, because the milestone before it was closed by hand."""
     running = (open_sprints(board) or [None])[0] or last_sprint(board)
-    if not running or not ending(board, running, today):
+    if not running:
         return None
-    s = stage_holds(board, running["number"])
-    return s and {"stage": f"#{s['number']}", "after": running["title"], "answer": s["answer"] or "none yet"}
+    s = stage_before(board, running["number"]) or (stage_holds(board, running["number"]) if ending(board, running, today) else None)
+    after = s and next((m["title"] for m in board.pages("/milestones?state=all") if m["number"] == s["after"]), f"milestone {s['after']}")
+    return s and {"stage": f"#{s['number']}", "after": after, "answer": s["answer"] or "none yet"}
 
 
 def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: str, label: str = "blocked",
@@ -804,6 +839,7 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
     sub = ap.add_subparsers(dest="op", required=True)
     s = sub.add_parser("start")
     s.add_argument("number", type=int)
+    s.add_argument("--past-stage", type=int, metavar="N", help="the stage the user was told of, when they want this issue before answering it")
     c = sub.add_parser("check")
     c.add_argument("--apply", action="store_true", help="GitHub: make the moves")
     e = sub.add_parser("close-sprint")
@@ -853,7 +889,7 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
     board.tester = has_tester(a.root)
     try:
         if a.op == "start":
-            print(start(board, a.number))
+            print(start(board, a.number, a.past_stage))
         elif a.op == "block":
             print(block(board, a.number, a.waits_for, label))
         elif a.op == "say":

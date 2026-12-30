@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — no work after a stage is handed out before the user's yes
+
+- **`feature-build` did not know the stages.** A stage held only while the milestone before it was open: closed by hand on GitHub, or cancelled, `build.py next` and
+  `claim`, at night too, gave the issues of the sprint after it. Now they, and `flow.py start`, look at every stage before the issue's sprint and refuse until
+  `plan.py stage-answer` has a yes. `next` says `stage_waits`, and `flow.py check` says it at once. Bugs are not held: they run beside the sprints.
+- **`--user-asked` goes past a stage only knowingly**: `claim` names the stage first, then takes the issue with `--past-stage <n>`, and writes it on the issue.
+
 ### Added — a canvas that changes after its approval
 
 - **`wireframes.py comments --update --ref <sha>`** rewrites, on GitHub, the wireframe comments already on the issues instead of leaving them to be edited one by one. It shows the list first; `--apply` writes.
