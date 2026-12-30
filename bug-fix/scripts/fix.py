@@ -582,11 +582,12 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
     if flow and p.base == flow.get("main", "main") and not allowed:
         user.append(f"it goes to {p.base}: with git-flow that is a release, and a release is the user's")
 
-    bugs = p.bugs(b)
+    bugs, visible = p.bugs(b), False
     if len(bugs) != 1:
         fix.append("the description must close exactly one issue (`Closes #12`, or `Closes ABC-12`): one bug, one pull request")
     else:
         i = b.issue(bugs[0])
+        visible, hole = tr.tag_of(i, "kind") == "interface", tr.is_hole(i)
         mine = b.own_comment(bugs[0], kind="severity")
         if tr.CONFIRM in tr.names_of(i):
             user.append(f"{tr.ref(bugs[0])} still waits for the user's answer")
@@ -652,6 +653,11 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
     if looks and not (seen or {}).get("screens") and (seen or {}).get("verdict") != "no":
         review.append(f"it changes how a page looks ({', '.join(looks[:3])}), and nobody says on which screens it was tried: the second agent opens it "
                       "wide and narrow, with the text at 100% and 200%, and records it with `fix.py review … --screens \"…\"` (review.md)")
+
+    # a hole is never shown; what the second agent opened and found not visible has nothing to show
+    if (visible or looks) and not private and len(bugs) == 1 and not hole and not str((seen or {}).get("screens") or "").lower().startswith("not visible") \
+            and not tr.picture_of(t, {"number": n, "body": p.pr.get("body")}):
+        fix.append(f"it changes what people see, and the pull request does not show it: before and after, same place and same size, with {tr.how_to_show(t, n)}")
 
     others = bool(user)
     user += [why for name, why in asks.items() if name not in answered]

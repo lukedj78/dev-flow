@@ -108,6 +108,9 @@ def tried(t, n, outcome: str, commit: str, started: int, text: str, now: datetim
         before = last_seen(t, i)[1].get("commit") or ""
         if before and (before.startswith(commit) or commit.startswith(before)):
             raise tr.Refused(f"{tr.ref(n)} was tried already, on this same commit: nothing to add")
+    if outcome == "works" and testing and not tr.nobody_retries() and tr.no_picture(t, i):   # the last one who looks at it
+        raise tr.Refused(f"{tr.ref(n)} is a bug that can be seen, and nobody ever showed it. NOT RECORDED YET: put on it what you see now, with "
+                         f"{tr.how_to_show(t, n)}. Then run this again")
     trace = {"commit": commit, "minutes": minutes}
     if outcome != "fails":
         t.say(n, {**trace, "kind": "tried", "result": outcome}, text)

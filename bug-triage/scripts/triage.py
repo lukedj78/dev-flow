@@ -2,6 +2,7 @@
 """triage.py — the bug queue of a project, on GitHub, Jira or Linear, with the confirmation rule held by code.
 
     triage.py file    --repo O/N --title T --body-file B --key K --from "nightly test, e2e/pay.spec.ts"
+                      (--shot "what it shows=a.png" --only-test-data | --no-picture "why there is none")
                                                          a tester, person or agent, reports a bug once per key
     triage.py queue   --repo O/N [--limit 20]            what still needs a decision, oldest first (reads only)
     triage.py queue   --repo O/N --mark                  the same, and each of them gets `triage: queued`: seen, not forgotten
@@ -34,6 +35,7 @@
     triage.py blockers --repo O/N                        what stops a release; exit 3 when there is something (reads only)
     triage.py shipped N --repo O/N --commit C            its fix is in the published version: close it
     triage.py reopen  N --repo O/N --text-file F         its fix does not work: back to the fixing agents, same issue
+    triage.py no-picture N --repo O/N --why "…"          GitHub: why a bug that can be seen, or its pull request, has no picture
     triage.py move    N --repo O/N --to in_review         Jira and Linear: the issue's step on the board, forward only
     triage.py visibility --repo O/N                      asked to GitHub now; exit 3 when the code is public, or nobody can tell
     triage.py report  --repo O/N [--hours 24]            the summary: to confirm first (reads only)
@@ -55,6 +57,7 @@ without its title, because where they end up may be public. Stdlib only.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -101,7 +104,12 @@ TWINS = 5  # how many numbers back a report opened at the same time can be
 SAME_BUG_DAYS = 30  # closed longer ago than this, or before the last release: a new issue that cites it
 KEY = re.compile(r"\A<!-- bug-report (\S+) -->")
 MARK = re.compile(r"\A<!-- bug-triage (\{.*?\}) -->")
-OURS = re.compile(r"\A<!-- dev-flow:(?:screenshots [0-9a-f]+|status \{.*?\}) -->")  # app-verification/scripts/attach.py, scrum/scripts/flow.py
+OURS = re.compile(r"\A<!-- dev-flow:(?:screenshots [0-9a-f]+|status \{.*?\}|no-picture) -->")  # app-verification/scripts/attach.py, scrum/scripts/flow.py
+NO_PICTURE = "<!-- dev-flow:no-picture -->"
+SHOTS = re.compile(r"\A<!-- dev-flow:screenshots [0-9a-f]+ -->")
+# a picture somebody put there, by our script or by hand
+PICTURE = re.compile(r"!\[[^\]]*\]\(\s*[^)\s]|<img\b[^>]*\bsrc=|https://github\.com/user-attachments/assets/", re.I)
+ATTACH = Path(__file__).resolve().parents[2] / "app-verification" / "scripts" / "attach.py"
 # an address that can be somebody's: the domains reserved for examples (RFC 2606) belong to nobody
 EMAIL = re.compile(r"[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.(?:example|test|invalid))(?![\w-]|\.\w))"
                    r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.I)
@@ -647,6 +655,8 @@ def no_outcome(t: Tracker) -> list:
             why = f"a severity put by hand, and no fix starts on it: `confirm {n} --user-said`, or take it off and triage it"
         elif t.severity_of(i) and not tag_of(i, "kind"):
             why = f"no kind: `label {n} --kind …`"
+        elif no_picture(t, i):
+            why = f"it can be seen, and there is no picture of it: `attach.py {n} …`, or `no-picture {n} --why …`"
         else:
             continue   # decided, or not a bug: work that somebody planned
         out.append((i, why))
@@ -1192,6 +1202,78 @@ def reopen(t: Tracker, n, text: str, now: datetime | None = None, **trace) -> st
                                      "back to the agents that fix")
 
 
+def picture_of(t: Tracker, i: dict) -> str | None:
+    """'shown' · 'excused', somebody wrote why there is none · None. For an issue and for a pull request. The pictures that a
+    program puts in its comments (a badge, a logo) show nothing of the bug."""
+    ours = lambda c: c.get("author_association") in TRUSTED or (c.get("user") or {}).get("type") == "Bot"  # noqa: E731
+    said = t.pages(f"issues/{i['number']}/comments")
+    texts = [i.get("body") or "", *(c["body"] or "" for c in said if (c.get("user") or {}).get("type") != "Bot")]
+    if any(SHOTS.match(c["body"] or "") and ours(c) for c in said) or any(
+            PICTURE.search(re.sub(r"<!--.*?-->", "", x, flags=re.S)) for x in texts):
+        return "shown"
+    return "excused" if NO_PICTURE in texts[0] or any((c["body"] or "").startswith(NO_PICTURE) and ours(c) for c in said) else None
+
+
+def no_picture(t: Tracker, i: dict) -> bool:
+    """A bug that can be seen (`kind: interface`), with no picture and no reason. GitHub only: elsewhere the file goes through the
+    tracker's own tool, and nothing here can see it. Never asked for a hole."""
+    return type(t) is Tracker and tag_of(i, "kind") == "interface" and not is_hole(i) and not picture_of(t, i)
+
+
+def how_to_show(t: Tracker, n) -> str:
+    return (f"`python3 {ATTACH} {n} --repo {t.repo} --only-test-data --shot \"what it shows=<file>\"` (app-verification, §Show it), or, when it "
+            f"cannot be made, `python3 {Path(__file__).resolve()} no-picture {n} --repo {t.repo} --why \"…\"`")
+
+
+def reason(t: Tracker, why: str) -> str:
+    """The marker and the line that says why there is no picture."""
+    said = " ".join(why.split())
+    if not 8 <= len(said) <= 200 or EMAIL.search(said) or "<!--" in said or "-->" in said:
+        raise Refused("the reason why there is no picture is one short line, 8 to 200 characters, with no email address: \"nothing to see: "
+                      "the total is wrong in the database\", \"the page does not open here, no access to the preview\"")
+    return f"{NO_PICTURE}\n**{'Nessuna immagine' if t.italian else 'No picture'}:** {said}"
+
+
+def excuse(t: Tracker, n, why: str) -> str:
+    if type(t) is not Tracker:
+        raise Refused("on GitHub only: elsewhere write it in the issue's text")
+    text, i = reason(t, why), t.api("GET", f"repos/{t.repo}/issues/{n}")   # a pull request too
+    if have := picture_of(t, i):
+        return f"{ref(n)} " + ("has a picture already" if have == "shown" else "says already why there is none")
+    t.comment(n, text)
+    return f"{ref(n)} says why there is no picture"
+
+
+class Shots:
+    """The pictures of a report: read before the issue exists, so that a wrong path loses nothing, and put on it afterwards."""
+
+    def __init__(self, args: list, only_test_data: bool, root: Path):
+        if not ATTACH.is_file():
+            raise Refused("the `app-verification` skill, which puts pictures on GitHub, is not installed next to this one. NOT FILED YET: "
+                          "--no-picture \"…\", and say in words what it shows")
+        spec = importlib.util.spec_from_file_location("attach", ATTACH)
+        self.tool, self.root = importlib.util.module_from_spec(spec), root
+        spec.loader.exec_module(self.tool)
+        if not only_test_data:
+            raise Refused("look at each picture first: no real person's data, key or token in it. Then add --only-test-data. NOT FILED YET")
+        if len(args) > self.tool.MAX_SHOTS:
+            raise Refused(f"{self.tool.MAX_SHOTS} pictures at most: the ones that show it. NOT FILED YET")
+        try:
+            self.shots = [self.tool.read_shot(x) for x in args]
+        except self.tool.Refused as e:
+            raise Refused(f"{e}. NOT FILED YET") from e
+
+    def put(self, t: Tracker, n) -> str:
+        """The issue is there by now: whatever happens here, the report is not lost."""
+        try:
+            return f"\npicture: {self.tool.attach(n, t.repo, self.shots, '', self.root)}"
+        except self.tool.Unable as e:
+            excuse(t, n, "non si è potuta caricare da questo ambiente" if t.italian else "it could not be uploaded from this environment")
+            return f"\nNO PICTURE on it, and the issue says so: {e}"
+        except self.tool.Refused as e:
+            return f"\nNO PICTURE on it yet: {e}. Then {how_to_show(t, n)}"
+
+
 def nobody_retries() -> bool:
     """A script or a run with nobody there: a refusal could be the end of the report."""
     return unattended() or "true" in (os.environ.get("CI"), os.environ.get("GITHUB_ACTIONS"))
@@ -1216,8 +1298,14 @@ def origin_line(t: Tracker, origin: str) -> str:
 
 
 def file(t: Tracker, title: str, body: str, key: str, security: bool = False, published: str | None = None,
-         origin: str | None = None) -> str:
-    """One open issue per key, whoever finds the bug and however often. The issue enters the queue; no severity here."""
+         origin: str | None = None, shots: Shots | None = None, why: str | None = None, ask: bool = False) -> str:
+    """One open issue per key, whoever finds the bug and however often. The issue enters the queue; no severity here.
+    `ask`: a new one wants its picture, or `why` there is none. Our own scripts, which file what a test said, have neither."""
+    if security and shots:
+        raise Refused("never a picture of a security hole: say it in words. NOT FILED YET")
+    if shots and type(t) is not Tracker:
+        raise Refused("--shot is for GitHub: here file it first, then attach the picture with the tracker's own tool. NOT FILED YET")
+    show = lambda n: shots.put(t, n) if shots else ""  # noqa: E731
     if published and not (published == "none" or TRIED.fullmatch(published)):
         raise Refused("--published is v1.2.0:broken, v1.2.0:works or none")
     if not re.fullmatch(r"[\w./:#@-]{3,200}", key):
@@ -1236,23 +1324,30 @@ def file(t: Tracker, title: str, body: str, key: str, security: bool = False, pu
         i = next((i for i in t.closed_issues(since) if key_of(i) == key and "duplicate" not in names_of(i)), None)
     if i and i.get("state") == "closed":
         if not live and not came_back(t, i):
-            return reopen(t, i["number"], body)
+            return reopen(t, i["number"], body) + show(i["number"])
         body, i = f"{body}\n\n{ref(i['number'])}", None
     if i and TESTING in names_of(i) and not live and t.own_comment(i["number"], kind="severity"):
-        return reopen(t, i["number"], body)   # merged, and seen again
+        return reopen(t, i["number"], body) + show(i["number"])   # merged, and seen again
     if i:
         if INFO in names_of(i):  # nobody else answers for a test agent: seeing it again is the answer
             t.comment(i["number"], body)
-            return f"{ref(i['number'])} was waiting for information: seen again, back in the queue"
-        return f"{ref(i['number'])} already open for {key}"
+            return f"{ref(i['number'])} was waiting for information: seen again, back in the queue" + show(i["number"])
+        # a check that fails every night must not add a picture every night
+        return f"{ref(i['number'])} already open for {key}" + (show(i["number"]) if shots and not picture_of(t, i) else "")
+    top = "" if origin is None else origin_line(project, origin) + "\n\n"   # asked only here: a bug seen again finds its issue without it
+    if ask and not (shots or why or security or nobody_retries()) and type(t) is Tracker:
+        raise Refused("a picture is missing. The bug can be seen (a page, a message, an image, a document): --shot \"what it shows=<file>\" "
+                      "--only-test-data, and next to it how it should be, when that exists. Nothing to see, or it cannot be made: --no-picture "
+                      "\"<why>\". NOT FILED YET: run the same command again with one of the two")
+    if why:
+        body = f"{body}\n\n{reason(project, why)}"
     bug = t.ensure(t.bug_label(), "d73a4a")
-    # asked only here: a bug seen again finds its issue without it
-    n = t.create(title, key, ("" if origin is None else origin_line(project, origin) + "\n\n") + body, bug)
+    n = t.create(title, key, top + body, bug)
     if first := twin(t, n, key):
         duplicate(t, n, first, f"`{key}`", second_agrees=True)
         return f"{ref(first)} already open for {key}: {ref(n)}, opened in the same moment, is closed as its duplicate"
     t.add(n, [t.ensure(QUEUED, "ededed")] + ([t.ensure(t.kind_label("security"), "1d76db")] if security else []))   # who judges it may forget to say so
-    return f"{ref(n)} created"
+    return f"{ref(n)} created" + show(n)
 
 
 def twin(t: Tracker, n, key: str) -> int | None:
@@ -1570,6 +1665,9 @@ def main(argv=None) -> int:
     c.add_argument("--body-file", required=True)
     c.add_argument("--key", required=True, help="what found it, stable across runs: e2e/pay.spec.ts:card")
     c.add_argument("--from", dest="origin", help="where it comes from, for whoever reads the issue: 'found while working on #177'. Never a name")
+    c.add_argument("--shot", action="append", metavar="WHAT=PATH", help="GitHub: a picture of what is wrong; again for how it should be")
+    c.add_argument("--only-test-data", action="store_true", help="with --shot: you looked, and no real person's data, key or token is in it")
+    c.add_argument("--no-picture", metavar="WHY", help="nothing to see, or it cannot be made")
     c.add_argument("--security", action="store_true", help="a hole: on public code it goes to the private repository")
     c.add_argument("--published", metavar="TAG:works|none", help="with --security: no user has it, so it is a normal issue")
     cmd("start")
@@ -1640,6 +1738,7 @@ def main(argv=None) -> int:
     c.add_argument("--started", type=int, required=True, metavar="SECONDS", help="`date +%%s`, run when the review began")
     cmd("shipped").add_argument("--commit", required=True)
     cmd("reopen").add_argument("--text-file", required=True)
+    cmd("no-picture").add_argument("--why", required=True)
     cmd("move").add_argument("--to", required=True, choices=("todo", "in_progress", "in_review", "done"))
     cmd("report", False).add_argument("--hours", type=int, default=24)
     a = ap.parse_args(argv)
@@ -1732,10 +1831,17 @@ def main(argv=None) -> int:
             print("\n".join(f"{p}\t{decides}" for p, decides in documents(a.root))
                   or "none of dev-flow's documents: the README and what docs/ has, then the issues")
         elif a.cmd == "file":
-            print(file(t, a.title, text_of(a.body_file), a.key, a.security, a.published, a.origin or ""))
+            if a.shot and a.no_picture:
+                raise Refused("--shot or --no-picture, not both. NOT FILED YET")
+            print(file(t, a.title, text_of(a.body_file), a.key, a.security, a.published, a.origin or "",
+                       Shots(a.shot, a.only_test_data, a.root) if a.shot else None, a.no_picture, ask=True))
+        elif a.cmd == "no-picture":
+            print(excuse(t, a.number, a.why))
         elif a.cmd == "apply":
             if a.needs_person is not None and (not a.needs_person.strip() or EMAIL.search(a.needs_person)):
                 raise Refused("--needs-person is the question to answer, with no email address in it")
+            if a.kind == "interface" and type(t) is Tracker and not is_hole(i := t.issue(a.number)) and not picture_of(t, i):
+                raise Refused(f"{ref(a.number)} is a bug that can be seen, and nobody shows it. While you reproduce it: {how_to_show(t, a.number)}")
             flow = flow_of(a.root)
             place = placed(a.where, a.published, a.develop, a.fixed_by, flow, a.release, a.tell)
             if flow:
