@@ -544,7 +544,8 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
         else:
             today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
             found = tasks_file.changes(a.root, tracker) if provider == "github" else None
-            import plan   # it imports this file
+            sys.modules.setdefault("flow", sys.modules[__name__])   # run as a script, plan.py must see this file and not a second copy
+            import plan
             work = lambda: starts_alone(board) and bool(plan.decided_work(board, a.root, meta))  # noqa: E731
             top_up = lambda sprint: plan.top_up(board, a.root, meta, sprint, a.apply)  # noqa: E731
             print(json.dumps(check(board, provider, prefixes, a.apply, today, label, found, work, top_up), indent=2,
