@@ -357,6 +357,17 @@ class Finished(Case):
         self.read(40, "ok")
         code, out = self.run_it("ready", 40)
         self.assertEqual((code, "out of draft now" in out), (0, True), out)
+        self.assertIn("status: in review", self.labels(2))
+        self.hub.pull(40, 2)   # out of draft: its checks run once more, and nobody is told to go back
+        self.hub.runs = [{"name": "ci", "status": "queued", "conclusion": None}]
+        code, out = self.run_it("ready", 40)
+        self.assertEqual((code, "still running" in out, "a draft again" in out), (3, True, False), out)
+        self.hub.runs = [{"name": "ci", "status": "completed", "conclusion": "success"}]
+        self.hub.pull(40, 2, sha="b" * 40)   # pushed while the door could take it
+        self.assertIn("a draft again", self.run_it("ready", 40)[1])
+        self.read(40, "no", sha="b" * 40)
+        self.assertIn("a draft again", self.run_it("ready", 40)[1])
+        self.hub.pull(40, 2, draft=True)
         self.hub.file(build.DOOR, {"mode": "watch"})   # with the door that only looks, a draft is not finished
         self.assertEqual(self.run_it("ready", 40)[0], 3)
 

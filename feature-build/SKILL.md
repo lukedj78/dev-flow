@@ -73,7 +73,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
 4. **Try every criterion** on the running app (`app-verification`), or with its command, and keep the output or the picture. One that
    fails is unfinished work. One only a person can judge is named as such, never claimed. **It changes how a page looks**: that page at 1440, 768, 390 and
    320 px, with the text at its normal size and at twice that (`app-verification/scripts/render_probe.mjs`, then with `--text 32`), and look at the pictures.
-5. **Pull request**, a draft where the door is on (`.github/door.json`: it merges whatever is not a draft as soon as the checks pass, read or not), with `Closes #N`, one issue only: what a user gets, the plan, each criterion with how it went, what needs an eye. Then the board:
+5. **Pull request**, with `Closes #N`, one issue only: what a user gets, the plan, each criterion with how it went, what needs an eye. **Where the door is on**
+   (`.github/door.json`) **it is a draft** until step 7: the door merges whatever is not, as soon as its checks pass, read or not. Then the board, which leaves a draft in progress:
    `scrum/scripts/flow.py <root> check --apply` turns `status: in progress`, which `claim` put on, into `status: in review`. After the last push, `app-security`'s read (`change_review.py start`).
 6. **Second agent**: a new one, by `references/review.md`, given the numbers of the issue and the pull request and **not your explanation**. Prepare its place first:
    its own worktree at the last commit, with the packages installed, its own database and its own port, started once. Browser tests take the port they
@@ -83,7 +84,7 @@ With several agents, one session hands out the numbers, each agent in its own wo
    **What it found and did not block is yours to file**: a fault that was there before goes to `bug-triage`; an improvement is a line under *Left out* in the
    pull request, where the user decides whether it becomes an issue. Do not push for it: a new commit needs a new reading.
 7. **`ready P`**: refuses, with the reasons, until the checks are green and the last commit was read. Then it says who merges. The door: take the pull request out of draft, and go on with
-   other work. The user: the link, one line on what it does, and
+   other work. **From then on every push comes after making it a draft again** (`gh pr ready P --undo`): a correction, a conflict, what the door sent back. The user: the link, one line on what it does, and
    `scrum/scripts/flow.py <root> say N --pr P --decision "<merge it? and what it does>"`, so that the board shows it. `git-flow`'s
    `ready` runs too, and on a migration or another risky change it stops: tell the user its reason. `--yes` takes only the words they then write
    about this pull request, never yours and never an earlier yes.
@@ -91,7 +92,7 @@ With several agents, one session hands out the numbers, each agent in its own wo
    that was read: a push, a `no`, or a `ready` that now refuses puts it back to work, before anything new. The next one starts from the integration branch, never from
    the branch that waits; an issue that needs it is left out by `next` until the merge (`comes after`). `nothing_new` says when to end instead.
 9. **After each merge**, before going on: the branch goes, the issue is Done, the tester tries it (`qa-testing` §One finished issue): what fails
-   reopens it, and it comes back in `next`. A pull request that now conflicts: merge the integration branch into it, push, a new reading, `ready`.
+   reopens it, and it comes back in `next`. A pull request that now conflicts: a draft again where the door is on, merge the integration branch into it, push, a new reading, `ready`.
 
 ## Stopping
 
