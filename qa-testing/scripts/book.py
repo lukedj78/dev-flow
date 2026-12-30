@@ -19,8 +19,8 @@
 Books live in `docs/test-book/`. `product.md` is the whole application: its must-pass cases are the critical paths.
 A sprint (and a hotfix) runs its own cases and the critical paths; a release runs its own, those of the sprints it
 includes, and the whole product. `<name>.results.json` is written only here. A result belongs to a commit and to the
-text of its case: when the code or the case changes, a must-pass case runs again. `docs/test-book/` and the changelog
-are not code. It never opens an issue and never judges severity: `bug-triage` does. Needs git. Stdlib only.
+text of its case: when the code or the case changes, a must-pass case runs again. `docs/test-book/`, the changelog,
+`.workflow/` and the `verify-<app>` manuals are not code. It never opens an issue and never judges severity: `bug-triage` does. Needs git. Stdlib only.
 """
 from __future__ import annotations
 
@@ -45,7 +45,9 @@ ITEM = re.compile(r"^- +(.+?)(?: +(?:—|–) +(.*))?$")
 HEAD = re.compile(r"^(Stage|Scope|Includes): *(.*?)\s*$", re.M)
 SCOPES = ("sprint", "release", "hotfix")
 UNTESTED = re.compile(r"not tested: *(\S.*)$", re.I)
-NOT_CODE = (f":(exclude){DIR}", ":(exclude,glob)**/CHANGELOG.md")
+# what changes nothing in the app: the books, the changelog, dev-flow's papers (requirements, plan, state) and the manuals of app-verification.
+# The rest of `.claude/` counts: an app can read its own skills from there
+NOT_CODE = (":(exclude,glob)**/CHANGELOG.md", ":(exclude,glob)**/.workflow/**", ":(exclude,glob)**/.claude/skills/verify-*/**")
 CASE_TEMPLATE = """### <fill: pay-declined-card> — <fill: a declined card does not lose the cart>
 
 - **Must:** <fill: yes or no>
@@ -257,13 +259,13 @@ def same_code(root: Path, a: str, b: str) -> bool:
         return True
     top = git(root, "rev-parse", "--show-toplevel").stdout.strip() or str(root)
     here = Path(root).resolve().relative_to(Path(top).resolve()).as_posix()
-    skip = [x.replace(DIR, DIR if here == "." else f"{here}/{DIR}") for x in NOT_CODE]
-    r = git(Path(top), "diff", "--quiet", a, b, "--", ".", *skip)
+    books = DIR if here == "." else f"{here}/{DIR}"
+    r = git(Path(top), "diff", "--quiet", a, b, "--", ".", f":(exclude){books}", *NOT_CODE)
     return r.returncode == 0  # an unknown commit is not the same code
 
 
 def clean(root: Path) -> None:
-    r = git(root, "status", "--porcelain", "--", ".", f":(exclude){DIR}")
+    r = git(root, "status", "--porcelain", "--", ".", f":(exclude){DIR}", *NOT_CODE)
     if r.returncode or r.stdout.strip():
         what = ", ".join(x[3:] for x in r.stdout.splitlines()[:3])
         raise Refused(f"files that are in no commit ({what}), so what was tested has none. Test a clean checkout, have git "

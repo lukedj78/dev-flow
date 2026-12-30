@@ -19,7 +19,7 @@ files, written in the project's language; one that holds an email address is ref
 | Duplicate | `duplicate N --of M --text-file F [--adds-file F] --second-agrees` closes it; without the flag it is only marked |
 | Close what nobody answered, or what a release has now fixed | `tidy` |
 | Has every open issue an outcome? | `check`, at the end of a triage: exit 3 lists the ones without, and what is missing |
-| What stops a release | `blockers`: exit 3 when there is something |
+| What stops a release | `blockers`: exit 3 when there is something, 4 when nothing shows but the private security reports could not be read: say it to the user, who decides |
 | The hotfix is published | `shipped N --commit <its merge commit>` closes the issue |
 | A question | `answer N --text-file F --source .workflow/PRD.md:41 [--user-said "…"]` (or `--source "#12" --quote "…"`), or `answer N --ask "…"` |
 | A request | `other N --label enhancement`, a label the repository already has |
