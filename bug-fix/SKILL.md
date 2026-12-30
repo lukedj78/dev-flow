@@ -67,6 +67,7 @@ other question asked once (`bug-triage/references/unattended.md`).
    shows there: the same thing on **another item** and on two at once; **another person**, and nobody signed in; the action **refused, broken half way, repeated, undone**; what is **kept**
    after a reload, in a second tab, after signing in again; the **opposite action** (delete for publish, cancel for save); the other language and the other ways of saying it, when words are
    read. One that fails for the same cause is part of this fix, with its test. Write in the pull request, in one short list, **which ones you tried and what they did**, and which do not apply.
+   A change with no logic (a word, a colour) needs no list. For a security fix (`sec:N`) the list goes on the private issue, never in the pull request.
 6. **Prove.** Commit, push, open the pull request (**as a draft where the door is on**: `.github/door.json` says `"mode": "on"` and it goes to the
    integration branch; the door merges what is not a draft, read or not), then
    `fix.py prove --base origin/<base> --tests <file> --run "<command>" --shows "<what the test says when the bug is there>"

@@ -12,8 +12,9 @@ What a bump means here:
 ### Changed — fewer questions to the user, fewer fixes sent back
 
 - **`app-security`: an archive that is an exact copy of its sources no longer stops at the user.** The project names them in `.github/security-review.json` (`copies`, read from the base branch) and
-  `change_review.py start` compares them byte for byte. One difference, and it stops as before. dev-flow names its own `dist/*.skill`.
-- **`bug-fix`: who corrects tries the neighbouring cases before the second agent reads**, and lists them in the pull request. The second agent refuses a fix without the list.
+  `change_review.py start` compares them byte for byte. One difference, and it stops as before. The sources that the change touches
+  are read in the archive's place, documents included. dev-flow names its own `dist/*.skill`.
+- **`bug-fix`: who corrects tries the neighbouring cases before the second agent reads**, and lists them in the pull request. The second agent refuses a fix without the list, unless the change has no logic.
 
 ### Changed — a closed issue is one that was tried
 

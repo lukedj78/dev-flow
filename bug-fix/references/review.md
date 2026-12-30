@@ -15,7 +15,7 @@ app and its database when you run it.
    with the proof: is it the bug, or an import, a missing file, a changed snapshot? In doubt, put the old code back
    (`git checkout <base> -- <file>`) and see it yourself.
 3. **The cause.** Is the change where the wrong value is born, or where it shows? Would a neighbouring input still fail?
-   The pull request lists the neighbours its author tried (`SKILL.md`, step 5): no list is a `no`, unless the change has no logic. Do not repeat them all: try one, and one that is missing from the list. The same mistake elsewhere: search for it, above all when it let somebody see what is not theirs.
+   The pull request lists the neighbours its author tried (`SKILL.md`, step 5): no list is a `no`, unless the change has no logic. For a security fix the list is on the private issue. Do not repeat them all: try one, and one that is missing from the list. The same mistake elsewhere: search for it, above all when it let somebody see what is not theirs.
 4. **The rest of the diff.** Anything the bug did not need? If the pull request leaves something for another issue, open that issue: it
    must exist and say it.
 5. **The callers.** Who else uses what changed, and do they still get what they expect?

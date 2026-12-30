@@ -36,7 +36,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import zipfile
 import zlib
 from pathlib import Path
 
@@ -144,7 +143,7 @@ def config(root: Path, base: str) -> dict:
         copies = c.get("copies", [])
         if not isinstance(copies, list) or not all(
                 isinstance(x, dict) and isinstance(x.get("file"), str) and x["file"].count("{name}") == 1 and isinstance(x.get("of"), str) and x["of"].strip("/")
-                and all(isinstance(y, str) for y in x.get("leave_out", [])) for x in copies):
+                and isinstance(x.get("leave_out", []), list) and all(isinstance(y, str) for y in x.get("leave_out", [])) for x in copies):
             raise ValueError('`copies` is a list of {"file": "dist/{name}.zip", "of": "{name}", "leave_out": ["tests"]}')
     except (ValueError, AttributeError, TypeError, re.error) as e:
         raise CannotRun(f"{CONFIG} on {base} is not valid: {e}") from e
@@ -178,48 +177,96 @@ def copy_of(cfg: dict, file: str) -> tuple[str, list[str]] | None:
     return None
 
 
+def packed(raw: bytes) -> dict[str, tuple[bytes, int, bytes]]:
+    """{name: (the stored bytes, their method, the entry as the index writes it)}. ValueError unless the file is, byte for byte, what a plain zip with
+    those entries would be: its two descriptions of an entry agree and nothing is left between them, so that every program takes out the same thing."""
+    sign, disk, first, here, count, size, start_, note = struct.unpack("<4s4H2IH", raw[-22:])
+    if sign != b"PK\5\6" or disk or first or note or here != count or start_ + size + 22 != len(raw):
+        raise ValueError("it holds something that is not one of its files")
+    out, at, row = {}, 0, start_
+    for _ in range(count):
+        entry = raw[row:row + 46]
+        (sign, made, needs, flags, method, clock, day, crc, small, full, long, extra, remark, disk, _, mode, where) = struct.unpack("<4s6H3I5H2I", entry)
+        name = raw[row + 46:row + 46 + long]
+        said = name.decode("utf-8" if flags else "ascii")
+        if (sign != b"PK\1\2" or flags not in (0, 0x800) or method not in (0, 8) or extra or remark or disk or where != at or "\\" in said or UNSEEN.search(said)
+                or raw[at:at + 30 + long] != struct.pack("<4s5H3I2H", b"PK\3\4", needs, flags, method, clock, day, crc, small, full, long, 0) + name):
+            raise ValueError(f"{shown(said)} is not written as a plain zip writes it")
+        if mode & 0x10 or stat.S_IFMT(mode >> 16) not in (0, stat.S_IFREG) or mode >> 16 & 0o7000:
+            raise ValueError(f"{said} is not a plain file")
+        if said in out:
+            raise ValueError(f"{said} is there twice")
+        out[said] = (raw[at + 30 + long:at + 30 + long + small], method, entry)
+        at, row = at + 30 + long + small, row + 46 + long
+    if at != start_ or row != len(raw) - 22:
+        raise ValueError("it holds something that is not one of its files")
+    return out
+
+
 def differs(root: Path, head: str, file: str, of: str, leave_out: list[str]) -> str | None:
     """Why this zip is not exactly the folder `of` as the same commit has it, or None when it is. Nothing is run or unpacked on disk. Strict on
     purpose: whatever one program could read from the archive and another not see is a difference."""
-    def blob(oid: str) -> bytes:
-        return subprocess.run(["git", "-C", str(root), "cat-file", "blob", oid], capture_output=True, check=True).stdout
-
     want = {}
     try:
-        for row in git(root, "ls-tree", "-r", "-l", "-z", "--full-tree", head, "--", of).split("\0"):
+        for row in git(root, "ls-tree", "-r", "-z", "--full-tree", head, "--", of).split("\0"):
             if not row:
                 continue
-            (mode, kind, oid, size), path = row.split("\t", 1)[0].split(), row.split("\t", 1)[1]
+            (mode, kind, oid), path = row.split("\t", 1)[0].split(), row.split("\t", 1)[1]
             inside = path.removeprefix(f"{of}/")
-            if any(fnmatch.fnmatchcase(part, x) for part in inside.split("/") for x in leave_out):
+            if left_from(inside, leave_out):
                 continue
             if kind != "blob" or mode == "120000":
                 return f"{path} is a link or another repository"
-            want[inside] = (oid, int(size))
-        raw = blob(git(root, "rev-parse", "--verify", f"{head}:{file}").strip())
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            rows, at = z.infolist(), 0
-            names = [i.filename for i in rows]
-            if len(names) != len(set(names)):
-                return "it holds the same name twice"
-            if odd := sorted(set(names) ^ set(want)):
-                return f"{odd[0]} is only in {'the archive' if odd[0] in names else of}"
-            for i in rows:
-                # each entry begins where the one before ends: nothing hides between two of them, before the first or in their own notes
-                head_ = raw[i.header_offset:i.header_offset + 30]
-                if i.header_offset != at or len(head_) < 30 or i.flag_bits & ~0x800 or i.extra or i.comment or head_[28:30] != b"\0\0":
-                    return f"{i.filename} is not written as a plain zip writes it"
-                at += 30 + int.from_bytes(head_[26:28], "little") + i.compress_size
-                if stat.S_IFMT(i.external_attr >> 16) not in (0, stat.S_IFREG):
-                    return f"{i.filename} is not a plain file"
-                if i.file_size != want[i.filename][1] or z.read(i) != blob(want[i.filename][0]):
-                    return f"{i.filename} is not the one in {of}"
-            size, start_, note = struct.unpack("<IIH", raw[-10:])   # the last record of a zip without notes: the index, and nothing after it
-            if raw[-22:-18] != b"PK\5\6" or note or start_ != at or at + size + 22 != len(raw):
-                return "it holds something that is not one of its files"
-    except (CannotRun, subprocess.CalledProcessError, zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError, ValueError, struct.error, zlib.error) as e:
-        return f"it can't be compared: {e}"
+            want[inside] = (oid, mode == "100755")
+        oids = [git(root, "rev-parse", "--verify", f"{head}:{file}").strip(), *(oid for oid, _ in want.values())]
+        got = io.BytesIO(subprocess.run(["git", "-C", str(root), "cat-file", "--batch"], input="\n".join(oids).encode(), capture_output=True, check=True).stdout)
+        blobs = []
+        for _ in oids:
+            blobs.append(got.read(int(got.readline().split()[2])))
+            got.read(1)
+        inside_ = packed(blobs[0])
+        if odd := sorted(set(inside_) ^ set(want)):
+            return f"{shown(odd[0])} is only in {'the archive' if odd[0] in inside_ else of}"
+        for (name, (_, runs)), text in zip(want.items(), blobs[1:]):
+            data, method, entry = inside_[name]
+            if method:   # never more than one byte past the source: an archive that grows without end is a difference, not a full memory
+                z = zlib.decompressobj(-15)
+                data = z.decompress(data, len(text) + 1)
+                if not z.eof or z.unused_data or z.unconsumed_tail:
+                    return f"{name} is not the one in {of}"
+            crc, full, mode = struct.unpack("<I", entry[16:20])[0], struct.unpack("<I", entry[24:28])[0], struct.unpack("<I", entry[38:42])[0] >> 16
+            if data != text or full != len(text) or crc != zlib.crc32(text) or mode & 0o111 and not runs:
+                return f"{name} is not the one in {of}"
+    except (CannotRun, subprocess.CalledProcessError, OSError, IndexError, ValueError, struct.error, zlib.error) as e:
+        return str(e) if isinstance(e, ValueError) and not isinstance(e, UnicodeError) else f"it can't be compared: {e}"
     return None if want else f"there is nothing in {of}"
+
+
+def left_from(inside: str, leave_out: list[str]) -> bool:
+    return any(fnmatch.fnmatchcase(part, x) for part in inside.split("/") for x in leave_out)
+
+
+def only_copies(root: Path, base: str, head: str, cfg: dict, every: list[str], code: list[str]) -> list[str]:
+    """The archives of the change that need no reader. What is new in them is in the sources that the same change touches, and those go into `code`, also
+    the documents: in an archive that is installed they are the instructions of an agent, and nobody else would read them."""
+    same = []
+    fork = git(root, "merge-base", base, head).strip()
+    here = {f for f in git(root, "ls-tree", "-r", "--full-tree", "--name-only", "-z", head).split("\0") if f}
+    before = {f for f in git(root, "ls-tree", "-r", "--full-tree", "--name-only", "-z", fork).split("\0") if f}
+    for f in list(code):
+        if not (its := copy_of(cfg, f)) or f not in here or any(re.search(p, f, re.I) for p in cfg["also"]):
+            continue
+        of, leave_out = its
+        why = differs(root, head, f, of, leave_out)
+        if not why and (f in before or any(x.startswith(f"{of}/") for x in before)) and (f not in before or differs(root, fork, f, of, leave_out)):
+            why = "before this change it was not one either, so it holds sources that this change does not show"
+        if why:
+            print(f"{f} is not a copy of {of}: {why}. It is read like any other file, and the review does not open it")
+            continue
+        same.append(f)
+        code.remove(f)
+        code += [x for x in every if x.startswith(f"{of}/") and x not in code and not left_from(x.removeprefix(f"{of}/"), leave_out)]
+    return same
 
 
 def direct(cfg: dict, files: list[str]) -> dict[str, list[str]]:
@@ -553,14 +600,7 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     cfg = config(root, base if night else chosen)
     every = [] if night or files else touched(root, base, head)
     code = [] if night or files else changed(root, base, head, cfg["also"])
-    same = []   # archives that only repeat, byte for byte, sources which are read as themselves
-    for f in list(code):
-        if (its := copy_of(cfg, f)) and f in git(root, "ls-tree", "--full-tree", "--name-only", "-z", head, "--", f).split("\0"):
-            if why := differs(root, head, f, *its):
-                print(f"{f} is not a copy of {its[0]}: {why}. It is read like any other file, and the review does not open it")
-            else:
-                same.append(f)
-                code.remove(f)
+    same = only_copies(root, base, head, cfg, every, code) if any(copy_of(cfg, f) for f in code) else []
     if same:
         print(f"{len(same)} archive(s) hold exactly their sources, compared by a rule and not read: {', '.join(same[:5])}{' …' if len(same) > 5 else ''}")
     reasons = {} if night or files else direct(cfg, code)
