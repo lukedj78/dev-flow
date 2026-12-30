@@ -2,8 +2,8 @@
 
 `main`, `develop` and the `v` prefix are the defaults: read the project's in `.github/git-flow/config.json`.
 Start each one with `git fetch origin --tags --prune` and a clean tree. **PR** means: push, open it with
-`gh pr create --base <target>`, wait for checks and review, merge with the command `gitflow.py ready`
-prints, and delete the branch (`SKILL.md` §After the merge, the branch goes).
+`gh pr create --base <target>`, wait for checks and review, merge with `gitflow.py merge
+--repo <owner/name> --pr <n>`, and delete the branch (`SKILL.md` §After the merge, the branch goes).
 
 ## Release
 

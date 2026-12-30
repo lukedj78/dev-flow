@@ -106,9 +106,9 @@ applies the settings, which are free, and exits 3 because there are no rulesets 
    have real blocks, `references/enforcement.md` §Which plan.
 2. Record it: `dev-flow/scripts/git_flow.py repo <root> --repo <owner/name>` reads it back and writes it down.
    `show_state.py` then repeats it, and nobody asks again.
-3. **No agent merges without `gitflow.py ready --repo <owner/name> --pr <n>` at exit 0.** It asks GitHub whether the gate
+3. **An agent merges only with `gitflow.py merge --repo <owner/name> --pr <n>`.** It asks GitHub whether the gate
    and every required check are green on the last commit. Missing, running or skipped is a no, for the user's hurry too. The
-   agent hook refuses a merge that does not carry the commit `ready` checked.
+   agent hook refuses every other way to merge.
 4. Enable the `pre-push` hook in every clone (`git config core.hooksPath .githooks`; husky does it by itself), the
    user's included: give them the line. A new copy does not have it, and git says nothing: Claude Code says it at the start of
    each session there (`gitflow.py session`), and other tools do not.
@@ -170,8 +170,9 @@ have to remember it: `dev-flow/scripts/version_check.py` compares the two copies
 | After every merge into `main` | `develop`, or the open release | the same | `backmerge/X.Y.Z` |
 | Patch an old version | its tag | `support/X.Y` | `hotfix/X.Y.Z` |
 
-- Before every merge: `gitflow.py ready --repo <owner/name> --pr <n>`, and merge with the command it prints. Who decides
-  is in *Who merges*, below.
+- Every merge: `gitflow.py merge --repo <owner/name> --pr <n>`. It checks and merges in one run, so a refusal cannot be lost between
+  the two; `ready`, same options, only checks. Never `gh pr merge`, the API or a GitHub tool. Who decides is in *Who merges*, below.
+  The project's copy has no `merge` (older than version 8): run this skill's copy from inside the project, same options.
 - A task: `git fetch origin && git switch -c feature/x --no-track origin/develop`, small commits, pull request with
   `--base develop`, merged with a merge commit, branch deleted at once (below).
 - **The agent says when a version is ready, the user does not have to work it out**: when the last planned issue lands on
@@ -192,7 +193,7 @@ have to remember it: `dev-flow/scripts/version_check.py` compares the two copies
 
 ### Who merges
 
-**The agent merges ordinary work into `develop`, or into an open release, as soon as `ready` exits 0.** It does not ask;
+**The agent merges ordinary work into `develop`, or into an open release, as soon as `ready` says yes, with `merge`.** It does not ask;
 it says so in one line. The user's yes to git-flow covers it. A yes is still needed, always in chat and never on a GitHub page
 (only a change to the checks is merged there, by the user), for:
 
@@ -205,11 +206,12 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
 | A release: anything into `main` or `support/` | `ready` always stops |
 
 - `ready` stopped on a name only (a colour on the payment page): `--harmless "<why>"`. The user said yes: `--yes "<their words>"`,
-  for this pull request only. Write the line it prints in the pull request. In doubt, ask.
+  for this pull request only. `merge` takes the same options and makes the same stops. Write the line it prints in the pull request. In doubt, ask.
 - Ask one plain question about the change, not about the merge: "Lo sconto ora vale anche sui prodotti in saldo: va bene?".
   Go on with other work meanwhile.
 - `ready` also stops when no check has tested the code, on a fork's pull request, and on a change to the enforcement
-  files, which stays with the user (`references/enforcement.md` §Who merges a change to the checks).
+  files. That one **no agent merges, not even after the user's yes in chat**: give them the link
+  (`references/enforcement.md` §Who merges a change to the checks).
 - What only an eye can judge (a page's look, a text) does not hold a merge into `develop`: list it for the release, where
   the user tries the app (`references/release-readiness.md`).
 - `app-security`'s light review (`app-security/references/change-review.md`) is started on every pull request into `develop` after its last push:
