@@ -7,7 +7,8 @@
     eve_integrations.py skip   <root> --reason "<why this project does not need the tour>"
     eve_integrations.py check  <root>                                           # exit 1 when the gate would refuse
 
-It installs nothing. `--list` is the file with the proposals, inside the project. An autonomous run records the list
+It installs nothing. `--list` is the file with the proposals, inside the project: what is not in it was not
+proposed, and cannot be recorded as picked. An autonomous run records the list
 and picks nothing: an integration is a third-party service, often with a cost, and only the user adds one.
 Stored in `meta.json#stack_config.eve_integrations`; `eve_integrations_gate.py` refuses `scaffolded` without it.
 """
@@ -15,6 +16,7 @@ Stored in `meta.json#stack_config.eve_integrations`; `eve_integrations_gate.py` 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,6 +29,10 @@ import meta_io  # noqa: E402
 def fail(message: str) -> int:
     print(message, file=sys.stderr)
     return 1
+
+
+def plain(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text.lower())
 
 
 def save(root: Path, record: dict) -> int:
@@ -61,6 +67,11 @@ def cmd_record(a: argparse.Namespace) -> int:
         return fail("--list must be a file inside the project")
     if not listed.is_file() or not listed.read_text(encoding="utf-8").strip():
         return fail(f"--list: {a.list} is missing or empty. Write the proposals there first.")
+    text = plain(listed.read_text(encoding="utf-8"))
+    absent = [n for n in chosen if plain(n.rsplit("/", 1)[-1]) not in text]
+    if absent:
+        return fail(f"{', '.join(absent)}: not in {a.list}, so the user was not shown it. Correct --chosen, or, if they asked for it "
+                    "themselves, add it to the list first")
     code = save(root, {"list": listed.relative_to(root).as_posix(), "chosen": chosen,
                        **({"user_said": said} if said else {"assumed": assumed})})
     if code == 0:

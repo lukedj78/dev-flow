@@ -2,7 +2,7 @@
 """The component library, chosen by the user and recorded with their words.
 
     ui_library.py decide <root> --ui shadcn|base-ui|mui|coss|ui-sdk --offered shadcn,ui-sdk,... \
-        --user-said "<the user's own words>" [--registry-namespace @ui-agent --registry-url https://.../r/{name}.json \
+        --asked "<the question, as the user read it>" --user-said "<the user's own words>" [--registry-namespace @ui-agent --registry-url https://.../r/{name}.json \
         --ui-sdk-version 0.1.0-beta.17] [--ui-base base|radix|aria]
     ui_library.py check  <root>   # exit 1 when the gate would refuse
     ui_library.py signals <root>  # libraries and registries the brief, PRD and DESIGN.md name
@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asked  # noqa: E402
 import meta_io  # noqa: E402
 
 UI_CHOICES = ("shadcn", "base-ui", "mui", "coss", "ui-sdk")
@@ -79,6 +80,11 @@ def cmd_decide(a: argparse.Namespace) -> int:
         problems.append("--offered lists one option: the user was told a library, not asked to choose one")
     if not a.user_said.strip():
         problems.append("--user-said must quote the user's own words; a default or an assumption is not a choice")
+    question = ""
+    try:
+        question = asked.question(a.asked)
+    except ValueError as e:
+        problems.append(str(e))
     if a.delegated is not None and not a.delegated.strip():
         problems.append("--delegated is why you chose this one")
     registry = None
@@ -116,6 +122,7 @@ def cmd_decide(a: argparse.Namespace) -> int:
             stack["ui_registry"] = registry
         meta.setdefault("stack_config", {})["ui_decision"] = {
             "ui": a.ui, "registry": registry["namespace"] if registry else None, "offered": offered,
+            "asked": {"question": question},
             "user_said": a.user_said.strip(), "decided_at": now_iso(),
             **({"delegated": a.delegated.strip()} if a.delegated else {})}
         meta["updated_at"] = now_iso()
@@ -157,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("root", type=Path)
     d.add_argument("--ui", required=True)
     d.add_argument("--offered", required=True, help="comma-separated: the options the user was shown")
+    d.add_argument("--asked", default="", help="the question, as the user read it")
     d.add_argument("--user-said", required=True, help="the user's choice, quoted")
     d.add_argument("--delegated", metavar="WHY", help="the user left the choice to you: why this one")
     d.add_argument("--ui-base", choices=UI_BASES)

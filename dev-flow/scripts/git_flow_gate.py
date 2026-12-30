@@ -37,6 +37,7 @@ def remedy(root: Path) -> str:
     script = Path(__file__).resolve().parent / "git_flow.py"
     return ("  Fix: ask the user (dev-flow/references/stack-decisions.md §How the project uses Git), then\n"
             f"       python3 {script} decide {root} --model git-flow|free --user-said \"<their words>\"\n"
+            "         --asked \"<the question>\" --option git-flow=\"<as shown>\" --option free=\"<as shown>\"\n"
             "       (with git-flow, also --protections agent|user: who turns GitHub's rules on)")
 
 

@@ -36,6 +36,8 @@ python3 dev-flow/scripts/eve_integrations.py record <root> --list docs/eve-integ
   --chosen connection/stripe,memory/file --user-said "<their words>"     # or --chosen none
 ```
 
+A name that is not in the list is refused: the user was not shown it. If they ask for one themselves, add it to the list first.
+
 Each one picked is then one ordinary addition in Capability mode, with its eval (or a task in `tasks.md`). The tour
 itself installs nothing.
 
