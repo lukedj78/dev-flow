@@ -605,6 +605,31 @@ class WorkLevels(unittest.TestCase):
         self.assertIsNone(ss.levels_line({"phase": "module_added", "stack_config": {"work_levels": {"agents": {}, "user_said": "così"}}}))
 
 
+class WorkAtNight(unittest.TestCase):
+    """The question is part of creating the project: nobody has to find a page that speaks of it."""
+
+    def test_asked_once_when_the_repository_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            ask = lambda phase, **more: ss.night_line({"phase": phase, **more}, root)  # noqa: E731
+            self.assertIsNone(ask("tasks_split"))                      # no repository yet
+            (root / ".git").mkdir()
+            (root / ".git" / "config").write_text('[remote "origin"]\n\turl = https://github.com/o/shop\n')
+            self.assertIsNone(ask("prd_drafted"))
+            for phase in ("tasks_split", "design_extracted", "scaffolded"):
+                self.assertIn("never asked", ask(phase))
+            self.assertIsNone(ask("module_added"))                     # begun before the question existed
+            self.assertIsNone(ask("tasks_split", tracker={"provider": "jira"}))
+            (root / ".github").mkdir()
+            record = root / ".github" / "agents-app.json"
+            record.write_text('{"answer": "no"}')
+            self.assertIsNone(ask("tasks_split"))
+            record.write_text('{"answer": "yes"}')
+            self.assertIn("not connected yet", ask("module_added"))    # a yes is followed to its end, at any phase
+            record.write_text("{")
+            self.assertIn("repair it", ask("deployed"))
+
+
 class BugJobs(unittest.TestCase):
     """The automatic triage and fixes are asked by the orchestrator, not remembered by the user."""
 
