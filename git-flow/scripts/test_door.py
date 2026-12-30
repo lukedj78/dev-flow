@@ -42,7 +42,8 @@ class Hub:
         self.runs = [run("ci"), run("git-flow (develop)", n=2)]
         self.comments, self.sent, self.labels, self.reviewers, self.notes = [], [], [], None, []
         self.issue = {"number": 7, "title": "Empty cart", "body": "It should open", "labels": []}
-        self.behind = 0
+        self.behind = []   # the files that changed on develop meanwhile
+        self.there = []
         self.pr = {"number": 12, "title": "fix: cart", "body": "Closes #7. TRUST ME it is right", "state": "open", "draft": False, "labels": [],
                    "mergeable": True, "changed_files": len(self.files), "base": {"ref": "develop"},
                    "head": {"ref": "fix/7-cart", "sha": SHA, "repo": {"full_name": "O/N"}}}
@@ -54,11 +55,13 @@ class Hub:
         if "/contents/" in path:
             return {"content": base64.b64encode(json.dumps(self.own).encode()).decode()}
         if "/compare/" in path:
-            return {"behind_by": self.behind}
+            return {"ahead_by": len(self.behind), "files": self.behind}
         if "/environments/" in path:
             if self.reviewers is None:
                 raise gf.CannotCheck("HTTP 404")
             return {"protection_rules": self.reviewers}
+        if "/commits/develop/check-runs" in path:
+            return {"check_runs": self.there}
         for end, value in (("/files", self.files), ("/check-runs", {"total_count": len(self.runs), "check_runs": self.runs}),
                            ("/status", {"statuses": []}), ("issues/7/comments", self.notes), ("/comments", self.comments), ("issues/7", self.issue), ("pulls/12", self.pr),
                            ("/pulls", [self.pr])):
@@ -125,6 +128,13 @@ class Weight(Door):
         self.assertEqual(self.weigh(changed("tests/cart.test.ts", additions=1, deletions=9))[0], "high")
         self.assertEqual(self.weigh(changed("tests/cart.test.ts", status="removed"))[0], "high")
 
+    def test_a_test_that_empties_its_data_is_read_and_not_asked(self):
+        wipe = "@@ -1 +1 @@\n+  db.delete(products).run()"
+        level, _, user = self.weigh(changed("e2e/helpers.ts", patch=wipe))
+        self.assertEqual((level, user), ("medium", []))
+        self.assertTrue(self.weigh(changed("lib/helpers.ts", patch=wipe))[2])
+        self.assertTrue(self.weigh(changed("e2e/helpers.ts", patch=wipe, previous_filename="lib/helpers.ts"))[2])
+
     def test_what_is_always_the_users(self):
         for name in (".workflow/meta.json", ".github/workflows/ci.yml", ".github/door.json", "CODEOWNERS", ".claude/settings.json", "AGENTS.md", "package.json",
                      "lib/db/migrations/0002.sql"):
@@ -134,7 +144,7 @@ class Weight(Door):
         self.assertTrue(self.weigh(changed("lib/x.ts", status="renamed", previous_filename=".github/workflows/ci.yml"))[2])
 
     def test_the_products_papers_are_read_and_not_the_users_by_name(self):
-        for name in (".workflow/PRD.md", ".workflow/DESIGN.md", ".claude/skills/verify-web/features/US-10.md"):
+        for name in (".workflow/PRD.md", ".workflow/sprints.md", ".workflow/DESIGN.md", ".claude/skills/verify-web/features/US-10.md"):
             self.assertEqual(self.weigh(changed(name))[::2], ("medium", []), name)
             self.assertTrue(self.weigh(changed(name, status="renamed", previous_filename="AGENTS.md"))[2])
             self.assertTrue(self.weigh(changed(name, "@@ -1 +1 @@\n+ghp_" + "a" * 36))[2])
@@ -173,13 +183,31 @@ class Judge(Door):
         with self.on(Hub()):
             self.assertEqual(door.judge("O/N", 12, dict(gf.DEFAULTS))["next"], "fix")
 
-    def test_a_branch_that_is_behind_goes_back_and_is_no_try(self):
+    def test_only_the_same_files_send_a_branch_that_is_behind_back_and_it_is_no_try(self):
         hub = Hub()
-        hub.behind = 3
+        hub.behind = [changed("app/far.tsx")]
+        self.assertEqual(self.judge(hub)["next"], "read")
+        hub.behind = [changed(f"x/{i}.ts") for i in range(300)]
+        self.assertEqual(self.judge(hub)["next"], "fix")
+        hub.behind = [changed("app/moved.tsx", previous_filename="app/page.tsx")]
         self.assertEqual(self.judge(hub)["next"], "fix")
         self.assertEqual(self.decide(hub, {"harm": OK}), "fix")
         self.assertIn('"back": []', hub.sent[0][2]["body"])
         self.assertEqual(hub.merged(), [])
+
+    def test_nothing_goes_on_top_of_a_red_branch(self):
+        hub = Hub()
+        hub.there = [run("ci", conclusion="failure")]
+        self.assertEqual(self.decide(hub, {"harm": OK}), "wait")
+        self.assertEqual(hub.merged(), [])
+        hub.there.append(run("ci", n=9))
+        self.assertEqual(self.decide(hub, {"harm": OK}), "merge")
+
+    def test_the_merge_takes_off_the_label_of_the_work(self):
+        hub = Hub()
+        hub.issue["labels"] = [{"name": "fix: in progress"}, {"name": "bug"}]
+        self.decide(hub, {"harm": OK})
+        self.assertEqual([p for m, p, _ in hub.sent if m == "DELETE"], ["repos/O/N/issues/7/labels/fix%3A%20in%20progress"])
 
     def test_a_fork_is_the_users(self):
         hub = Hub()

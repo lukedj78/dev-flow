@@ -11,10 +11,12 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
 | the user's, whatever the weight | data deleted, the database's shape, the checks and the agents' instructions, `.workflow/meta.json`, what is installed or run, a fork, a reader who says "a rule changes" | the user's ok, asked in a run between 8 and 20 (`workflow --day`): GitHub starts scheduled runs hours late |
 
 - A label raises the weight and never lowers it. A reader gets the request, the lines and the whole files, never the author's description.
-- `PRD.md`, `DESIGN.md` and the pages on how to try a feature are at least medium: every new feature writes there. A rule that neither the
+- `PRD.md`, `DESIGN.md`, `sprints.md` and the pages on how to try a feature are at least medium: every new feature writes there. A rule that neither the
   request nor a recorded answer of the user (`bug-triage`) holds is the user's.
 - The readers see the change as merged with the integration branch of today, and the files that use what changed. A branch that is behind goes
-  back to be updated: two changes, each right alone, can be wrong together.
+  back only when the same files changed there: otherwise after each merge all the others would wait. The integration branch runs its own
+  checks after a merge (`after_merge`), and while they fail nothing else goes in.
+- When it merges, it takes `fix: in progress` off the issues the change closes.
 - A reader's "no" goes back to the author. After two refused commits only a daytime run
   reads it again. A missing answer is not a yes, nor a try.
 - A "no" is looked at by a second reader before it counts: confirmed, it goes back; refuted, it falls. When reading cannot tell, the author

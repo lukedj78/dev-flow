@@ -60,14 +60,15 @@ TRIES = 2          # then it stops, and only a daytime run goes on
 BIG, HUGE = 40, 400   # lines of logic: over the first it is at least medium, over the second high
 AROUND = 120_000   # characters of the files that use what changed
 PACKET = 400_000   # characters. A change nobody can read whole is not read
-ALWAYS_USER = ("deletes or empties data", "changes the database itself", "touches what is installed, built or run",
+WIPES = "deletes or empties data"
+ALWAYS_USER = (WIPES, "changes the database itself", "touches what is installed, built or run",
                "touches the instructions agents follow", "holds something shaped like a secret", "lines cannot be read",
                "hides what it says behind codes")
 NO_ANSWER = fix.NO_ANSWER
 PICTURE = re.compile(r"\.(png|jpe?g|gif|webp|avif|ico|woff2?)$", re.I)   # nothing to read, nothing that runs
-# what the product must do and how it is tried by hand. A new feature always writes there, so the name alone says nothing: the readers say
+# what the product must do, in which order, and how it is tried by hand. A new feature always writes there, so the name alone says nothing: the readers say
 # whether a rule in them is one that nobody asked for. Everything else that agents obey stays with the user
-PAPERS = re.compile(r"^(\.workflow/(PRD|DESIGN|tasks)\.md|\.claude/skills/verify-[\w-]+/features/[^/]+\.md)$")
+PAPERS = re.compile(r"^(\.workflow/(PRD|DESIGN|tasks|sprints)\.md|\.claude/skills/verify-[\w-]+/features/[^/]+\.md)$")
 READERS = {
     "harm": "Look for harm. Can somebody see, change or pay what they should not? Is data lost, sent out or left wrong? Does something that "
             "worked before stop working? Is every place that uses what changed still right? Try to make it fail: name the input, the page or the order of actions that breaks it. "
@@ -167,7 +168,13 @@ def weigh(files: list, labels: set) -> tuple[str, list[str], list[str]]:
             at_least(2, f"it removes or shortens a test: {f['filename']}")
     seen = [f for f in files if not PICTURE.search(f["filename"]) or PICTURE.sub("", f.get("previous_filename") or "") == f.get("previous_filename")]
     paper = [f for f in seen if all(PAPERS.match(x) for x in (f["filename"], f.get("previous_filename")) if x)]
-    user += [x for x in outcome.danger([f for f in seen if f not in paper]) if any(a in x for a in ALWAYS_USER)]
+    tests = [f for f in seen if all(fix.TEST.search(x) for x in (f["filename"], f.get("previous_filename")) if x)]
+    user += [x for x in outcome.danger([f for f in seen if f not in paper and f not in tests]) if any(a in x for a in ALWAYS_USER)]
+    for reason in outcome.danger(tests):
+        if WIPES in reason:   # tests empty the database they made: a reader looks which one it is
+            at_least(1, reason)
+        elif any(a in reason for a in ALWAYS_USER):
+            user.append(reason)
     user += [x for x in outcome.danger(paper) if any(a in x for a in ALWAYS_USER) and "instructions agents follow" not in x]
     for reason in outcome.danger([f for f in seen if not fix.TEST.search(f["filename"])]):   # a test that calls a made-up address is a test
         if not any(a in reason for a in ALWAYS_USER):
@@ -228,6 +235,28 @@ def checks(repo: str, pr: dict, cfg: dict) -> tuple[list[str], list[str]]:
     return red, running
 
 
+def met(repo: str, sha: str, files: list, cfg: dict) -> list[str]:
+    """The files that changed here and, meanwhile, on the integration branch. With none in common the change goes on as it is: the readers see it
+    merged with today's branch, and the checks run there after the merge. If every change had to be brought up to date after every merge, one
+    would go in and all the others would wait for their authors."""
+    there = gh(f"repos/{repo}/compare/{sha}...{cfg['develop']}?per_page=100")
+    if not there["ahead_by"]:
+        return []
+    names = {x for f in there.get("files") or [] for x in (f["filename"], f.get("previous_filename")) if x}
+    if len(there.get("files") or []) >= 300:   # GitHub stops there
+        return ["more than 300 files"]
+    return sorted(names & {x for f in files for x in (f["filename"], f.get("previous_filename")) if x})
+
+
+def down(repo: str, cfg: dict) -> list[str]:
+    """What fails on the integration branch: nothing goes on top of it until it is put right."""
+    last = {}
+    for r in sorted(gh(f"repos/{repo}/commits/{cfg['develop']}/check-runs?per_page=100")["check_runs"], key=lambda r: r["id"]):
+        last[r["name"]] = r
+    return [f"{name} fails on {cfg['develop']}: that comes first" for name in cfg.get("required_checks", [])
+            if name in last and last[name]["status"] == "completed" and last[name]["conclusion"] in ("failure", "timed_out")]
+
+
 def judge(repo: str, n: int, cfg: dict, replay: bool = False, watch: bool = False) -> dict:
     """What the door knows before anybody reads the change. `next`: skip, wait, fix, user, read.
     `watch`: also what somebody merged meanwhile. While the door is off the agents go on merging, and are faster."""
@@ -247,9 +276,8 @@ def judge(repo: str, n: int, cfg: dict, replay: bool = False, watch: bool = Fals
     red, running = checks(repo, pr, cfg)
     if not replay and pr.get("mergeable") is False:
         red.append(f"it conflicts with {cfg['develop']}")
-    elif not replay and pr["state"] == "open" and gh(f"repos/{repo}/compare/{cfg['develop']}...{out['sha']}?per_page=1")["behind_by"]:
-        # two changes, each right alone, can be wrong together: the checks have to run on both
-        red.append(f"it is behind {cfg['develop']}: bring it in, so that the checks run on what will be there")
+    elif not replay and pr["state"] == "open" and (both := met(repo, out["sha"], files, cfg)):
+        red.append(f"it is behind {cfg['develop']}, where the same files changed: bring it in, so that the checks run on both ({', '.join(both[:3])})")
     readable = sum(len(f.get("patch") or "") for f in files) <= PACKET
     if not readable:
         out["user"].append("it is too long to be read whole: split it")
@@ -257,6 +285,8 @@ def judge(repo: str, n: int, cfg: dict, replay: bool = False, watch: bool = Fals
         return {**out, "next": "fix", "why": red}
     if running:
         return {**out, "next": "wait", "why": running}
+    if not replay and not watch and (broken := down(repo, cfg)):
+        return {**out, "next": "wait", "why": broken}
     out["readers"] = ["harm"] if out["weight"] == "low" else ["harm", "request"]
     return {**out, "next": "user" if out["user"] else "read", "why": out["why"]}
 
@@ -523,7 +553,8 @@ ITALIAN = {
     r"(\d+) lines of logic": r"\1 righe di logica", r"^the issue says ": "la issue dice ", r"^the bug is ": "il bug è ",
     r"^it changes a rule of the product\.": "Cambia una regola del prodotto.", r"it comes from a fork: somebody else's code": "arriva da una copia del progetto: è codice di altri",
     r"it is too long to be read whole: split it": "è troppo lunga per essere letta tutta: va divisa", r"^it conflicts with ": "è in conflitto con ",
-    r"^it is behind (.+): bring it in, so that the checks run on what will be there": r"è indietro rispetto a \1: va aggiornata, così i controlli girano su quello che ci sarà davvero",
+    r"^it is behind (.+), where the same files changed: bring it in, so that the checks run on both": r"è indietro rispetto a \1, dove sono cambiati gli stessi file: va aggiornata, così i controlli girano su tutte e due",
+    r"^(.+) fails on (.+): that comes first": r"\1 fallisce su \2: prima si sistema quello",
     r"the project names no check that tests its code": "il progetto non indica nessun controllo che provi il codice",
     r"reading was not enough to tell: a test, or a try on the running app, has to show it": "leggere non è bastato per capirlo: lo deve mostrare un test, o una prova sull'app",
     r"reading was not enough to tell, twice": "leggere non è bastato per capirlo, due volte",
@@ -540,6 +571,16 @@ def said_in(text: str, language: str | None) -> str:
     elif language == "it":
         text = re.sub("^harm", "Danni", re.sub("^request", "Richiesta", text))
     return text
+
+
+def free(repo: str, issues: list) -> None:
+    """`bug-fix` counts the bugs in work by this label, and here it is the door that ends them. The merge is done: this never undoes it."""
+    for i in issues:
+        for name in {x["name"] for x in i["labels"]} & {fix.tr.DOING, fix.tr.PAUSED}:
+            try:
+                gh(f"repos/{repo}/issues/{i['number']}/labels/{quote(name, safe='')}", "DELETE")
+            except gf.CannotCheck as e:
+                print(f"#{i['number']} keeps the label {name!r}: {e}", file=sys.stderr)
 
 
 def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = False, day: bool = False) -> tuple[str, str]:
@@ -586,6 +627,7 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
             gh(f"repos/{repo}/pulls/{n}/merge", "PUT", {"sha": sha, "merge_method": "merge"})
             for name in own.get("after_merge", []):
                 gh(f"repos/{repo}/actions/workflows/{name}/dispatches", "POST", {"ref": cfg["develop"]})
+            free(repo, requests(repo, gh(f"repos/{repo}/pulls/{n}")))
     return what, f"#{n} {what}{'' if on else ' (watch: nothing merged)'}: {'; '.join(why)}"
 
 
