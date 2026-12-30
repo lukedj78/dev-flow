@@ -97,6 +97,40 @@ class Choices(unittest.TestCase):
         self.assertEqual(self.meta()["stack_config"]["choices"], {})
         self.assertEqual(self.record("access", "passkey,password", "passkey", "password"), 0)
 
+    def test_a_sentence_written_before_the_question_waits_for_the_yes(self) -> None:
+        """2026-12-30: "Voglio creare un gioco di fitness nel browser" had to be asked again, because no options had been shown."""
+        said, link = "Voglio creare un agente per il fitness", "https://claude.ai/code/x"
+        own = lambda c, answer, words, source, *more: self.run_("record", "--choice", c, "--answer", answer, "--user-said", words, "--unprompted", source, *more)
+        self.settle()
+        before = self.meta()["stack_config"]["choices"]
+        for bad in (("app", "agent", "va bene", link), ("app", "agent", said, "il brief"), ("app", "web", said, link), ("residency", "eu", "i dati in Europa", link),
+                    ("app", "agent", said, link, "--asked", "Che cosa?"), ("app", "agent", said, ".workflow/meta.json")):
+            self.assertEqual(own(*bad).returncode, 1, bad)
+        self.assertEqual(self.meta()["stack_config"]["choices"], before)
+        text = "Ciao.\nVoglio creare un agente\nper il fitness."
+        source = self.root / ".workflow/_source"
+        source.mkdir(exist_ok=True)
+        (source / "brief.md").write_text(text)
+        (self.root / ".workflow/PROJECT.md").write_text(text)
+        self.assertEqual(own("app", "agent", said, ".workflow/PROJECT.md").returncode, 1)   # the agent's own page is not the user's message
+        self.assertEqual(own("app", "agent", said, str(Path(__file__))).returncode, 1)
+        self.assertEqual(own("app", "agent", said, ".workflow/_source/brief.md").returncode, 0)
+        self.assertEqual(own("app", "agent", said, link).returncode, 0)
+        self.assertIn("? app: agent", self.run_("list").stdout)
+        self.assertEqual(self.door().returncode, 1)                                # not a choice yet
+        out = self.run_("recap").stdout
+        self.assertLess(out.index("without asking you"), out.index("## The other choices"))
+        self.assertLess(out.index(f"«{said}» ({link})"), out.index("## The other choices"))
+        self.assertIn("It could also be: web · mobile · both", out)
+        r = self.run_("confirm", "--user-said", "ok")                              # a yes that does not name it
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("without asking: app", r.stderr)
+        self.assertEqual(self.run_("confirm", "--user-said", "ok", "--unprompted", "app,tracker").returncode, 1)
+        self.assertEqual(self.run_("confirm", "--assumed", "nobody there").returncode, 1)
+        self.assertEqual(self.run_("confirm", "--user-said", "ok", "--unprompted", "app").returncode, 0)
+        self.assertIn("✓ app: agent", self.run_("list").stdout)
+        self.assertEqual(self.door().returncode, 0)
+
     def test_the_recap_shows_what_the_user_has_to_check(self) -> None:
         self.record("tracker", "github", "github", "linear", said="il primo")
         self.run_("record", "--choice", "agent", "--answer", "eve", "--assumed", "nobody there")
@@ -163,6 +197,7 @@ class Choices(unittest.TestCase):
                      "services: login, database, payments and hosting — ask again"):
             self.assertIn(text, self.left())
         self.assertNotIn("access: ", self.left())
+        self.assertEqual(self.run_("record", "--choice", "services", "--answer", "neon", "--user-said", "il database su Neon", "--unprompted", "https://x.y/z").returncode, 1)
         self.assertEqual(self.record("services", "neon e AI Gateway"), 0)
         self.assertNotIn("services: ", self.left())
         self.change(lambda m: m["stack_config"].update(service_picks={"database": {"name": "neon"}}))

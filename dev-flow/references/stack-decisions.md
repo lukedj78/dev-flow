@@ -42,7 +42,12 @@ python3 $C confirm <root> --user-said "<their words>"
   `meta_tracker.py`, `data_residency.py`), then here. `data_residency.py decide` and `pick` write on this list by themselves. The words quoted answer *that* question: an answer to another card is not a choice.
 - **What was not on the list of options is refused.** If the user answered something else, ask again with it among the options.
 - **This adds no question.** One that the project does not need is skipped, and the reason is about the project ("no account in any story"),
-  never about time. One that they already answered in their brief is recorded with those words, and as the question the one they answer.
+  never about time. One that they had already answered in their own words is not asked again: next point.
+- **An answer written before the question** ("voglio un gioco nel browser") is recorded with `--unprompted "<link to the message, or the file with
+  their text>"` in place of `--asked` and `--option`, and `--user-said` with the whole sentence, copied. Only when the sentence says it: what you
+  deduce ("a game, so probably web") is a question to ask. **It does not count until they confirm it**: the recap puts these first, each with
+  its sentence and the other possible answers, and `confirm` wants their names, `--unprompted app,tracker`. One they correct is recorded
+  again. Never for where the data lives, which is four questions, nor for a choice opened again; Git and the component library are always asked.
 - **With the user there, nothing is assumed.** `--assumed` is for a run where nobody can answer.
 - **Before the first code, show the whole recap**, in their language, with every `⚠` line, and ask if it is right. Do not shorten it: a script
   cannot tell whether a question was really asked, and the user can. What they correct is recorded again, then `confirm`. A choice changed
