@@ -598,7 +598,8 @@ class Setup(Case):
         self.assertEqual(self.run_it("setup", "--user-said", " ")[0], 3)
         self.assertEqual(self.run_it("setup", "--user-said", "tienila spenta")[0], 0)
         got = json.loads((self.root / build.CONFIG).read_text())
-        self.assertEqual((got["mode"], got["at_once"]), ("off", 1))
+        self.assertEqual((got["mode"], got["at_once"], got["night_total"]), ("off", 1, 5))
+        self.assertEqual(self.run_it("setup", "--night-total", "0", "--user-said", "x")[0], 3)
 
     def test_other_trackers_are_refused(self):
         (self.root / ".workflow" / "meta.json").write_text('{"tracker": {"provider": "linear"}}')

@@ -8,11 +8,11 @@
     build.py <root> ready 40                              is the pull request finished, and who merges it; then its place is free
     build.py <root> stop 12 --waits-for "…" [--branch B]  it needs the user: blocked, with the question; the place is free
     build.py <root> drop 12 --text "…" [--branch B]       given back: another agent goes on from that branch
-    build.py <root> setup [--on] [--at-once 1] [--a-night 3] --user-said "…"    writes .github/feature-build.json
+    build.py <root> setup [--on] [--at-once 1] [--a-night 3] [--night-total 5] --user-said "…"    writes .github/feature-build.json
 
 Off until the user says so: without `"mode": "on"` in `.github/feature-build.json`, on the default branch, `claim` takes only an issue
 the user asked for by number (`--user-asked "<their words>"`). It never merges: that is the door's, or the user's.
-With BUG_TRIAGE_UNATTENDED=1 (a run that starts by itself) `--user-asked` is refused, and only `a_night` issues are begun.
+With BUG_TRIAGE_UNATTENDED=1 (a run that starts by itself) `--user-asked` is refused, and only `a_night` issues are begun, `night_total` with the bugs.
 
 Everything is on the issue and the pull request, as a comment, so it holds for any agent. A comment counts only when somebody who can
 write to the repository, or its own workflow, made it. Needs `gh` logged in and the `scrum` skill next to this one. Stdlib only.
@@ -44,9 +44,11 @@ CONFIG = ".github/feature-build.json"
 DOOR = ".github/door.json"
 AT_ONCE, ROUNDS = 1, 2   # one issue at a time; two corrections after the first reading
 WAITING = 3              # finished pull requests that may wait for their merge before no new work begins
+TOTAL = 5                # with the bugs fixed that night, which come first (`night_total`)
 NIGHT = 3                # issues begun in one run with nobody there (`a_night`)
 LATE = (1, 2, 3, 5, 9)   # seconds between one look and the next at a list that GitHub updates late
 MARK = re.compile(r"\A<!-- feature-build (\{.*?\}) -->")
+FIX = re.compile(r'\A<!-- bug-triage \{[^\n]*"kind": "claim"')   # bug-fix/scripts/turns.py
 WHERE = {"en": {"claim": "the pull request", "ok": "the merge; a second agent has read it and said yes", "no": "the corrections a second agent asked for",
                 "dropped": "an agent that goes on from where the last one stopped"},
          "it": {"claim": "la pull request", "ok": "l'unione; un secondo agente l'ha riletta e ha detto sì", "no": "le correzioni chieste da un secondo agente",
@@ -56,8 +58,8 @@ BAD = ("failure", "timed_out", "cancelled", "action_required", "stale", "startup
 
 def config(board: flow.Board) -> dict:
     got = flow.at_default(board, CONFIG)
-    out = {"on": got.get("mode") == "on", "at_once": got.get("at_once", AT_ONCE), "a_night": got.get("a_night", NIGHT)}
-    for key in ("at_once", "a_night"):
+    out = {"on": got.get("mode") == "on", "at_once": got.get("at_once", AT_ONCE), "a_night": got.get("a_night", NIGHT), "night_total": got.get("night_total", TOTAL)}
+    for key in ("at_once", "a_night", "night_total"):
         if not isinstance(out[key], int) or isinstance(out[key], bool) or out[key] < 1:
             raise Refused(f"{CONFIG}: {key} is a number from 1")
     return out
@@ -71,6 +73,14 @@ def tonight(board: flow.Board) -> int:
     """How many issues the runs with nobody there have begun in the last twelve hours, finished or not."""
     since = (datetime.now(timezone.utc) - timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return sum(any(s.get("kind") == "claim" and s.get("night") and c["created_at"] >= since for c, s in records(board, i["number"]))
+               for i in board.pages(f"/issues?state=all&since={since}") if not i.get("pull_request"))
+
+
+def fixes_tonight(board: flow.Board) -> int:
+    """The bugs taken by the job that fixes with nobody there: one night has one limit, for the user's plan and for what they find in the morning."""
+    since = (datetime.now(timezone.utc) - timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return sum(any(c["created_at"] >= since and (c.get("user") or {}).get("login") == "github-actions[bot]" and FIX.match(c.get("body") or "")
+                   for c in board.pages(f"/issues/{i['number']}/comments"))
                for i in board.pages(f"/issues?state=all&since={since}") if not i.get("pull_request"))
 
 
@@ -153,6 +163,8 @@ def full(board: flow.Board, cfg: dict, working: list[dict]) -> str | None:
                 "more would only grow old. They come first")
     if unattended() and (begun := tonight(board)) >= cfg["a_night"]:
         return f"{begun} issues begun tonight, the most for one night (`a_night` in {CONFIG}): end here, with the summary"
+    if unattended() and begun + (fixes := fixes_tonight(board)) >= cfg["night_total"]:
+        return f"{fixes} bugs and {begun} issues begun tonight, the most for one night (`night_total` in {CONFIG}): end here, with the summary"
     return None
 
 
@@ -444,16 +456,16 @@ def ready(board: flow.Board, p: int) -> str:
             "and do not wait: take the next issue")
 
 
-def setup(root: Path, on: bool, at_once: int, words: str, a_night: int = NIGHT) -> str:
+def setup(root: Path, on: bool, at_once: int, words: str, a_night: int = NIGHT, night_total: int = TOTAL) -> str:
     if not words.strip():
         raise Refused("--user-said: their words, as they said them")
-    if min(at_once, a_night) < 1:
-        raise Refused("--at-once and --a-night are numbers from 1")
+    if min(at_once, a_night, night_total) < 1:
+        raise Refused("--at-once, --a-night and --night-total are numbers from 1")
     if unattended():
         raise Refused("the user turns it on or off, and nobody is there now")
     path = root / CONFIG
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"mode": "on" if on else "off", "at_once": at_once, "a_night": a_night, "user_said": words.strip()}, indent=2,
+    path.write_text(json.dumps({"mode": "on" if on else "off", "at_once": at_once, "a_night": a_night, "night_total": night_total, "user_said": words.strip()}, indent=2,
                                ensure_ascii=False) + "\n", encoding="utf-8")
     return f"{CONFIG} written, {'on' if on else 'off'}. It counts once it is on the default branch: the user merges that pull request"
 
@@ -481,6 +493,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
     c["setup"].add_argument("--on", action="store_true")
     c["setup"].add_argument("--at-once", type=int, default=AT_ONCE)
     c["setup"].add_argument("--a-night", type=int, default=NIGHT, help="issues begun in one run that starts by itself")
+    c["setup"].add_argument("--night-total", type=int, default=TOTAL, help="the same, with the bugs fixed that night: they come first")
     c["setup"].add_argument("--user-said", required=True)
     a = ap.parse_args(argv)
     meta = meta_io.load_or_exit(a.root / ".workflow" / "meta.json")
@@ -503,7 +516,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         elif a.op == "ready":
             out = ready(board, a.number)
         elif a.op == "setup":
-            out = setup(a.root, a.on, a.at_once, a.user_said, a.a_night)
+            out = setup(a.root, a.on, a.at_once, a.user_said, a.a_night, a.night_total)
         else:
             mine_now(board, a.number)
             if a.op == "stop":

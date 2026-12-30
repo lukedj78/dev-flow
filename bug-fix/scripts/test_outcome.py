@@ -31,6 +31,7 @@ class Hub:
                       "user": {"type": "User", "login": "me"},
                       "labels": [{"name": x} for x in ("bug", "severity: S3", "priority: P2")]}
         self.comments, self.pulls, self.branches = [], [], {"main"}
+        self.open = {}   # {pull request: its files}
 
     def __call__(self, method, path, body=None):
         path = path.removeprefix("repos/o/r").strip("/").split("?")[0]
@@ -46,6 +47,10 @@ class Hub:
             if path[9:].replace("%2F", "/") in self.branches:
                 return {}
             raise RuntimeError("gh api: HTTP 404")
+        if path == "pulls" and method == "GET":
+            return [{"number": k, "head": {"ref": f"feature/{k}"}} for k in self.open]
+        if path.startswith("pulls/"):
+            return [{"filename": x} for x in self.open[int(path.split("/")[1])]]
         if path == "pulls":
             self.pulls.append(body)
             return {"number": 9}
@@ -154,6 +159,12 @@ class Publication(unittest.TestCase):
 
     def published(self):
         return "fix/1" in self.sh(self.origin, "branch")
+
+    def test_it_says_which_open_pull_request_changes_the_same_file(self):
+        self.hub.open = {4: ["cart.ts", "other.ts"], 5: ["other.ts"]}
+        self.propose({"cart.ts": "export const total = 2\n", "cart.test.ts": "expect(total).toBe(2)\n"})
+        self.assertIn("It changes the same files as #4", self.hub.pulls[-1]["body"])
+        self.assertNotIn("as #5", self.hub.pulls[-1]["body"])
 
     def test_an_honest_fix_becomes_a_pull_request_and_is_not_merged(self):
         said = self.propose({"cart.ts": "export const total = 2\n", "cart.test.ts": "expect(total).toBe(2)\n"})

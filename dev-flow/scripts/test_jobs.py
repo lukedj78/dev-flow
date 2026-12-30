@@ -197,9 +197,51 @@ class Jobs(unittest.TestCase):
         self.assertIn("feature-build/SKILL.md", got["prompt"])
         self.assertIn("Never merge", got["prompt"])
         jobs.decide(self.root, "yes", "sì", jobs=["triage", "build"], **{**YES, "where": "github-actions"})
-        self.assertIn("blocked", {x["job"]: x for x in jobs.show(self.root, "o/n")}["build"])
+        self.assertIn("agents' own App", {x["job"]: x for x in jobs.show(self.root, "o/n")}["build"]["blocked"])
+        with self.assertRaisesRegex(jobs.Refused, "agents_app.py"):
+            jobs.workflow(self.root, "build", "i", "a", "KEY")
+
+    def app(self, **more):
+        (self.root / ".github").mkdir(exist_ok=True)
+        (self.root / ".github" / "feature-build.json").write_text('{"mode": "on"}')
+        (self.root / ".github" / "agents-app.json").write_text(json.dumps(
+            {"answer": "yes", "app": {"slug": "s", "client_id": "Iv23abc", "key_in": "environment", "connected_at": "x", **more}}))
+
+    def test_with_the_app_bugs_and_features_work_in_the_same_place(self):
+        self.installed = ("build",)
+        self.app()
+        jobs.decide(self.root, "yes", "sì", jobs=["triage", "fix", "build"], **{**YES, "where": "github-actions"})
+        self.assertFalse([x["job"] for x in jobs.show(self.root, "o/n") if "blocked" in x])
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("no yaml")
+        go = lambda: yaml.safe_load(jobs.workflow(self.root, "build", "i", "a --work", "KEY", prepare="npm ci", second="a --deep"))  # noqa: E731
+        got = go()
+        self.assertEqual(got["permissions"], {})
+        for name, job in got["jobs"].items():
+            text = json.dumps(job)
+            agent = "a --work <" in text or "a --deep <" in text
+            self.assertEqual(agent, name in ("build", "read"))
+            self.assertEqual("AGENTS_APP_KEY" in text, name == "propose")      # the key of the App: one job, and no agent in it
+            self.assertEqual(job.get("environment"), "agents" if name == "propose" else None)
+            self.assertEqual("npm ci" in text, agent)                           # nor anything that runs the project's code
+            self.assertEqual(text.count("actions/checkout"), text.count('"persist-credentials": false'))
+            if agent:
+                self.assertEqual(job["permissions"], {"contents": "read"})
+                self.assertNotIn("GH_TOKEN", text)
+                self.assertNotIn("github.token", text)
+            else:
+                self.assertNotIn("secrets.KEY", text)
+        self.assertIn("/out/answer", json.dumps(got["jobs"]["settle"]))          # what an agent was next to covers none of ours
         with self.assertRaises(jobs.Refused):
-            jobs.workflow(self.root, "build", "i", 'a "$PROMPT"', "KEY")
+            jobs.workflow(self.root, "build", "i", "a --yolo", "KEY")
+        self.app(key_in="repository")                                           # a private repository on the free plan has no environments
+        self.assertNotIn("environment", go()["jobs"]["propose"])
+        self.app(client_id="x\n  evil: y")
+        with self.assertRaisesRegex(jobs.Refused, "client id"):
+            go()
+        self.assertNotIn("AGENTS_APP_KEY", jobs.workflow(self.root, "fix", "i", "a", "KEY"))   # a stranger's words: a person looks before it runs
 
     def test_the_security_review_reads_and_never_in_a_public_log(self):
         self.board()

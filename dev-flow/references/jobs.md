@@ -42,6 +42,8 @@ found at the release, it moves the release. The clauses in italics, and their an
 published, and on a prototype recommend leaving it out; `build` only where the user has turned `feature-build` on, and it is the dearest
 of all (`feature-build/references/unattended.md`). Any mix is an answer.
 
+**When to ask for `build`**: after the first sprint built with the user there, never before, and a yes to the App is not this yes. On GitHub Actions it needs the agents' own App: asked when the project is created, or here, the first time somebody speaks of the night (`project-infra-setup/references/agents-app.md`). With it bugs and features work the same night, in the same place; without it say which of the two stays with the user's sessions.
+
 Another place, another hour, or only the fixed hour are answers too, and so are other hours or days for one job:
 `--when live="07:15,19:15 mon-fri"`, one `--when` per job. Say it when tasks live on the same tracker: every
 new task starts a run as well, which finds nothing and stops, but is not free. **Creating the jobs needs this yes in
@@ -95,8 +97,8 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
   about 77,000 tokens on a small one, 63 seconds and about 107,000 on one of 33 files; a whole day read at once, not yet.
 - **The check of the published version** (`bug-triage/references/production-check.md`), an hour before the triage: no agent. Contents
   read, Issues write, and a test account.
-- **The planned issues** (`feature-build`), two hours after the triage: Contents, Issues and Pull requests write, as the user, so that the
-  checks start. Not on GitHub Actions. It never merges, and begins at most `a_night` issues.
+- **The planned issues** (`feature-build`), two hours after the triage: Contents, Issues and Pull requests write, with an identity whose checks start:
+  the agents' own App on GitHub Actions, or the user's. It never merges, begins at most `a_night` issues, and `night_total` with the bugs.
 - **Token.** Triage: Issues read and write, Contents read; no push, no admin. On GitHub Actions the generated workflow
   has exactly that and never next to an agent, so "triage never touches code" is a fact. Where the job acts as the user (Claude's scheduled
   tasks), it is only an instruction in the prompt: branch protection is what holds.
