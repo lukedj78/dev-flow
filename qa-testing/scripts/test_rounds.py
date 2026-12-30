@@ -92,6 +92,15 @@ class Finished(unittest.TestCase):
         self.assertEqual(self.hub.comments[n][0]["body"], '<!-- dev-flow:status {"pr": 40} -->\n**Done** · #40')
         self.assertEqual(self.waiting(), [])
 
+    @mock.patch.object(tr, "nobody_retries", lambda: False)
+    def test_a_bug_nobody_ever_showed_is_not_closed(self):
+        n = self.hub.add(labels=["bug", "severity: S3", "kind: interface", tr.TESTING])   # opened by hand, past every other check
+        with self.assertRaisesRegex(tr.Refused, "nobody ever showed it"):
+            self.tried(n)
+        self.assertEqual((self.hub.issues[n]["state"], self.hub.comments[n]), ("open", []))
+        self.hub.comment(n, "<!-- dev-flow:screenshots 0a1b -->\n![after](https://x/a.png)")
+        self.assertIn("closed", self.tried(n))
+
     def test_a_merged_task_in_testing_that_fails_goes_back_to_work(self):
         n = self.hub.add(labels=[tr.TESTING])
         self.assertIn("back to work", self.tried(n, "fails", text="The total stays 0"))

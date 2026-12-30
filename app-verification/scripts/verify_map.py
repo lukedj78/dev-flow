@@ -355,7 +355,9 @@ def _note(names: list[str]) -> str:
             f"Before saying a feature works, prove it on the running app with this project's verification manual: "
             f"{manuals}. Follow its Launch, Doctor, Drive, Evidence and Cleanup, then report what you did and where the "
             f"evidence is. A journey that cannot be driven is reported as such, with the reason, never proven through a "
-            f"neighbouring one. Never drive or stop an instance you did not start.\n{NOTE_END}\n")
+            f"neighbouring one. Never drive or stop an instance you did not start.\n\n"
+            f"A bug you find, by any road, goes through the `bug-triage` skill (`triage.py file`), never opened by hand on the "
+            f"tracker: that is where its origin, its screenshot and its severity come from.\n{NOTE_END}\n")
 
 
 def write_agents_note(root: Path, names: list[str]) -> Path:
