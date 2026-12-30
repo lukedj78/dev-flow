@@ -391,6 +391,46 @@ class Hooks(Repo):
             with self.subTest(c):
                 self.assertEqual(self.why(c), [])
 
+    LINES = (
+        'echo $((1<<2))\ngit push origin develop', 'echo $((1<<2))\ngh pr merge 5 --admin', '((x=1<<2))\ngh pr merge 5 --admin',
+        'for ((i=0;i<1<<2;i++)); do gh pr merge 5; done', 'echo $[1<<2]\ngh pr merge 5 --admin', 'a[1<<2]=3\ngh pr merge 5 --admin',
+        'echo "$((1<<2))"\ngh pr merge 5 --admin', 'x=$((1<<$(gh pr merge 5)))', 'echo $((gh pr merge 5) )', '((gh pr merge 5) ; true)',
+        'echo $(( (1<<2) + 1 ))\ngh pr merge 5 --admin', 'cat <<E\nx\ngh pr merge 5 --admin', 'cat <<E > a',
+        'x=$(cat <<E)\ngh pr merge 5 --admin', "cat <<'E '\nx\nE\ngh pr merge 5 --admin", 'gh pr merge a.bc:o/x --match-head-commit a',
+        'gh pr merge feature/x --merge --match-head-commit a', 'gh pr merge me:feature/x --merge --match-head-commit a',
+        'cat <<E\n$((1<<2))\nE\ngh pr merge 5 --admin', 'echo ${x:$((1<<2))}\ngh pr merge 5 --admin',
+        'if (( n << 2 )); then gh pr merge 5; fi',
+    )
+    NOT_LINES = (
+        'echo $((1<<2))\ngit push origin feature/x', 'echo $((1+2))', '((n++))\ngh pr view 5',
+        'for ((i=0;i<3;i++)); do gh pr view $i; done', '(cd x && (git status))', '((git status) ; true)',
+        "cat > a.md <<'E'\ngh pr merge 5\nE", 'cat <<-E\n\tx\n\tE\ngh pr view 5', 'a[0]=1; a[1]=2', 'cat <<E\n$((1<<2)) x\nE\n',
+        'python3 - <<A; cat <<B\nx\nA\ny\nB', 'git commit -m "$(cat <<\'E\'\nx (y\nE\n)"', '[ 1 -lt 2 ] && echo a',
+        'gh pr merge https://github.com/o/other/pull/5 --match-head-commit a', 'git -C "$X" commit -m y',
+    )
+
+    def test_every_line_of_a_command_is_judged(self) -> None:
+        self.g("switch", "-q", "-c", "feature/x")
+        for c in self.LINES:
+            with self.subTest(c):
+                self.assertTrue(self.why(c))
+        for c in self.NOT_LINES:
+            with self.subTest(c):
+                self.assertEqual(self.why(c), [])
+
+    def test_a_command_that_cannot_be_read_does_not_pass(self) -> None:
+        def run(command: str, seconds: float = 7):
+            code = (f"import sys; sys.path.insert(0, {str(Path(gf.__file__).parent)!r}); import gitflow as g; "
+                    f"sys.exit(2 if g.judged({{'tool_name': 'Bash', 'cwd': '.', 'tool_input': {{'command': {command}}}}}, {CFG!r}, {seconds}) else 0)")
+            return subprocess.run([sys.executable, "-c", code], cwd=self.r, capture_output=True, text=True, timeout=60)
+        self.assertEqual(run("'ls'").returncode, 0)
+        self.assertEqual(run("'$(' * 5000 + 'gh pr merge 5' + ')' * 5000").returncode, 2)
+        slow = run("'$((' * 40 + 'gh pr merge 5'", 1)
+        self.assertEqual(slow.returncode, 2)
+        self.assertIn("too long", slow.stderr)
+        with mock.patch.object(gf, "hook_reasons", side_effect=IndexError):
+            self.assertIn("IndexError", gf.judged({}, CFG)[0])
+
     def test_a_long_command_is_read_in_time(self) -> None:   # the hook has ten seconds
         text, start = "a line about gh pr merge, isn't it\n" * 20000, time.monotonic()
         self.assertEqual(self.why(f"cat > notes.md <<'E'\n{text}E\n"), [])
@@ -1032,7 +1072,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (10, "fa4c9a92229fadb0"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (11, "d0b9e24977ef0a93"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

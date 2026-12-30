@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — the agent hook reads commands of several lines better
+
+- **The hook of git-flow judges every line of a command**, also after arithmetic, and says no to one that it cannot read or that takes
+  too long (found by mini shop, 2026-12-31). Ordinary commands pass as before.
+- **For a project that uses git-flow**: it goes to version 11, taken with `setup` as always.
+
 ### Fixed — a release is not sent to the security review again
 
 - **`change_review.py start` accepted the pull request of a release or of a back-merge**, against its own instructions, and left

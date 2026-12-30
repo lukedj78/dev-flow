@@ -35,6 +35,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 from pathlib import Path
@@ -64,7 +65,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 10
+VERSION = 11
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -367,6 +368,7 @@ MATCHER = f"^(Bash|Write|Edit|MultiEdit|NotebookEdit|{MERGE_TOOLS})$"
 # about a merge is not one. What cannot be known before it runs is UNKNOWN, and whoever asks a yes-or-no question about it stops.
 
 UNKNOWN = "\0"
+UNREAD = "\0unread"                         # a place where this reader and the shell may not agree on what is a command
 FROM_FILE = re.compile(r"\0<([^\0]*)\0")   # what a file holds: it can still be read
 KEYWORDS = {"", "if", "then", "elif", "else", "while", "until", "do", "{", "!", "function"}
 WRAPPERS = {"sudo", "doas", "env", "command", "builtin", "exec", "time", "timeout", "nohup", "nice", "ionice", "stdbuf", "setsid", "xargs",
@@ -486,6 +488,10 @@ class Reader:
                 pipe = c == "|" and not s.startswith("||", self.i)
                 self.i += 2 if s[self.i:self.i + 2] in ("||", "&&", "|&", ";;") else 1
                 end_command(pipe)
+            elif c == "[" and not cur.words and word and re.fullmatch(r"\w+", word) and (m := re.compile(r"\[[^\]\n]*\]\+?=").match(s, self.i)):
+                word, self.i = word + m.group(0), m.end()   # an index is arithmetic: `<` in it is not a redirection
+            elif s.startswith("((", self.i) and self.arithmetic(self.i + 2):
+                pass
             elif c == "(":
                 end_command()
                 depth += 1
@@ -500,7 +506,34 @@ class Reader:
                 word = (word or "") + c
                 self.i += 1
         end_command()
+        if self.later and not closing:
+            self.unread()
         return mine
+
+    def unread(self) -> None:
+        c = Command()
+        c.words = [UNREAD]
+        self.found.append(c)
+
+    def arithmetic(self, start: int) -> bool:
+        """Read `…))` from `start`: numbers, where `<<` is a shift and only `$…` runs something. False, and nothing read, when it does not
+        close like that: then it is a command in brackets."""
+        s, back, depth = self.s, self.i, 0
+        self.i = start
+        while self.i < len(s):
+            c = s[self.i]
+            if c in "$`":
+                self.expansion()
+                continue
+            if c == ")" and not depth:
+                if s.startswith("))", self.i):
+                    self.i += 2
+                    return True
+                break
+            depth += {"(": 1, ")": -1}.get(c, 0)
+            self.i += 1
+        self.i = back
+        return False
 
     def learn(self, name: str, value: str) -> None:
         name = name.strip()
@@ -530,10 +563,16 @@ class Reader:
             m = re.compile(r"((?:[^`\\]|\\.)*)`?", re.S).match(s, self.i + 1)
             self.i = m.end()
             return self.said(self.inside(re.sub(r"\\([`\\$])", r"\1", m.group(1))))
-        if s.startswith("$((", self.i):
-            self.i += 3
-            self.read(closing=True)
-            self.i += s.startswith(")", self.i)
+        if s.startswith("$((", self.i) and self.arithmetic(self.i + 3):
+            return UNKNOWN
+        if s.startswith("$[", self.i):   # the old way to write the same
+            self.i += 2
+            while self.i < len(s) and s[self.i] != "]":
+                if s[self.i] in "$`":
+                    self.expansion()
+                else:
+                    self.i += 1
+            self.i += 1
             return UNKNOWN
         if s.startswith("$(", self.i):
             self.i += 2
@@ -575,6 +614,8 @@ class Reader:
                 if line == end:
                     break
                 lines.append(line)
+            else:
+                self.unread()
             command.fed = "\n".join(lines)
             if bare and re.search(r"[$`]", command.fed):   # an unquoted end word: what is inside is expanded
                 sub = Reader(command.fed.replace('"', '\\"') + '"', self.vars)
@@ -821,7 +862,7 @@ def gh_reasons(c: Command, args: list[str], cwd: Path, written: list[str], throu
         if on(got, "squash", "s", "rebase", "r"):
             no.append("merge with --merge: a squash or rebase breaks the ancestry the back-merge relies on.")
         if not on(got, "disable-auto"):
-            if not another_repo([*got.get("R", []), *got.get("repo", []), *(w for w in words[2:] if "/" in w and ":" in w)], cwd):
+            if not another_repo([*got.get("R", []), *got.get("repo", []), *(w for w in words[2:] if re.match(r"https?://[^/]+/[^/]+/[^/]+/pull/", w))], cwd):
                 no.append(through)
             elif not got.get("match-head-commit"):
                 no.append("name the commit you checked: --match-head-commit <sha>.")
@@ -879,6 +920,9 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
         if not c.words:
             continue
         w = c.words
+        if w[0] == UNREAD:
+            no.append("a here-document in this command has no line that ends it, so what follows cannot be judged: close it.")
+            continue
         prog, args = Path(w[0]).name.lower().removesuffix(".exe"), w[1:]
         if prog == "cd" and len(args) == 1 and UNKNOWN not in args[0] and (cwd / args[0]).is_dir():
             cwd = cwd / args[0]
@@ -904,7 +948,7 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
                 no.append("core.hooksPath is not changed by an agent.")
             try:
                 current = git("symbolic-ref", "--short", "-q", "HEAD", cwd=where)
-            except (CannotCheck, OSError):
+            except (CannotCheck, OSError, ValueError):
                 current = ""
             if sub in ("commit", "merge", "cherry-pick", "revert", "rebase") and protected(current, cfg) and \
                     not {"--abort", "--quit", "--ff-only"} & set(rest):
@@ -942,6 +986,23 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
         if prog in ("rm", "mv", "sed", "tee", "cp", "truncate") and any(ENFORCEMENT.search(a) for a in args):
             no.append("those files are the git-flow enforcement: the user changes them, not an agent.")
     return list(dict.fromkeys(no))
+
+
+def judged(payload: dict, cfg: dict, seconds: float = 7) -> list[str]:
+    """`hook_reasons`, and a no when it breaks or does not end: an older Claude Code runs the
+    command when its hook fails or passes ten seconds."""
+    def late() -> None:
+        print("git-flow: this command takes too long to read. Write it in a simpler way.", file=sys.stderr, flush=True)
+        os._exit(2)
+    clock = threading.Timer(seconds, late)
+    clock.daemon = True
+    clock.start()
+    try:
+        return hook_reasons(payload, cfg)
+    except Exception as e:
+        return [f"this command could not be read ({type(e).__name__}). Write it in a simpler way."]
+    finally:
+        clock.cancel()
 
 
 # --- the wall: GitHub rulesets ----------------------------------------------------------------------------
@@ -1748,7 +1809,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "pre-push":
             return report(pre_push(sys.stdin.read().splitlines(), cfg), "git-flow: push allowed")
         if a.cmd == "hook":
-            no = hook_reasons(json.load(sys.stdin), cfg)
+            no = judged(json.load(sys.stdin), cfg)
             if no:
                 print("git-flow: " + " ".join(no), file=sys.stderr)
             return 2 if no else 0
