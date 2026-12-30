@@ -62,7 +62,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 6
+VERSION = 7
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1206,7 +1206,10 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "ready":
             no, sha = ready(a.repo, a.pr, cfg)
             must, look = users_call(a.repo, a.pr, cfg)
-            if not a.yes.strip():
+            if (must or look) and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
+                # nobody is there to have said it, nor to be told what an agent called harmless
+                no += [f"{m} It waits for the user: this run has nobody there." for m in must + look]
+            elif not a.yes.strip():
                 no += [f"{m} Ask the user in chat, then add --yes \"<their words>\"." for m in must]
                 if not a.harmless.strip():
                     no += [f"{m} Read the diff. If a rule, an amount or somebody's data changes, ask the user and add "

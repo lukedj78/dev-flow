@@ -696,6 +696,11 @@ class Server(unittest.TestCase):
             with self.subTest(f):
                 self.assertEqual(ask(files=(f,))[0], 1)
                 self.assertEqual(ask("--harmless", "only a colour", files=(f,))[0], 0)
+        with mock.patch.dict(gf.os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}):   # nobody is there to have said it
+            self.assertEqual(ask()[0], 0)
+            for args in (("--yes", "sì"), ("--harmless", "only a colour")):
+                self.assertEqual(ask(*args, files=("lib/auth.ts",))[0], 1)
+            self.assertEqual(ask("--yes", "sì", files=("db/migrations/1.sql",))[0], 1)
 
     def test_after_a_merge_the_branch_goes_unless_it_must_stay(self) -> None:
         def ask(head: str, others: tuple = (), repo: str = "o/r", auto: bool = False) -> str:
@@ -815,7 +820,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (6, "dbe3dadbef4912d6"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (7, "f8a23714adc89379"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

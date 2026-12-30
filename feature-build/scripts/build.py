@@ -5,13 +5,14 @@
     build.py <root> claim 12 [--files F …] [--by …]       take it: the lock, the board, and the brief to work from
     build.py <root> files 12 --files F …                  what the work is going to change: refused when another build is on it
     build.py <root> review 40 --sha C --verdict ok|no|rules --text-file F    the second agent's reading of commit C
-    build.py <root> ready 40                              is the pull request finished, and who merges it (reads only)
+    build.py <root> ready 40                              is the pull request finished, and who merges it; then its place is free
     build.py <root> stop 12 --waits-for "…" [--branch B]  it needs the user: blocked, with the question; the place is free
     build.py <root> drop 12 --text "…" [--branch B]       given back: another agent goes on from that branch
-    build.py <root> setup [--on] [--at-once 1] --user-said "…"    writes .github/feature-build.json
+    build.py <root> setup [--on] [--at-once 1] [--a-night 3] --user-said "…"    writes .github/feature-build.json
 
 Off until the user says so: without `"mode": "on"` in `.github/feature-build.json`, on the default branch, `claim` takes only an issue
 the user asked for by number (`--user-asked "<their words>"`). It never merges: that is the door's, or the user's.
+With BUG_TRIAGE_UNATTENDED=1 (a run that starts by itself) `--user-asked` is refused, and only `a_night` issues are begun.
 
 Everything is on the issue and the pull request, as a comment, so it holds for any agent. A comment counts only when somebody who can
 write to the repository, or its own workflow, made it. Needs `gh` logged in and the `scrum` skill next to this one. Stdlib only.
@@ -21,11 +22,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scrum" / "scripts"))
@@ -41,6 +43,8 @@ Refused = flow.Refused
 CONFIG = ".github/feature-build.json"
 DOOR = ".github/door.json"
 AT_ONCE, ROUNDS = 1, 2   # one issue at a time; two corrections after the first reading
+WAITING = 3              # finished pull requests that may wait for their merge before no new work begins
+NIGHT = 3                # issues begun in one run with nobody there (`a_night`)
 LATE = (1, 2, 3, 5, 9)   # seconds between one look and the next at a list that GitHub updates late
 MARK = re.compile(r"\A<!-- feature-build (\{.*?\}) -->")
 WHERE = {"en": {"claim": "the pull request", "ok": "the merge; a second agent has read it and said yes", "no": "the corrections a second agent asked for",
@@ -52,10 +56,22 @@ BAD = ("failure", "timed_out", "cancelled", "action_required", "stale", "startup
 
 def config(board: flow.Board) -> dict:
     got = flow.at_default(board, CONFIG)
-    n = got.get("at_once", AT_ONCE)
-    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
-        raise Refused(f"{CONFIG}: at_once is a number from 1")
-    return {"on": got.get("mode") == "on", "at_once": n}
+    out = {"on": got.get("mode") == "on", "at_once": got.get("at_once", AT_ONCE), "a_night": got.get("a_night", NIGHT)}
+    for key in ("at_once", "a_night"):
+        if not isinstance(out[key], int) or isinstance(out[key], bool) or out[key] < 1:
+            raise Refused(f"{CONFIG}: {key} is a number from 1")
+    return out
+
+
+def unattended() -> bool:
+    return os.environ.get("BUG_TRIAGE_UNATTENDED") == "1"
+
+
+def tonight(board: flow.Board) -> int:
+    """How many issues the runs with nobody there have begun in the last twelve hours, finished or not."""
+    since = (datetime.now(timezone.utc) - timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return sum(any(s.get("kind") == "claim" and s.get("night") and c["created_at"] >= since for c, s in records(board, i["number"]))
+               for i in board.pages(f"/issues?state=all&since={since}") if not i.get("pull_request"))
 
 
 def records(board: flow.Board, n: int) -> list[tuple[dict, dict]]:
@@ -93,23 +109,51 @@ def held(board: flow.Board, issue: dict, said: list) -> dict | None:
     for c, s in said:
         if s.get("kind") == "claim" and (not claim or s.get("after", 0) >= claim["id"]):   # of two written together the first holds
             claim = {"issue": issue["number"], "id": c["id"], "since": c["created_at"], "token": s.get("token"),
-                     "files": set(s.get("files") or [])}
+                     "finished": None, "merged": False, "files": set(s.get("files") or [])}
         elif s.get("kind") in ("stopped", "dropped"):
             claim = None
         elif s.get("kind") == "files" and claim:
             claim["files"] |= set(s.get("files") or [])
+        elif s.get("kind") == "finished" and claim:
+            claim["finished"], sha = s.get("pr"), s.get("sha")
+        elif s.get("kind") == "again" and claim:
+            claim["finished"] = None
+    if claim and claim["finished"]:   # true of that commit only, and until somebody closes or merges it
+        pr = board.call("GET", f"/pulls/{claim['finished']}")
+        claim["merged"] = bool(pr.get("merged_at"))
+        said_no = [s for _, s in records(board, claim["finished"]) if s.get("kind") == "review" and s.get("sha") == sha][-1:]
+        if not claim["merged"] and (pr["state"] != "open" or pr["head"]["sha"] != sha or (said_no and said_no[0]["verdict"] != "ok")):
+            claim["finished"] = None
     return claim
 
 
 def at_work(board: flow.Board, also: dict | None = None) -> list[dict]:
-    """The claims that hold a place, oldest first. `also`: an issue just read by itself, which GitHub's list may not show yet."""
+    """The claims that nobody has merged or given back, oldest first: they hold their files, and until `ready` a place too. `also`: an issue just read by itself, which GitHub's list may not show yet."""
     seen: dict[int, dict] = {also["number"]: also} if also else {}
     for label, _ in flow.LABELS.values():
         for i in board.pages(f"/issues?state=open&labels={label.replace(' ', '%20')}"):
             if not i.get("pull_request"):
                 seen.setdefault(i["number"], i)
     found = [held(board, i, records(board, n)) for n, i in seen.items()]
-    return sorted((c for c in found if c), key=lambda c: c["id"])
+    return sorted((c for c in found if c and not c["merged"]), key=lambda c: c["id"])
+
+
+def places(working: list[dict]) -> list[dict]:
+    return [c for c in working if not c["finished"]]
+
+
+def full(board: flow.Board, cfg: dict, working: list[dict]) -> str | None:
+    """Why nothing new begins now. A finished pull request frees its place: only too many of them, all waiting, stop the work."""
+    building, waiting = places(working), [c for c in working if c["finished"]]
+    if len(building) >= cfg["at_once"]:
+        return (f"{', '.join('#%d' % c['issue'] for c in building)} being built, and the project runs {cfg['at_once']} at once "
+                f"(`at_once` in {CONFIG}): finish that first")
+    if len(waiting) >= WAITING:
+        return (f"{len(waiting)} finished pull requests wait for their merge ({', '.join('#%d' % c['finished'] for c in waiting)}): "
+                "more would only grow old. They come first")
+    if unattended() and (begun := tonight(board)) >= cfg["a_night"]:
+        return f"{begun} issues begun tonight, the most for one night (`a_night` in {CONFIG}): end here, with the summary"
+    return None
 
 
 def why_not(board: flow.Board, issue: dict, open_ones: dict, meta: dict) -> str | None:
@@ -170,25 +214,28 @@ def queue(board: flow.Board, root: Path, meta: dict, today: str) -> dict:
     for i in sorted((i for i in open_ones.values() if (i.get("milestone") or {}).get("number") == sprint["number"]),
                     key=lambda i: (tag(i, "priority") or "P9", order.get(i["number"], 10**6), i["number"])):
         why = why_not(board, i, open_ones, meta)
-        row = {"issue": i["number"], "title": i["title"], "priority": tag(i, "priority"), "risk": (tag(i, "risk") or "").lower() or None}
+        # An author who cannot write can change the title at any time, and whoever reads this list has a shell: they get the number only.
+        row = {"issue": i["number"], "title": i["title"] if can_write(board, i) else None, "priority": tag(i, "priority"), "risk": (tag(i, "risk") or "").lower() or None}
         (skipped if why else take).append({**row, **({"why": why} if why else {})})
     late = sprint["due_on"][:10] < today
     return {"mode": "on" if cfg["on"] else "off", "sprint": sprint["title"],
             **({"sprint_is_over": "close it with `scrum` before taking new work"} if late else {}),
-            "at_once": cfg["at_once"], "free_places": max(0, cfg["at_once"] - len(working)),
-            "being_built": [{"issue": c["issue"], "since": c["since"], "files": sorted(c["files"])} for c in working],
+            "at_once": cfg["at_once"], "free_places": 0 if (stop := full(board, cfg, working)) else cfg["at_once"] - len(places(working)),
+            **({"nothing_new": stop} if stop else {}),
+            "being_built": [{"issue": c["issue"], "since": c["since"], "files": sorted(c["files"])} for c in places(working)],
+            "wait_for_the_merge": [{"issue": c["issue"], "pr": c["finished"], "files": sorted(c["files"])} for c in working if c["finished"]],
             "take": take, "skipped": skipped}
 
 
 def clash(files: set, working: list[dict], n: int) -> str | None:
     for c in working:
         if c["issue"] != n and (both := files & c["files"]):
-            return f"#{c['issue']} is changing {', '.join(sorted(both))} too: this one waits for its merge"
+            return f"#{c['issue']} {'has changed' if c['finished'] else 'is changing'} {', '.join(sorted(both))} too: this one waits for its merge"
     return None
 
 
 def settled(board: flow.Board, n: int) -> tuple[list[dict], dict | None]:
-    """(every claim that holds a place, the one on this issue), read when GitHub shows what was just written. Its list by label comes
+    """(every claim not merged yet, the one on this issue), read when GitHub shows what was just written. Its list by label comes
     some seconds late (seen 2026-12-29), and a second agent's claim would be as late: so wait for this one to be in the list."""
     for pause in (*LATE, None):
         listed = at_work(board)
@@ -201,6 +248,8 @@ def settled(board: flow.Board, n: int) -> tuple[list[dict], dict | None]:
 
 def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: str | None, asked: str | None, today: str) -> dict:
     cfg = config(board)
+    if unattended() and asked is not None:
+        raise Refused("--user-asked in a run with nobody there (BUG_TRIAGE_UNATTENDED): it takes what `next` gives")
     if not cfg["on"] and not (asked or "").strip():
         raise Refused(f"feature-build is off here ({CONFIG}). It takes only an issue the user asks for: --user-asked \"<their words>\"")
     issue = board.call("GET", f"/issues/{n}")
@@ -215,9 +264,8 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
     if why := why_not(board, issue, open_issues(board), meta):
         raise Refused(f"#{n}: {why}")
     working = at_work(board)
-    if len(working) >= cfg["at_once"]:
-        raise Refused(f"{', '.join('#%d' % c['issue'] for c in working)} being built, and the project runs {cfg['at_once']} at once "
-                      f"(`at_once` in {CONFIG}): finish that first")
+    if stop := full(board, cfg, working):
+        raise Refused(stop)
     if why := clash(set(files), working, n):
         raise Refused(why)
     said = records(board, n)
@@ -226,11 +274,11 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
         board.move(issue, "in_progress")
     token = uuid.uuid4().hex[:12]
     say(board, n, {"kind": "claim", "token": token, "after": said[-1][0]["id"] if said else 0, "files": sorted(set(files)),
-                   **({"by": by} if by else {}),
+                   **({"by": by} if by else {}), **({"night": True} if unattended() else {}),
                    **({"asked": asked.strip()} if asked else {})}, "Being built by an agent." + (f"\n\n_{by}_" if by else ""))
     # two agents may have asked together: the comments written first keep the places
     after, mine = settled(board, n)
-    first = [c["token"] for c in after[:cfg["at_once"]]]
+    first = [c["token"] for c in places(after)[:cfg["at_once"]]]
     if not mine:
         give_back(board, n, "dropped", "The claim could not be read back.", branch)
         raise Refused(f"GitHub does not show the claim on #{n}, so it was given back: claim it again in a minute")
@@ -239,6 +287,9 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
     if token not in first:
         give_back(board, n, "dropped", "Another build took the last place a moment before.", branch)
         raise Refused("another build took the last place a moment before")
+    if unattended() and (begun := tonight(board)) > cfg["a_night"]:
+        give_back(board, n, "dropped", "Another run began the last issue of the night a moment before.", branch)
+        raise Refused(f"{begun} issues begun tonight, one more than `a_night` in {CONFIG}: end here")
     tell(board, n, meta, "claim")
     return brief(board, issue, branch)
 
@@ -345,7 +396,8 @@ def ready(board: flow.Board, p: int) -> str:
     if pr["state"] != "open":
         raise Refused(f"pull request {p} is not open")
     n = finishes(board, pr)
-    since, sha, left = mine_now(board, n)["since"], pr["head"]["sha"], []
+    mine = mine_now(board, n)
+    since, sha, left = mine["since"], pr["head"]["sha"], []
     if pr["base"]["ref"] not in {board.call("GET", "")["default_branch"], "develop"}:
         left.append(f"it goes into {pr['base']['ref']}, not where the work goes")
     if pr.get("draft"):
@@ -364,21 +416,30 @@ def ready(board: flow.Board, p: int) -> str:
         left.append("no second agent has read the last commit")
     elif said[-1]["verdict"] != "ok":
         left.append(f"the second agent said `{said[-1]['verdict']}`")
+    if not mine["files"]:
+        left.append(f"nobody said which files it changes, and the next issue has to keep off them: `files {n} --files …`")
     if left:
+        if mine["finished"] == p:
+            say(board, n, {"kind": "again", "pr": p}, f"#{p} is not finished any more: " + "; ".join(left))
         raise Refused(f"pull request {p} is not finished: " + "; ".join(left))
+    if mine["finished"] != p:
+        say(board, n, {"kind": "finished", "pr": p, "sha": sha}, f"#{p} is finished and waits for its merge: the next issue can begin.")
     if flow.at_default(board, DOOR).get("mode") == "on":
-        return f"finished. The door judges and merges pull request {p}: do not merge it"
-    return f"finished. The user merges pull request {p}: give them the link and one line on what it does. Do not merge it"
+        return f"finished. The door judges and merges pull request {p}: do not merge it, take the next issue"
+    return (f"finished. The user merges pull request {p}: give them the link and one line on what it does. Do not merge it, "
+            "and do not wait: take the next issue")
 
 
-def setup(root: Path, on: bool, at_once: int, words: str) -> str:
+def setup(root: Path, on: bool, at_once: int, words: str, a_night: int = NIGHT) -> str:
     if not words.strip():
         raise Refused("--user-said: their words, as they said them")
-    if at_once < 1:
-        raise Refused("--at-once is a number from 1")
+    if min(at_once, a_night) < 1:
+        raise Refused("--at-once and --a-night are numbers from 1")
+    if unattended():
+        raise Refused("the user turns it on or off, and nobody is there now")
     path = root / CONFIG
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"mode": "on" if on else "off", "at_once": at_once, "user_said": words.strip()}, indent=2,
+    path.write_text(json.dumps({"mode": "on" if on else "off", "at_once": at_once, "a_night": a_night, "user_said": words.strip()}, indent=2,
                                ensure_ascii=False) + "\n", encoding="utf-8")
     return f"{CONFIG} written, {'on' if on else 'off'}. It counts once it is on the default branch: the user merges that pull request"
 
@@ -405,6 +466,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         c[name].add_argument("--branch")
     c["setup"].add_argument("--on", action="store_true")
     c["setup"].add_argument("--at-once", type=int, default=AT_ONCE)
+    c["setup"].add_argument("--a-night", type=int, default=NIGHT, help="issues begun in one run that starts by itself")
     c["setup"].add_argument("--user-said", required=True)
     a = ap.parse_args(argv)
     meta = meta_io.load_or_exit(a.root / ".workflow" / "meta.json")
@@ -427,7 +489,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         elif a.op == "ready":
             out = ready(board, a.number)
         elif a.op == "setup":
-            out = setup(a.root, a.on, a.at_once, a.user_said)
+            out = setup(a.root, a.on, a.at_once, a.user_said, a.a_night)
         else:
             mine_now(board, a.number)
             if a.op == "stop":

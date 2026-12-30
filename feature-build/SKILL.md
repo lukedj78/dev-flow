@@ -29,10 +29,11 @@ python3 <skills>/feature-build/scripts/build.py <root> setup --on --at-once 1 --
 ```
 
 Open a pull request with the file; **they** merge it. Recommend one issue, tried and looked at together, before `--on`; then one at a
-time; then `--at-once 3`. More at once is faster and uses the same tokens in less time.
+time; then `--at-once 3`. More at once is faster and uses the same tokens in less time. One at a time is one **being built**: a finished
+pull request that waits for its merge holds only its files, and the next issue begins. With three of them waiting nothing new begins.
 
-**No job starts it yet.** On, it works in a session the user opened, issue after issue. By itself at night it is not ready:
-`references/unattended.md`.
+On, it works in a session the user opened, issue after issue. **By itself at night** is a separate yes, asked by `bug-triage/scripts/jobs.py`, with
+a limit for each night (`--a-night 3`): `references/unattended.md`.
 
 ## A feature that is not in the plan yet
 
@@ -59,7 +60,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
    counts comments by people who cannot write to the repository: do not go and read them.
 2. **Plan**, before any code: what changes and in which files, the order, what could break, and for each criterion how you will try
    it. Ten lines, on the pull request later. Read the story in `PRD.md` and the code. Then
-   `files N --files …`; refused means another build is on them: `drop N` and take the next.
+   `files N --files …`, without those that every change adds lines to (the texts, the test book, an index), which git puts together;
+   refused means another build is on them, or its pull request waits: `drop N` and take the next.
    **A new screen, or one that changes its look, is approved before the code** (`wireframe-canvas`). Approved already: the issue or
    `docs/wireframes/` says where. Not yet: draw it, on the desktop and on a phone, then `stop N --waits-for "Do these screens work for you? <link>"`
    and take the next issue. Shown after the code, a no costs the whole build.
@@ -84,8 +86,11 @@ With several agents, one session hands out the numbers, each agent in its own wo
    `scrum/scripts/flow.py <root> say N --pr P --decision "<merge it? and what it does>"`, so that the board shows it. `git-flow`'s
    `ready` runs too, and on a migration or another risky change it stops: tell the user its reason. `--yes` takes only the words they then write
    about this pull request, never yours and never an earlier yes.
-8. **After the merge**, and not before when it runs one at a time, take the next. The branch goes, the issue is Done, the tester tries it
-   (`qa-testing` §One finished issue): what fails reopens it, and it comes back in `next`.
+8. **Take the next one now**, without waiting for the merge: `ready` has freed the place, as long as its last commit is the one
+   that was read: a push, a `no`, or a `ready` that now refuses puts it back to work, before anything new. The next one starts from the integration branch, never from
+   the branch that waits; an issue that needs it is left out by `next` until the merge (`comes after`). `nothing_new` says when to end instead.
+9. **After each merge**, before going on: the branch goes, the issue is Done, the tester tries it (`qa-testing` §One finished issue): what fails
+   reopens it, and it comes back in `next`. A pull request that now conflicts: merge the integration branch into it, push, a new reading, `ready`.
 
 ## Stopping
 
