@@ -12,6 +12,9 @@ Starts where `bug-triage` ends: `ready`, by priority. One bug, one branch, one p
 three things together replace the user's look: the **proof** (red without the fix, green with it), the **second agent**
 (reads the diff cold), the **gate** (`scripts/fix.py`, which counts and refuses). When all three say yes, it merges.
 
+**First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
+(`dev-flow/SKILL.md` §First, at the start of every job).
+
 ## Once per project
 
 Merging without the user is their decision, taken once. With them there: explain that a merge into a branch that

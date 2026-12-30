@@ -23,6 +23,10 @@ Every dev-flow project has a `.workflow/` folder at its root. The state lives in
 
 **Always read `meta.json` first.** It tells you the project's current phase, which skills have run, and what's been produced.
 
+## First, at the start of every job
+
+At the start of every job, before anything else, run `python3 <dev-flow-root>/dev-flow/scripts/version_check.py <project-root>` and tell the user what is behind: dev-flow itself, or the files it copied into the project. What to do about it: `dev-flow/SKILL.md` §First, at the start of every job.
+
 ## The skills
 
 Located at `<dev-flow-root>/`:
