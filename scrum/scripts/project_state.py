@@ -98,6 +98,29 @@ def versions(sprints_md: str, published: dict[str, str]) -> list[dict]:
     return out
 
 
+STAGE = re.compile(r"^\s*[-*]\s+\*\*(?:after|dopo)(?:\s+lo)?\s+sprint\s+(\d+)\*\*\s*(?:[—–:-]\s*)?(.*)$", re.I)
+
+
+def stages(sprints_md: str) -> list[dict]:
+    """`- **After Sprint 4** — Does the trial hold? (the owner decides)`, under `## Stages`: where the work waits for the user's yes (planning.md §Stages)."""
+    out, inside = [], False
+    for line in sprints_md.splitlines():
+        if line.startswith("#"):
+            inside = bool(re.match(r"^#+\s+(?:stages|tappe)\s*$", line, re.I))
+        elif inside and (m := STAGE.match(line)):
+            out.append({"after": int(m.group(1)), "text": m.group(2).strip()})
+    return out
+
+
+def forecast_alerts(sprints_md: str) -> list[str]:
+    """The alerts of the last forecast, written in `.workflow/sprints.md` by `plan.py forecast --write`."""
+    m = re.search(r"<!-- dev-flow:forecast (\{.*?\}) -->", sprints_md, re.S)
+    try:
+        return [str(a) for a in json.loads(m.group(1)).get("alerts") or []] if m else []
+    except ValueError:
+        return []
+
+
 def roadmap(items: list[dict], keys: list[str], told: dict[str, str], calendar: list[dict]) -> list[dict]:
     """The sprints in order, each with its features and their issues; last, what is in no sprint. `keys` are the issues' own keys,
     which `items` may have lost."""
