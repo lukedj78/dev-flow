@@ -79,7 +79,7 @@ def installed(suite: Path) -> dict:
         return {"kind": "unknown", "commit": None}
     if not SHA.fullmatch(commit):
         return {"kind": "unknown", "commit": None}
-    return {"kind": "copy", "commit": commit, "repo": source, "platform": str(stamp.get("platform") or "claude"),
+    return {"kind": "copy", "commit": commit, "repo": source, "folder": suite, "platform": str(stamp.get("platform") or "claude"),
             "edited": stamp.get("edited") is True}
 
 
@@ -114,10 +114,13 @@ def how(here: dict) -> str:
     """The command that brings this dev-flow to main."""
     at = shlex.quote(str(here["repo"]))
     if here["kind"] == "copy":
-        flag = shlex.quote(here["platform"])
+        # the folder is always named: one platform can have two (~/.codex/skills beside ~/.codex/dev-flow-skills), and
+        # install.sh alone would update its default one and leave this one behind
+        var = "CLAUDE_SKILLS_DIR" if here["platform"] == "claude" else "DEV_FLOW_SKILLS_DIR"
+        into, flag = f"{var}={shlex.quote(str(here['folder']))}", f"--platform {shlex.quote(here['platform'])}"
         if not here["repo"].is_dir():
-            return f"clone {REMOTE} and run ./install.sh --platform {flag}"
-        return f"git -C {at} checkout main && git -C {at} pull --ff-only && {at}/install.sh --platform {flag}"
+            return f"clone {REMOTE} and run there: {into} ./install.sh {flag}"
+        return f"git -C {at} checkout main && git -C {at} pull --ff-only && {into} {at}/install.sh {flag}"
     if here["branch"] == "main":
         return f"git -C {at} pull --ff-only"
     if not here["branch"]:
