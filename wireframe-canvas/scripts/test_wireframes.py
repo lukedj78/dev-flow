@@ -315,6 +315,19 @@ class Screenshots(Fixture):
         self.assertIn("docs/wireframes/png/A1-phone.png", body)
         self.assertNotIn("github.com", body)   # not GitHub: the agent attaches the files
 
+    def test_comments_reach_a_task_with_no_text_and_stop_on_an_unreadable_one(self) -> None:
+        # issue 165: a task without ` — ` got no screens, and nobody was told
+        tasks = self.root / ".workflow/tasks.md"
+        tasks.write_text("## Epic: Auth (US-2)\n\n- [ ] **Build the sign-in page** *(addressed by `screenshot-to-page`)*\n"
+                         "- [ ] ~~**Magic link** — by mail~~ cut 2026-12-01: later\n")
+        rc, out = run("comments", str(self.root), "--out", "c")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([(c["title"], c["screens"]) for c in json.loads(out)["comments"]], [("Build the sign-in page", ["A2"])])
+        tasks.write_text(tasks.read_text() + "- [ ] No bold title\n")
+        rc, out = run("comments", str(self.root), "--out", "c2")
+        self.assertEqual(rc, 1)
+        self.assertFalse((self.root / "c2").exists())
+
     def test_posted_needs_approval_and_every_png(self) -> None:
         self.assertEqual(run("posted", str(self.root))[0], 1)
         self.approve()

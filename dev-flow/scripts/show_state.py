@@ -32,8 +32,8 @@ COMMON_NEXT = {
 
 PHASE_NEXT_BY_STACK = {
     "next": {
-        "prd_drafted":      "prd-to-tasks  OR  figma-to-design-md / image-to-design-md / a hand-written DESIGN.md  THEN  wireframe-canvas  THEN  design-md-to-app",
-        "tasks_split":      "scrum (Setup)  THEN  figma-to-design-md / image-to-design-md  THEN  wireframe-canvas  THEN  design-md-to-app",
+        "prd_drafted":      "prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md / a hand-written DESIGN.md  THEN  wireframe-canvas  THEN  design-md-to-app",
+        "tasks_split":      "scrum (Setup)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  design-md-to-app",
         "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  design-md-to-app",
         "scaffolded":       "primitives guard check (setup_design_lint.py --check)  THEN  screenshot-to-page  OR  module-add (project-infra-setup first if the account does not exist)",
         "page_generated":   "spec-review on the diff (whenever work lands, whatever the phase)  THEN  module-add  OR  more screenshot-to-page  ·  app-verification create once (a manual to prove features on the real app)",
@@ -42,8 +42,8 @@ PHASE_NEXT_BY_STACK = {
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — re-run compliance-audit + vercel-doctor + shadscan + launch-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
     "expo-rn": {
-        "prd_drafted":      "prd-to-tasks  OR  image-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap",
-        "tasks_split":      "scrum (Setup)  THEN  image-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap",
+        "prd_drafted":      "prd-to-tasks  OR  image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap",
+        "tasks_split":      "scrum (Setup)  THEN  image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap",
         "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  rn-bootstrap",
         "scaffolded":       "rn-add-screen (UI)  OR  rn-module-add (auth/db/storage/realtime/push/payments)",
         "page_generated":   "spec-review on the diff  THEN  rn-module-add  OR  more rn-add-screen  ·  app-verification create once",
@@ -52,8 +52,8 @@ PHASE_NEXT_BY_STACK = {
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — rn-add-screen for features, rn-eas-build-submit-update for OTA hotfixes, compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
     "monorepo": {
-        "prd_drafted":      "prd-to-tasks  OR  figma-to-design-md / image-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap",
-        "tasks_split":      "scrum (Setup)  THEN  figma-to-design-md / image-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap",
+        "prd_drafted":      "prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap",
+        "tasks_split":      "scrum (Setup)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap",
         "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  monorepo-bootstrap",
         "monorepo_initialized": "monorepo-bootstrap continues (design-md-to-app in apps/web, rn-bootstrap in apps/mobile)",
         "scaffolded":       "web: primitives guard check THEN screenshot-to-page / module-add · mobile: rn-add-screen / rn-module-add · agent: eve-agent · shared: monorepo-add-shared-package / monorepo-sync-types",

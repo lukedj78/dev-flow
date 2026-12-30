@@ -51,8 +51,8 @@ Plus **ecosystem-first recommended defaults** (contract §Recommended default li
 
 **`next` (the default when `stack.framework` is missing)**
 
-- `prd_drafted` → prd-to-tasks  OR  figma-to-design-md / image-to-design-md / a hand-written DESIGN.md  THEN  wireframe-canvas  THEN  design-md-to-app
-- `tasks_split` → scrum (Setup)  THEN  figma-to-design-md / image-to-design-md  THEN  wireframe-canvas  THEN  design-md-to-app
+- `prd_drafted` → prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md / a hand-written DESIGN.md  THEN  wireframe-canvas  THEN  design-md-to-app
+- `tasks_split` → scrum (Setup)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  design-md-to-app
 - `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  design-md-to-app
 - `scaffolded` → primitives guard check (setup_design_lint.py --check)  THEN  screenshot-to-page  OR  module-add (project-infra-setup first if the account does not exist)
 - `page_generated` → spec-review on the diff (whenever work lands, whatever the phase)  THEN  module-add  OR  more screenshot-to-page  ·  app-verification create once (a manual to prove features on the real app)
@@ -63,8 +63,8 @@ Plus **ecosystem-first recommended defaults** (contract §Recommended default li
 
 **`expo-rn`**
 
-- `prd_drafted` → prd-to-tasks  OR  image-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap
-- `tasks_split` → scrum (Setup)  THEN  image-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap
+- `prd_drafted` → prd-to-tasks  OR  image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap
+- `tasks_split` → scrum (Setup)  THEN  image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap
 - `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  rn-bootstrap
 - `scaffolded` → rn-add-screen (UI)  OR  rn-module-add (auth/db/storage/realtime/push/payments)
 - `page_generated` → spec-review on the diff  THEN  rn-module-add  OR  more rn-add-screen  ·  app-verification create once
@@ -75,8 +75,8 @@ Plus **ecosystem-first recommended defaults** (contract §Recommended default li
 
 **`monorepo`**
 
-- `prd_drafted` → prd-to-tasks  OR  figma-to-design-md / image-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap
-- `tasks_split` → scrum (Setup)  THEN  figma-to-design-md / image-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap
+- `prd_drafted` → prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap
+- `tasks_split` → scrum (Setup)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap
 - `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  monorepo-bootstrap
 - `monorepo_initialized` → monorepo-bootstrap continues (design-md-to-app in apps/web, rn-bootstrap in apps/mobile)
 - `scaffolded` → web: primitives guard check THEN screenshot-to-page / module-add · mobile: rn-add-screen / rn-module-add · agent: eve-agent · shared: monorepo-add-shared-package / monorepo-sync-types
@@ -180,7 +180,7 @@ Read `.workflow/meta.json`. The next move per phase is §Stack-aware routing's t
 | `empty` | **`references/before-you-build.md` first** (does it exist already?), then `prd-from-idea` (capture idea + draft PRD). If the user already has a Figma URL handy, can also detour via `figma-to-design-md` first — but PRD usually comes first for clarity. |
 | `idea_captured` | **`references/before-you-build.md` first if `PROJECT.md` carries no *what exists already* section** — an idea captured by someone else, or imported from a brief, has never been through it; then `prd-from-idea` (expand `PROJECT.md` into a `PRD.md`). |
 | `prd_drafted` | `prd-to-tasks` if user wants explicit task breakdown; OR `figma-to-design-md` if user has a Figma; OR `image-to-design-md` if user has 1+ raster images (PNG/JPG screenshots, mockups, Pinterest pins); OR `url-to-design-md` if the starting point is an existing site or signed-in app at a URL, or a Refero style the user picked; OR, for a simple project whose DESIGN.md will be hand-written, write it, then `wireframe-canvas`, then `design-md-to-app`. |
-| `tasks_split` | **Propose `scrum` (Setup)** on the tracker chosen at design time (`meta.json#tracker.provider`: Linear, Jira or GitHub — `show_state.py` notes when none was chosen); `project-infra-setup` creates the repo **and sets it up in the same step** (`git_flow.py repo --apply`, also on a repo the user made by hand), then asks once whether the agents should work at night too and prepares their GitHub App (`project-infra-setup/references/agents-app.md`), `scrum` the issues and the sprints; then `figma-to-design-md` or `image-to-design-md`, then `wireframe-canvas` before any scaffold. |
+| `tasks_split` | **Propose `scrum` (Setup)** on the tracker chosen at design time (`meta.json#tracker.provider`: Linear, Jira or GitHub — `show_state.py` notes when none was chosen); `project-infra-setup` creates the repo **and sets it up in the same step** (`git_flow.py repo --apply`, also on a repo the user made by hand), then asks once whether the agents should work at night too and prepares their GitHub App (`project-infra-setup/references/agents-app.md`), `scrum` the issues and the sprints; then `figma-to-design-md`, `image-to-design-md` or `url-to-design-md` (an existing site or app, a Refero style), then `wireframe-canvas` before any scaffold. |
 | `design_extracted` | **Git flow or free**, if `git_flow.py check` fails: ask it (`references/stack-decisions.md` §How the project uses Git). **The component library first** if `ui_library.py check` fails — ask it with its options (`references/stack-decisions.md` §The component library); the boards draw its primitives. Then **`wireframe-canvas`** — the screen inventory, then every screen as a desktop + phone artboard on a Design canvas, reviewed area by area; the user approves it. Then `design-md-to-app` (web) / `rn-bootstrap` (mobile) / `monorepo-bootstrap`. `set-phase` refuses the scaffold before the approval. |
 | *code exists, phase is before `scaffolded` / `page_generated`* | **Realign first** — `show_state.py` prints **PHASE BEHIND THE CODE**: no check has been proposed for anything built so far. Run the retrofit (`design-md-to-app/scripts/setup_design_lint.py <root>`: lint rule + write-time guard + AGENTS.md section), then `update_meta.py set-phase page_generated` (or `module_added`), then `spec-review` on everything built and `shadscan`. Only then resume building. |
 | `scaffolded` | **Check the primitives guard first** (`show_state.py` flags it; `setup_design_lint.py --check`): without it no write is refused and `set-phase` will not move on. Then `screenshot-to-page` if `screenshots/` has unmapped images; **`project-infra-setup` first when a module needs an account that does not exist yet** (Vercel project, Neon, Resend, Blob, DNS); then `module-add` to wire auth/db/etc. (**the inventory step first** when the capability is new — a subscription already paid for may cover it); `forms` for any form-building request; iterate. |
