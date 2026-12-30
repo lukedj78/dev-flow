@@ -1,7 +1,7 @@
 # The gate
 
 `fix.py gate P` only reads. Every rule looks at the commit that would be merged; `merge` passes that commit to GitHub,
-which refuses if someone pushed meanwhile. It exits 0 only for `merge`, 3 for the others, and lists what
+which refuses if someone pushed meanwhile. It exits 0 only for `merge` and `door`, 3 for the others, and lists what
 comes after too: a missing review is named even while something is still to fix.
 
 | Check | Fails to |
@@ -17,6 +17,7 @@ comes after too: a missing review is named even while something is still to fix.
 | With `--private sec:N`: the user said publish; the public text does not say that it is a security fix. Bug, proof and review are read on the private issue | `user`; `fix` |
 | Exactly one `Closes #N` (or `Closes ABC-12`), a triaged bug not waiting for the user, read on its own tracker | `fix` or `user` |
 | Proof on this commit, when there is code or a test. A file that is only moved, or that is not text, is code too | `fix` |
+| Where the page was tried (`--screens`), when the change is in styles or in the classes of a page | `review` |
 | Second agent's verdict on this commit | `review`; `rules` → `user`; `no` → `fix` |
 | Every check finished and green; the `checks` you named must have run and passed | `fix` |
 | No conflict, not a draft | `fix` |
@@ -25,6 +26,17 @@ comes after too: a missing review is named even while something is still to fix.
 (an agent's prompt) looks like words to the gate: name it in `delicate`. A **delicate** name (auth, payment,
 migration, schema, webhook, dependencies…, plus the project's own `delicate` globs) does not stop the merge by itself:
 the second agent is told, and must say whether a rule changes.
+
+## Where the door is on
+
+`.github/door.json` with `"mode": "on"`, and a pull request to git-flow's integration branch: the door (`git-flow/references/door.md`) is the only one that merges
+there, for functions and bugs alike. `gate` then answers `door` instead of `merge`, and `fix.py merge` only takes the pull request out of draft.
+
+- **It stays a draft until it is proved, read and green**: the door takes whatever is not a draft as soon as its checks pass, and does not know that a second agent was expected.
+- **Nothing is asked twice.** What the door asks the user with its own rules is not a reason here: the size, what the change does, the files that judge, the
+  tests removed, the missing `bug-fix.json`, and with the user away the small and far from data. What the door cannot know still is: the second agent's `rules`, a bug that waits for the
+  user's answer, text from outside on the issue with the user away.
+- A release, a hotfix and a security fix do not pass there: everything above holds for them as it is. In `watch` nothing changes.
 
 ## What a change does
 

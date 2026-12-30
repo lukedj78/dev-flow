@@ -63,7 +63,8 @@ other question asked once (`bug-triage/references/unattended.md`).
    change>`: it says whether another fix is on them.
 5. **Fix** the cause, not the symptom, through the skill that owns the code (`forms`, `data-fetching`, `rn-*`, …).
    Nothing else in the diff: no clean-up, no dependency bump. Then run the project's own tests, lint and types.
-6. **Prove.** Commit, push, open the pull request, then
+6. **Prove.** Commit, push, open the pull request (**as a draft where the door is on**: `.github/door.json` says `"mode": "on"` and it goes to the
+   integration branch; the door merges what is not a draft, read or not), then
    `fix.py prove --base origin/<base> --tests <file> --run "<command>" --shows "<what the test says when the bug is there>"
    --pr P --repo O/N`. It puts the old code back under the new test, wants red **with those words**, restores, and records the
    failure on that commit. `--run` is the test alone, without types and build: they break first when a signature changes.
@@ -71,9 +72,11 @@ other question asked once (`bug-triage/references/unattended.md`).
    for each. Both must fail without the fix (with `--break`, on every break); joined with `&&`, the second would never run on the old code. A browser test that needs a build has the build inside
    `--run` (Next.js: `next build --experimental-build-mode compile` is the quick one; what a full build also prepares, an eve agent for
    example, is built once before), or the old code is never what the browser sees.
+   When the command ends, `prove` closes every program it started. A port that another program has is named, and proves nothing: take another one
+   (`E2E_PORT=3211 …`) or wait, never close what you did not start. `⚠ … built again without the fix`: that build is the old code, make a new one before you look at the app.
    `--times 20` when the test could be unstable. A change with no logic and no test (copy, CSS) needs no proof; a screenshot
    before and after does the job. **Every fix that changes a screen** gets that pair on the pull request (`app-verification` §Show it), the
-   proof included: the second agent and the user see what changed. Never for `kind: security`.
+   proof included, wide and narrow and with large text (§The look of a page): the second agent and the user see what changed. Never for `kind: security`.
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
    `--break a.patch b.patch`, two changes at least (`git diff` of each) that break the behaviour in different ways. The test must see
    them all.
@@ -87,9 +90,10 @@ other question asked once (`bug-triage/references/unattended.md`).
    | | Then |
    |---|---|
    | `merge` | `fix.py merge P`: it merges that exact commit. With git-flow, `gitflow.py ready --pr P` must exit 0 first; if it stops on a name and the second agent said the rules do not change, `--harmless` with its reason. A hotfix goes to `main` only after the tester's round (`git-flow` §Hotfix), where `qa-testing` is installed |
+   | `door` | the door is on, and it merges, not you: `fix.py merge P` takes the pull request out of draft, and the door judges it, merges it or asks the user. Take the next bug; look at it again when the door sends it back |
    | `fix` | your work: red CI, no proof, a conflict, a refusal from the second agent. A push voids proof and review. A check that *gave no answer* (no runner, a timeout) is re-run once; if it happens again, leave the pull request open, tell the user, take the next bug |
    | `review` | step 7 |
-   | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug |
+   | `user` | leave it open, complete and green, with the reason in one line at the top. Take the next bug. Where the door is on it stays a draft: their yes is *Ready for review* on it, pressed by them or by you on their words |
 
    On GitHub, with `scrum` installed, the issue says it too, here and after steps 6 and 7: `scrum/scripts/flow.py <root> say N --pr P --missing "…"`, and for `user`
    `--decision "<the question>"`, which puts on the label `needs decision`. Never for a `sec:` bug; of a `kind: security` one, only the state.
@@ -105,6 +109,13 @@ other question asked once (`bug-triage/references/unattended.md`).
 
 The pull request says, in the project's language: what users saw, the cause sentence, the fix, how it was proved,
 `Closes #N` (`Closes ABC-12` on Jira and Linear; put that key in the branch name and the title too).
+
+## The look of a page
+
+A change of style that is right on the screen of who wrote it can break another: a menu that no longer fits, a word cut in two. So whoever fixes
+it, and then the second agent, opens the page at 1440, 768, 390 and 320 px, with the text at its normal size and at twice that:
+`app-verification/scripts/render_probe.mjs <url> --widths 1440,768,390,320 --out DIR`, and again with `--text 32`. **Look at the pictures too**: the probe measures a page that
+is too wide, not a badge over a price. The second agent records it (`review … --screens "<widths and text sizes>"`); without it `gate` answers `review`.
 
 ## When a more urgent bug arrives
 

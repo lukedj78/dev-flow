@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // render_probe.mjs — measure a running page in headless Chrome, the things no source scan can see.
 //
-//   node render_probe.mjs <url> [--widths 1440,768,390] [--json] [--strict] [--out DIR] [--timeout SECONDS]
+//   node render_probe.mjs <url> [--widths 1440,768,390] [--text PX] [--json] [--strict] [--out DIR] [--timeout SECONDS]
+//                             [--text PX]   the size of the text the person chose in the browser (16 is the usual one, 32 is
+//                             twice that). A page made in rem follows it, and that is where menus and buttons stop fitting.
 //                             [--delay <url-substring>=<ms> ...]   hold matching requests (a client fetch, an RSC
 //                             request), so the skeleton waiting for them stays on screen long enough to be measured.
 //                             It delays the data, not the network: network throttling delays the first byte, and
@@ -35,7 +37,7 @@ import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const USAGE = "usage: node render_probe.mjs <http(s):// or file:// url> [--widths 1440,768,390] [--json] [--strict] [--out DIR] [--timeout SECONDS] [--delay <url-substring>=<ms>]";
+const USAGE = "usage: node render_probe.mjs <http(s):// or file:// url> [--widths 1440,768,390] [--text PX] [--json] [--strict] [--out DIR] [--timeout SECONDS] [--delay <url-substring>=<ms>]";
 // web-vitals: CLS <= 0.1 is "good". dev-flow's target for a measured skeleton is 0.05.
 const CLS_WARN = 0.05, CLS_FAIL = 0.1;
 const SETTLE_MS = 500;
@@ -51,7 +53,7 @@ function fail(code, message) {
 
 function parseArgs(argv) {
   const opts = { widths: [1440, 768, 390], json: false, strict: false, out: null, url: null, findBrowser: false,
-    timeoutMs: DEFAULT_TIMEOUT_S * 1000, delays: [] };
+    timeoutMs: DEFAULT_TIMEOUT_S * 1000, delays: [], text: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--json") opts.json = true;
@@ -59,6 +61,10 @@ function parseArgs(argv) {
     else if (a === "--find-browser") opts.findBrowser = true;
     else if (a === "--widths") opts.widths = String(argv[++i] || "").split(",").map(Number).filter((n) => n > 0);
     else if (a === "--out") opts.out = argv[++i];
+    else if (a === "--text") {
+      opts.text = Number(argv[++i]);
+      if (!(opts.text >= 9 && opts.text <= 72)) fail(2, "--text is the browser's text size in pixels, 9 to 72: 16 is the usual one, 32 twice that");
+    }
     else if (a === "--delay") {
       const m = String(argv[++i] || "").match(/^(.+)=(\d+)$/);
       if (!m) fail(2, "--delay takes <url-substring>=<ms>, e.g. --delay /api/orders=800");
@@ -413,10 +419,12 @@ async function evaluate(cdp, sessionId, expression) {
   return res.result.value;
 }
 
-async function probePage(cdp, sessionId, url, width, reduced, timeoutMs, delays) {
+async function probePage(cdp, sessionId, url, width, reduced, timeoutMs, delays, text) {
   const phone = width <= 480;
   await cdp.send("Emulation.setDeviceMetricsOverride",
     { width, height: phone ? 844 : 900, deviceScaleFactor: 1, mobile: false }, sessionId);
+  // the reader's own setting, not a zoom: rem and em follow it, pixels do not, as in the browser's preferences
+  if (text) await cdp.send("Page.setFontSizes", { fontSizes: { standard: text } }, sessionId);
   await cdp.send("Emulation.setEmulatedMedia",
     { features: [{ name: "prefers-reduced-motion", value: reduced ? "reduce" : "no-preference" }] }, sessionId);
   // Held requests only in the normal pass, which measures layout shift; the reduced-motion pass compares visibility.
@@ -525,16 +533,16 @@ async function main() {
     const capped = new Set();
     if (opts.out) mkdirSync(opts.out, { recursive: true });
     for (const width of opts.widths) {
-      const normal = await probePage(cdp, sessionId, opts.url, width, false, opts.timeoutMs, opts.delays);
+      const normal = await probePage(cdp, sessionId, opts.url, width, false, opts.timeoutMs, opts.delays, opts.text);
       finalUrls.add(normal.href);
       cls[width] = normal.cls;
       skeletons[width] = normal.skeletons;
       if (normal.quietCapped) capped.add(width);
       if (opts.out) {
         const shot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true }, sessionId);
-        writeFileSync(join(opts.out, `probe-${width}.png`), Buffer.from(shot.data, "base64"));
+        writeFileSync(join(opts.out, `probe-${width}${opts.text ? `-text${opts.text}` : ""}.png`), Buffer.from(shot.data, "base64"));
       }
-      const reduced = await probePage(cdp, sessionId, opts.url, width, true, opts.timeoutMs, opts.delays);
+      const reduced = await probePage(cdp, sessionId, opts.url, width, true, opts.timeoutMs, opts.delays, opts.text);
       findings.push(...findingsFor(width, normal, reduced));
     }
 
@@ -544,14 +552,14 @@ async function main() {
       ? [`redirected: ${opts.url} → ${finalUrl} — the findings are about the page that was measured`] : [];
     if (capped.size) notes.push(`still shifting after 5 s at ${[...capped].join(", ")}px — measured anyway; a loop or a slow stream keeps moving the page`);
     const report = {
-      url: opts.url, final_url: finalUrl, notes, widths: opts.widths, measured_at: new Date().toISOString(), cls, skeletons, findings,
+      url: opts.url, final_url: finalUrl, notes, widths: opts.widths, text: opts.text, measured_at: new Date().toISOString(), cls, skeletons, findings,
       summary: { fail: findings.filter((f) => f.level === "FAIL").length, warn: findings.filter((f) => f.level === "WARN").length },
     };
-    if (opts.out) writeFileSync(join(opts.out, "probe.json"), JSON.stringify(report, null, 2) + "\n");
+    if (opts.out) writeFileSync(join(opts.out, `probe${opts.text ? `-text${opts.text}` : ""}.json`), JSON.stringify(report, null, 2) + "\n");
     if (opts.json) {
       process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     } else {
-      process.stdout.write(`render probe — ${opts.url} at ${opts.widths.join(", ")}px\n`);
+      process.stdout.write(`render probe — ${opts.url} at ${opts.widths.join(", ")}px${opts.text ? `, text ${opts.text}px` : ""}\n`);
       for (const n of notes) process.stdout.write(`  note: ${n}\n`);
       for (const f of findings) {
         process.stdout.write(`  ${f.level} ${f.id} @${f.width} — ${f.message}\n`);

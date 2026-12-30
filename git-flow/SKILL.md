@@ -123,6 +123,11 @@ one yes to git-flow, never a question of their own:
 | merge commits only: squash and rebase off | the back-merge relies on the ancestry. On the free plan this is the one rule GitHub really enforces |
 | merged branches deleted by GitHub | nobody has to remember it (§After the merge, the branch goes) |
 
+**A bot that reviews pull requests** (CodeRabbit and the like) usually reads only those towards the default branch, and no draft. While that is still `main`,
+work towards `develop` gets no review and nothing says why. With `develop` as the default it does; otherwise name it in the bot's own file, for CodeRabbit
+`.coderabbit.yaml`: `reviews: auto_review: base_branches: ["^develop$"]`
+([its docs](https://docs.coderabbit.ai/configuration/auto-review)). Its silence is never a yes, and no merge waits for it unless the user made it a required check.
+
 **New repository**: at creation, by `project-infra-setup` or right after the user made it by hand. **Existing one**: the same
 command; it changes only what differs. For a project whose git-flow is older than this, first
 §Updating a project. Without dev-flow, `gitflow.py protect --apply` does it with the rulesets. `verify` reports a setting that changed.
