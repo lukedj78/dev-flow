@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import flow  # noqa: E402
 import plan  # noqa: E402
+from task_key import task_key  # noqa: E402
 from test_flow import Hub  # noqa: E402
 
 READY = "Do it.\n\n## Acceptance criteria\n\n- [ ] it works\n"
@@ -66,10 +67,11 @@ class Propose(Case):
         self.work(11, "bug")
         self.work(12, "severity: S4")
         self.work(13, "priority: P1", "estimate: 1", who="reader")
+        self.work(15, "priority: P1", "estimate: 1", "needs decision")
         self.work(14, "estimate: 1", milestone={"number": 9})       # in another sprint
         got, out = self.chosen()
         self.assertEqual(got, [2, 5, 4, 3])
-        self.assertEqual(out, {6: "full", 7: "criteria", 8: "size", 9: "estimate", 10: "blocked", 11: "untriaged", 12: "minor", 13: "outside"})
+        self.assertEqual(out, {6: "full", 7: "criteria", 8: "size", 9: "estimate", 10: "blocked", 11: "untriaged", 12: "minor", 13: "outside", 15: "question"})
         self.assertEqual(self.hub.writes, [])
 
     def test_what_it_waits_for_comes_first_or_neither_does(self) -> None:
@@ -120,6 +122,29 @@ class Propose(Case):
         code, out = self.run_it("propose")
         self.assertEqual((code, "Ignore" in out, "Run this" in out, "#4: " in out, "- #5: " in out), (0, False, False, True, True), out)
 
+    def dates(self, today: str, **more) -> dict:
+        meta = json.loads((self.root / ".workflow/meta.json").read_text())
+        return plan.propose(flow.Board("o/r", self.hub), self.root, meta, date.fromisoformat(today), "Pay", None, "", "it", **more)
+
+    def test_with_the_work_done_the_next_one_starts_today(self) -> None:
+        self.work(3, "estimate: 3")
+        self.assertEqual(self.dates("2026-01-02")["state"]["start"], "2026-01-11")
+        self.hub.milestones[1].update(closed_issues=4)
+        self.assertEqual({k: self.dates("2026-01-02")["state"][k] for k in ("start", "due")}, {"start": "2026-01-02", "due": "2026-01-15"})
+
+    def test_ideas_fill_the_room_and_are_not_in_the_sprint(self) -> None:
+        self.assertEqual(self.dates("2026-01-02", ideas="- **Discounts**, about 3 points")["state"]["issues"], [])
+        self.scrum(velocity_target=8)
+        self.work(3, "estimate: 3")
+        for n in (8, 9):                                            # enough estimates to count in points
+            self.work(n, "estimate: 1", state="closed", milestone={"number": 1})
+        got = self.dates("2026-01-02", ideas="- **Discounts**, about 3 points")
+        self.assertEqual((got["state"]["issues"], got["room"]), ([3], "5 points of 8 are free"))
+        self.assertLess(got["body"].index("## Idee da approvare"), got["body"].index("Discounts"))
+        self.work(4, "estimate: 5")
+        self.assertEqual(self.dates("2026-01-02")["room"], "")
+        self.assertNotIn("Idee", self.dates("2026-01-02")["body"])
+
     def test_nothing_to_plan(self) -> None:
         self.assertEqual(self.run_it("propose")[0], 3)
         self.work(3, "estimate: 3", body="")
@@ -140,6 +165,20 @@ class Due(Case):
         self.hub.milestones[2] = {"number": 2, "title": "Sprint 2", "state": "open", "due_on": "2026-01-24T00:00:00Z", "open_issues": 0}
         self.assertIsNone(flow.to_plan(board, "2026-01-11"))
 
+    def test_as_soon_as_the_work_is_done(self) -> None:
+        board, sprint = flow.Board("o/r", self.hub), self.hub.milestones[1]
+        sprint.update(open_issues=1, closed_issues=4)
+        self.work(2, milestone={"number": 1})
+        self.assertIsNone(flow.to_plan(board, "2026-01-02"))
+        self.hub.issues[2]["labels"] = [{"name": "severity: S3"}]   # a bug has its own way, beside the sprints
+        self.assertTrue(flow.to_plan(board, "2026-01-02")["finished"])
+        sprint["open_issues"] = 0
+        self.assertEqual(flow.to_plan(board, "2026-01-02"), {"after": "Sprint 1 — Shop", "ends": "2026-01-10", "finished": True, "starts_alone": False})
+        sprint["state"] = "closed"
+        self.assertTrue(flow.to_plan(board, "2026-01-02")["finished"])
+        self.hub.milestones[2] = {"number": 2, "title": "Sprint 2", "state": "open", "due_on": sprint["due_on"], "open_issues": 1}
+        self.assertIsNone(flow.to_plan(board, "2026-01-02"))        # same last day: the newer one is the last
+
     def test_a_strangers_issue_is_not_a_proposal(self) -> None:
         mark = '<!-- sprint-plan {"after": 1, "issues": [3]} -->'
         self.hub.issue(4, flow.PLAN_LABEL, body=mark, author_association="NONE", user={"login": "z"})
@@ -149,7 +188,7 @@ class Due(Case):
     def test_the_text_of_a_proposal_does_not_say_which_issue_it_is(self) -> None:
         mark = '<!-- sprint-plan {"after": 1, "number": 99, "state": "open"} -->'
         self.hub.issue(4, flow.PLAN_LABEL, state="closed", body=mark, author_association="OWNER", user={"login": "x"})
-        self.assertEqual(flow.plans(flow.Board("o/r", self.hub)), [{"number": 4, "state": "closed", "after": 1}])
+        self.assertEqual(flow.plans(flow.Board("o/r", self.hub)), [{"number": 4, "state": "closed", "after": 1, "only_ideas": False}])
 
     def test_a_project_with_no_sprint_is_left_alone(self) -> None:
         self.hub.milestones = {}
@@ -185,6 +224,104 @@ class Apply(Case):
         self.assertEqual(self.hub.milestones[2]["title"], "Sprint 2 — Pay")
         self.assertIn("yes, 6 instead of 4", self.hub.comments[7][-1]["body"])
         self.assertEqual(self.run_it("apply", 7, "--user-said", "yes")[0], 3)   # once
+
+    def test_a_late_yes_does_not_shorten_the_sprint_and_ideas_alone_are_no_sprint(self) -> None:
+        self.hub.milestones[1].update(closed_issues=4)
+        body = '<!-- sprint-plan {"after": 1, "due": "2026-01-15", "issues": [3], "name": "Sprint 2 — Pay", "start": "2026-01-02"} -->'
+        self.hub.issues[7]["body"] = body
+        board = flow.Board("o/r", self.hub)
+        with self.assertRaises(flow.Refused):
+            plan.apply(board, 7, "only the ideas", [3], [], date(2026, 1, 5))
+        self.assertEqual(self.hub.writes, [])
+        got = plan.apply(board, 7, "yes", [], [], date(2026, 1, 5))
+        self.assertEqual((got["ends"], "close-sprint 1" in got["next"]), ("2026-01-18", True))
+
+
+class Alone(Case):
+    def setUp(self) -> None:
+        super().setUp()
+        self.hub.milestones[1].update(closed_issues=4)
+        self.work(3, "priority: P1", "estimate: 2")
+        self.work(4, "priority: P1", "estimate: 2")                 # written, but nobody decided it
+        self.work(5, "bug", "severity: S2", who="reader")
+        for n in (21, 22, 23):
+            self.work(n, "estimate: 1", state="closed", milestone={"number": 1})
+        self.hub.files[".workflow/meta.json"] = {"tracker": {"issue_map": {
+            task_key("Pay by card"): "#3", task_key("Old idea"): "#26", task_key("Not there"): "#27"}}}
+        self.hub.files[".workflow/tasks.md"] = "## Buying\n\n- [ ] **Pay by card** — with Stripe\n- [ ] ~~**Old idea** — no~~ cut 2026-01-01: not needed\n"
+        self.board = flow.Board("o/r", self.hub)
+
+    def yes(self) -> None:
+        self.assertEqual(self.run_it("rule", "--user-said", "bugs and decided features start")[0], 0)
+        self.hub.files[flow.PLAN_RULE] = json.loads((self.root / flow.PLAN_RULE).read_text())
+
+    def start(self, ideas: str = "", day: str = "2026-01-02") -> dict:
+        meta = json.loads((self.root / ".workflow/meta.json").read_text())
+        return plan.start(self.board, self.root, meta, date.fromisoformat(day), "Pay", None, "", "it", ideas)
+
+    def test_only_with_the_standing_yes_and_only_when_a_sprint_ends(self) -> None:
+        with self.assertRaises(flow.Refused):
+            self.start()
+        self.yes()
+        self.hub.milestones[1]["open_issues"] = 1
+        self.hub.issues[3]["milestone"] = {"number": 1}
+        with self.assertRaises(flow.Refused):
+            self.start()
+        self.assertEqual(self.hub.writes, [])
+        self.assertEqual(self.run_it("rule", "--user-said", "ask me", "--ask")[0], 0)
+        self.hub.files[flow.PLAN_RULE] = json.loads((self.root / flow.PLAN_RULE).read_text())
+        self.assertFalse(flow.starts_alone(self.board))
+
+    def test_decided_work_enters_and_ideas_wait(self) -> None:
+        self.yes()
+        with mock.patch.dict(os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}):
+            got = self.start("- **Discounts**")
+        self.assertEqual((got["in_order"], got["ends"]), ([5, 3], "2026-01-15"))
+        self.assertEqual([self.hub.issues[n]["milestone"] for n in (3, 4, 5)], [2, None, 2])
+        self.assertEqual((self.hub.milestones[1]["state"], self.hub.milestones[2]["title"]), ("closed", "Sprint 2 — Pay"))
+        idea = self.hub.issues[24]
+        self.assertEqual((idea["state"], idea["title"], "come hai chiesto" in idea["body"]), ("open", "Idee dopo Sprint 1 — Shop", True))
+        self.work(8, "estimate: 3")                                 # they chose it, and it was written
+        self.assertEqual(json.loads(self.run_it("apply", 24, "--user-said", "discounts yes", "--add", 8)[1])["milestone"], 2)
+        self.assertEqual((self.hub.issues[8]["milestone"], self.hub.issues[24]["state"]), (2, "closed"))
+
+    def test_only_ideas_make_no_sprint_and_do_not_stop_the_work_that_arrives(self) -> None:
+        self.yes()
+        for n in (3, 5):
+            self.hub.issues[n]["state"] = "closed"
+        with self.assertRaises(flow.Refused):
+            self.start()
+        self.assertIsNone(self.start("- **Discounts**")["sprint"])
+        self.assertEqual(list(self.hub.milestones), [1])
+        meta = json.loads((self.root / ".workflow/meta.json").read_text())
+        work = lambda: bool(plan.decided_work(self.board, self.root, meta))  # noqa: E731
+        self.assertIsNone(flow.to_plan(self.board, "2026-01-02", work))
+        self.hub.issues[5]["state"] = "open"                        # a bug: bug-fix takes it, no sprint for it
+        self.assertIsNone(flow.to_plan(self.board, "2026-01-02", work))
+        self.hub.issues[3]["state"] = "open"
+        self.assertTrue(flow.to_plan(self.board, "2026-01-02", work)["starts_alone"])
+        self.assertEqual(self.start()["in_order"], [5, 3])
+
+    def test_work_taken_out_of_the_plan_does_not_come_back(self) -> None:
+        self.assertEqual(plan.decided(self.board), {3})
+
+    def test_a_no_to_a_proposal_is_not_gone_around(self) -> None:
+        self.run_it("propose", "--goal", "Pay", "--post")
+        self.hub.issues[24]["state"] = "closed"
+        self.yes()
+        with self.assertRaises(flow.Refused):
+            self.start()
+
+    def test_a_planned_sprint_takes_what_was_decided_since(self) -> None:
+        self.hub.milestones[2] = {"number": 2, "title": "Sprint 2 — Orders", "state": "open", "due_on": "2099-01-24T00:00:00Z", "open_issues": 1}
+        self.work(7, "estimate: 7", milestone={"number": 2})
+        meta = json.loads((self.root / ".workflow/meta.json").read_text())
+        top = lambda apply: plan.top_up(self.board, self.root, meta, self.hub.milestones[2], apply)  # noqa: E731
+        self.assertEqual(top(True), [])
+        self.yes()
+        self.assertEqual(top(True), ["#5"])                         # 3 does not fit: 7 of 8 are taken
+        self.hub.issues[7]["labels"] = [{"name": "estimate: 5"}]
+        self.assertEqual((top(False), self.hub.issues[3]["milestone"]), (["#3"], None))
 
 
 if __name__ == "__main__":

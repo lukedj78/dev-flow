@@ -109,7 +109,7 @@ class Weight(Door):
         self.assertEqual(self.weigh(changed("tests/cart.test.ts", status="removed"))[0], "high")
 
     def test_what_is_always_the_users(self):
-        for name in (".github/workflows/ci.yml", ".github/door.json", "CODEOWNERS", ".claude/settings.json", "AGENTS.md", "package.json",
+        for name in (".workflow/meta.json", ".github/workflows/ci.yml", ".github/door.json", "CODEOWNERS", ".claude/settings.json", "AGENTS.md", "package.json",
                      "lib/db/migrations/0002.sql"):
             with self.subTest(name):
                 self.assertTrue(self.weigh(changed(name))[2])
