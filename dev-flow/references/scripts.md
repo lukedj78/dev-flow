@@ -35,6 +35,9 @@ index line pointing here. The text is unchanged.
     When `--phase-after` moves the phase forward, every gate above runs, the same list as `set-phase`
     (`gate_refusal()`). A run recorded at the current phase is not gated. A `--phase-after` behind the
     current phase is not applied: the entry records the phase the project has, plus `phase_requested`.
+- `scripts/meta_merge.py <project-root> [--take <field>=ours|theirs …]` — while a merge, a rebase or a cherry-pick is stopped on
+  `.workflow/meta.json`: joins the two versions by field and stages the file. Exit 1, with nothing written, when both sides changed the same field to
+  different values: ask the user, then `--take`. Which field follows which rule: `references/merge-conflicts.md` §`meta.json`.
 - `scripts/data_residency.py <decide|add|check|render> <project-root>` — the data-residency decision (four answers → `stack.data_residency`, `compliance.data_categories`), the sub-processor register (`meta.json#compliance.sub_processors`, rendered to `docs/compliance/subprocessors.md`), and `check`: register vs. declared stack, regions in `vercel.json` and `.env*.example`. Flags inform and never fail; only an undecided residency does. How-to: `references/eu-data-sovereignty.md`.
 - `scripts/choices.py <list|record|skip|recap|confirm> <project-root>` — the user's choices before there is code: each with its question, options and words, or skipped with a reason, or missing; `confirm` records their yes on the recap. `set-phase` refuses the first phase with code without it on a project started with `stack_config.choices`.
 - `scripts/asked.py` — shared by the scripts that record a choice: refuses one that was not among the options shown. Vendored in `project-infra-setup`.
