@@ -33,7 +33,7 @@ time; then `--at-once 3`. More at once is faster and uses the same tokens in les
 pull request that waits for its merge holds only its files, and the next issue begins. With three of them waiting nothing new begins.
 
 On, it works in a session the user opened, issue after issue. **By itself at night** is a separate yes, asked by `dev-flow/scripts/jobs.py`, with
-a limit for each night (`--a-night 3`): `references/unattended.md`.
+a limit for each night (`--a-night 3`, `--night-total 5` with the bugs): `references/unattended.md`. On GitHub Actions `scripts/night.py` does it, with the agents' own App.
 
 ## A feature that is not in the plan yet
 

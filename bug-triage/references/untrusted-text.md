@@ -99,6 +99,9 @@ Read on 2026-12-28 in the vendors' pages; the generated workflows have **not run
 - **The checks on the difference are a list of patterns.** Nine security reviews found more than sixty ways around them, the `ok` and the text put on the page: all
   closed, and another one is likely to exist. So they are not the wall. The wall is that **nothing of an unattended fix is executed before a person presses
   *Approve workflows to run***, having read the change. The button without the reading is worth nothing.
+- **The planned features are the exception**, and only with the agents' own App (`feature-build/references/unattended.md`): their checks start by themselves. Their words come only from people who can
+  write to the repository, and what looks delicate still waits for the button; but the patterns above are then the only thing between an ordinary-looking difference and the project's checks,
+  with whatever secrets those can read. So the pull request's checks use test keys, never real ones.
 - **Services that build every branch by themselves** (Vercel, for example) do not wait for that button: no real secret in their previews.
 - **Honest work that stops.** On 19 real fixes 4 would have stopped, for the user to look at.
 - **The model's key** is in the job where the agent runs, and in the fix there is a shell next to it: a key only for this, with a spending limit.

@@ -278,6 +278,43 @@ NOT_RUN = {"it": "Preparata da un agente e non ancora eseguita: i controlli part
                  "presses **Approve workflows to run**."}
 
 
+def laid(root: Path, patch: Path, base: str) -> str | None:
+    """Puts the agent's difference on a clean checkout, staged. The reason when it holds what nobody publishes: then the checkout is clean again."""
+    if git(root, "status", "--porcelain").strip():
+        raise Refused(f"{root} is not a clean checkout of {base}")
+    try:
+        git(root, "apply", "--index", "--whitespace=nowarn", str(patch.resolve()))
+    except RuntimeError as e:
+        git(root, "reset", "--hard", "-q", "HEAD")
+        raise Refused(f"the difference does not fit {base}: {e}") from e
+    # what git understood, not what the patch says: a mode can be spelled in more than one way
+    modes = [x.split()[:2] for x in git(root, "diff", "--cached", "--raw", "--no-renames").splitlines() if x.startswith(":")]
+    if any(new not in ("100644", "000000") and new != old.lstrip(":") for old, new in modes) or any(m[1] in ("120000", "160000") for m in modes):
+        git(root, "reset", "--hard", "-q", "HEAD")
+        return "it adds a link, a program or another repository"
+    return None
+
+
+def met(api, code: str, files: list, own: str) -> dict:
+    """{number: files} of the open pull requests that change the same files. Bugs and features are built in the same night, each without
+    seeing the other: whoever merges second has to know."""
+    out, mine = {}, {f["filename"] for f in files}
+    for pr in api("GET", f"repos/{code}/pulls?state=open&per_page=30"):
+        if pr["head"]["ref"] != own:
+            both = mine & {f["filename"] for f in api("GET", f"repos/{code}/pulls/{pr['number']}/files?per_page=100")}
+            if both:
+                out[pr["number"]] = sorted(both)
+    return out
+
+
+MET = {"it": "Cambia gli stessi file di #{}: chi viene unita per seconda porta dentro le modifiche dell'altra ({}).",
+       "en": "It changes the same files as #{}: whichever is merged second brings the other's change in ({})."}
+
+
+def met_text(found: dict, language: str) -> str:
+    return "".join(f"\n\n{MET[language].format(n, ', '.join(f'`{shown(x, '')}`' for x in names[:4]))}" for n, names in found.items())
+
+
 def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, guards, meta: dict) -> str:
     """`root` is a clean checkout of the base, with the token. The only thing that comes from the agent is a patch and three strings."""
     n = kept["n"]
@@ -291,18 +328,8 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
     ask = lambda why: ask_user(b, n, why, text, meta)  # noqa: E731
     if answer["stop"] or not patch.is_file() or not patch.read_bytes().strip():
         return ask([guard.clean(answer["stop"], t.code) if answer["stop"] else "no change was written"])
-    if git(root, "status", "--porcelain").strip():
-        raise Refused(f"{root} is not a clean checkout of {kept['base']}")
-    try:
-        git(root, "apply", "--index", "--whitespace=nowarn", str(patch.resolve()))
-    except RuntimeError as e:
-        git(root, "reset", "--hard", "-q", "HEAD")
-        raise Refused(f"the difference does not fit {kept['base']}: {e}") from e
-    # what git understood, not what the patch says: a mode can be spelled in more than one way
-    modes = [x.split()[:2] for x in git(root, "diff", "--cached", "--raw", "--no-renames").splitlines() if x.startswith(":")]
-    if any(new not in ("100644", "000000") and new != old.lstrip(":") for old, new in modes) or any(m[1] in ("120000", "160000") for m in modes):
-        git(root, "reset", "--hard", "-q", "HEAD")
-        return ask(["it adds a link, a program or another repository"])
+    if odd := laid(root, patch, kept["base"]):
+        return ask([odd])
     files = changed(root)
     why = danger(files) + [f"it touches the rules that judge a pull request: {f['filename']}" for f in files if guards(f["filename"])]
     if odd := [f["filename"] for f in files if not ORDINARY.search(f["filename"])]:
@@ -310,13 +337,14 @@ def propose(t: tr.Tracker, b: tr.Tracker, kept: dict, folder: Path, root: Path, 
     if why:   # not even a branch: services outside GitHub Actions may build one by themselves
         git(root, "reset", "--hard", "-q", "HEAD")
         return ask(why)
+    api = t.api or tr.gh_api
+    beside = met_text(met(api, t.code, files, kept["branch"]), "it" if guard.lang(meta) is guard.WORDS["it"] else "en")
     git(root, "-c", "user.name=bug-fix", "-c", "user.email=bug-fix@users.noreply.github.com", "commit", "-q", "-m", title)
     git(root, "push", "origin", f"HEAD:refs/heads/{kept['branch']}")
     proof = "" if not (answer["tests"] and answer["run"]) else "\n\n" + "\n".join(
         f"- `{CLOSES.sub(ISSUE, shown(x, t.code))[:300]}`" for x in [*answer["tests"][:5], answer["run"], *filter(None, [answer["shows"]])])
     new = {
-        "title": title, "head": kept["branch"], "base": kept["base"], "body": f"{text}{proof}\n\n{NOT_RUN['it' if guard.lang(meta) is guard.WORDS['it'] else 'en']}\n\nCloses {tr.ref(n)}"}
-    api = t.api or tr.gh_api
+        "title": title, "head": kept["branch"], "base": kept["base"], "body": f"{text}{proof}{beside}\n\n{NOT_RUN['it' if guard.lang(meta) is guard.WORDS['it'] else 'en']}\n\nCloses {tr.ref(n)}"}
     # where the door merges, a draft is what it does not take: nobody has proved or read this one yet
     pr = api("POST", f"repos/{t.code}/pulls", {**new, "draft": True} if door_on(root) else new)
     return f"{tr.ref(n)}: pull request {pr['number']}, not proved and not read yet"

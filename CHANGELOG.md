@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — bugs and planned features in the same night, on GitHub Actions
+
+- **`jobs.py` accepts the `build` job on GitHub Actions once the agents' App is connected**, next to the fixes. `feature-build/scripts/night.py` does it in five jobs: who builds and who reads hold no token, and the
+  App's key is only in the job that publishes, where no agent runs.
+- **What the difference holds decides how it is published**: ordinary work starts its checks by itself; a dependency, a migration, something sent outside is opened with nothing running until the user has read it;
+  the pipelines and the agents' instructions are not published at all. The fixes of the bugs keep waiting for a person, as before.
+- **One limit for the night, bugs included** (`night_total`, 5), one try a night on each issue, three nights at most. Two pull requests that change the same file say so.
+- Off everywhere: it needs the App, `feature-build` on, and a yes of its own, proposed after the first sprint with the user there. Tried on a made-up GitHub; no night has run yet.
+
 ### Added — the agents' own identity on GitHub, asked when a project is created
 
 - **`project-infra-setup` asks once, right after the repository exists, whether the agents should work at night too**, and guides the user to their GitHub App: a new one for this project (two buttons,
