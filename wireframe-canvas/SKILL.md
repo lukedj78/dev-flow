@@ -171,12 +171,16 @@ A new screen after approval is a new inventory row and a new artboard pair first
    ```
 
    `--changed` rewrites only the comments with a screen of step 1; `--screens A2,B1` names them by hand, and without
-   either it is every comment (a new language). `other_screens` are the issues it had no reason to touch.
+   either it is every comment (a new language). `other_screens` are the issues left out, and
+   `other_screens_without_a_comment` the ones among them that have none yet.
 
-   It recognises its own comments, also those posted before they carried a hidden mark, when every line is as the
-   script wrote it. `left_alone` are the ones a person changed: never overwrite them unasked. Show them; for those the
-   user agrees to lose, `--adopt <comment>,<comment>`. `to_post` are the issues with no comment yet: post those bodies
-   as in Step 4. On **Linear** and **Jira** run it without `--update`: `--changed` writes only the bodies to
+   On each issue the newest comment that shows the screens decides, with or without the hidden mark and the signature of
+   a cloud session. It is rewritten when every line is as the script wrote it. Otherwise it is in `left_alone`, with the
+   reason: never overwrite it unasked, and **never post a second one beside it**. `reworded` is the script's comment with
+   its first or last line in other words, as when an agent translated it; `extra` holds something more. Show the
+   user their first lines. What they agree to lose: `--adopt reworded` for all of that kind, `--adopt <comment>,<comment>`
+   for single ones. A comment that still shows the right screens can simply stay. `to_post` are the issues with no
+   comment about the screens at all: post those bodies as in Step 4; the script never posts. On **Linear** and **Jira** run it without `--update`: `--changed` writes only the bodies to
    edit there with the tracker's connector.
 4. `wireframes.py posted <root>` again: `--amend` had cleared it.
 
