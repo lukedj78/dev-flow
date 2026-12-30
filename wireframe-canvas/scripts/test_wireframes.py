@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 DEVFLOW = HERE.parents[1] / "dev-flow" / "scripts"
@@ -365,6 +367,148 @@ class Screenshots(Fixture):
         self.assertEqual(run("pngs", str(self.root))[0], 0)
         self.assertEqual(run("posted", str(self.root))[0], 0)
         self.assertTrue(self.meta()["wireframes"]["screenshots_posted_at"])
+
+
+class Amend(Fixture):
+    def test_a_later_change_is_recorded_beside_the_first_approval(self) -> None:
+        self.approve("--artboards", "6")
+        first = self.meta()["wireframes"]
+        meta = self.meta()
+        meta["wireframes"]["screenshots_posted_at"] = "2026-12-01T10:00:00Z"
+        self.meta_path.write_text(json.dumps(meta))
+        self.inv.write_text(INVENTORY.replace("| A2 |", "| A3 | Trips | `/trips` | all | US-3 | L |\n| A2 |"))
+        rc, out = run("approve", str(self.root), "--amend", "--screens", "A3, B1", "--user-said", "ok il nuovo viaggio")
+        self.assertEqual(rc, 0, out)
+        w = self.meta()["wireframes"]
+        for key in ("approved_at", "approval_quote", "canvas_url", "argument"):
+            self.assertEqual(w[key], first[key])
+        self.assertEqual((w["screens"], w["artboards"]), (3, 8))   # the two drawn for a state are still there
+        self.assertIsNone(w["screenshots_posted_at"])
+        change = w["amendments"][0]
+        self.assertEqual((change["approval_quote"], change["screens"], change["removed"]), ("ok il nuovo viaggio", ["A3"], ["B1"]))
+        run("approve", str(self.root), "--amend", "--screens", "A1", "--user-said", "va bene")
+        self.assertEqual(len(self.meta()["wireframes"]["amendments"]), 2)
+        self.approve()   # the whole canvas again: a new approval
+        self.assertNotIn("amendments", self.meta()["wireframes"])
+
+    def test_what_amend_refuses(self) -> None:
+        amend = ("approve", str(self.root), "--amend", "--user-said", "sì")
+        self.assertEqual(run(*amend, "--screens", "A1")[0], 1)   # nothing approved yet
+        self.approve()
+        before = self.meta()
+        self.assertEqual(run(*amend)[0], 1)
+        self.assertEqual(run(*amend, "--screens", "A1,home")[0], 1)
+        self.assertEqual(run("approve", str(self.root), "--amend", "--screens", "A1", "--user-said", " ")[0], 1)
+        self.assertEqual(self.approve("--screens", "A1")[0], 1)   # not a way to approve half a canvas
+        self.assertEqual(run("approve", str(self.root), "--user-said", "sì")[0], 1)
+        self.assertEqual(self.meta(), before)
+
+
+class Update(Fixture):
+    OLD, NEW = "a" * 40, "b" * 40
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.root / ".workflow/tasks.md").write_text(
+            "## Epic: Auth (US-2)\n\n- [ ] **Sign-in** — the form\n\n## Epic: Home (US-1)\n\n- [ ] **Home** — the hero\n")
+        (self.root / "map.json").write_text(json.dumps({"Sign-in": 12, "Home": 14}))
+        self.pngs = [f"A{i}-{v}.png" for i in (1, 2) for v in ("desktop", "phone")]
+        self.said: dict[int, list[dict]] = {12: [], 14: []}
+        self.written: list[int] = []
+        self.fail_on = 0
+        for patch in (mock.patch.object(wf, "gh_api", self.api), mock.patch.object(wf.time, "sleep")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def api(self, method: str, path: str, body: dict | None = None):
+        if "/contents/" in path:
+            return [{"name": n} for n in self.pngs]
+        if method == "GET":
+            issue, page = re.search(r"issues/(\d+)/comments\?per_page=100&page=(\d+)", path).groups()
+            return self.said[int(issue)][(int(page) - 1) * 100:int(page) * 100]
+        self.assertEqual(method, "PATCH")
+        number = int(path.rsplit("/", 1)[1])
+        if number == self.fail_on:
+            raise RuntimeError("HTTP 403")
+        self.written.append(number)
+        next(c for cs in self.said.values() for c in cs if c["id"] == number)["body"] = body["body"]
+
+    def say(self, issue: int, number: int, body: str, who: str = "OWNER") -> None:
+        self.said[issue].append({"id": number, "body": body, "author_association": who, "html_url": f"u{number}"})
+
+    def body(self, issue: int, ref: str, lang: str = "en") -> str:
+        rc, out = run("comments", str(self.root), "--repo", "o/n", "--ref", ref, "--out", "old", "--map", "map.json", "--lang", lang)
+        self.assertEqual(rc, 0, out)
+        return (self.root / f"old/{issue}.md").read_text(encoding="utf-8")
+
+    def update(self, *extra: str) -> tuple[int, dict]:
+        rc, out = run("comments", str(self.root), "--repo", "o/n", "--ref", self.NEW, "--out", "c", "--map", "map.json", "--update", *extra)
+        return rc, json.JSONDecoder().raw_decode(out)[0] if out.startswith("{") else {"refused": out}
+
+    def test_its_own_comments_are_rewritten_with_or_without_the_mark(self) -> None:
+        unmarked = self.body(12, self.OLD, "it").replace(wf.MARK + "\n", "")
+        self.assertTrue(unmarked.startswith("**Wireframe**"))
+        self.say(12, 1, "Bello!")
+        self.say(12, 2, unmarked.strip().replace("\n", "\r\n"))
+        self.say(14, 3, self.body(14, self.OLD))
+        rc, plan = self.update()
+        self.assertEqual((rc, [c["comment"] for c in plan["to_update"]], self.written), (0, [2, 3], []))   # nothing without --apply
+        rc, done = self.update("--apply")
+        self.assertEqual((rc, self.written, len(done["updated"])), (0, [2, 3], 2))
+        self.assertIn(f"/blob/{self.NEW}/", self.said[12][1]["body"])
+        self.assertTrue(self.said[12][1]["body"].startswith(wf.MARK))
+        self.assertEqual(len(self.update("--apply")[1]["unchanged"]), 2)
+        self.assertEqual(self.written, [2, 3])
+
+    def test_a_comment_a_person_wrote_or_changed_is_never_touched(self) -> None:
+        ours = self.body(12, self.OLD)
+        for n, text in enumerate((ours + "\nThe button goes left.", ours.replace("### A2 · Sign in", "### A2 · Sign in\n\nToo dark"),
+                                  "Look:\n" + ours, "> " + ours.replace("\n", "\n> "), "**Wireframes** look fine to me"), 1):
+            self.said[12] = []
+            self.say(12, n, text)
+            rc, done = self.update("--apply")
+            self.assertEqual((rc, self.written), (0, []), text)
+        self.said[12] = []
+        self.say(12, 7, ours + "\nThe button goes left.")
+        self.say(14, 8, self.body(14, self.OLD), who="NONE")   # a stranger on a public repository
+        rc, done = self.update("--apply")
+        self.assertEqual([c["comment"] for c in done["left_alone"]], [7, 8])
+        self.assertEqual([c["issue"] for c in done["to_post"]], ["14"])   # not 12: it would be there twice
+        self.update("--apply", "--adopt", "7,8")
+        self.assertEqual(self.written, [7])
+
+    def test_the_newest_of_two_is_rewritten_and_every_page_is_read(self) -> None:
+        self.say(12, 1, self.body(12, self.OLD))
+        for n in range(100, 220):
+            self.say(12, n, "talk")
+        self.say(12, 2, self.body(12, "c" * 40))
+        done = self.update("--apply")[1]
+        self.assertEqual((self.written, [c["comment"] for c in done["older"]]), ([2], [1]))
+
+    def test_it_stops_before_writing_when_an_image_or_the_ref_is_wrong(self) -> None:
+        self.say(12, 1, self.body(12, self.OLD))
+        self.pngs.remove("A2-phone.png")
+        self.assertIn("A2-phone.png", self.update("--apply")[1]["refused"])
+        self.assertEqual(run("comments", str(self.root), "--repo", "o/n", "--ref", "main", "--out", "c", "--map", "map.json", "--update")[0], 1)
+        self.assertEqual(run("comments", str(self.root), "--repo", "o/n", "--ref", self.NEW, "--out", "c", "--map", "map.json", "--apply")[0], 1)
+        self.assertEqual(self.written, [])
+
+    def test_a_failure_halfway_says_so_and_the_same_command_goes_on(self) -> None:
+        self.say(12, 1, self.body(12, self.OLD))
+        self.say(14, 2, self.body(14, self.OLD))
+        self.fail_on = 2
+        rc, done = self.update("--apply")
+        self.assertEqual((rc, [c["comment"] for c in done["updated"]]), (1, [1]))
+        self.fail_on = 0
+        self.assertEqual(self.update("--apply")[0], 0)
+        self.assertEqual(self.written, [1, 2])
+
+    def test_linear_and_issues_without_a_number_are_refused(self) -> None:
+        for provider in ("linear", "github"):
+            self.meta_path.write_text(json.dumps({"tracker": {"provider": provider}}))
+            rc, out = run("comments", str(self.root), "--repo", "o/n", "--ref", self.NEW, "--out", "c", "--update")
+            self.assertEqual(rc, 1)
+            self.assertIn("connector" if provider == "linear" else "no issue number", out)
 
 
 if __name__ == "__main__":

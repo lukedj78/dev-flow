@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — a canvas that changes after its approval
+
+- **`wireframes.py comments --update --ref <sha>`** rewrites, on GitHub, the wireframe comments already on the issues instead of leaving them to be edited one by one. It shows the list first; `--apply` writes.
+  It also recognises the comments posted before this version, which carry no mark. A comment where a person changed a line is left alone and listed; `--adopt` takes the ones the user agrees to overwrite.
+- **`wireframes.py approve --amend --screens A2 --user-said "…"`** records a change approved later beside the first approval, in `meta.json#wireframes.amendments`. Running `approve` again used to replace the first words and date.
+
 ### Fixed — wireframe comments in the project's language
 
 - **`wireframe-canvas`: `wireframes.py comments` no longer writes in English on an Italian project.** The language is that of `tasks.md`, then of the PRD, then the first of `stack.locales`; the plan it prints says which,
