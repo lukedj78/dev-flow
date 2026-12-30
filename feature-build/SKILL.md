@@ -54,7 +54,8 @@ Only after that merge, `claim N --user-asked "<their words>"`. The branch of the
 
 `build.py <root> next` gives the issues in order, and for each one left out the reason. Nothing to take: say why, and end. The sprint's last
 feature is done: `scrum/scripts/flow.py <root> check --apply` begins the next one once it has had its planning, go on with it; `sprint_to_plan`: `scrum/references/planning.md`, now;
-`stage_waits`: stop, and tell the user the stage's question.
+`stage_waits`, there or in `next`: stop, and tell the user the stage's question. **Work after a stage waits for their yes**: `claim` refuses it, also with
+`--user-asked`, and names the stage. Tell them; if they still want that issue first, `--past-stage <n>` with what they then said. Never on your own.
 With several agents, one session hands out the numbers, each agent in its own worktree with its own database and port.
 
 1. **Claim**: `claim N --by <level>:<agent>/<model>/<effort>`, with `--files` when the issue names the ones it will surely change. It moves the

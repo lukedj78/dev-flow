@@ -9,6 +9,32 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a new sprint proposal no longer erases the one that waits
+
+- **`plan.py` wrote every new proposal over any proposal still open.** With ideas approved, their issue left open and the sprint finished, the next `start --ideas-file` erased their text. Now only the proposal of the same
+  sprint is written again, on the same issue. Another one gets its own, and the command names those still open. Ideas alone, and the sprint that starts after them, are two proposals.
+- Text already lost is on GitHub: the issue's *edited* menu shows the earlier versions.
+
+### Fixed — no work after a stage is handed out before the user's yes
+
+- **`feature-build` did not know the stages.** A stage held only while the milestone before it was open: closed by hand on GitHub, or cancelled, `build.py next` and
+  `claim`, at night too, gave the issues of the sprint after it. Now they, and `flow.py start`, look at every stage before the issue's sprint and refuse until
+  `plan.py stage-answer` has a yes. `next` says `stage_waits`, and `flow.py check` says it at once. Bugs are not held: they run beside the sprints.
+- **`--user-asked` goes past a stage only knowingly**: `claim` names the stage first, then takes the issue with `--past-stage <n>`, and writes it on the issue.
+
+### Added — a canvas that changes after its approval
+
+- **`wireframes.py comments --update --ref <sha>`** rewrites, on GitHub, the wireframe comments already on the issues instead of leaving them to be edited one by one. It shows the list first; `--apply` writes.
+  It also recognises the comments posted before this version, which carry no mark. A comment where a person changed a line is left alone and listed; `--adopt` takes the ones the user agrees to overwrite.
+- **`wireframes.py approve --amend --screens A2 --user-said "…"`** records a change approved later beside the first approval, in `meta.json#wireframes.amendments`. Running `approve` again used to replace the first words and date.
+
+### Fixed — parallel pull requests and `.workflow/meta.json`
+
+- **`dev-flow/scripts/meta_merge.py` resolves a conflict in `meta.json` with one command.** Two branches that each recorded a step always conflicted, and the JSON was joined by hand at every pull request. Now both histories stay whole,
+  what one side changed is kept, and the digest is written again. **A field changed to two values stops it**, with nothing written: the user picks, and `--take <field>=ours|theirs` records the side.
+- It needs no setup in the clone and does not change the contract: projects already started use it as they are. GitHub still shows the conflict until the branch is updated.
+- **A script that finds `meta.json` in conflict says to run it.** It used to suggest `git checkout`, which in a merge throws away what the other branch recorded.
+
 ### Added — a bug that can be seen is shown, before and after
 
 - **`triage.py file` wants a picture or the reason why there is none**: `--shot "as it is=a.png" --only-test-data`, or `--no-picture "<why>"`. The picture goes on the new issue by itself. With nobody
@@ -77,6 +103,19 @@ What a bump means here:
 - **A spike before an unknown** that could double an estimate: 3 points at most, one question, a written answer (`scrum-model.md` §Estimates).
 - Tried on a made-up GitHub only; no real project has begun a sprint with it yet.
 
+### Fixed — a refused merge cannot go through because nobody read the refusal
+
+- **On mini shop an agent merged a pull request that `gitflow.py ready` had refused**, because it changed the check itself. The output went through
+  `| tail`: the exit code was lost and the reason was not on the last line. Reproduced with the installed version before the change.
+- **`gitflow.py merge`, new: it checks and merges in the same run**, on the exact commit. It is now the only way an agent merges. `ready` stays, and
+  only checks. Both end a refusal with one line that is enough by itself, with the link when only the user may merge.
+- **The agent hook refuses the other ways**: `gh pr merge`, the merge API, GraphQL, `curl`, and the merge tools of a GitHub MCP server, which
+  it did not see before. A command that names another repository keeps the older rule: it must name the commit.
+- **What is guaranteed and what is not** is in `git-flow/references/enforcement.md` §Who merges a change to the checks. With agents on the user's own
+  GitHub account no GitHub rule can tell the two apart.
+- **Projects**: git-flow version 8, by `git-flow` §Updating a project. It touches the check, so the user merges it on GitHub. Until then the
+  skill's own copy of `gitflow.py merge` works from inside the project.
+
 ### Fixed — wireframe comments in the project's language
 
 - **`wireframe-canvas`: `wireframes.py comments` no longer writes in English on an Italian project.** The language is that of `tasks.md`, then of the PRD, then the first of `stack.locales`; the plan it prints says which,
@@ -89,6 +128,7 @@ What a bump means here:
 - **It names the files dev-flow copied into the project that are not the same any more** (`gitflow.py`, the `registry-intake` hook, the write-time guard, the two lint scripts) and the workflows that download
   dev-flow at an older commit. Files generated for a project are not compared. It changes nothing: updating a project is still a pull request there.
 - **`install.sh` records the commit it installed** in `.dev-flow-version`. Skills installed before this have no record: the check says so until the next `./install.sh`.
+- A `door.yml` fixed at an older commit is named only when a file the door uses changed since, also one it loads through another, and the line says which. It was named at every merge into `main`, and each time the project needed a new security review and a new yes.
 - The command it gives names the skills folder that is behind: a computer can have two for one runtime (`~/.codex/skills` and `~/.codex/dev-flow-skills`), and only the default one was updated.
 
 ### Fixed — tasks left out in silence, and two smaller errors

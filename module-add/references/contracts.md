@@ -234,9 +234,12 @@ Every project with a UI draws all its screens before any code is scaffolded (the
   "canvas_url": "https://claude.ai/…", "inventory": "docs/wireframes/screen-inventory.md",
   "screens": 24, "artboards": 48,
   "approved_at": "<ISO-8601 UTC>", "approved_by_user": true, "approval_quote": "<the user's words>",
-  "screenshots_posted_at": "<ISO-8601 UTC>" | null
+  "screenshots_posted_at": "<ISO-8601 UTC>" | null,
+  "amendments": [{ "approved_at": "<ISO-8601 UTC>", "approval_quote": "<the user's words>", "screens": ["A2"], "removed": ["B1"] }]
 }
 ```
+
+`amendments` (absent until there is one) are the changes approved after the first approval, whose date and words stay. Each one clears `screenshots_posted_at`: the comments on the issues show the screens from before.
 
 The opt-out is `{ "skipped": true, "reason": "<sentence>" }`; a skip without a reason does not count. **`update_meta.py set-phase` (and `append-history --phase-after`) refuses to cross into `monorepo_initialized` or `scaffolded` while the block is missing, unapproved, short of two artboards per screen, or pointing at an inventory that is not on disk** (`dev-flow/scripts/wireframes_gate.py`). Projects already past that point are not blocked; `show_state.py` flags them, and flags an approved canvas whose screenshots are not yet on the issues. Agent-only projects (`framework: "agent"`) are not affected. After approval the PNGs live in `docs/wireframes/png/<ID>-desktop.png` / `<ID>-phone.png` and are commented on every tracker issue whose story maps to the screen.
 

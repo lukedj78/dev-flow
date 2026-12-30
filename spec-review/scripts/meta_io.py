@@ -81,6 +81,10 @@ class InvalidMeta(ValueError):
     """meta.json is not something a script can safely read or rewrite."""
 
 
+class MergeConflict(InvalidMeta):
+    """meta.json holds git's conflict markers: neither version alone is the right one."""
+
+
 # The containers scripts read with .get(), .append() and .items(). When one held the wrong type, some
 # scripts crashed on it and others saved it back unchanged (AUDIT.md §6.2). `phase` is not checked here:
 # a wrong phase is refused by update_meta.py and repaired with `set-phase --allow-regress`, and that
@@ -98,6 +102,8 @@ def read_meta(path: Path) -> dict[str, Any]:
         raise InvalidMeta(f"it is not UTF-8 text ({e.reason})") from None
     if not text.strip():
         raise InvalidMeta("the file is empty")
+    if text.startswith("<<<<<<< ") or "\n<<<<<<< " in text:
+        raise MergeConflict("a git merge or rebase stopped on it, and it holds both versions")
     try:
         meta = json.loads(text)
     except json.JSONDecodeError as e:
@@ -124,6 +130,14 @@ def load_or_exit(path: Path) -> dict[str, Any]:
     """read_meta for a command-line script: on an invalid file, say why and exit 2, having changed nothing."""
     try:
         return read_meta(path)
+    except MergeConflict as e:
+        # not `git checkout`, the advice below: in a merge it throws away what the other branch recorded
+        sys.stderr.write(
+            f"{path} is in conflict: {e}.\n"
+            "  Nothing was changed. Do not pick one side or join them by hand: dev-flow's script does it by field\n"
+            f"  python3 <the dev-flow skill>/scripts/meta_merge.py {path.parent.parent}\n"
+        )
+        sys.exit(2)
     except InvalidMeta as e:
         sys.stderr.write(
             f"{path} is not a valid meta.json: {e}.\n"

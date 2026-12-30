@@ -20,6 +20,7 @@ Only GitHub's rules bind everyone. The local layers save time by refusing early;
 | Name a feature branch `hotfix/1.2.1` | the gate finds commits that live on `develop` |
 | Open the pull request to `develop`, go green, retarget it to `main` | the required check is `git-flow (main)`; a green `git-flow (develop)` does not count |
 | Change the rules in the same pull request | the gate reads `gitflow.py` and `config.json` from the default branch |
+| Merge after `ready` said no, because a pipe hid its exit code or nobody read its lines | `gitflow.py merge` checks again in the same run that merges, and `ready` ends with one line that says no by itself. The agent hook refuses the other ways (§Who merges a change to the checks, for what is left) |
 | Rewrite the workflow file in the same pull request | **not stopped by the check itself**: `pull_request` runs the pull request's copy. `ready` refuses it, so agents leave it to the user; where GitHub enforces, the code owner's review is needed (approvals ≥ 1) |
 | Copy the gate's job name into another workflow | the real job still runs, and must pass |
 | Post a green status by hand | the ruleset accepts the check only from GitHub Actions |
@@ -43,8 +44,8 @@ From [GitHub's documentation](https://docs.github.com/en/repositories/configurin
 | Still there | Holds against | Does not hold against |
 |---|---|---|
 | the gate and the project's CI, red or green on every pull request | not noticing | someone who merges anyway |
-| `gitflow.py ready`, which every agent runs before a merge: any red or running check, and the merges that need the user's yes | agents that follow `AGENTS.md` | an agent or a person that skips it, or that writes a yes nobody gave. It knows files by name: a price rule in `utils.ts` passes |
-| the agent hook and `pre-push` | direct pushes from a clone that has them, merges without `ready` | another clone, the GitHub website |
+| `gitflow.py merge`, the only way an agent merges: it stops on any red or running check, and the merges that need the user's yes | agents that follow `AGENTS.md` | an agent or a person that merges another way, or that writes a yes nobody gave. It knows files by name: a price rule in `utils.ts` passes |
+| the agent hook and `pre-push` | direct pushes from a clone that has them, merges that do not go through `gitflow.py merge` | another clone, the GitHub website, an agent started outside the project's folder, a script that calls GitHub |
 | the daily audit, red with a mail from GitHub | a direct push, a squash, a forgotten tag or back-merge staying hidden | the mistake itself: it speaks afterwards. A pull request merged while red is not in it |
 
 A repository that becomes private on a free plan
@@ -110,11 +111,23 @@ another way. Where that matters, choose `user` and give the agents an identity w
 ## Who merges a change to the checks
 
 The user, by pressing Merge: not an agent, not with a yes in chat, not when a second agent has read it. Whoever can change the check
-can pass it, and `ready` has no `--yes` for these files. It is also true when the change only brings the project's copy up to date.
+can pass it, and `ready` and `merge` have no `--yes` for these files. It is also true when the change only brings the project's copy up to date.
 
 What an agent does: a pull request with nothing else in it; one comment that says in plain words what will be stopped, or allowed, that was
 not before; the tests of the new copy. Then one message with the link, and other work meanwhile. Nothing else waits for it: work that
 needs the new check goes in a pull request after it.
+
+On a real project (mini shop, December 2026) an agent merged one by mistake: `ready` had refused, but its output went through `| tail`, which
+threw the exit code away, and the user had said yes in chat. What holds now, and what does not:
+
+| | Guarantee |
+|---|---|
+| `gitflow.py merge` | **full, for who uses it**: it checks and merges in one process, on the exact commit. A pipe, a yes in chat or a hurry cannot get such a change through |
+| the agent hook | **good, not full**: Claude Code sessions opened in the project, with the updated hook merged, cannot use `gh pr merge`, the merge API, GraphQL, `curl` or a GitHub tool. A script of their own, another runtime, or a session opened in a folder above does not meet it |
+| GitHub, agents on the user's own account | **none on who merges**: for GitHub the agent and the user are one person. No required check, review, environment or ruleset can let one in and keep the other out. A rule that stops the agent stops the user too |
+| GitHub, agents on **their own** account or App, without admin rights | **real**, where GitHub enforces rules (§Which plan): with `approvals` ≥ 1 and `--owners` naming the user, GitHub refuses the merge until the user has approved on GitHub |
+
+So with one shared account this is protection against mistakes, not against an agent that sets out to get past it. Only the last row is a wall.
 
 ## Fields worth knowing
 
