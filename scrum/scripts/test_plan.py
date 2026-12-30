@@ -294,6 +294,32 @@ class Alone(Case):
         self.assertEqual(json.loads(self.run_it("apply", 24, "--user-said", "discounts yes", "--add", 8)[1])["milestone"], 2)
         self.assertEqual((self.hub.issues[8]["milestone"], self.hub.issues[24]["state"]), (2, "closed"))
 
+    def test_new_ideas_never_erase_the_ones_that_wait(self) -> None:
+        """mini shop, 2026-12-30: ideas approved, their issue still open, the sprint finished; the next start wrote over them."""
+        self.yes()
+        self.start("- **Discounts**")
+        self.work(8, "estimate: 2")                                 # an approved idea, now a task; its proposal was left open
+        self.hub.files[".workflow/tasks.md"] += "- [ ] **Discounts** — at the till\n"
+        self.hub.files[".workflow/meta.json"]["tracker"]["issue_map"][task_key("Discounts")] = "#8"
+        for n in (3, 5):
+            self.hub.issues[n]["state"] = "closed"
+        self.hub.milestones[2].update(open_issues=0, closed_issues=2)
+        got = self.start("- **Vouchers**", day="2026-01-09")
+        self.assertEqual((got["in_order"], self.hub.milestones[3]["title"]), ([8], "Sprint 3 — Pay"))
+        plans = {p["number"]: self.hub.issues[p["number"]] for p in flow.plans(self.board) if p["state"] == "open"}
+        self.assertEqual([("Discounts" in i["body"], "Vouchers" in i["body"]) for _, i in sorted(plans.items())], [(True, False), (False, True)])
+        self.assertIn("#24 still open", got["ideas"])
+
+    def test_ideas_alone_are_kept_when_the_work_arrives_and_rewritten_when_run_again(self) -> None:
+        self.yes()
+        for n in (3, 5):
+            self.hub.issues[n]["state"] = "closed"
+        self.assertIn("#24 opened", self.start("- **Discounts**")["ideas"])
+        self.assertIn("#24 updated", self.start("- **Discounts**, at the till")["ideas"])   # the same proposal: the same issue
+        self.hub.issues[3]["state"] = "open"
+        self.assertIn("#25 opened", self.start("- **Vouchers**")["ideas"])
+        self.assertIn("Discounts**, at the till", self.hub.issues[24]["body"])
+
     def test_only_ideas_make_no_sprint_and_do_not_stop_the_work_that_arrives(self) -> None:
         self.yes()
         for n in (3, 5):

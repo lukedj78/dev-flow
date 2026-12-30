@@ -144,6 +144,10 @@ Each is two lines: what a user gets, why now, about how many points, what the us
 
 **An idea is a question, not work**: no issue, no line in the PRD, no code before the user names it.
 
+**An issue with ideas closes when each one has its answer**: the ones they want are written first (`prd-from-idea/references/scope-check.md`), then
+`apply N --add`, or, when its sprint is over, a comment that names the new issues, and close it. A proposal for a later sprint is another issue: `plan.py`
+never writes over one that waits, and names it (`still open`). Tell the user which ideas are still without an answer.
+
 ## The answer
 
 | The user says | Then |

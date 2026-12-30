@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a new sprint proposal no longer erases the one that waits
+
+- **`plan.py` wrote every new proposal over any proposal still open.** With ideas approved, their issue left open and the sprint finished, the next `start --ideas-file` erased their text. Now only the proposal of the same
+  sprint is written again, on the same issue. Another one gets its own, and the command names those still open. Ideas alone, and the sprint that starts after them, are two proposals.
+- Text already lost is on GitHub: the issue's *edited* menu shows the earlier versions.
+
 ### Added — the rest of the plan follows each planning, and the forecast against the first plan
 
 - **The rest of the plan follows** (the user's rule, 2026-12-30: every sprint made at the start, and at each planning everything after it moves). With
