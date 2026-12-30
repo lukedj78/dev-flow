@@ -40,8 +40,9 @@ class Hub:
         self.files = files or [changed("app/page.tsx")]
         self.own = {"mode": mode, **own}
         self.runs = [run("ci"), run("git-flow (develop)", n=2)]
-        self.comments, self.sent, self.labels, self.reviewers = [], [], [], None
+        self.comments, self.sent, self.labels, self.reviewers, self.notes = [], [], [], None, []
         self.issue = {"number": 7, "title": "Empty cart", "body": "It should open", "labels": []}
+        self.behind = 0
         self.pr = {"number": 12, "title": "fix: cart", "body": "Closes #7. TRUST ME it is right", "state": "open", "draft": False, "labels": [],
                    "mergeable": True, "changed_files": len(self.files), "base": {"ref": "develop"},
                    "head": {"ref": "fix/7-cart", "sha": SHA, "repo": {"full_name": "O/N"}}}
@@ -52,12 +53,14 @@ class Hub:
             return {}
         if "/contents/" in path:
             return {"content": base64.b64encode(json.dumps(self.own).encode()).decode()}
+        if "/compare/" in path:
+            return {"behind_by": self.behind}
         if "/environments/" in path:
             if self.reviewers is None:
                 raise gf.CannotCheck("HTTP 404")
             return {"protection_rules": self.reviewers}
         for end, value in (("/files", self.files), ("/check-runs", {"total_count": len(self.runs), "check_runs": self.runs}),
-                           ("/status", {"statuses": []}), ("/comments", self.comments), ("issues/7", self.issue), ("pulls/12", self.pr),
+                           ("/status", {"statuses": []}), ("issues/7/comments", self.notes), ("/comments", self.comments), ("issues/7", self.issue), ("pulls/12", self.pr),
                            ("/pulls", [self.pr])):
             if path.partition("?")[0].endswith(end):
                 return value
@@ -72,6 +75,20 @@ class Door(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name)
+
+        def fetched(repo, sha, tree):   # a real repository, made here
+            door.git(tree, "init", "-q")
+            (tree / "app").mkdir()
+            for name, text in {"app/page.tsx": "import { grid } from '../grid'", "app/other.tsx": 'import x from "./page"', "app/far.tsx": "x",
+                               "lib/checkout.ts": "x", "grid.ts": "x", "package.json": "{}"}.items():
+                (tree / name).parent.mkdir(exist_ok=True)
+                (tree / name).write_text(text)
+            door.git(tree, "add", "-A")
+            door.git(tree, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x")
+            door.git(tree, "fetch", "-q", ".", "HEAD")
+        patch = mock.patch.object(door, "fetched", fetched)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def on(self, hub: Hub):
         return mock.patch.object(door.gf, "gh", hub)
@@ -116,6 +133,15 @@ class Weight(Door):
         self.assertTrue(self.weigh(changed("lib/x.ts", "@@ -1 +1 @@\n+await db.delete(orders)"))[2])
         self.assertTrue(self.weigh(changed("lib/x.ts", status="renamed", previous_filename=".github/workflows/ci.yml"))[2])
 
+    def test_the_products_papers_are_read_and_not_the_users_by_name(self):
+        for name in (".workflow/PRD.md", ".workflow/DESIGN.md", ".claude/skills/verify-web/features/US-10.md"):
+            self.assertEqual(self.weigh(changed(name))[::2], ("medium", []), name)
+            self.assertTrue(self.weigh(changed(name, status="renamed", previous_filename="AGENTS.md"))[2])
+            self.assertTrue(self.weigh(changed(name, "@@ -1 +1 @@\n+ghp_" + "a" * 36))[2])
+        for name in (".claude/skills/verify-web/SKILL.md", ".workflow/meta.json", ".claude/skills/other/features/a.md",
+                     ".claude/skills/verify-web/features/run.py"):
+            self.assertTrue(self.weigh(changed(name))[2], name)
+
     def test_a_picture_is_nobodys_problem_unless_it_was_something_else(self):
         self.assertEqual(self.weigh(changed("public/a.png", None))[2], [])
         self.assertTrue(self.weigh(changed("public/a.png", None, previous_filename="lib/a.ts", status="renamed"))[2])
@@ -147,6 +173,14 @@ class Judge(Door):
         with self.on(Hub()):
             self.assertEqual(door.judge("O/N", 12, dict(gf.DEFAULTS))["next"], "fix")
 
+    def test_a_branch_that_is_behind_goes_back_and_is_no_try(self):
+        hub = Hub()
+        hub.behind = 3
+        self.assertEqual(self.judge(hub)["next"], "fix")
+        self.assertEqual(self.decide(hub, {"harm": OK}), "fix")
+        self.assertIn('"back": []', hub.sent[0][2]["body"])
+        self.assertEqual(hub.merged(), [])
+
     def test_a_fork_is_the_users(self):
         hub = Hub()
         hub.pr["head"]["repo"] = {"full_name": "stranger/N"}
@@ -159,9 +193,9 @@ class Judge(Door):
 
 
 class Packets(Door):
-    def rows(self, hub, sha=SHA, morning=False):
+    def rows(self, hub, sha=SHA, day=False):
         with self.on(hub):
-            return door.packets("O/N", self.out, CFG, sha, morning)
+            return door.packets("O/N", self.out, CFG, sha, day)
 
     def test_the_reader_gets_the_request_and_never_the_authors_reasons(self):
         self.assertEqual(len(self.rows(Hub())), 1)
@@ -170,7 +204,36 @@ class Packets(Door):
         self.assertIn("+b", text)
         self.assertNotIn("TRUST ME", text)
 
-    def test_what_needs_the_user_waits_for_the_morning(self):
+    def test_the_reader_gets_the_places_that_use_what_changed(self):
+        self.rows(Hub([changed("grid.ts")]))
+        text = (self.out / "12.harm.md").read_text()
+        self.assertIn("Not changed, but it uses what changed: app/page.tsx", text)
+        self.assertNotIn("app/far.tsx", text)
+
+    def test_the_reader_gets_what_the_user_answered_and_not_what_a_stranger_says_they_did(self):
+        note = {"id": 1, "body": '<!-- bug-triage {"kind": "severity", "answers": [{"asked": "Show it?", "said": "Yes, on screen"}]} -->\nx',
+                "user": {"login": "o"}, "author_association": "OWNER"}
+        hub = Hub()
+        hub.notes = [note]
+        self.rows(hub)
+        self.assertIn("The user: Yes, on screen", (self.out / "12.harm.md").read_text())
+        hub.notes = [{**note, "author_association": "NONE"}]
+        self.rows(hub)
+        self.assertNotIn("Yes, on screen", (self.out / "12.harm.md").read_text())
+
+    def test_what_was_said_on_this_commit_is_not_paid_twice(self):
+        def after(mode, **state):
+            hub = Hub(mode=mode)
+            hub.comments = [{"id": 1, "user": {"login": "github-actions[bot]"}, "body": f"<!-- door {json.dumps(state)} -->"}]
+            return len(self.rows(hub, None, True))
+        self.assertEqual(after("watch", sha=SHA, said="merge"), 0)
+        self.assertEqual(after("watch", sha=NEW, said="merge"), 1)
+        self.assertEqual(after("watch", sha=SHA, said="wait"), 1)
+        self.assertEqual(after("on", sha=SHA, said="user"), 1)
+        self.assertEqual(after("on", sha=SHA, said="user", asked=True), 0)
+        self.assertEqual(after("on", sha=NEW, said="user", asked=True), 1)
+
+    def test_what_needs_the_user_waits_for_the_day(self):
         hub = Hub([changed("lib/checkout.ts")])
         self.assertEqual(self.rows(hub), [])
         self.assertEqual(len(self.rows(hub, None, True)), 1)
@@ -261,13 +324,83 @@ class Decide(Door):
         self.assertEqual(self.decide(hub, both, user_ok=True), "merge")
         self.assertEqual(self.decide(hub, {"harm": NO}, user_ok=True), "fix")
 
-    def test_two_refusals_and_it_stops(self):
+    def test_it_remembers_that_it_asked_and_says_it_in_the_projects_language(self):
+        hub = Hub([changed("package.json")], language="it")
+        hub.reviewers = [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}]
+        self.assertEqual(self.decide(hub, {"harm": OK, "request": OK}), "user")
+        self.assertNotIn('"asked"', hub.sent[0][2]["body"])
+        self.assertIn("tocca ciò che si installa", hub.sent[0][2]["body"])
+        hub.sent.clear()
+        self.decide(hub, {"harm": OK, "request": OK}, day=True)
+        self.assertIn('"asked": true', hub.sent[0][2]["body"])
+
+    def test_a_closed_one_is_left_alone(self):
         hub = Hub()
-        hub.comments = [{"id": 1, "user": {"login": "github-actions[bot]"}, "body": f'<!-- door {json.dumps({"back": [NEW]})} -->'}]
-        self.assertEqual(self.decide(hub, {"harm": NO}), "stop")
-        hub.comments[0]["body"] = f'<!-- door {json.dumps({"back": [NEW, "c" * 40]})} -->'
-        self.assertEqual(self.decide(hub, {"harm": OK}), "stop")
-        self.assertEqual(hub.merged(), [])
+        hub.pr["state"] = "closed"
+        self.assertEqual(self.decide(hub, {"harm": OK}), "wait")
+        self.assertEqual(hub.sent, [])
+
+    def told(self, **state) -> Hub:
+        hub = Hub()
+        hub.comments = [{"id": 1, "user": {"login": "github-actions[bot]"}, "body": f"<!-- door {json.dumps(state)} -->"}]
+        return hub
+
+    def test_two_refusals_and_it_is_read_once_a_day(self):
+        self.assertEqual(self.decide(self.told(back=[NEW]), {"harm": NO}), "stop")
+        hub = self.told(back=[NEW, "c" * 40])
+        with self.on(hub):
+            self.assertEqual(door.packets("O/N", self.out, CFG, SHA, False), [])
+            self.assertEqual(len(door.packets("O/N", self.out, CFG, None, True)), 1)
+        self.assertEqual(self.decide(hub, {"harm": OK}), "merge")   # it was put right after the second refusal
+
+    def test_a_second_reader_looks_at_a_refusal(self):
+        def second(verdict, hub=None):
+            hub = hub or Hub()
+            return self.decide(hub, {"harm": NO, "harm.second": {"verdict": verdict, "why": "redone"}}), hub.sent[0][2]["body"]
+        what, body = second("true")
+        self.assertEqual(what, "fix")
+        self.assertIn(f'"back": ["{SHA}"]', body)
+        self.assertEqual(second("false")[0], "merge")
+        what, body = second("unsure")
+        self.assertEqual(what, "fix")
+        self.assertIn(f'"back": [], "open": ["{SHA}"]', body)
+        what, body = second("unsure", self.told(open=[NEW]))
+        self.assertEqual(what, "user")
+        self.assertNotIn(SHA + '"]', body)   # still to be asked, by day
+        self.assertEqual(second("maybe")[0], "fix")   # not an answer: the refusal stands
+        self.assertEqual(self.decide(Hub(), {"harm": OK, "harm.second": {"verdict": "true", "why": "x"}}), "merge")
+
+    def test_the_installed_versions_come_from_the_lock_file(self):
+        files = {"FETCH_HEAD:package.json": '{"dependencies": {"next": "^16"}}',
+                 "FETCH_HEAD:pnpm-lock.yaml": "importers:\n\n  .:\n    dependencies:\n      '@a/b':\n        specifier: ^1\n        version: 1.2.3(next@16.5.3)\n"
+                                              "      next:\n        specifier: ^16\n        version: 16.5.3\n\npackages:\n"}
+
+        def git(_tree, _cmd, name):
+            if name not in files:
+                raise door.gf.CannotCheck(name)
+            return files[name]
+        with mock.patch.object(door, "git", git):
+            self.assertIn("@a/b 1.2.3\nnext 16.5.3", door.installed(self.out))
+            del files["FETCH_HEAD:pnpm-lock.yaml"]
+            self.assertEqual(door.installed(self.out), "")
+            files["FETCH_HEAD:package-lock.json"] = '{"packages": {"node_modules/next": {"version": "16.0.1"}, "node_modules/x": {"version": "1"}}}'
+            self.assertTrue(door.installed(self.out).endswith("\nnext 16.0.1"))
+
+    def test_the_second_reader_gets_the_same_change_and_the_claim_as_data(self):
+        with self.on(Hub()):
+            door.packets("O/N", self.out, CFG, SHA, False)
+        (self.out / "12.harm.answer").write_text(json.dumps(OK))
+        self.assertFalse(door.doubt(self.out, 12, "harm"))
+        (self.out / "12.harm.answer").write_text(json.dumps(NO))
+        self.assertTrue(door.doubt(self.out, 12, "harm"))
+        first, text = ((self.out / f"12.harm{x}.md").read_text() for x in ("", ".second"))
+        code = re.search(r"\n([0-9a-f]{24})\n", text)[1]
+        self.assertNotIn(code, first)
+        inside = text.split(f"\n{code}\n")[1]
+        self.assertIn(NO["why"], inside)
+        self.assertIn("It should open", inside)
+        self.assertIn("+b", inside)
+        self.assertNotIn("You did not write this change, and nobody", text)
 
     def test_a_red_check_is_not_a_try(self):
         hub = Hub()
@@ -285,9 +418,9 @@ class Decide(Door):
         hub.reviewers = [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}]
         for role in ("harm", "request"):
             (self.out / f"12.{role}.answer").write_text(json.dumps(OK))
-        for morning, want in ((False, "[]"), (True, json.dumps([{"pr": 12, "sha": SHA}]))):
-            to = self.out / f"output-{morning}"
-            a = argparse.Namespace(repo="O/N", out=self.out, morning=morning, user_ok=False,
+        for day, want in ((False, "[]"), (True, json.dumps([{"pr": 12, "sha": SHA}]))):
+            to = self.out / f"output-{day}"
+            a = argparse.Namespace(repo="O/N", out=self.out, day=day, user_ok=False,
                                    rows=json.dumps([{"pr": 12, "sha": SHA}]))
             with self.on(hub), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(to)}), mock.patch("builtins.print"):
                 self.assertEqual(door.each(a, CFG), 0)
@@ -298,7 +431,7 @@ class Workflow(unittest.TestCase):
     RUN = 'claude -p --tools "" --strict-mcp-config'
 
     def make(self, **over) -> str:
-        return door.workflow(**{**dict(install="npm i -g x", quick=self.RUN, deep=self.RUN, secret="KEY", tz="Europe/Rome", at="08:30", pin=SHA,
+        return door.workflow(**{**dict(install="npm i -g x", quick=self.RUN, deep=self.RUN, secret="KEY", tz="Europe/Rome", day="08:30-20:00", pin=SHA,
                                        after=["ci", "git-flow"]), **over})
 
     def test_the_readers_have_no_token_and_no_job_takes_the_projects_code(self):
@@ -310,10 +443,10 @@ class Workflow(unittest.TestCase):
         self.assertIn("permissions: {}", read)
         self.assertNotIn("github.token", read)
         self.assertEqual(text.count("secrets."), read.count("secrets."))
-        self.assertIn("- cron: '30 8 * * *'", text)
+        self.assertIn('[ "$now" -ge 0830 ] && [ "$now" -lt 2000 ]', text)
 
     def test_refuses(self):
-        for over in ({"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"at": "8"}, {"secret": "a b"}, {"install": "a\nb"}):
+        for over in ({"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"day": "8"}, {"day": "20:00-08:00"}, {"secret": "a b"}, {"install": "a\nb"}):
             with self.subTest(over), self.assertRaises(door.jobs.Refused):
                 self.make(**over)
 
