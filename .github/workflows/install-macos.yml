@@ -5,7 +5,7 @@ name: install-macos
 #
 # Its own workflow, not a job of lint-skills, because GitHub's Macs are scarce: on 2026-12-28 this ran on every push,
 # waited about two hours at the median, and was often cancelled by GitHub without ever starting ("not acquired by Runner").
-# So: when a pull request changes what the installers are made of, and once a day on main for everything else.
+# So: when a pull request changes what the installers are made of, and every day on main for everything else.
 #
 # Where it is not needed it does not appear at all on the pull request. A job skipped by an `if:` would, and GitHub counts
 # a skipped job as a passed one. For the same reason do not make this a required check: a workflow left out
@@ -24,7 +24,9 @@ on:
       - "design-md-to-app/assets/guard/**"
       - ".github/workflows/install-macos.yml"
   schedule:
-    - cron: "17 3 * * *"   # every day, 03:17 UTC
+    # Three tries a day, so that one gets a Mac: GitHub gives a run up after 15 minutes without one, and the first
+    # daily run (2026-12-29) ended that way. "not acquired by Runner" in its notes is that, not a failed test.
+    - cron: "17 3,11,19 * * *"
   workflow_dispatch:
 
 permissions:
