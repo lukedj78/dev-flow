@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import github_sync as gs  # noqa: E402
 import meta_io  # noqa: E402
+import tasks_file  # noqa: E402
 from task_key import task_key  # noqa: E402
 
 TASKS = """# Tasks
@@ -120,6 +121,48 @@ class Sync(unittest.TestCase):
         self.assertNotIn(new, self.issue_map())
         self.run_sync("--new", new)
         self.assertIn(new, self.issue_map())
+
+    def write_tasks(self, text: str) -> None:
+        (self.root / ".workflow/tasks.md").write_text(text, encoding="utf-8")
+
+    def test_setup_tasks_written_as_the_model_writes_them_are_created(self) -> None:
+        # issue 165: only the lines with ` — ` were read, and 5 tasks of 65 never reached GitHub
+        model = (HERE.parents[1] / "prd-to-tasks" / "SKILL.md").read_text(encoding="utf-8")
+        setup = [l for l in model.splitlines() if l.startswith("- [ ] **") and "*(addressed by" in l]
+        self.assertGreater(len(setup), 1)
+        text = "## Setup\n\n" + "\n".join(setup) + "\n- [ ] **Bare title**\n- [ ] **Dash and nothing** —\n" + TASKS
+        self.write_tasks(text)
+        self.assertEqual(self.run_sync(), 0)
+        issues = {i["title"]: i for i in self.made("issues")}
+        self.assertEqual(len(issues), len(setup) + 4)
+        self.assertIn("addressed by", issues["Configure Drizzle + Neon"]["body"])
+        self.assertIn("type: setup", issues["Bare title"]["labels"])
+        self.assertFalse(issues["Dash and nothing"]["body"].startswith("—"))
+        self.assertEqual(set(self.issue_map()), {k for k, t in tasks_file.tasks(text).items() if t["title"] != "Done already"})
+
+    def test_an_open_checkbox_nobody_can_read_stops_with_its_line(self) -> None:
+        for bad in ("- [ ] Login without bold", "* [ ] **Star**", "- [] **No space**", " - [ ] **Indented by one**"):
+            with self.subTest(bad):
+                self.write_tasks("## Epic: Auth\n\n- [ ] **Good** — yes\n" + bad + "\n")
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    self.assertEqual(self.run_sync(), 2)
+                self.assertIn("line 4", err.getvalue())
+                self.assertEqual(self.calls(), [])
+
+    def test_a_task_under_no_heading_stops_too(self) -> None:
+        self.write_tasks("# Tasks\n\n- [ ] **Lost** — no epic\n\n" + TASKS)
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(self.run_sync(), 2)
+        self.assertIn("line 3", err.getvalue())
+
+    def test_what_is_not_open_work_neither_stops_nor_is_created(self) -> None:
+        self.write_tasks(TASKS.replace("- [x] **Done", "- [ ] ~~**Cut** — x~~ cut 2026-12-01: no\n- [ ] ~~Cut, no bold~~\n- [X] done\n- [x] **Done")
+                         .replace("  - Priority: P1", "  - Priority: P1\n  - [ ] a detail") + "- [ ] not bold either\n")
+        self.assertEqual(self.run_sync(), 0)
+        self.assertEqual([i["title"] for i in self.made("issues")], ["Login", "Logout"])
+        self.assertIn("- [ ] a detail", self.made("issues")[0]["body"])
 
     def test_dry_run_calls_nothing_that_writes(self) -> None:
         self.assertEqual(self.run_sync("--dry-run"), 0)

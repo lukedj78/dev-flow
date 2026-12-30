@@ -15,7 +15,8 @@ labels in place, so every issue keeps its own. `risk:` (low, medium, high) comes
 The repository's existing labels are reused, compared without case; only missing ones are created. Each issue is
 written into meta.json#tracker.issue_map (keyed by task_key) as soon as it exists, so a run that stops halfway resumes
 without duplicates. `--dry-run` only reads (the label and milestone lists). Bodies are the skeleton the agent then
-rewrites to `references/issue-standard.md`. Needs `gh` logged in. Stdlib only.
+rewrites to `references/issue-standard.md`. An open checkbox that cannot be read as a task stops the run, with its line
+number: none is left out in silence. Needs `gh` logged in. Stdlib only.
 """
 import argparse
 import json
@@ -28,6 +29,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import meta_io  # noqa: E402
+import task_lines  # noqa: E402
 import tasks_file  # noqa: E402
 from meta_tracker import legacy_shape, migrate, record_issues  # noqa: E402
 from task_key import task_key  # noqa: E402
@@ -38,27 +40,25 @@ TYPES = {"page": ("type: page", "0075ca"), "agent": ("type: agent", "4a3fc9"), "
 OLD_TYPES = {"tipo: pagina": "page", "tipo: agente": "agent", "tipo: backend": "backend", "tipo: spike": "spike",
              "tipo: setup": "setup"}
 RISKS = {"low": "c2e0c6", "medium": "fbca04", "high": "b60205"}
-SKIP = ("Non-goals", "Open questions")
 FIBONACCI = ((2, 1), (4, 2), (8, 3), (24, 5), (40, 8))
 HOURS = {"h": 1, "d": 8, "w": 40}
 
 
+def parse_all(text):
+    """The tasks an issue can be made from, and what is wrong with the lines that say they are open work and give none."""
+    found, unread = task_lines.read(text)
+    tasks = [t for t in found if not t["cut"]]
+    for t in tasks:
+        m = task_lines.TASK.match(t["line"])   # the text as written: a word struck through stays struck through
+        body = m.group(3) if m else t["body"]
+        t["body"] = "" if body.strip() == "—" else body
+    wrong = task_lines.complaints(unread) + [f"line {t['n']}: under no `## ` heading, so it has no epic: {t['title']}"
+                                             for t in tasks if not t["epic"] and not t["done"]]
+    return [t for t in tasks if t["epic"]], wrong
+
+
 def parse(text):
-    tasks, epic, cur = [], None, None
-    for line in text.splitlines():
-        if line.startswith("## "):
-            epic, cur = line[3:].strip(), None
-            continue
-        m = re.match(r"^- \[( |x)\] \*\*(.+?)\*\* — (.*)$", line)
-        if m:
-            cur = {"done": m.group(1) == "x", "title": m.group(2), "body": m.group(3), "epic": epic, "extra": [],
-                   "line": line}
-            tasks.append(cur)
-        elif cur and line.startswith("  "):
-            cur["extra"].append(line)
-        elif line.strip() and not line.startswith("  "):
-            cur = None
-    return [t for t in tasks if t["epic"] and not t["epic"].startswith(SKIP)]
+    return parse_all(text)[0]
 
 
 def epic_name(heading):
@@ -285,7 +285,7 @@ def main(argv=None):
         print(f"refused: meta.json#tracker.project.repo is {repo}, not {a.repo}", file=sys.stderr)
         return 2
     issue_map = t.get("issue_map") or {}
-    every = parse(tasks_path.read_text(encoding="utf-8"))
+    every, unread = parse_all(tasks_path.read_text(encoding="utf-8"))
     headings = list(dict.fromkeys(x["epic"] for x in every))
     try:
         english = named(a.epic, headings, (meta.get("scrum") or {}).get("epic_labels") or {})
@@ -295,7 +295,7 @@ def main(argv=None):
     tasks = [t for t in every if not t["done"]]
     todo = [t for t in tasks if task_key(t["line"]) not in issue_map]
     areas = list((meta.get("scrum") or {}).get("areas") or {})
-    wrong = [w for x in (tasks if a.fill_labels else todo) for w in judged(x, areas)[1]]
+    wrong = unread + [w for x in (tasks if a.fill_labels else todo) for w in judged(x, areas)[1]]
     if wrong and not a.rename_labels:
         print("refused, fix tasks.md first:\n  " + "\n  ".join(wrong), file=sys.stderr)
         return 2
