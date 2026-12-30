@@ -184,7 +184,7 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
 
 
 def decided(board: flow.Board) -> set[int]:
-    """The issues of `tasks.md`, which the user merged: read on the default branch."""
+    """The issues of `tasks.md`, read on the default branch: `bug-fix` and the door leave a change to this file to the user."""
     tracker = flow.at_default(board, ".workflow/meta.json").get("tracker") or {}
     return {int(m[1]) for x in (tracker.get("issue_map") or {}).values() if (m := re.fullmatch(r"#(\d+)", str(x)))}
 

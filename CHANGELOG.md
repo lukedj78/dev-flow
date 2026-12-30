@@ -31,7 +31,7 @@ What a bump means here:
   go from `bug-triage` to `bug-fix` beside it. With no sprint planned, the proposal is written then, no longer only two days before the end.
 - **A standing yes for the next sprint** (`plan.py rule`, `.github/next-sprint.json`): judged bugs and the features of `tasks.md` enter without asking, in a
   new sprint (`plan.py start`) or in the free room of a planned one. New ideas are written on an issue and always wait for the user. Without the file every new sprint is
-  asked, as before. GitHub; tried on made-up answers and, reading only, on Mini Shop.
+  asked, as before. A pull request that changes `.workflow/meta.json`, where that list is, now waits for the user at the door and in `bug-fix`. GitHub; tried on made-up answers and, reading only, on Mini Shop.
 - `feature-build`, after its first real claim (Mini Shop #182): GitHub's list by label came some seconds late, and `claim` took that for another agent,
   left the issue held and sent the builder away. It now waits for the list, reads the issue itself, and says "another agent" only when another one
   holds it. The skill also says who writes the story and the screens of a feature that is not in the plan yet: one pull request before the claim.

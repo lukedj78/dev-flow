@@ -59,8 +59,8 @@ TEST = re.compile(r"(^|/)(__tests__|tests?|e2e|spec|evals|\.maestro)/|[._-](test
                   r"|(^|/)__snapshots__/|\.snap$", re.I)
 # not logic: a mistake here is seen, not computed
 PLAIN = re.compile(r"\.(css|scss|md|mdx|svg|png|jpe?g|gif|webp|avif|ico|pdf|mp[34]|webm|woff2?|ttf|otf)$|^(?!.*(?:requirements|constraints)).*\.txt$|(^|/)(messages|locales|i18n)/.+\.json$", re.I)
-# the user reads these whatever the size: they change the rules that judge everyone
-GUARDS = (".github/*", ".claude/*", ".husky/*", ".githooks/*", "CODEOWNERS", "*/CODEOWNERS")
+# the user reads these whatever the size: they change the rules that judge everyone, or which work counts as decided (`issue_map`)
+GUARDS = (".workflow/meta.json", ".github/*", ".claude/*", ".husky/*", ".githooks/*", "CODEOWNERS", "*/CODEOWNERS")
 # the second agent says whether the rules change (`rules`) or not (`ok`)
 DELICATE = ("*auth*", "*login*", "*signin*", "*sign-in*", "*session*", "*permission*", "*role*", "*middleware*",
             "*proxy.ts", "*payment*", "*checkout*", "*billing*", "*invoice*", "*stripe*", "*price*", "*pricing*",
