@@ -24,6 +24,15 @@ def ui_file(path, content="export const x = 1\n", type_="registry:ui"):
     return {"path": path, "type": type_, "content": content}
 
 
+BUTTON = "'use client'\nexport function buttonClass(p) { return '' }\nexport function Button(p) { return <button {...p} /> }\n"
+TOOLTIP = ("import { TooltipTrigger as Primitive } from '@ui-sdk/react/tooltip'\nimport { buttonClass, type ButtonSize } from '@/components/ui/button'\n"
+           "export function TooltipTrigger({ variant, ...p }) { return <Primitive className={variant && buttonClass({ variant })} {...p} /> }\n")
+TOAST = ("import { ToastRegion } from '@ui-sdk/react/toast'\nexport function Toaster() {\n  return <ToastRegion {...{\n"
+         "    children: (item) => (\n      <p>{item.title}</p>\n    ),\n  }} />\n}\n")
+METER = ("import { MeterTrack } from '@ui-sdk/react/meter'\nexport const Ring = () => (\n  <MeterTrack>\n"
+         "    {(state: { percent: number }) => <b>{state.percent}</b>}\n  </MeterTrack>\n)\n")
+
+
 class Items(unittest.TestCase):
     def run_items(self, served, names, version=V, shape="monorepo"):
         def get(url):
@@ -95,6 +104,32 @@ class Items(unittest.TestCase):
         served["f"]["files"][0]["content"] = "'use client'\n" + served["f"]["files"][0]["content"]
         self.assertEqual(self.run_items(served, ["f"]), [])
 
+    def test_warns_on_a_function_that_crosses_to_client_code(self):
+        # ui-agent's toast, alert-dialog and tooltip, 2026-12-30: no handler and no hook, and `next build` stopped on each
+        served = {
+            "button": item("button", files=[ui_file("registry/kit/ui/button.tsx", BUTTON)]),
+            "tooltip": item("tooltip", reg=[f"{BASE}button.json"], files=[ui_file("registry/kit/ui/tooltip.tsx", TOOLTIP)]),
+            "toast": item("toast", files=[ui_file("registry/kit/ui/toast.tsx", TOAST)]),
+            "meter": item("meter", files=[ui_file("registry/kit/ui/meter.tsx", METER)]),
+        }
+        found = self.run_items(served, ["tooltip", "toast", "meter"])
+        self.assertEqual({(f["code"], f["level"], f["where"]) for f in found}, {("U7", "warn", n) for n in ("tooltip", "toast", "meter")})
+        self.assertIn("buttonClass()", next(f["what"] for f in found if f["where"] == "tooltip"))
+
+    def test_a_plain_wrapper_needs_no_directive(self):
+        plain = {
+            # renders client components, lists with map, types a callback, and names the call only in a comment
+            "card.tsx": "import { Button } from './button'\nimport { cn } from '@/lib/cn'\n// buttonClass({}) is not used here\n"
+                        "export function C({ rows }: { rows: string[]; children: (x: string) => ReactNode }) {\n"
+                        "  return <div className={cn('a')}>{rows.map((r) => <Button key={r}>{r}</Button>)}</div>\n}\n",
+            # a type is not a value: it does not cross
+            "link.tsx": "import { type buttonClass, Button } from './button'\nexport const L = () => <Button />\n",
+            # a function passed to a component that is not @ui-sdk/react's: it may be a server component
+            "list.tsx": "import { List } from './rows'\nexport const X = () => <List>{(r) => <b>{r}</b>}</List>\n",
+        }
+        files = {f"ui/{k}": v for k, v in plain.items()} | {"ui/button.tsx": BUTTON}
+        self.assertEqual(c.needs_client(files), [])
+
 
 class Project(unittest.TestCase):
     def setUp(self):
@@ -120,6 +155,14 @@ class Project(unittest.TestCase):
         return sorted({f["code"] for f in c.check_project(self.root)})
 
     def test_the_fixed_monorepo_is_clean(self):
+        self.assertEqual(self.codes(), [])
+
+    def test_a_kit_file_that_needs_use_client(self):
+        self.w("packages/ui/src/components/button.tsx", BUTTON)
+        self.w("packages/ui/src/components/tooltip.tsx", TOOLTIP.replace("@/components/ui/button", "@workspace/ui/components/button"))
+        [found] = c.check_project(self.root)
+        self.assertEqual((found["code"], found["level"], found["where"]), ("P9", "warn", "packages/ui/src/components/tooltip.tsx"))
+        self.w("packages/ui/src/components/tooltip.tsx", "'use client'\n" + TOOLTIP)
         self.assertEqual(self.codes(), [])
 
     def test_the_template_lib_alias(self):
