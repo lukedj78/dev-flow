@@ -147,7 +147,7 @@ on GitHub):
 |---|---|
 | Not started, or waiting | as above |
 | In progress, in review | as above, and named to whoever is working on it: the report's first lines |
-| In testing, closed | the issue is not touched: the tester tries what was asked when it was built. What changed is new work: a new task, then `told` |
+| In testing, closed | the issue is not touched: the tester tries what was asked when it was built. What changed is new work: a new task, then `told`. `flow.py check` lists it at every Sync, `changed_after_done`, with the text before and after: show it to the user, and ask whether it is new work when the change does not say. A change of form only (capitals, punctuation, the order of the lines) is not listed, and `apply` records it |
 | Cut from `tasks.md` | the reason in a comment, out of its sprint, never closed or deleted. Under way: ask whether to stop |
 | Renamed | same text, new title: the issue follows. Only a similar title: decide, then `changed.py <root> link <issue> <task_key>`; `github_sync.py` does not create the second issue meanwhile |
 
