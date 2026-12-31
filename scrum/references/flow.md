@@ -52,7 +52,8 @@ Bugs: `bug-fix` makes these moves for the bug it holds, and `feature-build` for 
 GitHub: `flow.py <root> say 12 --pr 40 --missing "the check on the phone"`, or `--decision "Merge #40?"`: without `--decision` the label goes.
 Say it when the pull request opens, after each push, after a review, and when only a person is left. `feature-build` does it by itself, but for
 that last one. `check` names in `status_to_write` the issues whose comment is older than the last push, and in `needs_decision`
-what waits for a person: the first lines of a report. `check --apply` closes the comment and takes the label off when the work is merged or dropped.
+what waits for a person: the first lines of a report. **What is for later is left out of them**: a stage not reached yet, and what the user put off; `dev-flow/scripts/waiting.py` lists
+it apart, and writes the day (`dev-flow/references/telling-the-user.md`). `check --apply` closes the comment and takes the label off when the work is merged or dropped.
 Of a security problem say only the state. Linear and Jira: the same comment, edited with their tools, and the same label; on a bug the label
 alone, because the triage there would take the comment for new text.
 

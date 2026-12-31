@@ -886,7 +886,7 @@ def install(root: Path, provider: str) -> str:
     if new == old:
         return "AGENTS.md already has these rules"
     path.write_text(new, encoding="utf-8")
-    return "AGENTS.md: rules for moving the issues written"
+    return "AGENTS.md: rules for moving the issues " + ("written again" if BLOCK.search(old) else f"were not there: the whole section added, {len(block.splitlines())} lines")
 
 
 def main(argv: list[str] | None = None, api=gh_api) -> int:
@@ -926,7 +926,9 @@ def main(argv: list[str] | None = None, api=gh_api) -> int:
         return 2
     if a.op == "install" and a.check:
         ok = up_to_date(a.root, provider)
-        print("AGENTS.md has these rules" if ok else "AGENTS.md: the rules for moving issues are missing or older")
+        there = (a.root / "AGENTS.md").is_file() and BLOCK.search((a.root / "AGENTS.md").read_text(encoding="utf-8"))
+        print("AGENTS.md has these rules" if ok else "AGENTS.md: the rules for moving issues are older: `install` writes that section again" if there else
+              f"AGENTS.md: the rules for moving issues are missing: `install` adds the whole section, {len(rules(provider).splitlines())} lines")
         return 0 if ok else 1
     if a.op == "install":
         print(install(a.root, provider))

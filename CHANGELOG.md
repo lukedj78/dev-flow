@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a decision that is for later is not asked at every turn
+
+Reported by Dieta, 2026-12-31, on its first use of the list of what waits for the user.
+
+- **`waiting.py` lists apart what is for later**: a stage whose sprint is not done yet, by itself (scrum's `stage_waits` decides), and what the user put off, with
+  `--later 34 --until 2027-01-21 --why "…"`. It works on a question and on a pull request, and leaves a comment there, so that the next conversation knows. From that day it is asked again.
+- **`flow.py install` and `install --check` say when they add the whole section** to `AGENTS.md`, and how many lines, not only the changed rule.
+- **For a project**: nothing to install. A stage that waits for more than its sprint, such as weeks of use: write its day with `--later`.
+
 ### Added — the user always knows what is being done and what waits for them
 
 Luca's rule, 2026-12-31, after a pull request of fitness game was ready for 41 minutes and nobody told them.

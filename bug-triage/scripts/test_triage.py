@@ -380,7 +380,8 @@ class TheRule(Base):
 
     def test_our_own_screenshot_or_status_is_not_an_answer(self):
         shot, status = "<!-- dev-flow:screenshots 0a1b --> picture", '<!-- dev-flow:status {"pr": 4, "sha": "a"} -->\n**In review**'
-        for shot, who, answered in ((shot, "OWNER", False), (shot, "NONE", True), (status, "OWNER", False), (status, "NONE", True)):
+        for shot, who, answered in ((shot, "OWNER", False), (shot, "NONE", True), (status, "OWNER", False), (status, "NONE", True),
+                                    ("<!-- dev-flow:later 2027-01-21 -->\n⏳ 2027-01-21 — dopo", "OWNER", False)):
             n = self.hub.add(labels=["bug"])
             tr.info(self.t, n, "Which browser?")
             self.hub.comment(n, shot, who=who)

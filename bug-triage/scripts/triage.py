@@ -106,7 +106,7 @@ TWINS = 5  # how many numbers back a report opened at the same time can be
 SAME_BUG_DAYS = 30  # closed longer ago than this, or before the last release: a new issue that cites it
 KEY = re.compile(r"\A<!-- bug-report (\S+) -->")
 MARK = re.compile(r"\A<!-- bug-triage (\{.*?\}) -->")
-OURS = re.compile(r"\A<!-- dev-flow:(?:screenshots [0-9a-f]+|status \{.*?\}|no-picture) -->")  # app-verification/scripts/attach.py, scrum/scripts/flow.py
+OURS = re.compile(r"\A<!-- dev-flow:(?:screenshots [0-9a-f]+|status \{.*?\}|later [\d-]+|no-picture) -->")  # app-verification/scripts/attach.py, scrum/scripts/flow.py, dev-flow/scripts/waiting.py
 NO_PICTURE = "<!-- dev-flow:no-picture -->"
 SHOTS = re.compile(r"\A<!-- dev-flow:screenshots [0-9a-f]+ -->")
 # a picture somebody put there, by our script or by hand
