@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — the plan of a project no longer asks for a paid GitHub plan
+
+- **`prd-to-tasks` and `scrum`'s issues say what the free plan can keep**: on a private repository the checks show red and agents do not merge, but GitHub refuses nothing. Fitness game had a
+  task that asked the user to decide on a paid plan, against git-flow, which says never to propose one (the user, 2026-12-31: free for now).
+- **For a project**: an open issue with that proposal, or with the criterion that a red pull request cannot be merged, is corrected by hand.
+
 ### Fixed — a check that GitHub never started is not a red one, and it says why
 
 Found by fitness game, 2026-12-31: a payment had failed, GitHub started nothing, and every pull request looked broken.

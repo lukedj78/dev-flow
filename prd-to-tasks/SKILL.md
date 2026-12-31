@@ -140,6 +140,9 @@ If the user wants to move tasks into beads/GitHub Issues/Linear, point at the fi
   the project. The first is split as always. The later ones get their tasks too, under their own `##` heading, with `(forecast)` after the
   title: estimated and ordered, so that the plan shows the whole effort, and written again at the planning of their sprint
   (`scrum/references/planning.md`); their acceptance is what the PRD knows today, never invented.
+- **A red check blocks the merge: say who keeps that, and never ask for a GitHub plan.** On a private repository with the free plan GitHub refuses no merge
+  (`git-flow/references/enforcement.md` §Which plan), so *"a pull request with a red test cannot be merged"* is a criterion nobody can meet. Write *"every pull request shows
+  the checks, and agents merge only when they are green"*. A paid plan is never a task, a proposal or a question of the plan: the user stays on the free one until they say otherwise.
 - **Don't include tasks for non-goals.** They're explicitly out of scope. List them under `## Non-goals` so they stay visible but not actionable.
 - **Tag setup tasks with the owning skill.** "Set up auth" should always say `*(addressed by module-add auth)*` — this is the bridge between the task list and the skill ecosystem.
 - **One file, one project.** Don't shard `tasks.md` across multiple files.
