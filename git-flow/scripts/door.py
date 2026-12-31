@@ -564,11 +564,11 @@ def packets(repo: str, out: Path, cfg: dict, sha: str | None, day: bool) -> list
         # said already on this commit: while the door is off that was all, and once the user is asked GitHub keeps the button for them
         if kept.get("sha") == j["sha"] and (watch and kept.get("said") in ("merge", "user") or kept.get("asked")):
             continue
-        # what needs the user is prepared in a daytime run: nothing rings at night. In `watch` nobody is asked anything
+        # what needs the user is prepared by day: nothing rings at night. In `watch` nobody is asked anything
         if j["next"] != "fix" and not day and not watch and (j["user"] or j["weight"] == "high" and own.get("high") != "alone"):
             continue
-        # refused twice already: no more a round for each push, only the few daytime runs read it
-        if len(back) >= TRIES and j["next"] != "fix" and not day:
+        # refused twice already: no more a round for each push, only the scheduled runs read it, by day
+        if len(back) >= TRIES and j["next"] != "fix" and (sha or not day):
             continue
         readers = j.get("readers", [])
         for role in readers:
@@ -736,6 +736,10 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
     what, why = verdict(j, answers, back, user_ok, own.get("high", "user"), open_ := set(kept.get("open", [])))
     if everyone:
         why = [SECRETS.sub(r"\1", x) for x in why]
+    before = kept.get("asked") if kept.get("sha") == sha else None
+    run = os.environ.get("GITHUB_RUN_ID") or True
+    if what == "user" and day and before and before != run:   # two runs were on it together, and one question is enough
+        return "wait", f"#{n}: the user was asked about this commit already"
     if lost and what in ("user", "merge"):   # nobody can say yes to words that nobody can read
         what = "fix"
         open_.add(sha)
@@ -746,8 +750,8 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
     elif what == "fix" and any(weighed(a) == "unsure" for a in answers.values()):
         open_.add(sha)
     title, lines = words[what].format(cfg["develop"]), [f"- {said_in(x if x in places else safe(x, repo), own.get('language'))}" for x in why]
-    asked = what == "user" and on and day and button(repo) or bool(kept.get("asked")) and kept.get("sha") == sha
-    text = "\n".join([f"<!-- {NAME} {json.dumps({'sha': sha, 'said': what, 'back': sorted(back), **({'open': sorted(open_)} if open_ else {}), **({'asked': True} if asked else {})})} -->",
+    asked = before or (run if what == "user" and on and day and button(repo) else None)
+    text = "\n".join([f"<!-- {NAME} {json.dumps({'sha': sha, 'said': what, 'back': sorted(back), **({'open': sorted(open_)} if open_ else {}), **({'asked': asked} if asked else {})})} -->",
                       f"**{title}**" + (f" · {words['weight']}: {words[j['weight']]}" if j["weight"] else ""), "", *lines,
                       *(f"\n_{x}_" for x in spent(answers, words)),
                       *([] if on else ["", f"_{words['watch']}_"])])
@@ -798,8 +802,10 @@ def workflow(install: str, quick: str, deep: str, secret: str, tz: str, day: str
     start, end = day.replace(":", "").split("-")
     if start >= end:
         raise jobs.Refused("--day begins before it ends")
+    # from the hour before, because they start late. At night only what goes in without the user
+    hours = [h for h in range(24) if int(start[:2]) - 1 <= h and h * 100 + 17 < int(end) or h % 3 == 1]
     text = (HERE.parent.parent / "assets" / "door.yml").read_text(encoding="utf-8")
-    for key, value in {"AFTER": json.dumps(after), "FROM": start, "TO": end, "TZ": json.dumps(tz), "SOURCE": jobs.SOURCE, "PIN": pin,
+    for key, value in {"AFTER": json.dumps(after), "FROM": start, "TO": end, "HOURS": ",".join(map(str, hours)), "TZ": json.dumps(tz), "SOURCE": jobs.SOURCE, "PIN": pin,
                        "INSTALL": json.dumps(install), "SECRET": secret, "REPORTS": reports, "QUICK": quick, "DEEP": deep}.items():
         text = text.replace(f"@{key}@", value)
     return text

@@ -8,7 +8,7 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
 | low | nothing below | the project's checks, one reader who looks for harm |
 | medium | more than 40 lines of logic; words of data, access or payments around the change; `risk: medium`, S3 | and a second reader who compares it with the request |
 | high | files of money, access or data; a removed test; more than 400 lines; `risk: high`, S1, S2 | the same two at the deep level, then the user's ok (`"high": "alone"`: without it) |
-| the user's, whatever the weight | data deleted, the database's shape, the checks and the agents' instructions, `.workflow/meta.json`, what is installed or run, a fork, a reader who says "a rule changes" | the user's ok, asked in a run between 8 and 20 (`workflow --day`): GitHub starts scheduled runs hours late |
+| the user's, whatever the weight | data deleted, the database's shape, the checks and the agents' instructions, `.workflow/meta.json`, what is installed or run, a fork, a reader who says "a rule changes" | the user's ok, asked between 8 and 20 (`workflow --day`) |
 
 - A label raises the weight and never lowers it. A reader gets the request, the lines and the whole files, never the author's description.
 - `PRD.md`, `DESIGN.md`, `sprints.md` and the pages on how to try a feature are at least medium: every new feature writes there. A rule that neither the
@@ -18,11 +18,15 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
   checks after a merge (`after_merge`), and while they fail nothing else goes in.
 - When it merges, it takes `fix: in progress` off the issues the change closes. With a test book they stay open as `status: in testing`
   (`scrum/references/flow.md` §Merged is not tried): whoever keeps the board needs `qa-testing` installed, or nobody closes them.
-- A reader's "no" goes back to the author. After two refused commits only a daytime run
-  reads it again. A missing answer is not a yes, nor a try.
+- A reader's "no" goes back to the author. After two refused commits only a scheduled run
+  reads it again, by day. A missing answer is not a yes, nor a try.
 - A "no" is looked at by a second reader before it counts: confirmed, it goes back; refuted, it falls. When reading cannot tell, the author
   shows it with a test or a try on the running app; the second time it is the user's.
-- What needs the user is never asked at night: the runs started by a pull request do not prepare it. It is asked once for each commit, and GitHub keeps the question open for 30 days.
+- What needs the user is never asked at night. By day it is asked as soon as the checks of the pull request end; what became ready at night waits for a
+  scheduled run. GitHub starts those late and skips many (2 of 7 on Mini Shop in the first day), so there is one an hour by day and a few at night: about 500 minutes
+  of Actions a month when they find nothing to do, which a private repository pays for (240 with one every three hours).
+- It is asked once for each commit, and GitHub keeps the question open for 30 days. **Keep a pull request a draft while you still push to it**: by day each
+  commit with green checks is read, and asked again if it needs the user. The question on an older commit lets nothing in.
 
 ## What it says in public
 

@@ -9,6 +9,20 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — the door asks by day as soon as the checks end
+
+- **With the door on, what needs the user is asked by day when the checks of the pull request end**, not only on GitHub's schedule, which
+  started 3 runs in two days on Mini Shop. At night nothing is asked, as before. Two runs on the same commit ask once.
+- **The scheduled run is one an hour by day and a few at night**: about 500 minutes of Actions a month on a private repository, instead of 240.
+- **For a project with a door**: write `.github/workflows/door.yml` again with `door.py workflow` and the new commit of dev-flow. In `watch` only
+  the schedule changes: nobody is asked anything. Keep a pull request a draft while you still push to it.
+
+### Fixed — the agent hook reads commands of several lines better
+
+- **The hook of git-flow judges every line of a command**, also after arithmetic, and says no to one that it cannot read or that takes
+  too long (found by mini shop, 2026-12-31). Ordinary commands pass as before.
+- **For a project that uses git-flow**: it goes to version 11, taken with `setup` as always.
+
 ### Fixed — a new app starts clean, and its configuration has the user's own yes
 
 Found by fitness game while it created its app, 2026-12-30. Each one was reproduced on a new app before it was fixed.
