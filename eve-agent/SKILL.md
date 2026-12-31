@@ -171,6 +171,8 @@ For each: read the matching section of `node_modules/eve/docs/` first, add the s
 
 When `meta.json#stack.data_residency` is `"eu"` or `"eu-sovereign"` (`dev-flow/references/eu-data-sovereignty.md`): the model call is the transfer that matters — self-hosting the eve runtime does **not** move inference. Choose the model route from the reference's AI/LLM rows (EU processing, no training on API data, retention stated), set the Sandbox region to an EU one (`references/eve-conventions.md` §Sandbox regions), keep session and event-log retention bounded (compliance-audit R4), and keep sensitive categories out of workflow payloads and prompts unless the step needs them — pass an id and let the tool read the record. Record the gateway and each model provider with `data_residency.py add`; a model with no EU option is flagged there, not refused.
 
+**eve's command line reports its own use to Vercel, whatever the residency: tell the user when you scaffold.** It is on by default and concerns who develops, not the product's users: version, system, the command and its outcome, and identifiers, one of them derived from the Git remote; no prompts and no file contents, by eve's own page. Say so in the summary of the scaffold, with the two ways to turn it off: `eve telemetry disable` for the machine (their setting, so only when they ask), or `EVE_TELEMETRY_DISABLED=1` before the `eve` commands in the package's scripts and in CI. It is not a row of the product's register. Fields and how to see them: `references/eve-conventions.md` §eve's CLI phones home.
+
 ## Definition of Done (every mode)
 
 A run is complete only when these pass with exit code 0:
