@@ -15,6 +15,16 @@ What a bump means here:
   task that asked the user to decide on a paid plan, against git-flow, which says never to propose one (the user, 2026-12-31: free for now).
 - **For a project**: an open issue with that proposal, or with the criterion that a red pull request cannot be merged, is corrected by hand.
 
+### Fixed — points that mini shop and fitness game found in git-flow and its checks
+
+- **On a private repository an agent's cloud session may not read the commit statuses, and `merge` said no to everything.** Now GitHub's own verdict on the pull request, which counts them,
+  has to be clean, and the answer says what was not read. Anything else is still a no. The same in `bug-fix` and `feature-build` (found by fitness game, 2026-12-31).
+- **The agent hook knows the options of `cd` and `pushd`**, and looks at every possible folder when it does not. **The runs of git-flow always carry a title of ours.**
+- **An archive of pictures that cannot be opened, or holds too much, costs the door only the pictures**: the other pull requests go on.
+- **When the door cannot say why in public**, it says how the author reads the change again on their own computer (`door.py packet`).
+- **`ci_scope.py` is taken from the branch a pull request goes into**, and only for `main` and `develop`: anywhere else everything is checked (`module-add/references/module-ci.md`).
+- **For a project that uses git-flow**: version 15, taken with `setup`; the step `scope` of the checks copied again; the door's `--pin` moved to this version.
+
 ### Fixed — an answer the user writes outside the options is recorded as theirs
 
 Found by a third project, Dieta, 2026-12-31.
@@ -22,7 +32,14 @@ Found by a third project, Dieta, 2026-12-31.
 - **`--outside "<their words that name it>"`** in `ui_library.py decide`, `choices.py record` and `data_residency.py pick`. Four libraries were shown and the user wrote "ui-agent":
   it could be recorded only by declaring an option that nobody had shown. The words must be theirs and must name something, and the recap says that the answer was outside the options.
 - **The question about the library ends with an open line**, another one or a registry of their own. A registry was named only when the project's documents did.
-- **A `DESIGN.md` written by hand needs the user's choice of style and their yes** (`stack-decisions.md` §The look). The routing table did not say so.
+- **A `DESIGN.md` written by hand needs the user's choice of style and their yes** (`stack-decisions.md` §The look). The routing table and `show_state.py` did not say so.
+- **A library chosen before "what is being built" opens its own questions at once.** With `stack.framework` still null, `choices.py list` left out `agent-authority` and `forms`,
+  and `ui_library.py check` answered "no web UI" with a library recorded. Now they are listed, and while nothing is known the list and the check say that they cannot tell.
+
+### Fixed — the first start of the browser on a machine has the time it needs
+
+- **`render_probe.mjs` waits up to 90 seconds for Chrome, and says what it printed when it never answers.** It waited 20: enough once Chrome has run, not always for the first start on
+  a CI runner, which turned the whole run red twice in one day.
 
 ### Fixed — a check that GitHub never started is not a red one, and it says why
 

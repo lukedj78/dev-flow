@@ -66,7 +66,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 14
+VERSION = 15
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -778,8 +778,15 @@ def placed(found: list[Command], cwd: Path) -> list[tuple[Command, Path]]:
         prog = Path(c.words[0]).name if c.words else ""
         if prog not in ("cd", "pushd", "popd"):
             continue
-        to = [a for a in c.words[1:] if a == "-" or not a.startswith("-")]
-        if len(to) == 1 and to[0] != "-" and UNKNOWN not in to[0]:
+        args, i = c.words[1:], 0
+        while i < len(args) and args[i].startswith("-") and args[i] not in ("-", "--"):
+            i += 1
+        options, to = args[:i], args[i + (args[i:i + 1] == ["--"]):]
+        # `pushd -n` stays where it is, and with an option that it does not know so does `cd`
+        known = all(re.fullmatch("-[LPe@]+", x) for x in options) if prog == "cd" else prog == "pushd" and not options
+        if not known and len(to) == 1:
+            there = [*here, *seen, *(p for p in (h / os.path.expanduser(to[0]) for h in here) if p.is_dir())] if UNKNOWN not in to[0] else [*here, *seen]
+        elif len(to) == 1 and (to[0] != "-" or "--" in args) and not (prog == "pushd" and re.fullmatch(r"\+\d+", to[0])) and UNKNOWN not in to[0]:
             there = [p / os.path.expanduser(to[0]) for p in here]
             there = [p for p in there if p.is_dir()]
             if not there:
@@ -1305,6 +1312,23 @@ def pay(why: str) -> str:
             "https://github.com/settings/billing) every pull request is refused, right ones too. Tell the user now, then re-run the checks")
 
 
+def statuses(get, repo: str, number: int, sha: str) -> list[dict]:
+    """The commit statuses, which older services write beside the checks. An agent's cloud session on a private repository may not read them: there GitHub's
+    own verdict on the pull request counts, which includes them, and what was not read is said. Anything but a clean one is a no."""
+    try:
+        return get(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", [])
+    except CannotCheck as e:
+        if "not accessible by integration" not in str(e):
+            raise
+    pr = get(f"repos/{repo}/pulls/{number}")
+    state = pr.get("mergeable_state") or "unknown"
+    if pr["head"]["sha"] == sha and (pr.get("draft") or state in ("clean", "has_hooks")):   # nobody merges a draft: it is asked again when it is ready
+        print(f"NOT READ: the commit statuses of {sha[:7]}, this access may not (HTTP 403). GitHub's own verdict on #{number}, which counts them: "
+              f"{'a draft, not judged yet' if pr.get('draft') else state}.", file=sys.stderr)
+        return []
+    return [{"context": f"what this access may not read (commit statuses, HTTP 403; GitHub calls #{number} {state!r}, not clean: look at its page)", "state": "pending"}]
+
+
 def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[list[str], str]:
     """(reasons not to merge, the commit they were checked on). A check that is missing or running is a reason."""
     pr = pr or gh(f"repos/{repo}/pulls/{number}")
@@ -1347,7 +1371,7 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[li
         state = r.get("conclusion") or r.get("status")
         if state not in ("success", "neutral", "skipped") and not (app == ACTIONS_APP_ID and name in must):
             no.append(not_green(repo, name, r, sha))
-    for s in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", []):
+    for s in statuses(gh, repo, number, sha):
         if s["state"] != "success":
             no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}.")
     # A back-merge carries what was already judged on its own pull request; a release is judged by its own checks.
@@ -1393,7 +1417,7 @@ def before_setup(repo: str, number: int, pr: dict | None = None) -> tuple[list[s
         raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")
     last = {((r.get("app") or {}).get("id"), r["name"]): r for r in sorted(runs["check_runs"], key=lambda r: r["id"])}
     no += [not_green(repo, name, r, sha) for (_, name), r in last.items() if (r.get("conclusion") or r.get("status")) not in ("success", "neutral", "skipped")]
-    no += [f"'{x['context']}' is {x['state']} on {sha[:7]}." for x in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", [])
+    no += [f"'{x['context']}' is {x['state']} on {sha[:7]}." for x in statuses(gh, repo, number, sha)
            if x["state"] != "success"]
     said = security_said(repo, number, sha)
     if said not in (None, "success"):

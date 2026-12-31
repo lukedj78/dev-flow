@@ -393,7 +393,7 @@ def unstarted(board: flow.Board, run: dict) -> str | None:
     return next((x for x in said if x.startswith("The job was not started because")), None)
 
 
-def checks(board: flow.Board, sha: str) -> tuple[list, list, int]:
+def checks(board: flow.Board, p: int, sha: str) -> tuple[list, list, int]:
     """(red, still running, how many passed). The door's own check is not counted: it comes after."""
     red, running, green = [], [], 0
     page = 1
@@ -412,7 +412,7 @@ def checks(board: flow.Board, sha: str) -> tuple[list, list, int]:
         if len(got) < 100:
             break
         page += 1
-    for s in board.call("GET", f"/commits/{sha}/status")["statuses"]:
+    for s in flow.statuses(lambda path: board.api("GET", path), board.repo, p, sha):
         if s["context"] == "door":
             continue
         if s["state"] == "success":
@@ -438,7 +438,7 @@ def ready(board: flow.Board, p: int) -> str:
         left.append("it is a draft")
     if pr.get("mergeable") is False:
         left.append("it conflicts with its base")
-    red, running, green = checks(board, sha)
+    red, running, green = checks(board, p, sha)
     if red:
         left.append("red: " + ", ".join(red))
     if running:

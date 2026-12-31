@@ -681,9 +681,7 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
             again = (f", but GitHub never started it: \"{why}\" Nothing to correct in the code: tell the user, then re-run it" if why else
                      ", it gave no answer: re-run it, once" if r["conclusion"] in NO_ANSWER else "")
             fix.append(f"{name}: {r['conclusion']}{again}")
-    state = t.api("GET", f"repos/{t.repo}/commits/{p.sha}/status")
-    if state["statuses"] and state["state"] != "success":
-        fix.append(f"commit status: {state['state']}")
+    fix += [f"{s['context']}: {s['state']}" for s in tr.statuses(lambda path: t.api("GET", path), t.repo, p.n, p.sha) if s["state"] != "success"]
     checked = len(fix)   # up to here GitHub's checks, which the door reads too
     said = security_said(t, n, p.sha)
     if said not in (None, "success"):

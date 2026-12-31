@@ -104,6 +104,17 @@ class Measure(unittest.TestCase):
         report = self.run_json("reveal-js.html", "--widths", "1440")
         self.assertEqual({f["id"] for f in report["findings"]}, {"reduced-hidden"}, report["findings"])
 
+    @unittest.skipIf(os.name == "nt", "a shell script stands in for the browser")
+    def test_a_browser_that_never_answers_is_exit_3_with_what_it_printed(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "chrome"
+            fake.write_text("#!/bin/sh\necho 'waiting for the disk' >&2\nexec sleep 60\n")
+            fake.chmod(0o755)
+            r = probe((FIXTURES / "clean.html").as_uri(), env={"CHROME_PATH": str(fake), "RENDER_PROBE_START_SECONDS": "1"})
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn("within 1s. It printed: waiting for the disk", r.stderr)
+
     def test_a_fragment_url_loads_both_passes(self) -> None:
         r = probe((FIXTURES / "clean.html").as_uri() + "#pricing", "--json", "--widths", "390", "--timeout", "20")
         self.assertEqual(r.returncode, 0, r.stderr)

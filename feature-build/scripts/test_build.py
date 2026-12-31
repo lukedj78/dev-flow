@@ -70,6 +70,8 @@ class Hub:
         if url.endswith("/check-runs"):
             return {"check_runs": self.runs}
         if url.endswith("/status"):
+            if self.statuses is None:
+                raise RuntimeError("gh: Resource not accessible by integration (HTTP 403)")
             return {"statuses": self.statuses}
         if m := re.fullmatch(r"/issues/comments/(\d+)", url):
             next(c for x in self.said.values() for c in x if c["id"] == int(m.group(1)))["body"] = body["body"]
@@ -571,6 +573,14 @@ class NextWhileItWaits(Case):
         self.hub.runs = [{"name": "ci", "status": "completed", "conclusion": "success"}]
         self.assertEqual(self.run_it("ready", 40)[0], 0)
         self.assertEqual(self.run_it("claim", 3)[0], 0)
+
+    def test_statuses_that_may_not_be_read_pass_only_on_githubs_clean(self):
+        self.hub.issue(3)
+        self.finish(2, 40)
+        self.hub.statuses = None
+        for state, code in (("unstable", 3), ("unknown", 3), ("clean", 0)):
+            self.hub.pulls[40]["mergeable_state"] = state
+            self.assertEqual(self.run_it("ready", 40)[0], code, state)
 
     def test_a_stranger_does_not_take_the_place_back(self):
         self.finish(2, 40)

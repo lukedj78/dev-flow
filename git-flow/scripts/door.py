@@ -4,6 +4,7 @@
     door.py replay --repo O/N [--last 40]                 what it would have done with the pull requests already merged. Writes nothing
     door.py judge  --repo O/N --pr 12                     weight, what is missing, who acts next. Writes nothing
     door.py packets --repo O/N --out DIR [--sha SHA]      the open ones that are ready to be read: one text for each reader
+    door.py packet --repo O/N --pr 12 --out DIR           the same texts for one of them, also when the door read it already: to read it again on one's own computer
     door.py doubt --out DIR --pr 12 --role harm           when a reader said no: the text for a second one, who looks whether it is so
     door.py keep  --repo O/N --out DIR --to DIR --pr 12 --role harm --sha SHA [--quiet]   what may leave the reader's job; the rest goes in a private place
     door.py decide --repo O/N --out DIR --rows JSON [--day] [--user-ok]   judge again, with the readers' answers; say it; merge if on
@@ -42,6 +43,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -49,7 +51,6 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
-import zlib
 from pathlib import Path
 from urllib.parse import quote
 
@@ -145,6 +146,7 @@ security: true when your words would help somebody to go around a check, a limit
 """
 PHOTOS = "door-photos"   # the artifact of the project's checks
 MANY, HEAVY = 20, 5_000_000   # pictures, and bytes of each: more than the model takes is not looked at
+ENTRIES = 200   # files in the archive: the checks put one for each picture
 SHOT = re.compile(r"[A-Za-z0-9][\w.-]{0,99}")
 
 
@@ -270,7 +272,7 @@ def checks(repo: str, pr: dict, cfg: dict) -> tuple[list[str], list[str]]:
             running.append(f"{name} gave no answer ({r['conclusion']}): it has to run again")
         elif r["conclusion"] != "success" and (name in must or r["conclusion"] not in ("neutral", "skipped")):
             red.append(f"{name}: {r['conclusion']}")
-    for s in gh(f"repos/{repo}/commits/{sha}/status")["statuses"]:
+    for s in gf.statuses(gh, repo, pr["number"], sha):
         if s["state"] != "success":
             (running if s["state"] == "pending" else red).append(f"{s['context']}: {s['state']}")
     return red, running
@@ -453,6 +455,20 @@ def packet(repo: str, n: int, role: str, language: str) -> str:
     return f"{READER.format(task=READERS[role], code=code, language=language)}\n{code}\n{data}\n{code}\n"
 
 
+def again(repo: str, n: int, out: Path, cfg: dict) -> None:
+    """One change, read by its author: on a public repository the page may say only that a doubt stops it."""
+    out.mkdir(parents=True, exist_ok=True)
+    j, own = judge(repo, n, cfg, watch=True), file_at(repo, CONFIG, cfg["develop"])
+    if not j.get("readers"):
+        raise gf.CannotCheck(f"nobody reads #{n} now: {'; '.join(j['why'])}")
+    print("Each file is one reading. Give it to a fresh agent without tools, and with nothing else, as the door does:")
+    for role in j["readers"]:
+        to = out / f"{n}.{role}.md"
+        to.write_text(packet(repo, n, role, {"it": "Italian"}.get(own.get("language"), "English")), encoding="utf-8")
+        print(f"  claude -p --tools \"\" --strict-mcp-config --effort {'high' if j['weight'] == 'high' else 'medium'} < {shlex.quote(str(to))}")
+    print("Run it from an empty folder. Correct what is true. The answers stay here: not in a commit, a pull request, an issue or a comment.")
+
+
 def kind_of(data: bytes) -> str | None:
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
@@ -478,21 +494,30 @@ def pictures(repo: str, sha: str) -> list[tuple[str, str, bytes]]:
     last = max(mine, key=lambda x: x["id"])
     if last["size_in_bytes"] > MANY * HEAVY:
         raise gf.CannotCheck("the photos are too heavy")
-    out = []
+    out, opened, data = [], 0, archive(repo, last["id"])
     try:
-        with zipfile.ZipFile(io.BytesIO(archive(repo, last["id"]))) as z:
+        end = zipfile._EndRecData(io.BytesIO(data))   # how long the list of the files is, before it is read
+        if not end or end[5] > ENTRIES * 200:
+            raise gf.CannotCheck("the photos cannot be opened: too many files, or not an archive")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if len(z.infolist()) > ENTRIES:
+                raise gf.CannotCheck(f"the photos cannot be opened: more than {ENTRIES} files")
             for info in sorted(z.infolist(), key=lambda i: i.filename):
-                if len(out) == MANY:
+                if opened == MANY:
                     print(f"::warning::more than {MANY} photos: the others are not looked at", file=sys.stderr)
                     break
-                if not SHOT.fullmatch(info.filename) or info.flag_bits & 1:
+                if not SHOT.fullmatch(info.filename) or info.flag_bits & 1 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
                     continue
+                opened += 1
                 with z.open(info) as f:
-                    data = f.read(HEAVY + 1)
-                if len(data) <= HEAVY and (kind := kind_of(data)):
-                    out.append((info.filename, kind, data))
-    except (zipfile.BadZipFile, NotImplementedError, EOFError, OSError, zlib.error) as e:
-        raise gf.CannotCheck(f"the photos cannot be opened: {e}") from e
+                    first = f.read(12)
+                    shot = first + f.read(HEAVY + 1 - len(first)) if kind_of(first) else b""
+                if len(shot) <= HEAVY and (kind := kind_of(shot)):
+                    out.append((info.filename, kind, shot))
+    except gf.CannotCheck:
+        raise
+    except Exception as e:   # whatever a made-up archive breaks, the other pull requests are not held by it
+        raise gf.CannotCheck(f"the photos cannot be opened: {type(e).__name__}") from e
     if not out:
         raise gf.CannotCheck("there is no picture among the photos")
     return out
@@ -617,6 +642,7 @@ def for_everyone(answers: dict) -> tuple[dict, list[str], bool]:
 
 
 NOWHERE = "The details are written nowhere: the door found no private place for them. It does not go in until there is one, and the change is read again"
+ALONE = "To know why without publishing it, read it again on your own computer: `door.py packet --repo {} --pr {} --out DIR` says how. What comes out does not go on GitHub"
 SECRETS = re.compile(r"(it (?:holds something shaped like a secret|writes a secret where others can read it)): .*")   # not in which file
 
 
@@ -769,6 +795,8 @@ ITALIAN = {
     r"reading was not enough to tell: a test, or a try on the running app, has to show it": "leggere non è bastato per capirlo: lo deve mostrare un test, o una prova sull'app",
     r"reading was not enough to tell, twice": "leggere non è bastato per capirlo, due volte",
     r"^no answer from who reads for: ": "non ha risposto chi legge per ", r"It is asked again in the next run": "Si riprova al prossimo giro",
+    r"^To know why without publishing it, read it again on your own computer: (`[^`]+`) says how\. What comes out does not go on GitHub":
+        r"Per sapere il motivo senza pubblicarlo, rileggila sul tuo computer: \1 dice come. Quello che esce non va su GitHub",
     r"a doubt that may concern security stops the merge": "un dubbio che può riguardare la sicurezza ferma l'unione",
     r"nothing that stops the merge": "niente che fermi l'unione", r"^The details are private: ": "I dettagli sono in un posto privato: ",
     "^" + re.escape(NOWHERE): "I dettagli non sono scritti da nessuna parte: la porta non ha trovato un posto privato dove metterli. Non entra finché non c'è, e finché la modifica non viene riletta",
@@ -862,6 +890,8 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
     run = os.environ.get("GITHUB_RUN_ID") or True
     if what == "user" and day and before and before != run:   # two runs were on it together, and one question is enough
         return "wait", f"#{n}: the user was asked about this commit already"
+    if lost:
+        places.append(ALONE.format(repo, n))
     if lost and what in ("user", "merge"):   # nobody can say yes to words that nobody can read
         what = "fix"
         open_.add(sha)
@@ -947,8 +977,10 @@ def workflow(install: str, quick: str, deep: str, secret: str, tz: str, day: str
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("replay", "judge", "packets", "decide"):
+    for name in ("replay", "judge", "packets", "packet", "decide"):
         sub.add_parser(name).add_argument("--repo", required=True)
+    sub.choices["packet"].add_argument("--out", type=Path, required=True)
+    sub.choices["packet"].add_argument("--pr", type=int, required=True)
     for name in ("packets", "decide"):
         sub.choices[name].add_argument("--out", type=Path, required=True)
         sub.choices[name].add_argument("--day", action="store_true", help="the run that may ask the user")
@@ -990,6 +1022,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(replay(a.repo, cfg, a.last), ensure_ascii=False, indent=1))
         elif a.cmd == "judge":
             print(json.dumps(judge(a.repo, a.pr, cfg), ensure_ascii=False, indent=1))
+        elif a.cmd == "packet":
+            again(a.repo, a.pr, a.out, cfg)
         elif a.cmd == "packets":
             # an older workflow with only the commit changed would hand the readers' words on as they are
             if info["private"] is not True and os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("DOOR_KEEPS") != "1":

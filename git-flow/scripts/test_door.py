@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import io
 import json
 import os
@@ -260,6 +261,18 @@ class Packets(Door):
     def rows(self, hub, sha=SHA, day=False):
         with self.on(hub):
             return door.packets("O/N", self.out, CFG, sha, day)
+
+    def test_the_author_reads_one_again_also_when_the_door_did_already(self):
+        hub, said = Hub(), io.StringIO()
+        with self.on(hub), contextlib.redirect_stdout(said):
+            door.again("O/N", 12, self.out / "new", CFG)
+        self.assertIn("It should open", (self.out / "new" / "12.harm.md").read_text())
+        self.assertIn('--tools ""', said.getvalue())
+        self.assertIn("12.harm.md", said.getvalue())
+        self.assertEqual(hub.sent, [])
+        hub.runs = [run("ci", "failure"), run("git-flow (develop)", n=2)]
+        with self.on(hub), self.assertRaises(gf.CannotCheck):
+            door.again("O/N", 12, self.out, CFG)
 
     def test_a_check_that_ends_just_after_the_one_that_started_it_is_waited_for(self):
         for ends, sha, day, waited, read in ((2, SHA, False, 2, 1), (99, SHA, False, door.WAITS, 0), (99, None, True, 0, 0)):
@@ -612,6 +625,7 @@ class Public(Door):
                     what, public, private = self.through(hub, {"harm": {"verdict": verdict, "why": self.HOLE, "security": True}}, vault, user_ok=ok)
                     self.assertEqual((what, private, hub.merged()), ("fix", [], []), (vault, verdict))
                     self.assertIn("written nowhere", public)
+                    self.assertIn("`door.py packet --repo O/N --pr 12 --out DIR`", public)
                     self.assertNotIn("THIRD-GATE", public)
 
     def test_a_refusal_that_fell_or_an_ok_goes_in_without_its_words(self):
@@ -709,6 +723,28 @@ class Looks(Door):
         self.rows(Hub(), {f"{n:02}.png": self.PNG for n in range(door.MANY + 5)})
         self.assertEqual((self.out / "12.looks.md").read_text().count("Picture "), door.MANY)
 
+    def test_an_archive_made_to_stop_the_door_costs_only_the_pictures(self):
+        whole = self.zipped({"1-home-390-1.png": self.PNG})
+        method = whole.replace(self.PNG, b"\0" * len(self.PNG))
+        for at in (whole.index(b"PK\3\4") + 8, whole.index(b"PK\1\2") + 10):
+            method = method[:at] + b"\x0e\0" + method[at + 2:]   # it says LZMA, and what is inside is not
+        for data in (method, self.zipped({f"{n:05}.png": b"x" for n in range(door.ENTRIES + 1)}), b"PK\5\6" + b"\xff" * 18):
+            row = self.rows(Hub(), data)[0]
+            self.assertEqual((row["readers"], row["looks"]), (["harm"], False))
+        opened = []
+        real = zipfile.ZipFile.open
+
+        def count(z, info, *a, **kw):
+            opened.append(info.filename)
+            return real(z, info, *a, **kw)
+        heavy = io.BytesIO()
+        with zipfile.ZipFile(heavy, "w", zipfile.ZIP_DEFLATED) as z:   # small to download, huge once open
+            for n in range(100):
+                z.writestr(f"{n:03}.png", b"\0" * (door.HEAVY + 1))
+        with mock.patch.object(zipfile.ZipFile, "open", count):
+            self.assertFalse(self.rows(Hub(), heavy.getvalue())[0]["looks"])
+        self.assertLessEqual(len(opened), door.MANY)
+
     def test_without_good_photos_the_others_read_all_the_same(self):
         for files, over in ((None, {}), ({}, {}), (b"not a zip", {}), ({"a.png": self.PNG}, {"expired": True}), ({"a.png": self.PNG}, {"workflow_run": {"head_sha": NEW}}),
                             ({"a.png": self.PNG}, {"size_in_bytes": door.MANY * door.HEAVY + 1})):
@@ -782,7 +818,8 @@ class Workflow(unittest.TestCase):
         self.assertTrue(all(int(x) < 15 for x in re.findall(r"timeout-minutes: (\d+)", text)))   # GitHub stops that machine at 15
         flow = (Path(door.__file__).parent.parent / "assets/git-flow.yml").read_text(encoding="utf-8")
         title = re.search(r"display_title == '([^']+)'", text)[1]
-        self.assertIn(f"run-name: ${{{{ github.event.action == 'ready_for_review' && '{title}' || '' }}}}", flow)
+        # always a title of ours: GitHub's own would be the pull request's, that its author writes
+        self.assertIn(f"run-name: ${{{{ github.event.action == 'ready_for_review' && '{title}' || format('git-flow: {{0}}', ", flow)
         self.assertIn("ready_for_review]", flow)
 
     def test_the_readers_have_no_token_and_no_job_takes_the_projects_code(self):

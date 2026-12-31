@@ -68,7 +68,7 @@ Plus **ecosystem-first recommended defaults** (contract §Recommended default li
 
 **`next` (the default when `stack.framework` is missing)**
 
-- `prd_drafted` → prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md / a hand-written DESIGN.md  THEN  wireframe-canvas  THEN  design-md-to-app
+- `prd_drafted` → prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md / a hand-written DESIGN.md (ask the user which style first, then their yes on the result)  THEN  wireframe-canvas  THEN  design-md-to-app
 - `tasks_split` → scrum (Setup)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  design-md-to-app
 - `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  design-md-to-app
 - `scaffolded` → primitives guard check (setup_design_lint.py --check)  THEN  screenshot-to-page  OR  module-add (project-infra-setup first if the account does not exist)
