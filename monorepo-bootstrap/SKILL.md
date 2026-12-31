@@ -54,7 +54,7 @@ Read `.workflow/meta.json`. Abort with clear message if:
 3. Else if the user has explicitly said there is no mobile app and no agent (monorepo wanted only for shared-package tooling, future multi-web-app plans, etc.) → topology = `"web-only"`.
 4. Else **ask the user directly**: "Is this monorepo web + mobile, web + an eve agent (its own app, or inside the web app), or web-only?" Do not default to web+mobile — v1 of this skill assumed it silently, which is exactly the bug this step fixes.
 
-Write the answer to `meta.json#stack.monorepo.topology` (`"web-mobile"` | `"web-agent"` | `"web-agent-inapp"` | `"web-only"`) so Step 5 (and any later re-run) doesn't have to re-derive it.
+Write the answer with `dev-flow/scripts/update_meta.py <root> set stack.monorepo.topology=<value>` (`"web-mobile"` | `"web-agent"` | `"web-agent-inapp"` | `"web-only"`) so Step 5 (and any later re-run) doesn't have to re-derive it.
 
 For topology `"web-mobile"` only, also resolve:
 - `stack.monorepo.mobile.framework` missing → set to `"expo-rn"` (only valid value for v1).

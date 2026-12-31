@@ -5,6 +5,8 @@
         --asked "<the question, as the user read it>" --user-said "<the user's own words>" [--registry-namespace @ui-agent --registry-url https://.../r/{name}.json \
         --ui-sdk-version 0.1.0-beta.17] [--ui-base base|radix|aria]
         [--outside "<their words that name it>"]   # the user wrote a library that was not among the options
+    ui_library.py decide <root> --ui mui --user-said "<their whole sentence>" --unprompted "<link to it, or the file>"
+        # they had named the library before being asked: it counts after their yes on the recap (choices.py confirm)
     ui_library.py check  <root>   # exit 1 when the gate would refuse
     ui_library.py signals <root>  # libraries and registries the brief, PRD and DESIGN.md name
 
@@ -31,6 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import asked  # noqa: E402
 import meta_io  # noqa: E402
+import phases  # noqa: E402
 
 UI_CHOICES = ("shadcn", "base-ui", "mui", "coss", "ui-sdk")
 UI_BASES = ("base", "radix", "aria")
@@ -70,27 +73,53 @@ def signals(root: Path) -> dict[str, list[str]]:
     return found
 
 
+def unprompted(a: argparse.Namespace) -> str:
+    """The source of a sentence that named the library before the question. ValueError when it cannot stand in for it."""
+    if a.asked or a.offered or a.outside or a.delegated:
+        raise ValueError("--unprompted is for a library named before the question: no --asked, --offered, --outside or --delegated with it")
+    said = a.user_said.lower()
+    names = [SIGNALS[a.ui]] if a.ui in SIGNALS else []
+    if a.registry_namespace:   # the registry is the choice, and `ui-sdk` only what it runs on
+        names = [re.compile(re.escape(a.registry_namespace.lstrip("@").lower()))]
+    if not any(rx.search(said) for rx in names):
+        raise ValueError(f"these words do not name {a.registry_namespace or a.ui}: what you deduce from them is a question. {asked.ASK}")
+    path = a.root / ".workflow" / "meta.json"
+    if path.is_file():
+        meta = meta_io.load_or_exit(path)
+        if not isinstance((meta.get("stack_config") or {}).get("choices"), dict):
+            raise ValueError(f"this project began before the list of choices, so no recap waits for the user's yes. {asked.ASK}")
+        if (phases.index(meta.get("phase", "empty")) or 0) >= phases.PHASES.index("monorepo_initialized"):
+            raise ValueError(f"there is code already, and the recap comes before it: nothing would wait for the user's yes. {asked.ASK}")
+    return asked.own_words(a.unprompted, a.user_said, a.root)
+
+
 def cmd_decide(a: argparse.Namespace) -> int:
     offered = [o.strip() for o in a.offered.split(",") if o.strip()]
     problems = []
     if a.ui not in UI_CHOICES:
         problems.append(f"--ui {a.ui!r} is not one of {', '.join(UI_CHOICES)}")
-    outside = ""
-    if a.outside:
+    outside = source = ""
+    if a.unprompted:
+        try:
+            source = unprompted(a)
+        except ValueError as e:
+            problems.append(str(e))
+    elif a.outside:
         try:
             outside = asked.outside(a.outside, a.user_said, a.ui in offered)
         except ValueError as e:
             problems.append(str(e))
     elif a.ui not in offered:
         problems.append("--offered does not have the library chosen. It lists what the user was shown, and nothing else: if they wrote this one "
-                        "themselves, add --outside with their words that name it; otherwise ask again with it among the options")
-    if len(offered) < 2:
+                        "themselves, add --outside with their words that name it (or --unprompted, when they had written it before the question); "
+                        "otherwise ask again with it among the options")
+    if len(offered) < 2 and not a.unprompted:
         problems.append("--offered lists one option: the user was told a library, not asked to choose one")
     if not a.user_said.strip():
         problems.append("--user-said must quote the user's own words; a default or an assumption is not a choice")
     question = ""
     try:
-        question = asked.question(a.asked)
+        question = "" if a.unprompted else asked.question(a.asked)
     except ValueError as e:
         problems.append(str(e))
     try:
@@ -134,14 +163,19 @@ def cmd_decide(a: argparse.Namespace) -> int:
             stack["ui_registry"] = registry
         old = meta.setdefault("stack_config", {}).get("ui_decision")
         meta["stack_config"]["ui_decision"] = {
-            "ui": a.ui, "registry": registry["namespace"] if registry else None, "offered": offered,
-            "asked": {"question": question, **({"outside": outside} if outside else {})},
+            "ui": a.ui, "registry": registry["namespace"] if registry else None,
+            **({"unprompted": source} if source else
+               {"offered": offered, "asked": {"question": question, **({"outside": outside} if outside else {})}}),
             "user_said": a.user_said.strip(), "decided_at": asked.when(a.decided_at, old, {"ui": a.ui, "user_said": a.user_said.strip()}, now_iso()),
             **({"delegated": a.delegated.strip()} if a.delegated else {})}
         meta["updated_at"] = now_iso()
         meta_io.write_json(path, meta)
     chosen = a.ui + (f" from {registry['namespace']}" if registry else "")
-    print(f"component library chosen by the user: {chosen} (offered: {', '.join(offered)})")
+    if source:
+        print(f"component library named by the user before the question: {chosen}. It counts only after their yes on the recap; "
+              "say it back to them in one line before the boards are drawn on it")
+    else:
+        print(f"component library chosen by the user: {chosen} (offered: {', '.join(offered)})")
     other = {k: v for k, v in signals(a.root).items() if k not in (a.ui, "registry") or (k == "registry" and not registry)}
     if other:
         print("⚠ the project's documents also name — read them back to the user if they were not part of the question:")
@@ -177,11 +211,13 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("decide")
     d.add_argument("root", type=Path)
     d.add_argument("--ui", required=True)
-    d.add_argument("--offered", required=True, help="comma-separated: the options the user was shown")
+    d.add_argument("--offered", default="", help="comma-separated: the options the user was shown")
     d.add_argument("--asked", default="", help="the question, as the user read it")
     d.add_argument("--user-said", required=True, help="the user's choice, quoted")
     asked.add_when(d)
     asked.add_outside(d)
+    d.add_argument("--unprompted", default="", metavar="SOURCE",
+                   help="the user had named the library before being asked: the link to that message, or the file that holds it (.workflow/_source/)")
     d.add_argument("--delegated", metavar="WHY", help="the user left the choice to you: why this one")
     d.add_argument("--ui-base", choices=UI_BASES)
     d.add_argument("--registry-namespace")
