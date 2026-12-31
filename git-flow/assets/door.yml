@@ -6,7 +6,7 @@ on:
     workflows: @AFTER@
     types: [completed]
   schedule:
-    # GitHub starts these late and skips many: one an hour by day, few at night. The run looks at the clock by itself before it asks anybody
+    # only for what the end of the checks did not start: what became ready at night, a run that GitHub lost. The run looks at the clock by itself before it asks anybody
     - cron: '17 @HOURS@ * * *'
       timezone: @TZ@
   workflow_dispatch:
@@ -18,8 +18,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
-    runs-on: ubuntu-latest
+    # once for each commit, when the project's checks are green. The end of git-flow's own starts it only when a draft became ready: the others do not run again then.
+    # A job that is skipped takes no machine and costs nothing
+    if: >-
+      github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' &&
+      (!startsWith(github.event.workflow_run.path, '.github/workflows/git-flow.yml') || github.event.workflow_run.display_title == 'ready for the door'))
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
       contents: read
@@ -54,12 +58,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
   # a fresh session for each reading: no token, no code of the project, no tools, only the packet on its standard input.
-  # A "no" goes to a second one, that looks whether it is so
+  # A "no" goes to a second one, that looks whether it is so. The readers of one pull request work at the same time in one job: GitHub counts whole minutes for each job
   read:
     needs: [prepare]
     if: needs.prepare.outputs.reads != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-slim
+    timeout-minutes: 14   # GitHub stops this machine at 15
     permissions: {}
     strategy:
       fail-fast: false
@@ -67,9 +71,9 @@ jobs:
         row: ${{ fromJSON(needs.prepare.outputs.reads) }}
     env:
       PR: ${{ matrix.row.pr }}
-      ROLE: ${{ matrix.row.role }}
+      ROLES: ${{ matrix.row.roles }}
       LEVEL: ${{ matrix.row.level }}
-      LOOKS: ${{ matrix.row.looks }}   # the pictures are read here too: a job of its own is one more minute to pay
+      LOOKS: ${{ matrix.row.looks }}
       # no answer counts as public. There the log is public too: what a reader writes is not shown in it
       EVERYONE: ${{ github.event.repository.private != true }}
     steps:
@@ -79,7 +83,8 @@ jobs:
           name: packets
           path: ${{ runner.temp }}/out
       - run: @INSTALL@
-      - env:
+      - id: ask
+        env:
           @SECRET@: ${{ secrets.@SECRET@ }}
         run: |
           # a key copied from a terminal often brings a space or a line break along
@@ -89,33 +94,45 @@ jobs:
           mkdir -p "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
           out="$RUNNER_TEMP/out"
           if [ "$EVERYONE" = false ]; then exec 3>&2; else exec 3>/dev/null; fi
-          read_it() { in="$out/$PR.$1.md"; to="$out/$PR.$1.answer"; if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to" 2>&3; elif [ "$LEVEL" = look ]; then @LOOK@ < "$in" > "$to" 2>&3; else @QUICK@ < "$in" > "$to" 2>&3; fi; }
+          read_it() { in="$out/$PR.$1.md"; to="$out/$PR.$1.answer"; if [ "$2" = deep ]; then @DEEP@ < "$in" > "$to" 2>&3; elif [ "$2" = look ]; then @LOOK@ < "$in" > "$to" 2>&3; else @QUICK@ < "$in" > "$to" 2>&3; fi; }
           # the agent writes why it stopped where its answer goes: without this the log says only "exit code 1"
           why() { jq -r 'select(.is_error == true) | .result // empty' "$to" 2>/dev/null || { if [ "$EVERYONE" = false ]; then head -c 300 "$to"; else echo "what it wrote is not shown in a public log"; fi; }; }
-          read_or_say() { read_it "$1" || { echo "::error::the reader stopped: $(why | tr '\n' ' ' | head -c 300)"; : > "$to"; return 1; }; }
-          read_or_say "$ROLE"
-          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" doubt --out "$out" --pr "$PR" --role "$ROLE"
-          if [ -f "$out/$PR.$ROLE.second.md" ]; then read_or_say "$ROLE.second" || true; fi   # with no second answer the refusal stands
-          if [ "$LOOKS" = true ]; then LEVEL=look; read_or_say looks || true; fi   # it only says what it sees: without an answer the rest goes on
+          read_or_say() { read_it "$1" "$2" || { echo "::error::the reader stopped: $(why | tr '\n' ' ' | head -c 300)"; : > "$to"; return 1; }; }
+          one() {
+            read_or_say "$1" "$LEVEL" || return 1
+            python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" doubt --out "$out" --pr "$PR" --role "$1" || return 1
+            if [ -f "$out/$PR.$1.second.md" ]; then read_or_say "$1.second" "$LEVEL" || true; fi   # with no second answer the refusal stands
+          }
+          going=""; failed=0
+          for role in $ROLES; do one "$role" & going="$going $!"; done
+          if [ "$LOOKS" = true ]; then read_or_say looks look & wait $! || true; fi   # it only says what it sees: without an answer the rest goes on
+          for pid in $going; do wait "$pid" || failed=1; done
+          exit "$failed"
       # after the reader has ended, and with a token that opens only the private repository. The next job's files can be downloaded by anyone on public code
-      - env:
+      # One reader that stopped does not lose what the other said
+      - if: ${{ !cancelled() && steps.ask.outcome != 'skipped' }}
+        env:
           GH_TOKEN: ${{ secrets.@REPORTS@ }}
           BUG_SECURITY_REPO: ${{ vars.BUG_SECURITY_REPO }}
           SHA: ${{ matrix.row.sha }}
           QUIET: ${{ toJSON(matrix.row.quiet) != 'false' && '--quiet' || '' }}
         run: |
-          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" keep --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --to "$RUNNER_TEMP/answer" --pr "$PR" --role "$ROLE" --sha "$SHA" $QUIET
-          if [ "$LOOKS" = true ]; then python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" keep --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --to "$RUNNER_TEMP/answer" --pr "$PR" --role looks --sha "$SHA" $QUIET; fi
+          if [ "$LOOKS" = true ]; then ROLES="$ROLES looks"; fi
+          for role in $ROLES; do
+            python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" keep --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --to "$RUNNER_TEMP/answer" --pr "$PR" --role "$role" --sha "$SHA" $QUIET
+          done
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.ask.outcome != 'skipped' }}
         with:
-          name: answer-${{ matrix.row.pr }}-${{ matrix.row.role }}
+          name: answer-${{ matrix.row.pr }}
+          overwrite: true   # the job can be run again
           path: ${{ runner.temp }}/answer/
           retention-days: 30   # as long as GitHub waits for the user
   decide:
     needs: [prepare, read]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.rows != '[]' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-slim
+    timeout-minutes: 14   # GitHub stops this machine at 15
     permissions: &rights
       actions: write
       contents: write
@@ -145,8 +162,8 @@ jobs:
     name: "ok for #${{ matrix.row.pr }}"
     needs: [prepare, decide]
     if: ${{ !cancelled() && needs.decide.outputs.ask != '' && needs.decide.outputs.ask != '[]' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-slim
+    timeout-minutes: 14   # GitHub stops this machine at 15
     environment: door
     permissions: *rights
     strategy:

@@ -68,7 +68,8 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "module-add": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git",
+   "2026-12-31": "it runs only gh, from a list and without a shell; the repository, the commit and the job's name are GitHub's own variables in its own run"
   },
   "monorepo-add-python-service": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -331,6 +332,7 @@
    "PE3 scripts/test_observability.py 6d9770f372e3",
    "PE3 scripts/test_observability.py 73f0b939a9a6",
    "TM1 references/module-ci.md 070d410bbd17",
+   "TT1 scripts/ci_scope.py 25513866e2e3",
    "YR1 references/contracts.md abfe1531487c"
   ],
   "monorepo-add-python-service": [

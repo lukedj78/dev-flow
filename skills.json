@@ -913,11 +913,13 @@
       ],
       "scripts": [
         "check_rls.py",
+        "ci_scope.py",
         "fake_ingest.py",
         "flags_check.py",
         "observability_check.py",
         "surfaces.py",
         "test_check_rls.py",
+        "test_ci_scope.py",
         "test_flags_check.py",
         "test_observability.py"
       ],

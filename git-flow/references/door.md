@@ -14,17 +14,19 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
 - `PRD.md`, `DESIGN.md`, `sprints.md` and the pages on how to try a feature are at least medium: every new feature writes there. A rule that neither the
   request nor a recorded answer of the user (`bug-triage`) holds is the user's.
 - The readers see the change as merged with the integration branch of today, and the files that use what changed. A branch that is behind goes
-  back only when the same files changed there: otherwise after each merge all the others would wait. The integration branch runs its own
-  checks after a merge (`after_merge`), and while they fail nothing else goes in.
+  back only when the same files changed there: otherwise after each merge all the others would wait. While the checks of
+  the integration branch fail, nothing else goes in. They run twice a day (`module-add/references/module-ci.md` §Minutes), so a fault born from two changes together is
+  found some hours later, and later still if something is merged in the minutes they take.
 - When it merges, it takes `fix: in progress` off the issues the change closes. With a test book they stay open as `status: in testing`
   (`scrum/references/flow.md` §Merged is not tried): whoever keeps the board needs `qa-testing` installed, or nobody closes them.
 - A reader's "no" goes back to the author. After two refused commits only a scheduled run
   reads it again, by day. A missing answer is not a yes, nor a try.
 - A "no" is looked at by a second reader before it counts: confirmed, it goes back; refuted, it falls. When reading cannot tell, the author
   shows it with a test or a try on the running app; the second time it is the user's.
+- It starts once for each commit, when the project's checks end green, and when a draft becomes ready (git-flow's own workflow, version 13 or later, tells it). On red checks it says nothing:
+  GitHub shows them already. A check that ends just after waits for it two minutes at most.
 - What needs the user is never asked at night. By day it is asked as soon as the checks of the pull request end; what became ready at night waits for a
-  scheduled run. GitHub starts those late and skips many (2 of 7 on Mini Shop in the first day), so there is one an hour by day and a few at night: about 500 minutes
-  of Actions a month when they find nothing to do, which a private repository pays for (240 with one every three hours).
+  scheduled run: three by day and one at night. GitHub starts those late and skips many (2 of 7 on Mini Shop in the first day): *Run workflow* starts one by hand.
 - It is asked once for each commit, and GitHub keeps the question open for 30 days. **Keep a pull request a draft while you still push to it**: by day each
   commit with green checks is read, and asked again if it needs the user. The question on an older commit lets nothing in.
 
@@ -63,6 +65,7 @@ project's checks run that code already, read-only and without the door's secrets
    works in the job of the first one. So at most a minute or two for each push that changes a screen, by estimate, and a few seconds for the others. They are taken on a draft too: when it stops being one the checks do
    not run again, and the last commit would have no photos. A project whose last push comes after the draft adds `&& !github.event.pull_request.draft` to both steps.
 2. A page that needs somebody signed in, or a full cart: a browser test of the project already gets there. Let it save its picture in the same folder.
+   With `ci_scope.py` (`module-ci.md` §Minutes) add `&& steps.scope.outputs.full == 'true'` to both steps.
 3. `door.py workflow … --look 'claude -p --tools "" --strict-mcp-config --input-format stream-json --output-format stream-json --verbose'`.
 
 It sees only the pages it was given, as they are after the change: a defect that was there before is said too. An author who wants to deceive can fake
@@ -88,9 +91,10 @@ the page links to it: nobody else can open that link. In a private repository ev
 
 1. `door.py replay --repo O/N --last 60`: what it would have done. Show the user how many would have asked them, and why.
 2. The user makes the readers' key (`claude setup-token`) and saves it as a repository secret. You never see it.
-3. `door.py workflow … --after ci --after git-flow` into `.github/workflows/door.yml`, and `.github/door.json` with `"mode": "watch"`. It is a
-   change to the checks: the user merges it. If the project's checks run on push, add `workflow_dispatch` to them and name them in
-   `after_merge`: GitHub starts no workflow for a merge made by a workflow. On public code, the private place above comes first.
+3. `door.py workflow … --after ci` into `.github/workflows/door.yml`, and `.github/door.json` with `"mode": "watch"`. It is a
+   change to the checks: the user merges it. `--after` is the name of the workflow of the project's checks; with more than one, the slowest.
+   Leave `after_merge` out: the clock checks the integration branch. A project that wants every merge checked names its workflow there, with `workflow_dispatch` among its
+   triggers, because GitHub starts none for a merge made by a workflow, and pays for a whole run each time. On public code, the private place above comes first.
 4. For the user's ok: *Settings, Environments*, `door`, *Required reviewers*. On a private repository GitHub has it
    [only above the Team plan](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments): not on Free, Pro or Team. With no
    person named there the door refuses the ok instead of taking it for given.
@@ -112,6 +116,15 @@ new one publishes less, it must not read that pull request: pause it first. The 
 
 During the pause the project's checks, the gate and `security-review` hold as before; a door that is on merges nothing. **Deleting a comment of the door makes it forget** that it read that
 commit: it reads it again. What an old run left (log, summary, files) goes only with the run: open it, *…*, *Delete workflow run*.
+
+## What it costs
+
+A private repository pays for the minutes, and GitHub rounds each job up to a whole one (read 2026-12-31:
+[prices](https://docs.github.com/en/billing/reference/actions-runner-pricing), [machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)).
+The door and git-flow's checks read and compare, so they run on `ubuntu-slim`: one processor, a third of the price, 15 minutes at most for a job. The readers of one pull request share a job.
+On Mini Shop, 63 pull requests in two days, the door took 9 minutes each before this; the estimate after is the worth of 2. Not measured yet.
+
+A project that has a door already: update git-flow first (`gitflow.py setup`), then write `door.yml` again as below, and take `after_merge` out when its checks run by the clock.
 
 ## What it does not do
 
