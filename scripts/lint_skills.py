@@ -767,7 +767,7 @@ VENDORED_SOURCE = [
       for skill in ("app-verification", "design-md-to-app", "forms", "founder-intelligence", "registry-intake",
                     "release-intelligence", "scrum", "spec-review", "wireframe-canvas")),
     # What the user was shown when they chose, beside their words.
-    ("dev-flow/scripts/asked.py", "project-infra-setup/scripts/asked.py"),
+    *(("dev-flow/scripts/asked.py", f"{skill}/scripts/asked.py") for skill in ("project-infra-setup", "wireframe-canvas")),
     # How a task line of tasks.md is read. wireframe-canvas had a pattern of its own and lost the Setup tasks (issue 165).
     ("scrum/scripts/task_lines.py", "wireframe-canvas/scripts/task_lines.py"),
     # How a story of the PRD is read. Two patterns, and the one of app-verification lost `**US-1. Title.**`.

@@ -79,6 +79,10 @@ Show it to the user with the inventory; the public area is drawn from it, sectio
 1. `Artifact action:"quickstart" intent:"design"` — it names the **Design** type and the design systems.
    Create the canvas from that type, titled `<Project> · wireframes`, and follow the instructions the
    create result returns for filling it. Do not guess the type's file format.
+   **Not a page, a local app or a gallery of pictures**, even when it looks the same: the user cannot move or comment a board there. Once the first boards are
+   on it, save the canvas's own `project/canvas.json`, as it is, as `docs/wireframes/canvas.json`, and again after each change: `wireframes.py canvas <root>`
+   reads there which screens are drawn and how wide. If a Design canvas cannot be made here (another agent, no connector), ask, then `canvas <root> --other
+   "<where>" --asked … --option design=… --option other=… --user-said …`.
    **Before the sign-in screens**: the PRD must say how people get in (password, code by email, passkey, Google…). It decides which
    screens exist. When it does not say, ask that one question first (`prd-from-idea` question 8d) and write the answer there.
 2. **One canvas page per area** of the inventory (`A — Public site`, `B — Authentication`, …).
@@ -100,10 +104,23 @@ Show it to the user with the inventory; the public area is drawn from it, sectio
    primitives used as they ship changed radii, selected backgrounds, weights and padding, and the user
    rejected the screens (2026-10-12). After approval **the board changes only when the user decides to
    change the design** — never to match what a primitive happens to render (§When the screens change later).
-5. **Work one area at a time.** Finish an area, give the user the canvas link and the page, and stop for
+5. **Sign-in, errors, 404 and empty pages start from something the user already likes**: they are the same in every product, and there is nothing in the PRD to
+   draw them from. Open those pages in the user's other products first (the repositories and canvases you can reach), then ask once, showing what you found:
+   "Da quali pagine di accesso e di errore parto?" with what you found first, the library's block, and a new design. Record it before the first area:
+
+   ```bash
+   python3 wireframe-canvas/scripts/wireframes.py like <root> --as own --from <link or picture> --looked "<products opened>" \
+       --asked "<the question>" --option own="<as shown>" --option library="<as shown>" --user-said "<their words>"
+   ```
+
+   Then follow it: its layout and its tone, in this product's DESIGN.md. The brief's playful line is for the public pages; a person who signs in or hits an error
+   wants to get through. A library block with other words in it is not a design: if that is the start, say what changes.
+   **Why:** on a real project the user refused these pages twice, first the block with its texts changed, then a joke from the brief that a second agent had approved.
+6. **Work one area at a time, and one screen before the rest of it.** With more than two screens, draw the pair of the most telling one, show it, and draw the others
+   only after the user's yes: `wireframes.py area <root> --area B --first B1 --user-said "<their words>"`. Then finish the area, give the user the canvas link and the page, and stop for
    their review. Before handing over a **public** area, put its artboards through the eight questions in
-   `references/page-argument.md` §Reviewing a public area and fix what fails — questions, not a score. Apply the changes; move on only when they say the area is right. Append a `history`
-   entry per reviewed area (`--skill wireframe-canvas --inputs '{"area": "A", "artboards": 26}'`).
+   `references/page-argument.md` §Reviewing a public area and fix what fails — questions, not a score. Apply the changes; move on only when they say the area is right, and record it:
+   `wireframes.py area <root> --area B --user-said "<their words>"`. A second agent can find faults; its approval is never the user's.
 
 ## Step 3 — Approval
 
@@ -113,8 +130,8 @@ Only the user's own explicit yes for the **whole** canvas approves it. Then:
 python3 wireframe-canvas/scripts/wireframes.py approve <root> --canvas-url <url> --user-said "<their words>"
 ```
 
-It re-runs the coverage check, counts the screens, and refuses fewer than two artboards per screen
-(`--artboards N` when the states add more). With public screens it also refuses an incomplete
+It re-runs the coverage check and refuses when `canvas.json` lacks the pair of a screen, an area was never reviewed or `like` was never asked (only the coverage
+and the count, `--artboards N`, on a project that began before `stack_config.steps`). It cannot know whether the canvas was opened, or whether a page is like its model. With public screens it also refuses an incomplete
 `page-argument.md`; `--no-argument "<reason>"` records an exception in `meta.json#wireframes.argument` (the public
 site is the client's existing one, the only public screen is a sign-in). In an autonomous run this is never derived: stop with
 *"needs a human: approve the wireframe canvas"* and leave the canvas link.
@@ -203,7 +220,7 @@ next `scaffold`.
 
 ## Bundled
 
-`scripts/wireframes.py` (`coverage`, `argument`, `approve`, `skip`, `pngs`, `targets`, `comments`, `posted`;
+`scripts/wireframes.py` (`coverage`, `argument`, `like`, `canvas`, `area`, `approve`, `skip`, `pngs`, `targets`, `comments`, `posted`;
 stdlib only) + `scripts/test_wireframes.py`; `references/page-argument.md` (the public page's argument and its
 review questions); `references/contracts.md`. The gate itself is
 `dev-flow/scripts/wireframes_gate.py`, so dev-flow enforces it without this skill installed.

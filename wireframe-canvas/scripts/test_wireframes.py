@@ -98,6 +98,77 @@ class Fixture(unittest.TestCase):
                    "--user-said", "approvato, procedi", *extra)
 
 
+class Canvas(Fixture):
+    """A project started with `steps`: the canvas is a Design one, and the user saw it piece by piece."""
+    LIKE = ("--looked", "shop: apps/web/login", "--asked", "Da quali pagine di accesso parto?", "--option", "own=Quelle di shop", "--option", "library=Il blocco della libreria")
+
+    def setUp(self) -> None:
+        super().setUp()
+        meta = self.meta()
+        meta["stack_config"]["steps"] = {}
+        self.meta_path.write_text(json.dumps(meta))
+        self.rows = wf.parse_inventory(INVENTORY)
+        self.areas = {wf.area_of(r["id"]): [x["id"] for x in self.rows if wf.area_of(x["id"]) == wf.area_of(r["id"])] for r in self.rows}
+
+    def draw(self, *ids: str, phone: int = 390) -> None:
+        b = {f"{i}-{w}.dc.html": {"x": 0, "y": 0, "w": w, "h": 900, "title": f"{i} · Pagina · {w}", "page": "a"} for i in ids for w in (1440, phone)}
+        (self.root / wf.CANVAS).write_text(json.dumps({"v": 3, "pages": [{"id": "a", "name": "A"}], "boards": {"Main.dc.html": {"w": 1440, "title": "Indice"}, **b}}))
+
+    def like(self, start: str = "own", *extra: str) -> tuple[int, str]:
+        return run("like", str(self.root), "--as", start, *self.LIKE, "--user-said", "parti da shop", *extra)
+
+    def area(self, area: str, *extra: str) -> tuple[int, str]:
+        return run("area", str(self.root), "--area", area, "--user-said", "va bene così", *extra)
+
+    def test_the_whole_way(self) -> None:
+        self.assertEqual(self.like("own", "--from", "https://github.com/x/shop/login")[0], 0)
+        for area, screens in self.areas.items():
+            self.draw(screens[0])
+            self.assertEqual(self.area(area, "--first", screens[0])[0], 0)
+            self.draw(*screens)
+            self.assertEqual(self.area(area)[0], 0)
+        self.draw(*[r["id"] for r in self.rows])
+        rc, out = self.approve()
+        self.assertEqual(rc, 0, out)
+        w = self.meta()["wireframes"]
+        self.assertEqual((w["artboards"], w["like"]["start"], set(w["areas"])), (2 * len(self.rows), "own", set(self.areas)))
+
+    def test_a_gallery_is_not_a_canvas(self) -> None:
+        self.like("own", "--from", "https://x.it/login")
+        rc, out = self.approve()
+        self.assertEqual(rc, 1)
+        self.assertIn("type Design", out)
+        self.assertIn("areas the user has not reviewed", out)
+        for text in ('{"files": []}', '[]', 'x', '{"pages": [], "boards": {}}'):
+            (self.root / wf.CANVAS).write_text(text)
+            self.assertIn("is not the project/canvas.json", run("canvas", str(self.root))[1])
+
+    def test_a_board_missing_or_of_another_width_is_named(self) -> None:
+        self.draw(*[r["id"] for r in self.rows[1:]])
+        self.assertIn(f"{self.rows[0]['id']} (desktop 1440 and phone 390)", run("canvas", str(self.root))[1])
+        self.draw(*[r["id"] for r in self.rows], phone=375)
+        self.assertIn("(phone 390)", run("canvas", str(self.root))[1])
+
+    def test_drawn_elsewhere_only_if_the_user_agreed(self) -> None:
+        ask = ("--asked", "Qui non posso fare una tela Design: disegno in Figma?", "--option", "other=Sì, in Figma", "--user-said", "sì, Figma")
+        self.assertEqual(run("canvas", str(self.root), "--other", "Figma", *ask)[0], 1)   # one option is not a question
+        self.assertEqual(run("canvas", str(self.root), "--other", "Figma", *ask, "--option", "design=No, aspetto la tela")[0], 0)
+        self.assertEqual(run("canvas", str(self.root))[0], 0)
+
+    def test_the_first_area_waits_for_the_starting_point_and_a_big_one_for_its_first_screen(self) -> None:
+        self.inv.write_text(INVENTORY + "\n## Z — Access\n\n| ID | Screen | Route | Roles | Stories | States |\n|---|---|---|---|---|---|\n"
+                            + "".join(f"| Z{i} | S | `/z{i}` | user | US-1 | — |\n" for i in (1, 2, 3)))
+        self.draw("Z1", "Z2", "Z3")
+        self.assertIn("`like`", self.area("Z")[1])
+        self.assertIn("--from", self.like()[1])
+        self.assertIn("--looked", run("like", str(self.root), "--as", "library", *self.LIKE[2:], "--user-said", "il blocco")[1])
+        self.assertEqual(self.like("library")[0], 0)
+        self.assertIn("one before the others", self.area("Z")[1])
+        self.assertIn("no screen Z9", self.area("Z", "--first", "Z9")[1])
+        self.assertEqual(self.area("Z", "--first", "Z2")[0], 0)
+        self.assertEqual(self.area("Z")[0], 0)
+
+
 class Coverage(Fixture):
     def test_complete_inventory_passes_and_other_tables_are_ignored(self) -> None:
         rc, out = run("coverage", str(self.root))

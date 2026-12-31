@@ -234,11 +234,16 @@ Every project with a UI draws all its screens before any code is scaffolded (the
 "wireframes": {
   "canvas_url": "https://claude.ai/…", "inventory": "docs/wireframes/screen-inventory.md",
   "screens": 24, "artboards": 48,
+  "like": { "start": "own | site | library | new", "from": "<link or picture>", "looked": "<the user's products opened>", "asked": { "question", "options" }, "user_said": "…", "decided_at": "<ISO-8601 UTC>" },
+  "canvas": { "other": "<where, when not a Design canvas>", "asked": { "question", "options" }, "user_said": "…", "decided_at": "<ISO-8601 UTC>" },
+  "areas": { "B": { "first": { "screen": "B1", "user_said": "…", "at": "<ISO-8601 UTC>" }, "screens": ["B1", "B2"], "user_said": "…", "at": "<ISO-8601 UTC>" } },
   "approved_at": "<ISO-8601 UTC>", "approved_by_user": true, "approval_quote": "<the user's words>",
   "screenshots_posted_at": "<ISO-8601 UTC>" | null,
   "amendments": [{ "approved_at": "<ISO-8601 UTC>", "approval_quote": "<the user's words>", "screens": ["A2"], "removed": ["B1"], "posted_at": "<ISO-8601 UTC>" }]
 }
 ```
+
+`like` is what the sign-in, error and empty pages start from; `areas` holds the user's words on each area, and on the one screen (`first`) shown before the others where there are more than two. `docs/wireframes/canvas.json` is a copy of the canvas's own `project/canvas.json`, which only an artifact of type Design has: the script reads there which screens are drawn, 1440 and 390 wide, and counts `artboards`. **On a project with `stack_config.steps`, `approve` refuses without them**; `canvas` is there only when the user agreed to draw somewhere else. An older project, and an approval already given, are not asked for them.
 
 `amendments` (absent until there is one) are the changes approved after the first approval, whose date and words stay. Each one clears `screenshots_posted_at`: the comments on the issues show the screens from before. `posted_at` is when the comments followed; without it the change still waits.
 
