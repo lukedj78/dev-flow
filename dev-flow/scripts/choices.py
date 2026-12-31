@@ -483,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     c["record"].add_argument("--delegated", default="", metavar="WHY", help="the user left the choice to you: why this one")
     c["record"].add_argument("--unprompted", default="", metavar="SOURCE",
                              help="the user had written the answer before being asked: the link to that message, or the file that holds it. "
-                                  "No link: copy the message into .workflow/_source/ and pass that file")
+                                  "A chat has no link: keep what the user wrote in a file of .workflow/_source/ and pass that one")
     c["confirm"].add_argument("--unprompted", default="", metavar="CHOICES", help="the choices taken from their sentences that the user confirmed, separated by commas")
     asked.add_when(c["record"])
     asked.add_outside(c["record"])
