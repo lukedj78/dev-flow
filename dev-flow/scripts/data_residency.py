@@ -48,6 +48,7 @@ from pathlib import Path
 
 import asked
 import meta_io
+import phases
 
 QUESTIONS = ("eu-subjects", "categories", "residency-obligations", "avoid-cloud-act")
 RESIDENCY = ("eu", "eu-sovereign", "none")
@@ -88,7 +89,6 @@ IMPLIED = {
     ("cms", "sanity"): "Sanity",
     ("deploy", "eas"): "Expo",
     ("push", "expo-notifications"): "Expo",
-    ("agent", "eve"): "Vercel",
     ("analytics_provider", "posthog"): "PostHog",
     ("analytics_provider", "openpanel"): "OpenPanel",
 }
@@ -454,6 +454,38 @@ def config_regions(root: Path) -> list[tuple[str, str]]:
     return found
 
 
+# A model written as "provider/model" goes through Vercel's AI Gateway from any host; an AI SDK provider instance does not
+# (eve-agent/references/eve-concepts.md §Models). An agent that names no model runs on eve's default, which is such a string.
+GATEWAY_MODEL = re.compile(r"""\bmodel(?!Id\s*:)\w*\s*[:=]\s*["'`]([\w.-]+/[\w.:-]+)["'`]""", re.I)
+COMMENTS = re.compile(r"/\*.*?\*/|(?<![:\w])//[^\n]*", re.S)
+
+
+def eve_on_vercel(root: Path, meta: dict) -> str:
+    """Why an eve agent sends data to Vercel, or "" when nothing says so. eve also runs on the user's own machine or on
+    another host, with the model's provider called directly: the agent alone is not a transfer."""
+    deploy = (meta.get("stack") or {}).get("deploy")
+    for service, pick in ((meta.get("stack_config") or {}).get("service_picks") or {}).items():
+        if str((pick or {}).get("name") or "").lower().startswith("vercel"):
+            return f"it is the choice for {service}"
+    for base in [root, *sorted(root.glob("apps/*"))]:
+        for name in ("vercel.json", "vercel.ts", ".vercel/project.json"):
+            if (base / name).exists():
+                return f"{(base / name).relative_to(root)} sets up a Vercel project"
+    if phases.normalize(meta.get("phase")) == "deployed" and not deploy:
+        return "the project is deployed and stack.deploy does not say where"
+    for base in [root, root / "src", *sorted(root.glob("apps/*")), *sorted(root.glob("apps/*/src"))]:
+        for f in sorted((base / "agent").rglob("*.ts")):
+            if {"node_modules", ".eve"} & set(f.relative_to(root).parts):
+                continue
+            code = COMMENTS.sub("", f.read_text(errors="ignore"))
+            where = f.relative_to(root)
+            if m := GATEWAY_MODEL.search(code):
+                return f"{where} calls {m.group(1)} through Vercel's AI Gateway"
+            if f.name == "agent.ts" and f.parent == base / "agent" and "defineAgent(" in code and not re.search(r"\bmodel\b", code):
+                return f"{where} names no model, and eve's default goes through Vercel's AI Gateway"
+    return ""
+
+
 def check(root: Path) -> dict:
     meta = load(root)
     stack = meta.get("stack") or {}
@@ -467,6 +499,8 @@ def check(root: Path) -> dict:
     for (key, value), provider in IMPLIED.items():
         if stack.get(key) == value and provider not in names:
             out["warnings"].append(f"stack.{key} = {value!r} implies {provider}, which is not in the register")
+    if stack.get("agent") == "eve" and stack.get("deploy") != "vercel" and "Vercel" not in names and (why := eve_on_vercel(root, meta)):
+        out["warnings"].append(f"the eve agent implies Vercel, which is not in the register: {why}")
     for r in reg:
         for f in r.get("flags") or []:
             out["flags"].append(f"{r['name']} ({r['service']}): {f}")
