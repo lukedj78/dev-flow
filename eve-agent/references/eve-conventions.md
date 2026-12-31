@@ -519,11 +519,14 @@ and a twelve-line tool that gives an agent a GPU without touching its model, san
 
 ### eve's CLI phones home
 
-`docs/reference/telemetry.md` (shipped, read at 0.54.3): the **CLI** sends usage data to Vercel by
-default — eve version, OS, CPU architecture, whether stdin is a terminal, the command you ran and
-its outcome, whether `eve dev` connected to a local or remote agent, and random identifiers for
-session, installation and project. The project identifier is **derived from the Git remote** when
-one exists, so it is stable across runs without carrying the project's name or path.
+`docs/reference/telemetry.md` (shipped, read at 0.54.3, re-read at 1.32.0 on 2026-12-31): the **CLI**
+sends usage data to Vercel by default — eve version, OS, CPU architecture, whether stdin is a terminal,
+the command you ran and its outcome, the setup and onboarding steps with their timing and, when one
+fails, a category for the failed step, whether `eve dev` connected to a local or remote agent and ran
+with its UI or headless, and identifiers for session, installation and project. The project identifier
+is **derived from the Git remote** when one exists, otherwise from `REPOSITORY_URL` or the working
+directory, and transformed before it is sent: stable across runs, without the project's name or path.
+In CI and Docker the identifiers are new at every run.
 
 It states what it does *not* collect: command arguments, prompts, agent files, URLs, request
 headers, error messages, environment variables, file paths, file contents.
@@ -532,10 +535,12 @@ Two things to do with this rather than nod at it:
 
 - **Inspect before you trust it.** `EVE_TELEMETRY_DEBUG=1 eve info` prints the batch to stderr
   instead of sending it. That is a claim you can check in ten seconds, and checking is the point.
-- **On a client project, turn it off and say you did.** `eve telemetry disable` for the machine, or
-  `EVE_TELEMETRY_DISABLED=1 eve dev` for one command without changing the saved setting. It is
-  defensible and well-scoped, and it is still a third-party transfer that `compliance-audit` asks
-  about under **R3**. A sub-processor nobody declared because it was on by default is the finding.
+- **On a client project, turn it off and say you did.** `eve telemetry disable` for the machine
+  (`eve telemetry status` shows the setting), or `EVE_TELEMETRY_DISABLED=1 eve dev` for one command
+  without changing the saved setting. eve shows its notice once, and only on an interactive terminal:
+  when an agent runs the commands, nobody may have read it, so the scaffold says it. It is
+  defensible and well-scoped, and it is still a transfer to a third party: of the developers' data, not
+  of the product's users, so it is said to the client and is no row of the product's register.
 
 ### The span contract has a version, and it is 4
 
