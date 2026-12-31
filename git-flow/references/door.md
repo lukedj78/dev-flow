@@ -19,6 +19,7 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
   found some hours later, and later still if something is merged in the minutes they take.
 - When it merges, it takes `fix: in progress` off the issues the change closes. With a test book they stay open as `status: in testing`
   (`scrum/references/flow.md` §Merged is not tried): whoever keeps the board needs `qa-testing` installed, or nobody closes them.
+- The author has the same texts read before the push, so that the door finds less (`SKILL.md` §Before the push, somebody else reads it). It does not know, and judges all the same.
 - A reader's "no" goes back to the author. After two refused commits only a scheduled run
   reads it again, by day. A missing answer is not a yes, nor a try.
 - A "no" is looked at by a second reader before it counts: confirmed, it goes back; refuted, it falls. When reading cannot tell, the author

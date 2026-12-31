@@ -408,6 +408,7 @@
         "runbooks.md"
       ],
       "scripts": [
+        "before.py",
         "door.py",
         "gitflow.py",
         "photos.py",
@@ -415,7 +416,7 @@
         "test_gitflow.py",
         "test_photos.py"
       ],
-      "skill_md_lines": 306,
+      "skill_md_lines": 324,
       "bundle": "dist/git-flow.skill"
     },
     {

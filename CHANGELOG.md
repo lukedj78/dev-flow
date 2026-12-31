@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — a change is read before it is pushed
+
+- **`before.py`** writes the texts the door's readers would get for the branch one is on, before any push: a defect found there costs no run of the checks. On Mini Shop a push of code costs
+  10 minutes, and one pull request took five (2026-12-31). The door is as it was, and still decides.
+- **`git-flow` §Before the push, somebody else reads it**: the project's checks first, then fresh readers, the same defect looked for everywhere, one push with everything. `bug-fix` and `feature-build` do it too.
+- **For a project**: nothing to install; git 2.38 or later on the author's computer. The door's own file was rearranged without changing what it does: take it with the next update.
+
 ### Changed — an edit of a pull request's text starts no machine
 
 - **git-flow's check runs when the branches or the commits change**, not when only the title or the description does (measured by mini shop, 2026-12-31: a minute each time).
