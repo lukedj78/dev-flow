@@ -540,22 +540,44 @@ def hit(path: str, globs) -> str | None:
     return next((g for g in globs if fnmatch.fnmatch(path.lower(), g.lower())), None)
 
 
-def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False) -> tuple[str, list]:
-    return judged(t, n, b, private, away)[:2]
+def runs_here(flow_cfg: dict | None, base: str, private: bool) -> bool:
+    """git-flow's `checks_here`: a private project whose checks `gitflow.py` runs, because GitHub may start none. Never with nobody there: that run holds
+    keys, and the code of a pull request must not run beside them."""
+    return bool(flow_cfg and flow_cfg.get("checks_here") and private and base == flow_cfg.get("develop", "develop") and not tr.unattended())
 
 
-def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, away: bool) -> tuple[str, list, list]:
+def tried(root: Path, repo: str, n: int, sha: str) -> str | None:
+    """Why the project's checks, run now on this commit merged with its base, are not a yes. None: they passed."""
+    script = root / ".github" / "git-flow" / "gitflow.py"
+    if not script.is_file():
+        return f"{script} is not there: run this in a clone of the project, up to date"
+    r = subprocess.run([sys.executable, str(script), "try", "--repo", repo, "--pr", str(n), "--sha", sha], cwd=root, capture_output=True, text=True)
+    if r.returncode == 0:
+        return None
+    said = (r.stdout + r.stderr).strip()
+    return ("git-flow's copy in the project is older than version 21: `gitflow.py setup`, then the user merges it" if "invalid choice: 'try'" in said else
+            "the project's checks, run here, gave no yes:\n" + "\n".join(said.splitlines()[-40:]))
+
+
+def gate(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False, root: Path | None = None) -> tuple[str, list]:
+    return judged(t, n, b, private, away, root)[:2]
+
+
+def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, away: bool, root: Path | None = None) -> tuple[str, list, list]:
     """('merge' | 'door' | 'fix' | 'review' | 'user', reasons). `fix` and `review` are an agent's work, `user` is not.
     `door`: finished, and git-flow's door judges and merges it. What the door asks the user by itself is not asked here a second time.
     Third: the names of the questions that a yes of the user would settle, when nothing else is open.
     `t` is GitHub, where the pull request is; `b` is where the bugs are, when that is somewhere else.
-    `away`: the user is not there, so only a small fix far from data, access and payments goes on."""
+    `away`: the user is not there, so only a small fix far from data, access and payments goes on.
+    `root`: a clone of the project, where its checks can be run when GitHub starts none (`runs_here`); it takes minutes, so it comes last."""
     b = b or t
     p = Pull(t, n, (b, private) if private else None)
     cfg = p.file(CONFIG) or {}
     user, review, fix = [], [], []
     flow = p.file(".github/git-flow/config.json")
     door = door_on(p, flow)
+    here = bool(root and not door and (flow or {}).get("checks_here") and runs_here(flow, p.base, t.api("GET", f"repos/{t.repo}").get("private") is True))
+    never = False
     own = [] if door else user   # what the door judges with its own rules
     asks = {}                     # what the user's yes settles, by name: the yes is for this commit and for the questions it answered
     answered = set(((door and p.mark("yes")) or {}).get("to") or ())
@@ -669,7 +691,7 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
             (user if told == "user" else fix).append("the door asks the user: its comment holds the question. Do not push: it would start again" if told == "user" else
                                                      "the door sent it back: read its comment")
     for name in cfg.get("checks", []):
-        if name not in runs:
+        if name not in runs and not here:
             fix.append(f"the check {name!r} has not run on this commit")
     for name, r in sorted(runs.items()):
         if r["status"] != "completed":
@@ -678,10 +700,13 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
                 name in cfg.get("checks", []) and r["conclusion"] != "success"):
             # no runner, a timeout: it says nothing about the code, and changing the code would not help
             why = unstarted(t, r)
+            if why and here:
+                never = True
+                continue
             again = (f", but GitHub never started it: {why} Nothing to correct in the code: tell the user, then re-run it" if why else
                      ", it gave no answer: re-run it, once" if r["conclusion"] in NO_ANSWER else "")
             fix.append(f"{name}: {r['conclusion']}{again}")
-    fix += [f"{s['context']}: {s['state']}" for s in tr.statuses(lambda path: t.api("GET", path), t.repo, p.n, p.sha) if s["state"] != "success"]
+    fix += [f"{s['context']}: {s['state']}" for s in tr.statuses(lambda path: t.api("GET", path), t.repo, p.n, p.sha, never) if s["state"] != "success"]
     checked = len(fix)   # up to here GitHub's checks, which the door reads too
     said = security_said(t, n, p.sha)
     if said not in (None, "success"):
@@ -702,7 +727,9 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
         if why:
             later = [("then a review", review)] * (verdict == "fix") + [("then the user", user)] * (verdict != "user")
             return verdict, why + [f"{who}: {x}" for who, some in later for x in some], only
-    done = f"{logic} lines of logic, {'proved' if proof else 'nothing to prove'}, read by a second agent, checks green"
+    if here and (why := tried(root, t.repo, n, p.sha)):
+        return "fix", [why], []
+    done = f"{logic} lines of logic, {'proved' if proof else 'nothing to prove'}, read by a second agent, checks green{' (run here, not by GitHub)' if here else ''}"
     if door:
         return "door", [done, "the door is on: it judges and merges, not you. " + (
             "`fix.py merge` takes it out of draft" if p.pr.get("draft") else "It has it already")], []
@@ -840,7 +867,7 @@ def checks(t: tr.Tracker, sha: str) -> list:
 
 
 def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False, words: str | None = None,
-          tester: bool = False) -> str:
+          tester: bool = False, root: Path | None = None) -> str:
     """`tester`: the project has one, and it closes the bug once it has tried it."""
     b = b or t
     first = Pull(t, n, (b, private) if private else None)
@@ -854,7 +881,7 @@ def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | Non
             raise Refused(f"there is no question that a yes would settle now ({verdict}): {'; '.join(why)}")
         old = (first.mark("yes") or {}).get("to") or []
         first.say({"kind": "yes", "sha": first.sha, "to": sorted({*old, *only})}, f"**→** {words}\n\n" + "\n".join(f"- {x}" for x in why if x[:16] != "it is not a draf"))
-    verdict, why = gate(t, n, b, private, away)
+    verdict, why = gate(t, n, b, private, away, root)
     if verdict == "door":
         now = Pull(t, n)
         if now.sha != first.sha:
@@ -863,6 +890,8 @@ def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | Non
     if verdict != "merge":
         raise Refused(f"not mergeable by an agent ({verdict}): " + "; ".join(why))
     p = Pull(t, n, (b, private) if private else None)
+    if p.sha != first.sha:   # the gate can take minutes
+        raise Refused(f"somebody pushed meanwhile ({first.sha[:9]}, now {p.sha[:9]}): nobody has read that. Start again from the gate")
     method = "merge" if p.file(".github/git-flow/config.json") else (p.file(CONFIG) or {}).get("method", "squash")
     # `sha` makes GitHub refuse if anyone pushed after the gate read it
     got = t.api("PUT", f"repos/{t.repo}/pulls/{n}/merge", {"sha": p.sha, "merge_method": method})
@@ -1067,12 +1096,12 @@ def main(argv=None) -> int:
                 turns.closing(bugs(), n, done=a.verdict != "no" and bool(proof) and proof["sha"] == pull.sha)
             print(f"recorded on {pull.sha[:9]}" + (". --door left out: the door did not send this commit back" if answered and not sent else "") + "".join(moved(bugs(), n, "in_review") for n in pull.bugs(bugs())))
         elif a.cmd == "gate":
-            verdict, why = gate(t, a.number, bugs(), secret, away)
+            verdict, why = gate(t, a.number, bugs(), secret, away, a.root)
             print(verdict + "\n" + "\n".join(f"- {x}" for x in why))
             return 0 if verdict in ("merge", "door") else 3
         elif a.cmd == "merge":
             print(merge(t, a.number, bugs(), secret, away, tr.said(a.user_said) if a.user_said else None,
-                        tr.has_tester(getattr(a, "root", None) or Path("."))))
+                        tr.has_tester(getattr(a, "root", None) or Path(".")), a.root))
         else:
             print(setup(a.root, a.checks, tr.said(a.user_said), a.max_logic, a.delicate, a.method, a.at_once))
     except Refused as e:
