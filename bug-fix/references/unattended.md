@@ -22,7 +22,8 @@ conversation. In a session where nobody will answer, set `BUG_TRIAGE_UNATTENDED=
 | Any other fix | the same work, up to a green pull request. The user merges it, or says so when they are back |
 
 **Data, access and payments are recognised by words**: the names of the files, and the lines changed with those around them (`outcome.py`, `TOUCHES`). It takes too much
-on purpose: of 30 fixes of a real shop 3 would have gone on alone. Of 14 harmful changes written for a trial none would have. A project with other words for these
+on purpose, with one exception: a file where only classes that arrange a page changed (`flex-wrap`, a margin, an alignment), on the same lines, is not about the price
+beside it (`only_arranges`). A class that hides, covers or colours, and any other character that changes, wait as before; so does a file with a delicate name. Of 30 fixes of a real shop 3 would have gone on alone. Of 14 harmful changes written for a trial none would have. A project with other words for these
 things adds its files to `delicate`. Widen the rule a step at a time, looking at which waiting fixes the user merged as they were.
 
 The words can miss: the second agent says `rules` when a change decides on data, access or payments and the gate did not see it.

@@ -53,7 +53,7 @@ there, for functions and bugs alike. `gate` then answers `door` instead of `merg
 The gate reads the added lines, not the issue: it does not matter how reasonable the request sounded. To the user goes a change that
 
 - deletes or empties data, copies it out of the database, or changes the database itself (a migration);
-- sends something out or calls a new address, a picture's included;
+- sends something out or calls a new address, a picture's included (a browser test that compares the page's address, `toHaveURL(/…/)`, does not);
 - runs commands or code made from text, reads a secret, or writes one in a log;
 - touches what is installed, built or run (dependencies, `Dockerfile`, scripts), or the instructions agents follow (`AGENTS.md`, `.workflow/`, prompts);
 - holds lines nobody can read: a binary, a line of thousands of characters, invisible characters.

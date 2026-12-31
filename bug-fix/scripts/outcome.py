@@ -104,6 +104,10 @@ LONG_LINE = 2_000   # nobody reads it, so nobody can have checked it
 PLACE = re.compile(r"\bprocess\.env\.(?!\w*(?:KEY|CERT|AUTH|COOKIE|SESSION|TOKEN|SECRET|PASS|PWD|PRIVATE|CREDENTIAL))(?:E2E|TEST)_(?:[A-Z0-9_]*_)?(?:FILE|PATH|DIR|PORT)\b(?!\s*\[)")   # in a test, where its own files are. Not `DATABASE_FILE`: that one is the app's
 
 
+# in a test: a comparison with the address of the page calls nobody
+COMPARES = re.compile(r"\b(?:toHaveURL|waitForURL)(?=\(\s*/)")
+
+
 def danger(files: list) -> list:
     """Why the user has to look, whatever the issue said and whoever wrote it. `files` as GitHub lists them."""
     out: dict = {}
@@ -138,6 +142,8 @@ def danger(files: list) -> list:
         text = "\n".join(added)
         if TEST.search(name):
             text = MADE_UP.sub("//localhost", text)
+        if TEST_FILE.search(name) and not ROUTED.search(name) and not name.lower().endswith(".py"):
+            text = COMPARES.sub("compares", text)
         if (read := unicodedata.normalize("NFKC", text)) != text:   # a language reads the second, a browser takes an address from the first
             text = f"{text}\n{read}"
         if ESCAPED.search(re.sub(r"\s+", " ", text)) or name.lower().endswith(".py") and COOKIE.search(text):
@@ -178,6 +184,39 @@ def touches(files: list) -> dict:
             if pattern.search(seen):
                 out.setdefault(what, []).append(name)
     return out
+
+
+PAGE = re.compile(r"\.(jsx|tsx|vue|svelte|astro|html)$", re.I)
+CLASS = re.compile(r"""(\sclass(?:Name)?=(?:\{cn\(\s*)?)(?:"([^"{}`\\]*)"|'([^'{}`\\]*)')""")
+# where things stand on the page, and nothing that hides, shows, covers, colours or shrinks to nothing: those can take a price or a notice away
+ARRANGES = re.compile(r"(?:(?:sm|md|lg|xl|2xl):)?(?:flex-(?:no)?wrap|flex-(?:col|row)|grid-cols-\d{1,2}|(?:gap|gap-x|gap-y|space-x|space-y|[mp][trblxyse]?)-(?:\d{1,2}(?:\.5)?|auto|px|[a-z]+)|"
+                      r"(?:items|justify|content|self|justify-self|justify-items|place-items)-(?:start|end|center|between|around|evenly|stretch|baseline)|grow|shrink-0|basis-(?:0|auto|full)|w-full|"
+                      r"min-w-0|min-h-\d{1,2}|whitespace-(?:normal|nowrap)|break-words|wrap-(?:break-word|anywhere)|text-(?:left|right|center|start|end|balance|pretty)|tabular-nums)")
+CUTS = re.compile(r"hidden|sr-only|invisible|collapse|opacity|absolute|fixed|sticky|overflow|truncate|clamp|clip|scale|translate|(?:^|[\s:])-|(?:^|[\s:])(?:max-)?[hw]-(?!full\b)|size-")
+
+
+def only_arranges(f: dict) -> bool:
+    """The same lines, with only classes that arrange a page changed. Anything else, and any doubt, is False."""
+    patch = f.get("patch") or ""
+    lines = patch.split("\n")
+    was, now = ([x[1:] for x in lines if x[:1] == sign] for sign in "-+")
+    if f.get("status") != "modified" or f.get("previous_filename") or not PAGE.search(f["filename"]) or not now or \
+            (len(now), len(was)) != (f.get("additions"), f.get("deletions")):
+        return False
+    # hunk by hunk, each removed block next to its new one: a line that moves is not the same line
+    for block in re.findall(r"(?:^[-+].*\n?)+", patch, re.M):
+        old, new = ([x[1:] for x in block.split("\n") if x[:1] == sign] for sign in "-+")
+        if len(old) != len(new) or not re.match(r"(?:-.*\n)+(?:\+.*(?:\n|\Z))+\Z", block):
+            return False
+        for a, b in zip(old, new):
+            # each place keeps its own: a class that goes from one element to another is not the same line
+            if CLASS.sub(lambda m: m[1] + "\0", a) != CLASS.sub(lambda m: m[1] + "\0", b):
+                return False
+            before, after = ([(m[2] or m[3] or "") for m in CLASS.finditer(x)] for x in (a, b))
+            for x, y in zip(before, after):
+                if x != y and (CUTS.search(x) or CUTS.search(y) or not all(ARRANGES.fullmatch(c) for c in set(x.split()) ^ set(y.split()))):
+                    return False
+    return True
 
 
 # --- before the agent: one packet for each bug -----------------------------------------------------------------
