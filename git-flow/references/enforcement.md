@@ -165,7 +165,7 @@ a release and the pull requests that change the checks. Where it has not, tell t
 ## The project's checks, run by `merge` itself
 
 For a **private** repository that pays nothing: GitHub's minutes end, or a payment fails, and no check starts. With `checks_here` in `config.json`, `gitflow.py merge` runs the
-project's checks where it is started, the project's cloud environment or a computer, and merges **into `develop`** only what passed. Without that key nothing changes. Luca chose it on 2026-12-31.
+project's checks where it is started, normally the project's cloud environment, in a closed environment, and merges **into `develop`** only what passed. Without that key nothing changes. Luca chose it on 2026-12-31.
 
 ```json
 "checks_here": {
@@ -175,7 +175,7 @@ project's checks where it is started, the project's cloud environment or a compu
 }
 ```
 
-`run`: the commands of the CI job, in its order, each in its own `bash`. `env`: made-up values only, the file is in the repository. `minutes`: for all of them together (30 if not said).
+`run`: the commands of the CI job, in its order, each in its own `bash`. `env`: made-up values only, the file is in the repository. `minutes`: for all of them together (30 if not said). `hosts`: see below.
 
 | What it does not have to believe | Why |
 |---|---|
@@ -190,27 +190,35 @@ project's checks where it is started, the project's cloud environment or a compu
   like any other, because trying it gives it nothing more: the commands are `develop`'s, and whoever merges asks again whose merge it is.
 - After the merge it writes on the pull request the commit, the commands and how long they took. That comment is for people: no program believes it.
 - **It takes minutes.** Run it in the background, or with a long time limit, and read its last line. `ready` runs everything too: to merge, go straight to `merge`.
-- **What it cannot do.** GitHub enforces nothing here, so an agent that merges another way passes, as before (§Which plan). The pull request's code runs as whoever runs `merge`: the
-  keys in the variables are taken away, the home folder is not. A pull request can weaken a script that a command calls, as it can with GitHub's checks: that is for who reads the diff.
-- **Where an agent may not read the commit statuses** (HTTP 403), a check that never started makes GitHub call the pull request `unstable`, and a red status of another service would look the same. `merge` goes on
-  and says NOT READ: look at the page.
+- **The commands run in a closed environment**, or they do not run. In it there are the system's programs, to read, one folder to write in, with the copy and an empty home, and nothing of who runs
+  `merge`: no variable, file, process or socket. It is made with `unshare` and `setpriv`, which a Linux machine and a cloud environment have. Elsewhere, a Mac included, `ready`, `merge` and `try` say so and
+  run nothing. Docker cannot be reached from it. It is not a virtual machine: a hole in the kernel would open it.
+- **Its network reaches only the places packages come from**: the npm and Yarn registries, Playwright's, Prisma's engines, Google Fonts; encrypted, and by those names. `"hosts": ["name.example.com"]` in
+  `checks_here` adds others, whole names, and the user merges it as any change to the checks. The places that hold code and accounts, GitHub first, are never opened. A command that fails for this says which
+  name was refused. Next's telemetry is one: set `NEXT_TELEMETRY_DISABLED` in `env`.
+- **Nothing is kept from one run to the next**: packages and the browser are downloaded each time, so that one pull request leaves nothing for another.
+- **Who may take a check away**: a pull request that touches `.github/workflows/` or `.github/actions/` is the user's to merge, because here a check that is not on GitHub does not stop it.
+- **What it cannot do.** GitHub enforces nothing here, so an agent that merges another way passes, as before (§Which plan). A pull request can weaken a script that a command calls, as it can with
+  GitHub's checks: that is for who reads the diff.
+- **Where an agent may not read the commit statuses** (HTTP 403), GitHub's own verdict has to be clean. So with `checks_here` the `git-flow` workflow does not start on pull requests into `develop`, where `merge`
+  judges the same rules: a check that never starts would make every one `unstable`, and a red status of another service would look the same. The other workflows must not start there either (point 4 below).
 - **Not covered**: a pull request into `main`, a release or a support line, and the publish job, wait for GitHub (`references/runbooks.md` §Publish by hand). The door wants GitHub's checks too, and so
   does every run with nobody there: it holds keys, and the pull request's code must not run beside them. A public repository ignores the key: Actions are free there.
 
 **Tried on a real project**, fitness game, 2026-12-31: five green pull requests merged in 39 to 45 seconds each, browser tests included; one made red on purpose refused in 10. There the commit statuses
-could never be read (HTTP 403).
+could never be read (HTTP 403). In the closed environment, on a small Next.js project the same day: install, build, types, browser download and a browser test in 24 seconds.
 
 **Turn it on**, with the user's yes, in one pull request that they merge, after the setup's. The one that brings the CI job is the right one. A branch born before it needs nothing: it is tried merged
 with `develop`, so the scripts are there.
 
-1. Take the commands from the CI job. A service container becomes a command that starts it, and needs
-   Docker there: if there is none, say which checks are left out before asking.
+1. Take the commands from the CI job. A service container becomes a command that starts the same program from the
+   machine's own, without Docker. If there is none, say which checks are left out before asking.
 2. Try them all where agents work, in a clean clone. What passes only on one machine is not ready.
 3. **The browser** has to be the one of the project's Playwright, not the one the machine happens to have: put `pnpm exec playwright install chromium` before the tests (`--with-deps` wants administrator
-   rights). It does not write among the machine's own browsers: `merge` drops `PLAYWRIGHT_BROWSERS_PATH`, and a project that wants a place of its own says it in `env`. It downloads from `cdn.playwright.dev`, which a cloud environment may refuse (seen on 2026-12-31, HTTP 403): the user adds that host to the environment's allowed ones. Until then, either leave the
+   rights). It does not write among the machine's own browsers: `merge` drops `PLAYWRIGHT_BROWSERS_PATH`, and a project that wants a place of its own says it in `env`. It downloads from `cdn.playwright.dev`, which a cloud environment may refuse (seen on 2026-12-31, HTTP 403): the user adds that host to the environment's allowed ones. It then sends to `storage.googleapis.com` (seen on 2026-12-31): put that name in `hosts`. Until then, either leave the
    browser tests out and say so, or point `launchOptions.executablePath` in `playwright.config.ts` at the browser that is there, by a variable set in that one command: another version than GitHub's, and that is said too.
 4. In `ci.yml`, so that ordinary work asks GitHub for nothing: `pull_request: branches: [main, 'release/**', 'support/**']`, and no `schedule`. Keep `push` on `main` and `workflow_dispatch`.
-5. Write `checks_here`, run `gitflow.py setup` again (it tells the agents in `AGENTS.md`), open the pull request.
+5. Write `checks_here`, run `gitflow.py setup` again (it tells the agents in `AGENTS.md`, and takes the gate's workflow off pull requests into `develop`), open the pull request. The same `setup` when the key is removed.
 
 ## Fields worth knowing
 

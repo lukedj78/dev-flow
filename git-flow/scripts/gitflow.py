@@ -17,7 +17,7 @@
                       rules. --yes "<the user's words>" when it needs them, --harmless "<why>" when only a name did
     merge             the same check, and the merge itself, in one command: how an agent merges. A refusal here cannot get lost on
                       the way, in a pipe or in somebody's reading, because nothing else has to be run after it.
-                      Where the project has `checks_here`, both run the project's checks themselves, on a clean copy: it takes minutes
+                      Where the project has `checks_here`, both run the project's checks themselves, on a clean copy in a closed environment: it takes minutes
     try               only the project's own checks (`checks_here`), on a clean copy: for the skills that judge the rest themselves. Not a yes to a merge
     verify            read the settings and the rulesets back from GitHub and say whether the flow is really enforced
 
@@ -37,6 +37,8 @@ import re
 import shlex
 import shutil
 import signal
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -70,7 +72,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 27
+VERSION = 28
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1284,6 +1286,7 @@ def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tup
 
 
 OWN = "it changes the check that judges it"
+ON_GITHUB = (".github/workflows/", ".github/actions/")
 UNTESTED = "no check has tested this code: the gate only reads branches."
 NEVER = "never started on"
 UNSTARTED = re.compile(r"The job was not started because\b")
@@ -1332,10 +1335,10 @@ def pay(why: str, here: bool = False) -> str:
             "https://github.com/settings/billing) every pull request is refused, right ones too. Tell the user now, then re-run the checks")
 
 
-def statuses(get, repo: str, number: int, sha: str, unstable: bool = False) -> list[dict]:
+def statuses(get, repo: str, number: int, sha: str) -> list[dict]:
     """The commit statuses, which older services write beside the checks. An agent's cloud session on a private repository may not read them: there GitHub's
-    own verdict on the pull request counts, which includes them, and what was not read is said. Anything but a clean one is a no.
-    `unstable`: the caller knows of a check that GitHub never started, which alone makes GitHub say so. A red status could then hide behind it: it is said."""
+    own verdict on the pull request counts, which includes them, and what was not read is said. Anything but a clean one is a no: a check that GitHub
+    never started makes it say `unstable`, and a red status looks the same."""
     try:
         return get(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", [])
     except CannotCheck as e:
@@ -1343,10 +1346,9 @@ def statuses(get, repo: str, number: int, sha: str, unstable: bool = False) -> l
             raise
     pr = get(f"repos/{repo}/pulls/{number}")
     state = pr.get("mergeable_state") or "unknown"
-    if pr["head"]["sha"] == sha and (pr.get("draft") or state in ("clean", "has_hooks", *(["unstable"] if unstable else []))):   # nobody merges a draft: it is asked again when it is ready
+    if pr["head"]["sha"] == sha and (pr.get("draft") or state in ("clean", "has_hooks")):   # nobody merges a draft: it is asked again when it is ready
         once(f"NOT READ: the commit statuses of {sha[:7]}, this access may not (HTTP 403). GitHub's own verdict on #{number}, which counts them: "
-              f"{'a draft, not judged yet' if pr.get('draft') else state}."
-              + (" The checks that never started explain it, and a red status would look the same: look at the page." if state == "unstable" else ""), sys.stderr)
+             f"{'a draft, not judged yet' if pr.get('draft') else state}.", sys.stderr)
         return []
     return [{"context": f"what this access may not read (commit statuses, HTTP 403; GitHub calls #{number} {state!r}, not clean: look at its page)", "state": "pending"}]
 
@@ -1371,16 +1373,17 @@ def of_another_branch(repo: str, number: int, sha: str, last: dict[str, dict]) -
                   and (r.get("check_suite") or {}).get("id") in old)
 
 
-def ready(repo: str, number: int, cfg: dict, pr: dict | None = None, here: bool = False) -> tuple[list[str], str]:
+def ready(repo: str, number: int, cfg: dict, pr: dict | None = None, here: dict | None = None) -> tuple[list[str], str]:
     """(reasons not to merge, the commit they were checked on). A check that is missing or running is a reason.
-    `here`: the caller runs the checks itself, `run_here`. Then one that GitHub never started, or was never asked for, is no reason; one that did
+    `here`: the project's `checks_here`, when the caller runs the checks itself, `run_here`. Then one that GitHub never started, or was never asked for, is no reason; one that did
     start still counts, red or running."""
     pr = pr or gh(f"repos/{repo}/pulls/{number}")
     base, sha, no = pr["base"]["ref"], pr["head"]["sha"], []
     if pr.get("state") != "open" or pr.get("draft"):
         no.append(f"#{number} is not an open pull request ready for review.")
     k, files = kind(base, cfg), changed(repo, {"number": number, **pr})
-    own = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if ENFORCEMENT.search(n)})
+    # with `here` a check that GitHub does not have is no reason to stop: so a pull request that could take one away is the user's
+    own = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if ENFORCEMENT.search(n) or here and n.startswith(ON_GITHUB)})
     if own:   # wherever it goes: whose merge it is does not depend on the branch
         no.append(f"{OWN} ({', '.join(own[:3])}): the user reads it and merges it. No --yes settles this.")
     if k not in ("main", "develop", "release", "support"):
@@ -1421,7 +1424,7 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None, here: bool 
         state = r.get("conclusion") or r.get("status")
         if state not in ("success", "neutral", "skipped") and not (app == ACTIONS_APP_ID and (name in must or name in asleep_here)):
             no.append(not_green(repo, name, r, sha))
-    for s in statuses(gh, repo, number, sha, bool(asleep_here)):
+    for s in statuses(gh, repo, number, sha):
         if s["state"] != "success":
             no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}." + (" It has not ended: look again in a minute." if s["state"] == "pending" else ""))
     # A back-merge carries what was already judged on its own pull request; a release is judged by its own checks.
@@ -1487,11 +1490,321 @@ def refusal(repo: str, number: int, no: list[str]) -> str:
 
 # --- the project's checks, run here -------------------------------------------------------------------------
 
-# What the commands get of this machine's variables. No key of the agent or of the user is among them; the home folder is, with the tools' stores,
-# so this is order and not a wall: the code of a pull request runs as whoever runs `merge`, as it does when an agent tries it.
-# PLAYWRIGHT_BROWSERS_PATH is left out: there `playwright install` would write among the machine's own browsers (fitness game, 2026-12-31).
-KEPT = re.compile(r"PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_\w+|TERM|TMPDIR|TZ|(https?|no|all)_proxy|SSL_CERT_(FILE|DIR)|NODE_EXTRA_CA_CERTS|REQUESTS_CA_BUNDLE|"
-                  r"CURL_CA_BUNDLE|COREPACK_HOME|PNPM_HOME|NVM_DIR|JAVA_HOME|ANDROID_HOME|DEVELOPER_DIR|DOCKER_HOST", re.I)
+# The code of a pull request never runs as whoever runs `merge`: it runs in a closed room, or it does not run. In it there are the system's programs, to
+# read; one folder to write in, with the copy; no other process, no variable, file or socket of the agent or of the user; and a network that reaches
+# only the places packages come from. It is not a virtual machine: a hole in the kernel would open it.
+KEPT = re.compile(r"PATH|USER|LOGNAME|SHELL|LANG|LC_\w+|TERM|TZ|JAVA_HOME", re.I)
+AUTHORITY = ("SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")   # a file of certificates: copied in
+HOSTS = ("registry.npmjs.org", "registry.yarnpkg.com", "cdn.playwright.dev", "playwright.download.prss.microsoft.com", "binaries.prisma.sh",
+         "fonts.googleapis.com", "fonts.gstatic.com")
+HOST = re.compile(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}")
+# the places that hold the user's code and accounts: no project opens them
+NEVER_OPEN = re.compile(r"(^|\.)(github\.com|githubusercontent\.com|ghcr\.io|github\.dev|gitlab\.com|bitbucket\.org|anthropic\.com|claude\.ai|claude\.com)$")
+CAPS = "-all,+chown,+dac_override,+fowner,+fsetid,+kill,+setgid,+setuid,+net_bind_service"
+WAYS = (["--user", "--map-root-user"],)   # the kernel's own room for who is not root; root of a cloud machine makes it without
+WALL = r'''
+import fcntl, json, os, re, shutil, socket, struct, subprocess, sys, threading, time
+a = json.loads(sys.argv[1])
+new, room, say, log = a["root"], a["room"], os.fdopen(os.dup(1), "w", buffering=1), os.open(a["log"], os.O_WRONLY | os.O_CREAT, 0o600)
+def run(*c): subprocess.run(c, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+def mounted(under):
+    for x in open("/proc/self/mountinfo"):
+        f = x.split()
+        path = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), f[4])
+        if path == under or path.startswith(under + "/"):
+            yield path, f[5].split(",")
+def shown(path):   # to read, at its own place, with whatever is mounted below it
+    at = new + path
+    os.makedirs(at, exist_ok=True) if os.path.isdir(path) else (os.makedirs(os.path.dirname(at), exist_ok=True), open(at, "a").close())
+    run("mount", "--rbind", path, at)
+    for p, had in reversed(list(mounted(at))):
+        run("mount", "-o", ",".join(["remount", "bind", "ro", *(o for o in had if o in ("nosuid", "nodev", "noexec", "noatime", "nodiratime", "relatime"))]), p)
+try:
+    run("mount", "--make-rprivate", "/")
+    run("mount", "-t", "tmpfs", "-o", "mode=755", "tmpfs", new)
+    for d in a["system"]:
+        if os.path.islink(d):
+            os.symlink(os.readlink(d), new + d)
+        elif os.path.isdir(d):
+            shown(d)
+    for d in ("/root", "/home", "/run/postgresql", "/var/lib/postgresql", "/sys", "/mnt", "/proc", "/dev/pts", "/dev/shm", room_in := "/room"):
+        os.makedirs(new + d, exist_ok=True)
+    for d in ("/run/postgresql", "/var/lib/postgresql", "/dev/shm"):
+        os.chmod(new + d, 0o1777)
+    for link, to in (("/tmp", "/room/tmp"), ("/var/tmp", "/room/tmp"), ("/var/run", "/run"), ("/dev/fd", "/proc/self/fd"), ("/dev/stdin", "/proc/self/fd/0"),
+                     ("/dev/stdout", "/proc/self/fd/1"), ("/dev/stderr", "/proc/self/fd/2"), ("/dev/ptmx", "pts/ptmx")):
+        os.symlink(to, new + link)
+    for d in a["tools"]:
+        shown(d)
+    run("mount", "--bind", room, new + room_in)
+    run("mount", "-t", "proc", "proc", new + "/proc")
+    for d in ("sys", "sysrq-trigger", "irq", "bus", "fs"):
+        if os.path.exists(new + "/proc/" + d):
+            run("mount", "--bind", new + "/proc/" + d, new + "/proc/" + d)
+            run("mount", "-o", "remount,bind,ro,nosuid,nodev,noexec", new + "/proc/" + d)
+    for d in ("null", "zero", "full", "random", "urandom", "tty"):
+        open(new + "/dev/" + d, "a").close()
+        run("mount", "--bind", "/dev/" + d, new + "/dev/" + d)
+    run("mount", "-t", "devpts", "-o", "newinstance,ptmxmode=0666,mode=620", "devpts", new + "/dev/pts")
+    os.mkdir(new + "/.old")
+    os.chdir(new)
+    run("pivot_root", ".", ".old")
+    os.chdir("/")
+    run("umount", "-l", "/.old")
+    os.rmdir("/.old")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:   # its own network has only this machine's address, still off
+        fcntl.ioctl(s, 0x8914, struct.pack("16sH14x", b"lo", 0x41))
+    door = socket.create_server(("127.0.0.1", 0), backlog=128)
+except Exception as e:
+    err = getattr(e, "stderr", None)
+    say.write(json.dumps({"no": (err.decode(errors="replace").strip() if err else "") or str(e)}) + "\n")
+    sys.exit(3)
+def pump(x, y):
+    try:
+        while (b := x.recv(65536)):
+            y.sendall(b)
+    except OSError:
+        pass
+    for s in (x, y):
+        try:
+            s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+def relay():
+    while True:
+        c, _ = door.accept()
+        o = socket.socket(socket.AF_UNIX)
+        try:
+            o.connect("/room/out.sock")
+        except OSError:
+            c.close()
+            continue
+        for x, y in ((c, o), (o, c)):
+            threading.Thread(target=pump, args=(x, y), daemon=True).start()
+threading.Thread(target=relay, daemon=True).start()
+out = "http://127.0.0.1:%d" % door.getsockname()[1]
+env = {**a["env"], **{k: out for k in ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY")}, **{k: "localhost,127.0.0.1,::1" for k in ("no_proxy", "NO_PROXY")},
+       "NODE_USE_ENV_PROXY": "1", **a["own"]}
+os.umask(0o022)
+say.write(json.dumps({"ready": True}) + "\n")
+for n, line in enumerate(a["run"]):
+    os.ftruncate(log, 0)
+    os.lseek(log, 0, 0)
+    say.write(json.dumps({"start": n}) + "\n")
+    p = subprocess.Popen(["setpriv", "--bounding-set", a["caps"], "--inh-caps=-all", "--", "bash", "-eo", "pipefail", "-c", line], cwd="/room/project", env=env,
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    while True:   # the first process of the room also buries what others leave
+        pid, status = os.wait()
+        if pid == p.pid:
+            break
+    code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else 128 + os.WTERMSIG(status)
+    say.write(json.dumps({"end": n, "code": code}) + "\n")
+    if code:
+        break
+'''
+
+
+def name_asked(hello: bytes) -> str | None:
+    """The server's name in the first message of an encrypted connection."""
+    try:
+        at = 9 + 2 + 32                                    # record and handshake headers, version, random
+        at += 1 + hello[at]                                # session
+        at += 2 + struct.unpack_from("!H", hello, at)[0]   # ciphers
+        at += 1 + hello[at]                                # compression
+        end = at + 2 + struct.unpack_from("!H", hello, at)[0]
+        at += 2
+        while at + 4 <= end:
+            what, size = struct.unpack_from("!HH", hello, at)
+            if what == 0:
+                return hello[at + 9:at + 9 + struct.unpack_from("!H", hello, at + 7)[0]].decode("ascii").lower()
+            at += 4 + size
+    except (IndexError, struct.error, UnicodeDecodeError):
+        pass
+    return None
+
+
+def exactly(s: socket.socket, n: int) -> bytes:
+    got = b""
+    while len(got) < n:
+        b = s.recv(n - len(got))
+        if not b:
+            raise OSError("closed")
+        got += b
+    return got
+
+
+def headers(s: socket.socket) -> bytes:
+    got = b""
+    while not got.endswith(b"\r\n\r\n"):
+        got += exactly(s, 1)
+        if len(got) > 16384:
+            raise OSError("too long")
+    return got
+
+
+def outside(host: str) -> socket.socket:
+    """A connection to this host, by this machine's own proxy if it has one."""
+    via = urllib.parse.urlsplit(os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY") or "")
+    if not via.hostname:
+        return socket.create_connection((host, 443), 30)
+    if via.scheme != "http":
+        raise OSError(f"a proxy by {via.scheme} is not supported")
+    s = socket.create_connection((via.hostname, via.port or 80), 30)
+    who = f"{urllib.parse.unquote(via.username or '')}:{urllib.parse.unquote(via.password or '')}"
+    key = f"Proxy-Authorization: Basic {base64.b64encode(who.encode()).decode()}\r\n" if via.username else ""
+    s.sendall(f"CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n{key}\r\n".encode())
+    if not re.match(rb"HTTP/1\.[01] 200\b", headers(s)):
+        s.close()
+        raise OSError("the proxy of this machine refused it")
+    return s
+
+
+def doorman(c: socket.socket, hosts: set[str], refused: set[str]) -> None:
+    """One connection out of the room: encrypted, to a host of the list, and to the one it says."""
+    def pump(x: socket.socket, y: socket.socket) -> None:
+        try:
+            while b := x.recv(65536):
+                y.sendall(b)
+        except OSError:
+            pass
+        for s in (x, y):
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+    o = None
+    try:
+        c.settimeout(60)
+        first = headers(c).split(b"\r\n", 1)[0].decode("latin-1")
+        m = re.fullmatch(r"CONNECT ([A-Za-z0-9.-]+):(\d+) HTTP/1\.[01]", first)
+        host = m[1].lower() if m else ""
+        if not m or m[2] != "443" or host not in hosts:
+            refused.add(f"{host}:{m[2]}" if m else " ".join(first.split()[:2])[:100])
+            c.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            return
+        o = outside(host)
+        c.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+        head = exactly(c, 5)
+        hello = head + exactly(c, struct.unpack("!H", head[3:])[0]) if head[0] == 22 else b""
+        if name_asked(hello) != host:
+            refused.add(f"{name_asked(hello) or 'something not encrypted'} behind {host}")
+            return
+        o.sendall(hello)
+        for s in (c, o):
+            s.settimeout(None)
+        back = threading.Thread(target=pump, args=(o, c), daemon=True)
+        back.start()
+        pump(c, o)
+        back.join()
+    except OSError:
+        pass
+    finally:
+        for s in (c, o):
+            if s:
+                s.close()
+
+
+def tools() -> list[str]:
+    """The folders of the programs that a person or a version manager installed among their own files: those folders, and nothing beside them."""
+    home, out = Path(os.path.expanduser("~")).resolve(), set()
+    def add(p: Path) -> None:
+        p = p.resolve()
+        if p.is_dir() and p not in (home, home / ".local", *home.parents) and not {".claude", ".ssh", ".aws", ".config"} & set(p.parts) \
+                and not any(p == Path(s) or Path(s) in p.parents for s in SYSTEM):
+            out.add(str(p))
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        if os.path.isabs(d) and Path(d).name == "bin":
+            add(Path(d))
+    for t in ("node", "pnpm", "yarn", "bun"):
+        if at := shutil.which(t):
+            real = Path(at).resolve().parent
+            add(real.parent if t == "node" and real.name == "bin" else real)
+    return sorted(out)
+
+
+SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/opt", "/nix")
+
+
+def walled(here: dict, room: Path, tmp: Path) -> tuple[str, list[str]]:
+    """(why not, what passed). Runs the commands in the closed room, one after the other: what one starts is there for the next. Every machine that cannot
+    make the room raises CannotCheck, with nothing run."""
+    env = {**{k: v for k, v in os.environ.items() if KEPT.fullmatch(k)}, "HOME": "/room/home", "TMPDIR": "/room/tmp", "CI": "true"}
+    for k in AUTHORITY:
+        if os.path.isfile(os.environ.get(k, "")):
+            shutil.copyfile(os.environ[k], room / f"{k}.pem")
+            env[k] = f"/room/{k}.pem"
+    (tmp / "root").mkdir()
+    (room / "tmp").chmod(0o1777)
+    log, refused, hosts = tmp / "log", set(), {*HOSTS, *here.get("hosts", [])}
+    # a path too long for a socket: its name from the folder that is open
+    fd = os.open(room, os.O_RDONLY)
+    door = socket.socket(getattr(socket, "AF_UNIX", socket.AF_INET))
+    p, done = None, []
+    try:
+        if not (sys.platform == "linux" and all(shutil.which(x) for x in ("unshare", "setpriv", "mount", "umount", "pivot_root"))):
+            raise CannotCheck(f"{NO_ROOM} (it wants Linux, with util-linux)")
+        door.bind(f"/proc/self/fd/{fd}/out.sock")
+        (room / "out.sock").chmod(0o666)
+        door.listen(128)
+
+        def answer() -> None:
+            while True:
+                try:
+                    c, _ = door.accept()
+                except OSError:
+                    return
+                threading.Thread(target=doorman, args=(c, hosts, refused), daemon=True).start()
+        threading.Thread(target=answer, daemon=True).start()
+        given = json.dumps({"root": str(tmp / "root"), "room": str(room), "log": str(log), "system": SYSTEM, "tools": tools(), "env": env, "own": here["env"],
+                            "run": here["run"], "caps": CAPS})
+        until, why, heard = time.monotonic() + here["minutes"] * 60, "", None
+        for way in ([], *WAYS) if os.geteuid() == 0 else WAYS:
+            p = subprocess.Popen(["unshare", *way, "--mount", "--pid", "--fork", "--net", "--ipc", "--uts", sys.executable, "-I", "-c", WALL, given],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, cwd=tmp)
+            alarm = threading.Timer(max(0, until - time.monotonic()), stop, [p])   # ends the reading below too
+            alarm.daemon = True
+            alarm.start()
+            heard = json.loads(p.stdout.readline() or b"{}")
+            if heard.get("ready"):
+                break
+            alarm.cancel()
+            stop(p)
+            why = heard.get("no") or p.stderr.read().decode(errors="replace").strip()[-200:]
+            p.stdout.close()
+            p.stderr.close()
+        if not heard.get("ready"):
+            raise CannotCheck(f"{NO_ROOM} ({why})")
+        try:
+            for n, line in enumerate(here["run"]):
+                began, code = time.monotonic(), None
+                if json.loads(p.stdout.readline() or b"{}") == {"start": n}:
+                    print(f"… {line}", flush=True)
+                    ended = json.loads(p.stdout.readline() or b"{}")
+                    code = ended.get("code") if ended.get("end") == n else None
+                if code != 0:
+                    if log.exists():
+                        print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]))
+                    if refused:
+                        print(f"The closed environment did not let it reach: {', '.join(sorted(refused)[:10])}. A place that packages come from is added by the user, "
+                              f"in \"hosts\" of checks_here ({CONFIG})")
+                    late = time.monotonic() >= until
+                    return (f"`{line}` " + (f"did not end within the {here['minutes']} minutes of checks_here" if late else
+                                            f"failed (exit code {code})" if code is not None else "was stopped from outside"), done)
+                done.append(f"- `{line}`: passed, {time.monotonic() - began:.0f} s")
+        finally:
+            alarm.cancel()
+        return "", done
+    finally:
+        if p:
+            stop(p)
+            p.stdout.close()
+            p.stderr.close()
+        door.close()
+        os.close(fd)
+
+
+NO_ROOM = ("the code of a pull request runs only in a closed environment, and this machine cannot make one: nothing was run. Do it in the project's cloud "
+           "environment, or let GitHub's checks answer")
 
 
 def checks_here(repo: str, base: str, cfg: dict) -> dict | None:
@@ -1513,7 +1826,12 @@ def checks_here(repo: str, base: str, cfg: dict) -> dict | None:
     if not (isinstance(run, list) and run and all(isinstance(x, str) and x.strip() for x in run) and isinstance(env, dict)
             and all(isinstance(v, str) for v in env.values()) and type(minutes) in (int, float) and minutes > 0):
         raise CannotCheck(f"checks_here in {CONFIG} on {base} is not {{\"run\": [commands], \"env\": {{name: text}}, \"minutes\": number}}")
-    return {"run": run, "env": env, "minutes": minutes}
+    hosts = there.get("hosts", [])
+    if not isinstance(hosts, list):
+        raise CannotCheck(f"checks_here in {CONFIG} on {base}: \"hosts\" is a list of names")
+    if bad := [h for h in hosts if not isinstance(h, str) or not HOST.fullmatch(h) or NEVER_OPEN.search(h)]:
+        raise CannotCheck(f"checks_here in {CONFIG} on {base} may not open {bad[0]!r}: whole names only, and none of the places that hold code and accounts")
+    return {"run": run, "env": env, "minutes": minutes, "hosts": hosts}
 
 
 def stop(p: subprocess.Popen) -> None:
@@ -1631,7 +1949,8 @@ def only_an_update(repo: str, number: int, pr: dict, cfg: dict, cwd: Path) -> st
                 raise CannotCheck(f"its {SCRIPT} is not one that dev-flow's main branch has had")
             if was not in seen:
                 raise CannotCheck(f"the {SCRIPT} on {base} is not dev-flow's: the project changed it, and an update would undo that")
-            flows = {t for c in seen[was] for t in (at(flow, c, FROM["workflow"]), rendered(at(flow, c, FROM["workflow"]), {**DEFAULTS, **there}))}
+            mine = {**DEFAULTS, **there}   # with and without what `checks_here` takes away, which older versions left
+            flows = {t for c in seen[was] for f in [at(flow, c, FROM["workflow"])] for t in (f, rendered(f, mine), rendered(f, {**mine, "checks_here": None}))}
             if at(copy, onto, WORKFLOW) not in flows:
                 raise CannotCheck(f"the {WORKFLOW} on {base} is not dev-flow's: the project changed it, and an update would undo that")
             env = {"PATH": os.environ.get("PATH", os.defpath)}   # it writes files, and needs nothing else of this machine
@@ -1662,10 +1981,11 @@ def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[l
     no, onto = gate_here(number, pr, cfg, cwd)
     if no:
         return no, onto, ""
-    env = {**{k: v for k, v in os.environ.items() if KEPT.fullmatch(k)}, "CI": "true", **here["env"]}
-    until, done, started = time.monotonic() + here["minutes"] * 60, [], []
     with tempfile.TemporaryDirectory(prefix="gitflow-") as tmp:
-        copy, log = Path(tmp) / "project", Path(tmp) / "log"
+        room = Path(tmp) / "room"   # all that the commands can write
+        for d in ("home", "tmp"):
+            (room / d).mkdir(parents=True)
+        copy = room / "project"
         if not merged_in(copy, head, base, sha, onto, cwd):
             return [f"it does not merge into {base} as it is now: bring {base} into the branch and solve it there."], onto, ""
         git("remote", "remove", "origin", cwd=copy)   # nothing that runs here finds the way back
@@ -1674,26 +1994,8 @@ def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[l
             git("fetch", "-q", str((cwd / git("rev-parse", "--git-common-dir", cwd=cwd)).resolve()), at, cwd=copy)
             for ref in (f"refs/remotes/origin/{b}", f"refs/heads/{b}"):
                 git("update-ref", ref, at, cwd=copy)
-        try:
-            for line in here["run"]:
-                print(f"… {line}", flush=True)
-                began = time.monotonic()
-                with log.open("wb") as f:
-                    p = subprocess.Popen(["bash", "-eo", "pipefail", "-c", line], cwd=copy, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f, start_new_session=True)
-                    started.append(p)
-                    try:
-                        code: int | None = p.wait(max(0, until - began))
-                    except subprocess.TimeoutExpired:
-                        code = None
-                if code != 0:
-                    print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]))
-                    return [f"`{line}` {'did not end within the ' + str(here['minutes']) + ' minutes of checks_here' if code is None else f'failed (exit code {code})'} "
-                            f"on {sha[:7]} merged with {base} {onto[:7]}."], onto, ""
-                done.append(f"- `{line}`: passed, {time.monotonic() - began:.0f} s")
-        finally:
-            for p in started:
-                stop(p)
-    return [], onto, "\n".join(done)
+        why, done = walled(here, room, Path(tmp))
+    return [f"{why} on {sha[:7]} merged with {base} {onto[:7]}."] if why else [], onto, "\n".join(done)
 
 
 def still(repo: str, number: int, sha: str, base: str, onto: str) -> dict:
@@ -1981,7 +2283,7 @@ def protect(repo: str, cfg: dict) -> list[str]:
 
 def agents_block(cfg: dict) -> str:
     m, d, t = cfg["main"], cfg["develop"], cfg["tag_prefix"]
-    here = (f"- Into `{d}`, while the repository is private, `merge` runs the project's checks itself (`checks_here` in `{CONFIG}`), on a clean copy. It takes minutes: give it "
+    here = (f"- Into `{d}`, while the repository is private, `merge` runs the project's checks itself (`checks_here` in `{CONFIG}`), on a clean copy, in a closed environment that only Linux makes: on a Mac it refuses. It takes minutes: give it "
             "the time, or run it in the background and read its last line. A check that GitHub never started does not stop it; one that is red does.\n"
             if cfg.get("checks_here") else "")
     return f"""{BEGIN}
@@ -2053,7 +2355,11 @@ def installed_version(script: Path) -> int:
 
 
 def rendered(workflow: str, cfg: dict) -> str:
-    return workflow.replace('branches: [main, "support/**"]', f'branches: [{json.dumps(cfg["main"])}, "support/**"]')
+    out = workflow.replace('branches: [main, "support/**"]', f'branches: [{json.dumps(cfg["main"])}, "support/**"]')
+    if cfg.get("checks_here"):   # there `merge` judges the gate itself. One that GitHub never starts would be red on every pull request, and hide a real red
+        kinds = "    types: [opened, reopened, synchronize, edited, ready_for_review]\n"
+        out = out.replace(kinds, f"{kinds}    branches-ignore: [{json.dumps(cfg['develop'])}]\n", 1)
+    return out
 
 
 def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
@@ -2205,7 +2511,7 @@ def report(problems: list[str], ok: str) -> int:
     return 1 if problems else 0
 
 
-def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: bool, cwd: Path | None = None) -> tuple[list[str], str, str]:
+def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: dict | None, cwd: Path | None = None) -> tuple[list[str], str, str]:
     """(reasons not to merge, the commit, the line to write in the pull request) for `ready` and `merge`, with the user's words they were given.
     `cwd`: the project's clone, where the rule of the branches is looked at."""
     no, sha = ready(a.repo, a.pr, cfg, pr, here)
@@ -2364,7 +2670,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise CannotCheck(f"no checks_here for #{a.pr}: GitHub's checks count")
             # What `merge` asks before it runs anything. Who merges a change to the checks is not asked: nothing is merged here, and it gets no more than any
             # other change does. The commands are those of the base on GitHub, the rules those of this folder; what the pull request brings runs either way
-            asked = ready(a.repo, a.pr, cfg, pr, True)[0]
+            asked = ready(a.repo, a.pr, cfg, pr, here)[0]
             no, own = [x for x in asked if not x.startswith(OWN)], [x for x in asked if x.startswith(OWN)]
             if ((pr["head"].get("repo") or {}).get("full_name") or "").lower() != a.repo.lower():
                 no.append("it does not come from this repository: the user reads it first.")
@@ -2380,13 +2686,13 @@ def main(argv: list[str] | None = None) -> int:
             pr = gh(f"repos/{a.repo}/pulls/{a.pr}")
             base = pr["base"]["ref"]
             here = checks_here(a.repo, base, cfg)
-            no, sha, asked = judge(a, cfg, pr, here is not None, root)
+            no, sha, asked = judge(a, cfg, pr, here, root)
             tried, onto = "", ""
             if here and not no:   # last, because it takes minutes: nothing else stands in the way
                 no, onto, tried = run_here(a.pr, pr, here, cfg, root)
                 if not no:   # and what was true before those minutes is asked again
                     pr = still(a.repo, a.pr, sha, base, onto)
-                    no, sha, asked = judge(a, cfg, pr, True, root)
+                    no, sha, asked = judge(a, cfg, pr, here, root)
             if asked and not no:
                 print(asked)
             if no:
