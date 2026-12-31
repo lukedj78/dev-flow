@@ -16,6 +16,15 @@ What a bump means here:
 - **`gitflow.py ready` wants checks that ran for the branch the pull request goes into**, into `main`, a release or a support line. No check runs once more for it.
 - **For a project**: take `.github/ci_scope.py` again from `module-add/scripts/`; the step in the workflow stays as it is. Run `gitflow.py setup` (version 18).
 
+### Fixed — a Vercel deployment that is "Ready" may not have the app in it
+
+Found by fitness game, 2026-12-31, and checked on Vercel's documentation.
+
+- **`project-infra-setup` sets the framework when it creates the project.** `vercel project create` leaves it empty: a branch without `vercel.json` was deployed as loose files, and said Ready.
+- **"Ready" is no longer taken as proof** in `project-infra-setup`, `vercel-deploy` and `qa-testing`: a page of the app is opened, or the build log is read and that is said.
+- **Previews on Hobby**: fitness game's branches signed by Claude do deploy, against what Vercel's documentation says. The text says so, and still does not promise them.
+- **For a project** already on Vercel: read `framework` in `vercel api /v9/projects/<id>`. If it is `null`, `vercel project update <name> --framework nextjs`, or `"framework": "nextjs"` in `vercel.json` on every branch.
+
 ### Fixed — each pull request keeps its own review
 
 - **`meta.json#spec_review` is about one branch, and the reviews of the others stay beside it in `earlier`.** With two pull requests open together the second took the findings of the first and

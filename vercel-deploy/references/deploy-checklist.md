@@ -69,7 +69,7 @@ pnpm dlx vercel@latest ls --prod
 - **Empty** → first deploy. *"The first deployment of a new project is always a production deployment, even when you run `vercel` without `--prod`."* There is no preview-first option. Plan accordingly: deploy, verify on the generated `*.vercel.app` URL, attach the custom domain afterwards.
 - **Non-empty** → release. Preview → smoke → `--prod --skip-domain` → smoke → `promote`.
 
-Useful filters while checking: `vercel ls --status READY`, `vercel ls --environment=staging`, `vercel ls -m githubCommitSha=<sha>`.
+Useful filters while checking: `vercel ls --status READY`, `vercel ls --environment=staging`, `vercel ls -m githubCommitSha=<sha>`. `READY` means that the build ended. Before trusting it, read the project's `framework` (`vercel api /v9/projects/<id>`): when it is `null` and `vercel.json` has none, what is Ready is not the app. Set it with `vercel project update <name> --framework nextjs` and deploy again.
 
 ## 6. Deployment Protection, so the smoke test is not a surprise
 

@@ -9,7 +9,7 @@ issue is its whole job), the address or the command of the app, the commit it wa
 ## Before
 
 1. Start the app and check it with the `verify-<app>` manual: launch, doctor. The build must be the commit you were given: a
-   clean checkout of it, or, for a preview, the commit its deployment shows. You cannot tell: ask before starting.
+   clean checkout of it, or, for a preview, the commit its deployment shows, and the app really opens there ("Ready" on the host does not say so). You cannot tell: ask before starting.
 2. **Never production.** If the address is the one customers use, stop and say so. Test accounts from the project's seed;
    payments in test mode; no message to a real person.
 3. `python3 <skills>/qa-testing/scripts/book.py list <name>`, from the project's root, prints what this version brings and
