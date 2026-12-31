@@ -44,9 +44,9 @@ export default function GlobalError({
       <div className="max-w-md text-center space-y-4">
         {/* Type sizes are the theme's --text-* slots (redefined from DESIGN.md), never text-[Npx] or style={{ fontSize }} */}
         <h1 className="text-3xl lg:text-5xl font-semibold leading-tight tracking-tight">{t("title")}</h1>
-        <p className="text-base text-on-surface-variant leading-relaxed">{t("body")}</p>
+        <p className="text-base text-muted-foreground leading-relaxed">{t("body")}</p>
         {error.digest ? (
-          <p className="text-xs font-mono text-on-surface-variant pt-2">{t("ref", { digest: error.digest })}</p>
+          <p className="text-xs font-mono text-muted-foreground pt-2">{t("ref", { digest: error.digest })}</p>
         ) : null}
         <div className="pt-4 flex gap-3 justify-center">
           {/* golden rule 3: the primitives as they are — never a <button>/<a> redrawn by hand */}

@@ -1,8 +1,8 @@
 # Design-system lint — `@shadcn/lint`
 
 > Sources: [shadcn-ui/lint](https://github.com/shadcn-ui/lint) README, `SETUP.md`, `docs/adoption.md`,
-> `docs/how-it-works.md`, `docs/rules/no-raw-colors.md` · npm `@shadcn/lint@0.1.0` (the only published
-> version, 2026-09-14) · peer `eslint >=9.30.0` · `node >=20.19` · Tailwind v4 · **shadcn/ui not
+> `docs/how-it-works.md`, `docs/rules/no-raw-colors.md` · written on npm `@shadcn/lint@0.1.0` (2026-09-14); the script
+> installs **0.2.5** since 2026-12-30 and upgrades an older one: 0.1.0 took a project's own `text-<name>` type scale for undeclared colours · peer `eslint >=9.30.0` · `node >=20.19` · Tailwind v4 · **shadcn/ui not
 > required**, so it applies to `stack.ui` = `shadcn`, `base-ui` and `coss` alike. Written **2026-09-14**.
 > Everything marked *verified* below was run, not read.
 
@@ -11,6 +11,7 @@
 ```bash
 python3 design-md-to-app/scripts/setup_design_lint.py <project-root>          # install, wire, cap, record
 python3 design-md-to-app/scripts/setup_design_lint.py <project-root> --check  # verify only
+python3 design-md-to-app/scripts/setup_design_lint.py <project-root> --to-oxlint  # TypeScript 7: move ESLint to Oxlint first
 ```
 
 `design-md-to-app` runs it at Step 4.10; `monorepo-bootstrap` runs it at Step 8, after the workspace
@@ -42,8 +43,9 @@ and the first version installed and wired the plugin **before** discovering pre-
 exited — leaving a project wired but uncapped and unrecorded. Pre-existing errors on an existing app
 are now reported and the run continues; only a fresh scaffold is refused, and only after reporting.
 
-`design-md-to-app/scripts/test_setup_design_lint.py` (35 tests, no network; the rule tests run ESLint from a
-local project's `node_modules`, `DESIGN_LINT_NODE_PROJECT`, and skip without one) covers the
+`design-md-to-app/scripts/test_templates.py` puts every template where the scaffold copies it and runs this lint on them, on ESLint
+and on Oxlint: 0 findings, or the test fails. `test_setup_design_lint.py` (no network; the rule tests run the linters from a
+local project's `node_modules`, `DESIGN_LINT_NODE_PROJECT` and `DESIGN_LINT_OXLINT_PROJECT`, and skip without one; CI installs it) covers the
 decisions: topology detection, where the spread lands and that it lands once, that the cap is
 replaced not appended, that the policy never allows `shadow-*` or turns raw colours off in the
 component directory, and that `set-phase` refuses an unwired app — including a jump straight past
@@ -121,7 +123,8 @@ export default defineConfig([
     },
   },
   // shadcn's chart injects per-series CSS variables at runtime
-  { files: ["components/ui/chart.tsx"], rules: { "shadcn/no-inline-styles": "off" } },
+  // (code-block.tsx and lib/highlighter.tsx too, for the first line number and the token colours)
+  { files: ["components/ui/chart.tsx", "components/ui/code-block.tsx", "**/lib/highlighter.tsx"], rules: { "shadcn/no-inline-styles": "off" } },
   // the type specimen renders literal values on purpose (see references/showcase-page.md)
   {
     files: ["app/**/showcase/**"],
@@ -179,6 +182,20 @@ read a `.ts`/`.tsx` file there, and neither can the write-time guard's `eslint.g
 `typescript-estree` already lists an optional `@typescript/native` peer, for TypeScript 7.1 dev and beta
 builds only — until that lands, a TypeScript 7 project lints its design system on Oxlint, which parses
 TypeScript itself.
+
+**A new app on TypeScript 7** (measured 2026-12-30: `create-next-app` 16.5.3, then `typescript` 7.1.2). `create-next-app` installs TypeScript 5
+and ESLint, which work together. After the upgrade `pnpm lint` stops with *"typescript-eslint does not support TS 7.0"*, and so does
+`@oxlint/migrate`, which has to load the ESLint config. The script and its `--check` say it before they write anything, from the peer range of
+the `typescript-eslint` installed, so the refusal ends by itself the day it reads TypeScript 7. The way out is `--to-oxlint`:
+
+- it installs Oxlint, removes `eslint` and `eslint-config-next`, and writes `.oxlintrc.json` from `assets/lint/oxlintrc.next.json`: the rules and
+  severities of `eslint-config-next` (`core-web-vitals` and `typescript`), as `@oxlint/migrate` 1.100.0 translates them from create-next-app's config;
+- it removes `eslint.config.mjs` only when it is create-next-app's own. With rules of the project in it, it stops: with TypeScript 6 installed,
+  `npx @oxlint/migrate eslint.config.mjs` carries them over;
+- only for a single app at the root. A monorepo keeps TypeScript 6.
+
+**An override the project already has** on the same files, such as its own `components/ui/**`, is completed with our rules, not skipped: a severity
+the project chose stays. Skipped whole, it left the design rules on inside the primitives (684 findings instead of 94 on a real project).
 
 What the script does when the root has `.oxlintrc.json` and `oxlint` in `package.json`, and no
 `eslint.config.*` (ESLint keeps the lint wherever it is configured):
@@ -579,6 +596,6 @@ right after it; `Stop`, `SubagentStop`), the «UI: only the primitives» section
 only added findings count, so converting a legacy file is never blocked. `--check` fails if the rule or the
 guard is missing. Details and evidence: §Hand-made UI. Every rule it encodes was hit on a real project first
 (above): shadows allowed by exact name from `@theme` (never `shadow-*`),
-the vendored component directory exempt except for raw colours and inline styles, `chart.tsx` and the
-showcase specimen exempt, `carousel.tsx` / `hooks/use-mobile.ts` / `sidebar.tsx` overridden as shadcn
+the vendored component directory exempt except for raw colours and inline styles, `chart.tsx`, `code-block.tsx`,
+`lib/highlighter.tsx`, `app/global-error.tsx` and the showcase specimen exempt, `carousel.tsx` / `hooks/use-mobile.ts` / `sidebar.tsx` overridden as shadcn
 delivers them, and `eslint-plugin-only-warn` answered with a `--max-warnings` cap.

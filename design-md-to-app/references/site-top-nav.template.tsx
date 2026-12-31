@@ -33,27 +33,27 @@ const NAV = [
 export async function SiteTopNav() {
   const t = await getTranslations("SiteNav");
   return (
-    <header className="border-b border-outline bg-surface">
+    <header className="border-b bg-background">
       <div className="mx-auto max-w-[1280px] px-6 lg:px-12 h-14 flex items-center gap-8">
         <Link href="/" className="flex items-center gap-2 shrink-0">
-          <div className="size-7 rounded-md bg-primary flex items-center justify-center text-surface text-xs font-semibold">
+          <div className="size-7 rounded-md bg-primary flex items-center justify-center text-primary-foreground text-xs font-semibold">
             {SITE.initial}
           </div>
-          <span className="text-sm font-semibold text-on-surface">{SITE.name}</span>
+          <span className="text-sm font-semibold text-foreground">{SITE.name}</span>
         </Link>
         <nav className="hidden md:flex items-center gap-6 text-sm">
           {NAV.map((n) => (
             <Link
               key={n.href}
               href={n.href}
-              className="text-on-surface-variant hover:text-on-surface transition-colors"
+              className="text-muted-foreground hover:text-foreground transition-colors"
             >
               {t(n.key)}
             </Link>
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-3">
-          <Link href="/sign-in" className="text-sm text-on-surface-variant hover:text-on-surface">
+          <Link href="/sign-in" className="text-sm text-muted-foreground hover:text-foreground">
             {t("signIn")}
           </Link>
           <Button size="sm">{t("primaryAction")}</Button>

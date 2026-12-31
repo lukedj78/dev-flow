@@ -30,10 +30,53 @@ BEHAVIOUR_LIBS = ("@shadcn/react", "radix-ui", "@base-ui/react")
 LAYER_ORDER = "@layer ui-sdk, theme, base, components, utilities;"
 CLIENT_SIGNS = re.compile(r"\b(on[A-Z][A-Za-z]+=\{|use(State|Effect|Ref|Reducer|Context|Callback|Memo|LayoutEffect)\()")
 ALIAS_IMPORT = re.compile(r"""from\s+['"](@/(?:components/ui|lib)/[^'"]+)['"]""")
+COMMENT = re.compile(r"/\*.*?\*/|(?<![:'\"\w])//[^\n]*", re.S)
+USE_CLIENT = re.compile(r"""\s*['"]use client['"]""")
+# A function written as a JSX child or prop, `{(x) => …}` or `={x => …}`, or as one in a props object (`children: (x) => <…>`; a type
+# has no JSX after the arrow). It cannot cross from the server to a client component.
+FUNCTION_PASSED = re.compile(r"(?:=|>)\s*\{\s*(?:async\s*)?(?:\([^()]*\)|\w+)\s*=>|\b(?:children|render)\s*:\s*(?:\([^()]*\)|\w+)\s*=>\s*\(?\s*<")
+VALUE_IMPORT = re.compile(r"""^\s*import\s+(?!type\b)([^;'"]*?)\sfrom\s*['"]([^'"]+)['"]""", re.M)
 
 
 def finding(code: str, level: str, where: str, what: str) -> dict:
     return {"code": code, "level": level, "where": where, "what": what}
+
+
+def module_key(path: str) -> str:
+    """`registry/kit/ui/button.tsx` and `@/components/ui/button` → `ui/button`: the last two parts, without the extension."""
+    return "/".join(re.sub(r"\.(tsx?|jsx?)$", "", path).split("/")[-2:])
+
+
+def needs_client(files: dict[str, str]) -> list[tuple[str, str]]:
+    """(path, why) for each .tsx that has no 'use client' and breaks when a server component renders it.
+
+    Three ways, the last two measured on ui-agent's toast, alert-dialog and tooltip (2026-12-30, Next 16.5.3): its own handlers
+    or hooks; a function handed to a component of @ui-sdk/react, which is client code; a call to a function that a 'use client'
+    file exports (`buttonClass()`): there the server has a reference, not the function. `files` is path → source, and holds the
+    imported files too: a call to a file that is not among them is not seen."""
+    code = {p: COMMENT.sub("", t) for p, t in files.items()}
+    client = {module_key(p) for p, t in code.items() if USE_CLIENT.match(t)}
+    out = []
+    for path, text in sorted(code.items()):
+        if not path.endswith(".tsx") or USE_CLIENT.match(text):
+            continue
+        if CLIENT_SIGNS.search(text):
+            out.append((path, "uses handlers or hooks"))
+            continue
+        imports = VALUE_IMPORT.findall(text)
+        if FUNCTION_PASSED.search(text) and any(spec.startswith("@ui-sdk/react") for _, spec in imports):
+            out.append((path, "passes a function to a component of @ui-sdk/react"))
+            continue
+        for names, spec in imports:
+            key = module_key(f"{path.rsplit('/', 1)[0]}/{spec[2:]}" if spec.startswith("./") else spec)
+            if key not in client:
+                continue
+            local = [n.split(" as ")[-1].strip() for n in re.sub(r"[{}]", ",", names).split(",") if not n.strip().startswith("type ")]
+            called = next((n for n in local if re.fullmatch(r"[a-z]\w*", n) and re.search(rf"(?<![\w.]){n}\(", text)), None)
+            if called:
+                out.append((path, f"calls {called}(), which {spec} exports as client code"))
+                break
+    return out
 
 
 def dep_name_version(dep: str) -> tuple[str, str | None]:
@@ -55,6 +98,8 @@ def check_items(base: str, names: list[str], version: str, get=fetch, shape: str
     out: list[dict] = []
     seen: set[str] = set()
     local_origins: dict[str, int] = {}
+    sources: dict[str, str] = {}
+    owner: dict[str, str] = {}
     queue = [item_url(base, n) for n in names]
     read = 0
     while queue:
@@ -102,8 +147,10 @@ def check_items(base: str, names: list[str], version: str, get=fetch, shape: str
             if shape == "monorepo" and ftype == "registry:file" and ALIAS_IMPORT.search(content):
                 alias = ALIAS_IMPORT.search(content).group(1)
                 out.append(finding("U5", "stop", name, f"{path} is registry:file, copied as is: its import {alias} is not rewritten and does not exist in a monorepo — type it registry:component"))
-            if path.endswith(".tsx") and CLIENT_SIGNS.search(content) and not re.match(r"""\s*['"]use client['"]""", content):
-                out.append(finding("U7", "warn", name, f"{path} uses handlers or hooks without 'use client': it breaks a server page's prerender"))
+            sources[path] = content
+            owner.setdefault(path, name)
+    for path, why in needs_client(sources):
+        out.append(finding("U7", "warn", owner[path], f"{path} {why} without 'use client': it breaks a server page's prerender"))
     if out and not read and any(f["code"] == "U9" for f in out):
         out.append(finding("U9", "stop", base, "not one item could be read: nothing was checked. Use the project's key, or another registry"))
     for origin, n in local_origins.items():
@@ -254,6 +301,15 @@ def check_project(root: Path, ui_pkg: str = "packages/ui", app: str = "apps/web"
     for ts in tsconfigs:
         if ts.exists():
             out.extend(check_tsconfig(ts, root))
+    # What the install left in the design system's folder: the same rule as U7, for a file installed before it or changed since.
+    alias = json.loads((ui_dir / "components.json").read_text()).get("aliases", {}).get("ui", "")
+    folders = [d for d in ("components/ui", "src/components/ui", "src/components") if (ui_dir / d).is_dir()]
+    if alias.startswith("@/") and (ui_dir / alias[2:]).is_dir():
+        folders.insert(0, alias[2:])
+    if folders:
+        kit = {str(f.relative_to(root)): f.read_text(errors="ignore") for f in sorted((ui_dir / folders[0]).rglob("*.ts*"))}
+        out += [finding("P9", "warn", path, f"{why} without 'use client': a server component that renders it stops `next build`. Its registry has to add the line; "
+                        "until then render it from a 'use client' component of the app") for path, why in needs_client(kit)]
     # With pnpm a package sees only its own dependencies (and the workspace root's): packages/ui's are not the app's.
     app_deps = deps_of(app_dir / "package.json") | deps_of(root / "package.json") | {ui_name}
     skip = {"node_modules", ".next", ".git", ".turbo", ".workflow"}

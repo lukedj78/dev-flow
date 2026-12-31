@@ -369,7 +369,7 @@ Released 2026-08-03 (`npm install next@latest`). These need **no** config and no
 
 - **~90% less dev memory** (Turbopack disk caching + memory eviction, now on by default) and **faster repeat builds** (the filesystem cache now covers `next build`).
 - **~22% more requests under load** — the App Router SSR layer moved from web streams to native Node.js streams.
-- **TypeScript 7** for type checking during `next build` — just bump the local dep (`pnpm add -D typescript@^7`).
+- **TypeScript 7** for type checking during `next build` — bump the local dep (`pnpm add -D typescript@^7`). ⚠️ ESLint then stops, because `typescript-eslint` cannot read TypeScript 7: move the app to Oxlint in the same change (`design-md-to-app/scripts/setup_design_lint.py <root> --to-oxlint`).
 - **Fewer prefetch requests** — small prefetch payloads are bundled together automatically.
 
 New APIs worth knowing (opt-in, no flag):

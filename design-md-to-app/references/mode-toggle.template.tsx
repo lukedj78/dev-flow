@@ -5,6 +5,9 @@ import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 
+// false on the server and while hydrating, true right after: no setState in an effect
+const subscribeNever = () => () => {};
+
 /**
  * Theme switcher with a global keyboard shortcut: pressing the `D` key
  * anywhere on the page toggles between light and dark, except when the user
@@ -13,11 +16,7 @@ import { Button } from "@/components/ui/button";
  */
 export function ModeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = React.useSyncExternalStore(subscribeNever, () => true, () => false);
 
   const toggle = React.useCallback(() => {
     setTheme(resolvedTheme === "dark" ? "light" : "dark");
@@ -52,12 +51,7 @@ export function ModeToggle() {
   // Avoid SSR/CSR mismatch — render an inert placeholder until mounted.
   if (!mounted) {
     return (
-      <Button
-        variant="ghost"
-        size="icon"
-        className="text-on-surface-variant"
-        aria-label="Toggle theme"
-      >
+      <Button variant="ghost" size="icon" aria-label="Toggle theme">
         <Sun className="size-4" />
       </Button>
     );
@@ -67,7 +61,6 @@ export function ModeToggle() {
     <Button
       variant="ghost"
       size="icon"
-      className="text-on-surface-variant"
       aria-label={`Toggle theme (current: ${resolvedTheme}). Shortcut: D`}
       title="Press D to toggle theme"
       onClick={toggle}
