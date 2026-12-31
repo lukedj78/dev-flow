@@ -21,6 +21,13 @@ Found by Dieta, 2026-12-31. Reproduced, then checked in a browser on two built a
 - **`scaffold_lib_forms.py`** recognises ui-agent's toast, and says when the toaster needs a client component: in the layout it breaks the build. `theme-and-announcer.md` says it too, and its `Announcer` passes the React lint.
 - **For a project that has `lib/forms/`**: run the script again with `--force` on a clean branch and put back your own error classes in `mapFormError.ts`. With next-intl, add the keys it prints.
 
+### Added — a private project can run its checks without GitHub's minutes
+
+- **`checks_here` in git-flow's `config.json`** (chosen by Luca, 2026-12-31: everything on the free plan). `gitflow.py merge` runs the project's commands itself, on a clean copy of the pull request's commit merged
+  with `develop` as it is now, and merges in the same run only if they pass. The commands are read from `develop`; an outcome that somebody wrote down counts for nothing.
+- Only private repositories, only into `develop`. Without the key nothing changes. Releases, the publish job, the door, `bug-fix` and `feature-build` still want GitHub's checks.
+- **For a project**: run `gitflow.py setup` (version 19). To turn it on: `git-flow/references/enforcement.md` §The project's checks, run by `merge` itself.
+
 ### Added — what to do while GitHub starts no check
 
 - **`git-flow/references/enforcement.md` §GitHub starts no check at all** (asked by Dieta, 2026-12-31; on a free plan it can come back every month). The agent runs the job's commands on the last commit and

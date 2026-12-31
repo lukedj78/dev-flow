@@ -1175,6 +1175,165 @@ class Server(unittest.TestCase):
         self.assertEqual(names, {f"git-flow ({b})" for b in ("main", "develop", "release", "support")})
 
 
+class ChecksHere(Repo):
+    """`checks_here`: `merge` runs the project's checks itself, where GitHub may start none. Real git, GitHub in memory."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.branch("feature/a", "develop", "a.txt")
+        self.g("push", "-q", "origin", "feature/a:refs/pull/3/head")
+        self.sha = self.g("rev-parse", "HEAD")
+        self.run_ = {"run": ["grep -q feature a.txt"]}
+
+    def go(self, cmd: str = "merge", *args: str, private: bool = True, base: str = "develop", there: object = ..., runs: tuple = (), files: tuple = ("a.txt",),
+           status: str | None = "success", mergeable: str = "unstable", meanwhile=None) -> tuple[int, str, list]:
+        writes, asked = [], {"n": 0}
+        there = {"checks_here": self.run_} if there is ... else there
+        checks = [{"id": i, "status": "completed" if c else "in_progress", "conclusion": "failure" if c == "unpaid" else c,
+                   "name": n, "app": {"id": gf.ACTIONS_APP_ID}, "output": {"annotations_count": 1 if c == "unpaid" else 0}} for i, (n, c) in enumerate(runs, 1)]
+        unpaid = {str(i) for i, (_, c) in enumerate(runs, 1) if c == "unpaid"}
+
+        def gh(path: str, method: str = "GET", body: dict | None = None):
+            tail = path[len("repos/o/r"):]
+            if method != "GET":
+                writes.append((method, tail, body))
+                return {"sha": "c" * 40}
+            if tail == "":
+                return {"private": private}
+            if tail == "/pulls/3":
+                asked["n"] += 1
+                if asked["n"] == 2 and meanwhile:
+                    meanwhile()
+                return {"state": "open", "changed_files": len(files), "mergeable_state": mergeable, "base": {"ref": base, "repo": {"full_name": "o/r"}},
+                        "head": {"sha": self.sha, "ref": "feature/a", "repo": {"full_name": "o/r"}}}
+            if "/files?" in tail:
+                return [{"filename": f} for f in files]
+            if "/comments?" in tail:
+                return [Server.reviewed(sha=self.sha)]
+            if tail.startswith(f"/contents/{gf.CONFIG}"):
+                return {"content": base64.b64encode(json.dumps(there).encode()).decode()}
+            if tail.startswith("/contents/"):
+                raise gf.CannotCheck("HTTP 404")
+            if "/check-runs?" in tail:
+                return {"total_count": len(checks), "check_runs": checks}
+            if tail.startswith("/actions/jobs/"):
+                return {"steps": [] if tail.rsplit("/", 1)[1] in unpaid else [{"name": "x"}]}
+            if tail.endswith("/annotations"):
+                return [{"message": Server.UNPAID}]
+            if "/status?" in tail:
+                if status is None:
+                    raise gf.CannotCheck("Resource not accessible by integration (HTTP 403)")
+                return {"statuses": [{"context": "deploy", "state": status}]}
+            if tail.startswith("/commits/"):
+                return {"sha": self.g("ls-remote", "origin", f"refs/heads/{base}").split()[0]}
+            if "/events?" in tail:
+                return []
+            raise AssertionError(path)
+        out, was = io.StringIO(), os.getcwd()
+        os.chdir(self.r)
+        try:
+            with mock.patch.object(gf, "gh", gh), mock.patch.object(gf, "load_config", lambda _: {**CFG, "required_checks": ["ci"], "checks_here": self.run_}), \
+                    mock.patch.object(gf, "after_merge", lambda *_: "-"), mock.patch.dict(os.environ, {**ENV, "GH_TOKEN": "secret"}), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                return gf.main([cmd, "--repo", "o/r", "--pr", "3", *args]), out.getvalue(), writes
+        finally:
+            os.chdir(was)
+
+    def no(self, word: str, **k) -> None:
+        code, said, writes = self.go(**k)
+        self.assertNotEqual(code, 0, said)
+        self.assertIn(word, said)
+        self.assertTrue(said.strip().splitlines()[-1].startswith("✗ NO, #3"), said)
+        self.assertEqual(writes, [])
+
+    def test_it_merges_what_passed_with_github_asleep_and_says_who_checked(self) -> None:
+        for runs in ((), (("git-flow (develop)", "unpaid"), ("ci", "unpaid"))):
+            code, said, writes = self.go(runs=runs)
+            self.assertEqual(code, 0, said)
+            (_, path, body), (_, _, comment) = writes
+            self.assertEqual((path, body["sha"]), ("/pulls/3/merge", self.sha))
+            for part in (self.sha, self.g("rev-parse", "origin/develop"), "grep -q feature a.txt", "not by GitHub"):
+                self.assertIn(part, comment["body"])
+        code, said, writes = self.go("ready")
+        self.assertEqual((code, writes), (0, []))
+        self.assertIn("grep -q", said)   # its yes is a yes: it ran them too
+
+    def test_a_red_a_missing_or_an_endless_command_merges_nothing(self) -> None:
+        for name, (run, word) in {"red": ({"run": ["true", "echo why; false", "touch never"]}, "why"), "in a pipe": ({"run": ["false | cat"]}, "failed"),
+                                  "missing": ({"run": ["no-such-tool"]}, "exit code 127"),
+                                  "endless": ({"run": ["sleep 60"], "minutes": 0.01}, "did not end")}.items():
+            with self.subTest(name):
+                self.run_ = run
+                self.no(word)
+
+    def test_an_empty_or_unreadable_choice_is_never_a_yes(self) -> None:
+        for bad in ({"run": []}, {"run": [""]}, {"run": "pnpm test"}, ["pnpm test"], {"env": {}}, {"run": ["true"], "minutes": 0}):
+            with self.subTest(bad):
+                self.no("NOT CHECKED", there={"checks_here": bad})
+
+    def test_the_commands_are_those_of_develop_and_only_for_private_work_into_develop(self) -> None:
+        for name, k in {"only written here": {"there": {}}, "public": {"private": False}, "a release": {"base": "main"}}.items():
+            with self.subTest(name):
+                self.no("is missing", **k)
+
+    def test_what_github_did_start_still_counts(self) -> None:
+        self.no("'ci' is failure", runs=(("ci", "failure"),))
+        self.no("'ci' is in_progress", runs=(("ci", None),))
+        self.no("'other' is failure", runs=(("other", "failure"),))
+        self.no("'deploy' is failure", status="failure")
+        self.no("it changes the check", files=(gf.CONFIG,))
+        self.no("migrations", files=("db/migrations/1.sql",))
+
+    def test_unread_statuses_are_said_and_need_a_check_that_never_started(self) -> None:
+        code, said, _ = self.go(status=None, runs=(("ci", "unpaid"),))
+        self.assertEqual(code, 0, said)
+        self.assertIn("NOT READ", said)
+        self.assertIn("a red status would look the same", said)
+        self.no("may not read", status=None)
+        self.no("may not read", status=None, runs=(("ci", "unpaid"),), mergeable="blocked")
+
+    def test_it_tries_a_clean_copy_merged_with_develop(self) -> None:
+        (self.r / "a.txt").write_text("not committed\n")
+        (self.r / "junk.txt").write_text("x")
+        self.g("config", "user.x", "1")
+        self.g("switch", "-q", "--detach", "origin/develop", "-f")
+        self.g("push", "-q", "origin", f"{self.commit('b.txt', 'later')}:refs/heads/develop")   # nobody fetched it
+        self.run_ = {"run": ["test -f a.txt -a -f b.txt -a ! -e junk.txt", "test -z \"$GH_TOKEN\"", "test -z \"$(git remote)\"", "test \"$X$CI\" = ytrue"], "env": {"X": "y"}}
+        code, said, _ = self.go()
+        self.assertEqual(code, 0, said)
+        self.assertTrue((self.r / "junk.txt").exists())
+        self.g("switch", "-q", "--detach", "origin/develop")
+        self.g("push", "-q", "origin", f"{self.commit('a.txt', 'another')}:refs/heads/develop")
+        self.no("does not merge into develop")
+
+    def test_what_moves_meanwhile_starts_again(self) -> None:
+        def develop() -> None:
+            self.g("switch", "-q", "--detach", "origin/develop")
+            self.g("push", "-q", "origin", f"{self.commit('c.txt', 'x')}:refs/heads/develop")
+        self.no("moved while", meanwhile=develop)
+        sha = self.sha
+        self.no("moved while", meanwhile=lambda: setattr(self, "sha", "d" * 40))
+        self.sha = "e" * 40   # GitHub knows a commit that this origin does not
+        self.no("run this in a clone")
+        self.sha = sha
+
+    def test_the_gate_is_judged_here_too(self) -> None:
+        with mock.patch.object(gf, "gate", lambda *a: ["wrong source"]):
+            self.no("wrong source")
+
+    def test_a_server_left_running_is_stopped(self) -> None:
+        mark = self.r.parent / "pid"
+        self.run_ = {"run": [f"sleep 300 & echo $! > {mark}", "true"]}
+        self.assertEqual(self.go()[0], 0)
+        time.sleep(0.2)
+        state = subprocess.run(["ps", "-o", "stat=", "-p", mark.read_text().strip()], capture_output=True, text=True).stdout.strip()
+        self.assertIn(state[:1], ("", "Z"))
+
+    def test_the_agents_are_told_only_where_it_is_on(self) -> None:
+        self.assertIn("checks_here", gf.agents_block({**CFG, "checks_here": self.run_}))
+        self.assertNotIn("checks_here", gf.agents_block(CFG))
+
+
 class Setup(Repo):
     def run_setup(self, *extra: str) -> None:
         r = subprocess.run([sys.executable, gf.__file__, "setup", str(self.r), "--user-said", "sì, git flow", *extra],
@@ -1235,7 +1394,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (18, "cd2c3b00b407da82"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (19, "3c41e3aacd214cef"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
