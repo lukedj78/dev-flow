@@ -1228,7 +1228,7 @@ class ChecksHere(Repo):
         self.branch("feature/a", "develop", "a.txt")
         self.g("push", "-q", "origin", "feature/a:refs/pull/3/head")
         self.sha = self.g("rev-parse", "HEAD")
-        self.run_ = {"run": ["grep -q feature a.txt"]}
+        self.run_, self.message = {"run": ["grep -q feature a.txt"]}, "a change"
 
     def go(self, cmd: str = "merge", *args: str, private: bool = True, base: str = "develop", there: object = ..., runs: tuple = (), files: tuple = ("a.txt",),
            status: str | None = "success", mergeable: str = "unstable", meanwhile=None, pull: dict | None = None, review: str | None = "success", head: str = "feature/a") -> tuple[int, str, list]:
@@ -1269,6 +1269,8 @@ class ChecksHere(Repo):
                 if status is None:
                     raise gf.CannotCheck("Resource not accessible by integration (HTTP 403)")
                 return {"statuses": [{"context": "deploy", "state": status}]}
+            if tail == f"/commits/{self.sha}":
+                return {"commit": {"message": self.message}}
             if tail.startswith("/commits/"):
                 return {"sha": self.g("ls-remote", "origin", f"refs/heads/{base}").split()[0]}
             if "/events?" in tail:
@@ -1342,6 +1344,28 @@ class ChecksHere(Repo):
             self.no("it changes the check", files=(name,))
         code, said, _ = self.go("try", "--sha", self.sha, files=(".github/workflows/ci.yml",))
         self.assertEqual((code, "not a yes to merge" in said), (0, True), said)
+
+    def test_a_commit_that_asks_for_no_checks_is_refused(self) -> None:
+        for self.message in ("x [skip ci]", "x\n\n[No CI] y", "x\n\nskip-checks: true"):
+            self.no("asks GitHub not to run the checks")
+        self.message = "skip ci is a word"
+        code, said, _ = self.go()
+        self.assertEqual((code, said.count("'ci' is not on GitHub")), (0, 1), said)
+
+    def test_what_nobody_pushed_is_not_in_the_copy(self) -> None:
+        self.g("switch", "-q", "-c", "mine", "origin/develop")
+        mine = self.commit("private.txt", "x")
+        self.g("tag", "mine-too")
+        self.g("config", "--file", str(self.r / "global"), "filter.x.smudge", "echo changed")
+        self.run_ = {"run": [f"! git cat-file -e {mine}", "test -z \"$(git branch --list mine)$(git tag)\"", "grep -q feature a.txt"]}
+        (self.r / ".git/info").mkdir(exist_ok=True)
+        self.g("switch", "-q", "feature/a")
+        self.commit(".gitattributes", "*.txt filter=x\n")
+        self.sha = self.g("rev-parse", "HEAD")
+        self.g("push", "-q", "-f", "origin", "HEAD:refs/pull/3/head")
+        with mock.patch.dict(ENV, {"GIT_CONFIG_GLOBAL": str(self.r / "global")}):
+            code, said, _ = self.go()
+        self.assertEqual(code, 0, said)
 
     def test_what_the_user_adds_to_the_open_places_is_a_whole_name_and_never_github(self) -> None:
         for bad in ("github.com", "api.github.com", "raw.githubusercontent.com", "*.example.com", "example.com:22", "localhost", "127.0.0.1", 3):
@@ -1462,6 +1486,21 @@ class ChecksHere(Repo):
 
 
 class Workflow(unittest.TestCase):
+    def test_checks_here_does_not_go_with_rules_held_by_github(self) -> None:
+        writes = []
+
+        def gh(path: str, method: str = "GET", body: dict | None = None):
+            if method != "GET" and "rulesets" in path:
+                writes.append(path)
+            return [] if "rulesets" in path else {"private": True, "workflow_runs": []}
+        with mock.patch.object(gf, "gh", gh), contextlib.redirect_stdout(io.StringIO()):
+            cfg = {**CFG, "checks_here": {"run": ["true"]}}
+            with self.assertRaisesRegex(gf.CannotCheck, "take it out"):
+                gf.protect("o/r", cfg)
+            self.assertEqual(writes, [])
+            self.assertIn(gf.BOTH, gf.verify("o/r", cfg))
+            self.assertNotIn(gf.BOTH, gf.verify("o/r", CFG))
+
     def test_with_checks_here_github_is_not_asked_for_the_gate_into_develop(self) -> None:
         text = (Path(gf.__file__).resolve().parent.parent / "assets/git-flow.yml").read_text()
         got = gf.rendered(text, {**CFG, "checks_here": {"run": ["true"]}})
@@ -1531,6 +1570,24 @@ class Room(unittest.TestCase):
             with mock.patch.dict(os.environ, {"HOME": home, "A_TOKEN": "secret", "SSH_AUTH_SOCK": home, "DOCKER_HOST": home}):
                 self.yes(f"! test -e {home}", "! test -e " + str(Path(__file__).resolve()), 'test -z "$A_TOKEN$SSH_AUTH_SOCK$DOCKER_HOST"', 'test -z "$(ls -A ~)"',
                          "! grep -qs A_TOKEN /proc/[0-9]*/environ", "test $(ls -d /proc/[0-9]* | wc -l) -lt 8")
+
+    def test_of_the_machines_settings_only_the_harmless_ones(self) -> None:
+        self.yes("! ls -d /etc/shadow /etc/sudoers /etc/ssh /etc/gitconfig /etc/ssl/private 2>/dev/null | grep .", "test -s /etc/passwd", "test -d /etc/ssl/certs",
+                 "git --version && python3 -V")
+        with tempfile.TemporaryDirectory() as t:
+            for x in ("opt/tool/bin", "opt/tool/node_modules/p/bin", "opt/other"):
+                (Path(t) / x).mkdir(parents=True)
+            exe = Path(t) / "opt/tool/node_modules/p/bin/pnpm"
+            exe.write_text("")
+            exe.chmod(0o755)
+            (Path(t) / "opt/tool/bin/pnpm").symlink_to(exe)
+            with mock.patch.dict(os.environ, {"PATH": f"{t}/opt/tool/bin", "PLAYWRIGHT_BROWSERS_PATH": ""}):
+                self.assertEqual(gf.tools(), [f"{Path(t).resolve()}/opt/tool/bin", f"{Path(t).resolve()}/opt/tool/node_modules"])
+
+    def test_a_long_output_is_read_from_its_end(self) -> None:
+        why, said = self.run_("yes x | head -c 3000000; echo the end; false")
+        self.assertIn("the end", said)
+        self.assertLess(len(said), 200_000)
 
     def test_it_writes_in_its_folder_and_nowhere_else(self) -> None:
         self.yes("touch a ~/b $TMPDIR/c /tmp/d", "! touch /usr/gitflow-x", "! touch /etc/gitflow-x", "test ! -s /proc/1/environ || ! cat /proc/1/environ")
@@ -1756,7 +1813,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (28, "c54dc70e28c89451"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (29, "095b41777f0f8d27"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

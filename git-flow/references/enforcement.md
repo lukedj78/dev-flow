@@ -185,25 +185,27 @@ project's checks where it is started, normally the project's cloud environment, 
 | the gate | judged again here by the same rules, as `merge` does towards every long-lived branch, with or without `checks_here` |
 | what a command compares with | the copy has no way back to GitHub, and still has `origin/<branch>` and `<branch>` for the base, `main` and `develop`, as they are now. A command that compares with something else must fail when it does not find it |
 
-- **A check that GitHub did start still counts**, red or running. One that never started, or is not there, does not stop the merge. The security review and the user's yes are asked as always.
+- **A check that GitHub did start still counts**, red or running. One that never started, or is not there, does not stop the merge: the commands answer for it, and `merge` names it. A last commit that asks GitHub to skip the checks (`[skip ci]`) is refused. The security review and the user's yes are asked as always.
 - **`bug-fix` and `feature-build`** ask the same of `gitflow.py try`, which asks first what `merge` asks before it runs anything, then runs only these checks: `fix.py gate` and `merge`, and `build.py ready`, from a clone of the project (`--root`). It is not a yes to a merge. A change to the checks is tried
   like any other, because trying it gives it nothing more: the commands are `develop`'s, and whoever merges asks again whose merge it is.
 - After the merge it writes on the pull request the commit, the commands and how long they took. That comment is for people: no program believes it.
 - **It takes minutes.** Run it in the background, or with a long time limit, and read its last line. `ready` runs everything too: to merge, go straight to `merge`.
 - **The commands run in a closed environment**, or they do not run. In it there are the system's programs, to read, one folder to write in, with the copy and an empty home, and nothing of who runs
-  `merge`: no variable, file, process or socket. It is made with `unshare` and `setpriv`, which a Linux machine and a cloud environment have. Elsewhere, a Mac included, `ready`, `merge` and `try` say so and
-  run nothing. Docker cannot be reached from it. It is not a virtual machine: a hole in the kernel would open it.
+  `merge`: no variable, file, process or socket. Of `/etc` it has what programs need to start, of `/opt` the programs on the `PATH`, of the clone the pull request, `main` and `develop` as they are on GitHub:
+  no other branch, no tag. The git settings of the machine do not count: a file kept by Git LFS stays a pointer. It is made with `unshare` and `setpriv`, which a Linux machine and a cloud environment have. Elsewhere, a Mac included, `ready`, `merge` and `try` say so and
+  run nothing. Docker cannot be reached from it. It is not a virtual machine: a hole in the kernel would open it, and only `minutes`, and 8 GB for one file, limit what it uses.
 - **Its network reaches only the places packages come from**: the npm and Yarn registries, Playwright's, Prisma's engines, Google Fonts; encrypted, and by those names. `"hosts": ["name.example.com"]` in
   `checks_here` adds others, whole names, and the user merges it as any change to the checks. The places that hold code and accounts, GitHub first, are never opened. A command that fails for this says which
-  name was refused. Next's telemetry is one: set `NEXT_TELEMETRY_DISABLED` in `env`.
+  name was refused. The npm registry also takes what is sent to it, and what is sent is encrypted: this limits the places, not
+  what leaves, which is why nothing is in there but the project's own code. Next's telemetry is one of the refused: set `NEXT_TELEMETRY_DISABLED` in `env`.
 - **Nothing is kept from one run to the next**: packages and the browser are downloaded each time, so that one pull request leaves nothing for another.
 - **Who may take a check away**: a pull request that touches `.github/workflows/` or `.github/actions/` is the user's to merge, because here a check that is not on GitHub does not stop it.
 - **What it cannot do.** GitHub enforces nothing here, so an agent that merges another way passes, as before (§Which plan). A pull request can weaken a script that a command calls, as it can with
   GitHub's checks: that is for who reads the diff.
 - **Where an agent may not read the commit statuses** (HTTP 403), GitHub's own verdict has to be clean. So with `checks_here` the `git-flow` workflow does not start on pull requests into `develop`, where `merge`
-  judges the same rules: a check that never starts would make every one `unstable`, and a red status of another service would look the same. The other workflows must not start there either (point 4 below).
+  judges the same rules: a check that never starts would make every one `unstable`, and a red status of another service would look the same. A pull request opened before that needs `develop` brought into it, once. The other workflows must not start there either (point 4 below).
 - **Not covered**: a pull request into `main`, a release or a support line, and the publish job, wait for GitHub (`references/runbooks.md` §Publish by hand). The door wants GitHub's checks too, and so
-  does every run with nobody there: it holds keys, and the pull request's code must not run beside them. A public repository ignores the key: Actions are free there.
+  does every run with nobody there: it holds keys, and the pull request's code must not run beside them. A public repository ignores the key: Actions are free there. Where GitHub can hold the rules (§Which plan) the two do not go together: `protect` and `verify` say to take the key out.
 
 **Tried on a real project**, fitness game, 2026-12-31: five green pull requests merged in 39 to 45 seconds each, browser tests included; one made red on purpose refused in 10. There the commit statuses
 could never be read (HTTP 403). In the closed environment, on a small Next.js project the same day: install, build, types, browser download and a browser test in 24 seconds.
