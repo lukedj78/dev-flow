@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,8 +24,15 @@ def pull(n: int, **more) -> dict:
             "created_at": "2026-12-31T10:00:00Z", "updated_at": "2026-12-31T15:00:00Z", **more}
 
 
-def github(prs: list, runs: dict | None = None, states: dict | None = None, issues: list | None = None, comments: dict | None = None):
+def github(prs: list, runs: dict | None = None, states: dict | None = None, issues: list | None = None, comments: dict | None = None,
+           files: dict | None = None, statuses: list | None = None):
     def api(path: str):
+        if "/files?" in path:
+            return [{"filename": f} for f in (files or {}).get(int(path.split("/pulls/")[1].split("/")[0]), ["src/a.ts"])]
+        if "/status?" in path:
+            if statuses is None:
+                raise waiting.CannotLook("gh: Resource not accessible by integration (HTTP 403)")
+            return {"statuses": statuses}
         if "/comments?" in path:
             return (comments or {}).get(int(path.split("/issues/")[1].split("/")[0]), [])
         if "/issues?" in path:
@@ -55,11 +63,36 @@ class Waiting(unittest.TestCase):
         self.assertFalse(waits)
         self.assertEqual(said, "Other open pull requests: 1 with checks still running, 1 in draft.")
 
+    def test_what_changes_the_checks_is_the_users_green_or_not(self) -> None:
+        files = {3: ["src/a.ts", ".github/workflows/git-flow.yml"]}
+        for runs, states in (({}, {}), ({"s3": [{**DONE, "conclusion": "failure"}]}, {}), ({}, {3: "dirty"}), ({}, {3: "unstable"})):
+            with self.subTest(runs=runs, states=states):
+                waits, said = text([pull(3)], runs, states, files=files)
+                self.assertTrue(waits)
+                self.assertIn("Only the user can merge these", said.splitlines()[0])
+                self.assertIn("/pull/3", said)
+                self.assertNotIn("an agent's work", said)
+
+    def test_a_check_github_never_started_is_not_red(self) -> None:
+        gf = waiting.git_flow()
+        with mock.patch.object(gf, "unstarted", lambda repo, run: gf.UNPAID if run["name"] == "test" else None):
+            slept = {**DONE, "conclusion": "failure"}
+            said = text([pull(3)], {"s3": [slept]}, {3: "unstable"}, statuses=[])[1]
+            self.assertIn("nothing left to run", said)
+            self.assertIn("never started test", said)
+            self.assertIn("red: lint", text([pull(3)], {"s3": [slept, {**slept, "name": "lint"}]})[1])
+
+    def test_a_status_it_may_not_read_is_a_doubt_and_a_pending_one_is_running(self) -> None:
+        self.assertIn("one may be red", text([pull(3)], states={3: "unstable"})[1])
+        self.assertFalse(text([pull(3)], states={3: "unstable"}, statuses=[{"context": "security-review", "state": "pending"}])[0])
+        old = {"s3": [{**DONE, "completed_at": "2026-12-31T13:00:00Z"}]}
+        self.assertIn("never ended: security-review", text([pull(3)], old, {3: "unstable"}, statuses=[{"context": "security-review", "state": "pending"}])[1])
+
     def test_red_conflict_and_a_status_not_green_are_the_agents_work(self) -> None:
         for runs, states, why in (({"s3": [{**DONE, "conclusion": "failure"}]}, {}, "red: test"), ({}, {3: "dirty"}, "in conflict"),
-                                  ({}, {3: "unstable"}, "commit status")):
+                                  ({}, {3: "unstable"}, "red: security-review")):
             with self.subTest(why):
-                waits, said = text([pull(3)], runs, states)
+                waits, said = text([pull(3)], runs, states, statuses=[{"context": "security-review", "state": "failure"}])
                 self.assertTrue(waits)
                 self.assertIn(why, said)
                 self.assertNotIn("nothing left to run", said)

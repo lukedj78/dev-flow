@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a pull request that only the user can merge is never listed as an agent's work
+
+Reported by fitness game, 2026-12-31: theirs changed the checks, was not green, and `waiting.py` left it among what does not concern the user.
+
+- **`waiting.py` lists apart what changes the checks themselves**, green or not. The rule is the one `gitflow.py merge` refuses by, read from there.
+- **A check that GitHub never started, for a payment or the spending limit, is not a red one**, and a commit status this access may not read is named as a doubt: neither hides a pull request
+  among the agents' work any more.
+- **For a project**: nothing to install.
+
 ### Added — a change is read before it is pushed
 
 - **`before.py`** writes the texts the door's readers would get for the branch one is on, before any push: a defect found there costs no run of the checks. On Mini Shop a push of code costs
