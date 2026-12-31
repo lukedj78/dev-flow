@@ -1233,6 +1233,29 @@ class NightReview(unittest.TestCase):
         late = self.now.replace(month=12, day=30)
         self.assertIn("no trace", tr.review_lines(self.t, self.root, 24, late))
 
+    def test_the_day_of_a_night_that_broke_off_is_read_by_the_next(self):
+        import subprocess
+        def git(*x, when_="2026-01-01T00:00:00Z"):
+            return subprocess.run(["git", "-C", str(self.root), "-c", "user.name=a", "-c", "user.email=a@b", *x], check=True, capture_output=True, text=True,
+                                  env={**os.environ, "GIT_COMMITTER_DATE": when_}).stdout.strip()
+        git("init", "-q")
+        shas = []
+        for k in range(4):
+            git("commit", "-q", "--allow-empty", "-m", str(k), when_=f"2026-01-0{k + 1}T00:00:00Z")
+            shas.append(git("rev-parse", "HEAD"))
+        self.statuses = {x: [] for x in shas}
+        start = lambda job="security": tr.starts_from(self.t, self.root, job)[0]  # noqa: E731
+        self.assertEqual(start(), "")                                  # it never finished, and today nothing landed
+        self.ran(shas[1], 3, 1)
+        self.assertEqual(start(), shas[1])                             # two days were missed: both are read
+        self.assertEqual(start("test"), "")                            # the other job has a trace of its own
+        self.ran(shas[3], 3, 2)
+        self.assertEqual(start(), "")
+        git("commit", "-q", "--allow-empty", "-m", "today", when_=datetime.now(timezone.utc).isoformat())
+        self.statuses[git("rev-parse", "HEAD")] = []
+        self.assertEqual((start(), start("test")), (shas[3], shas[3]))  # the first time, the last 24 hours
+        self.assertIn("Say it in the report", tr.starts_from(self.t, self.root, "test")[1])
+
     def test_nothing_is_asked_without_the_job(self):
         self.job('["triage"]')
         self.t.api = None

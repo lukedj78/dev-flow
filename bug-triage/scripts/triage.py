@@ -40,7 +40,8 @@
     triage.py move    N --repo O/N --to in_review         Jira and Linear: the issue's step on the board, forward only
     triage.py visibility --repo O/N                      asked to GitHub now; exit 3 when the code is public, or nobody can tell
     triage.py report  --repo O/N [--hours 24]            the summary: to confirm first (reads only)
-    triage.py reviewed --repo O/N --commit C --commits 5 --started "$(date +%s)"
+    triage.py reviewed --repo O/N --commit C --commits 5 --started "$(date +%s)" [--job test]   a night job finished, up to C
+    triage.py unread --repo O/N --job security|test                         the commit it starts from: nothing printed, nothing to do
                                                          the nightly security review ran up to C: the report says it
 
 Two lanes. The agents' lane is the rule, whatever the severity; S1 and S2 enter it only with the severity a second agent
@@ -1585,12 +1586,14 @@ def readings(t: Tracker, since: str) -> list:
 
 
 REVIEW = "night-security"
+TRACES = {"security": REVIEW, "test": "night-test"}   # the status each night job leaves on the last commit it finished with
+FAR = 60   # merges looked at, back from today, for the last trace
 # what an agent decides after reading an issue. With nobody there guard.py carries it out, on that issue only
 DECIDES = ("apply", "label", "info", "duplicate", "other", "answer", "hold", "confirm")
 
 
-def reviewed(t: Tracker, commit: str, commits: int, started: int, now: datetime | None = None) -> str:
-    """A trace that the review ran and how long it took, as a status on the last commit it read. Never what it found: on public
+def reviewed(t: Tracker, commit: str, commits: int, started: int, now: datetime | None = None, job: str = "security") -> str:
+    """A trace that the review ran, or the night test and how long it took, as a status on the last commit it read. Never what it found: on public
     code everyone sees it, and the findings are issues already."""
     now = now or datetime.now(timezone.utc)
     seconds = int(now.timestamp()) - started
@@ -1599,8 +1602,28 @@ def reviewed(t: Tracker, commit: str, commits: int, started: int, now: datetime 
     api = t.api or gh_api
     sha = api("GET", f"repos/{t.code}/commits/{commit}")["sha"]
     said = f"{commits} commits read in {max(1, round(seconds / 60))} min"
-    api("POST", f"repos/{t.code}/statuses/{sha}", {"state": "success", "context": REVIEW, "description": said})
+    api("POST", f"repos/{t.code}/statuses/{sha}", {"state": "success", "context": TRACES[job], "description": said})
     return f"recorded on {sha[:9]}: {said}"
+
+
+def starts_from(t: Tracker, root: Path, job: str) -> tuple[str, str]:
+    """(the commit this job starts from, in words). What landed after the last commit it finished with, so the day of a run that broke off
+    is read by the next one. An empty commit: nothing is new."""
+    def git(*args: str) -> str:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError(f"git {args[0]}: {r.stderr.strip()[:300]}")
+        return r.stdout.strip()
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        raise Refused("this clone is shallow: fetch the whole history first")
+    line, api = git("rev-list", "--first-parent", "HEAD").split(), t.api or gh_api
+    for k, sha in enumerate(line[:FAR + 1]):
+        if any(s["context"] == TRACES[job] and s["state"] == "success" for s in api("GET", f"repos/{t.code}/commits/{sha}/statuses?per_page=100")):
+            return (sha, f"{k} merges or commits since the last time it finished, on {sha[:9]}") if k else ("", "nothing landed since the last time it finished")
+    base = git("rev-list", "-1", "--first-parent", "--before=24 hours ago", "HEAD") or line[-1]
+    if base == line[0]:
+        return "", "nothing landed in the last 24 hours, and it never finished before"
+    return base, f"no trace that it ever finished, in the last {min(FAR + 1, len(line))}: only the last 24 hours. Say it in the report"
 
 
 def review_lines(t: Tracker, root: Path, hours: int = 24, now: datetime | None = None) -> str:
@@ -1737,6 +1760,8 @@ def main(argv=None) -> int:
     c.add_argument("--commit", required=True)
     c.add_argument("--commits", type=int, required=True, help="how many it read")
     c.add_argument("--started", type=int, required=True, metavar="SECONDS", help="`date +%%s`, run when the review began")
+    c.add_argument("--job", choices=list(TRACES), default="security")
+    cmd("unread", False).add_argument("--job", choices=list(TRACES), required=True)
     cmd("shipped").add_argument("--commit", required=True)
     cmd("reopen").add_argument("--text-file", required=True)
     cmd("no-picture").add_argument("--why", required=True)
@@ -1814,7 +1839,11 @@ def main(argv=None) -> int:
         elif a.cmd == "label":
             print(label(t, a.number, a.kind, a.area, a.new_area))
         elif a.cmd == "reviewed":
-            print(reviewed(t, a.commit, a.commits, a.started))
+            print(reviewed(t, a.commit, a.commits, a.started, job=a.job))
+        elif a.cmd == "unread":
+            base, words = starts_from(t, a.root, a.job)
+            print(words, file=sys.stderr)
+            print(base)
         elif a.cmd == "shipped":
             print(shipped(t, a.number, a.commit, (flow_of(a.root) or {"main": "main"})["main"]))
         elif a.cmd == "reopen":

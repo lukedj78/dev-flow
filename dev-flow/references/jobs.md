@@ -90,7 +90,7 @@ More runs than the user said yes to (another hour, a new trigger) is a new quest
 - **The board check** (`scrum`), five hours after the triage: Issues write, Pull requests and Contents read. It changes the
   tracker, never the repository.
 - **The night test** (`qa-testing`), two hours before the triage, so what it files is decided the same night: Issues
-  write, Contents read, and what the app needs to start, with test accounts. On a day with nothing merged it stops. It starts with
+  and Commit statuses write, Contents read with the whole history, and what the app needs to start, with test accounts. With nothing merged since the last night that finished it stops. It starts with
   the project's own unit and end-to-end tests (`bug-triage/references/own-tests.md`), then uses the app.
 - **The nightly security review** (`app-security`), three hours before the triage: Contents read with the whole history, Issues
   write, Commit statuses write. Read only. (Public code only: also the private repository of `bug-triage/references/security.md`, and not on

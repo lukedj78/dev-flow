@@ -469,6 +469,41 @@ class Unattended(Base):
         self.assertIn("severity: S3", self.hub.names(a))
         self.assertEqual(self.run_all("pending")[1], '["3"]')
 
+    def test_a_reader_that_reaches_its_limit_is_said_on_the_issue_and_not_paid_for_every_night(self):
+        n = self.hub.add("a title")
+        last = lambda: "".join(c["body"] for c in self.hub.comments[n])  # noqa: E731
+        for why, seen in (("error", False), ("evil", False), ("turns", True)):   # a wrong key is nobody's fault: the issue stays in the queue, with no comment
+            self.run_all("pending")
+            (self.out / f"{n}.read.ended").write_text(json.dumps({"why": why, "turns": 41}))
+            self.assertEqual(self.run_all("screen")[:2], (4, "[]"))
+            self.assertEqual("limit of turns" in last(), seen, why)
+        self.assertEqual(self.run_all("pending")[1], json.dumps([str(n)]))
+        self.run_all("screen")
+        self.assertEqual(self.run_all("pending")[1], "[]")     # twice on the same text: a person
+
+    def test_how_an_agent_ended(self):
+        d = self.root
+        for code, said, step, why, turns in (
+                ("0", {"type": "result", "subtype": "success", "result": "{}", "num_turns": 3}, "success", None, 3),
+                ("1", {"type": "result", "subtype": "error_max_turns", "is_error": True, "num_turns": 41}, "failure", "turns", 41),
+                ("1", {"type": "result", "subtype": "error_max_budget_usd", "is_error": True}, "failure", "budget", None),
+                ("1", "Error: Reached max turns (3)", "failure", "turns", None), ("1", "Error: Exceeded USD budget (0.003)", "failure", "budget", None),
+                ("0", {"type": "result", "subtype": "success", "is_error": True, "result": "sign in"}, "success", "error", None),
+                ("124", "", "failure", "time", None), ("2", "x", "failure", "error", None), (None, "half", "failure", "time", None),
+                (None, None, "skipped", "setup", None)):
+            with self.subTest(said=said, code=code):
+                (d / "a").unlink(missing_ok=True), (d / "c").unlink(missing_ok=True)
+                if said is not None:
+                    (d / "a").write_text(said if isinstance(said, str) else json.dumps(said))
+                if code:
+                    (d / "c").write_text(code + "\n")
+                self.assertEqual(guard.ended(d / "a", d / "c", d / "to", step), {"why": why, "turns": turns})
+                self.assertEqual(guard.why_ended(d / "to"), why)
+                self.assertEqual((d / "a").exists(), why is None)      # half an answer is no answer
+        for bad in ("", "[]", '{"why": ["turns"]}', '{"why": "@everyone"}', "[" * 9000):
+            (d / "to").write_text(bad)
+            self.assertIsNone(guard.why_ended(d / "to"))
+
     def test_live_credentials_stop_everything_and_are_not_printed(self):
         self.assertEqual(guard.credentials({"DATABASE_URL": "postgres://u:p@localhost:5432/shop", "A": "file:./shop.db", "K": "sk_test_1"}, self.root), [])
         (self.root / ".env.local").write_text('export DATABASE_URL="postgres://u:hunter2@db.neon.tech/shop"\n')

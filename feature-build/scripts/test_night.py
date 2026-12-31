@@ -188,6 +188,12 @@ class Case(unittest.TestCase):
                 self.assertIn("given back", self.propose(files, said))
         self.assertEqual(self.sent, [])
 
+    def test_the_issue_says_why_the_agent_stopped(self):
+        (self.left / "ended").write_text('{"why": "turns", "turns": 501}')
+        self.assertIn("given back", self.propose({"app.ts": CODE}, None))
+        self.assertRegex("".join(c["body"] for c in self.hub.said[12]), "limit of turns|numero massimo di passaggi")
+        self.assertEqual(self.sent, [])
+
     def test_the_night_after_goes_on_and_what_was_there_counts(self):
         self.hub.now = night.ago(30)
         self.propose({"app.ts": CODE})

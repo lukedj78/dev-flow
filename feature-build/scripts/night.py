@@ -120,6 +120,12 @@ def drop(board: flow.Board, meta: dict, n: int, text: str, branch: str | None) -
     return f"#{n} given back"
 
 
+def broke_off(path: Path, meta: dict) -> str:
+    """Why the agent did not get to the end, when `guard.py ended` could tell."""
+    why = guard.why_ended(path)
+    return guard.lang(meta)["ended"][why] if why else ""
+
+
 def pull_of(board: flow.Board, branch: str) -> dict | None:
     return next((p for p in board.pages("/pulls?state=open") if p["head"]["ref"] == branch
                  and ((p["head"].get("repo") or {}).get("full_name") or "").lower() == board.repo.lower()), None)
@@ -243,7 +249,7 @@ def propose(board: flow.Board, meta: dict, kept: dict, base: str, branch: str, f
         raise Refused(f"{branch} is not a branch of a feature")
     build.mine_now(board, n)
     if not (folder / "build.json").is_file():
-        return drop(board, meta, n, "The agent ended without an answer.", branch if goes_on else None)
+        return drop(board, meta, n, broke_off(folder / "ended", meta) or "The agent ended without an answer.", branch if goes_on else None)
     try:
         got = answer(folder)
         body(got, w, n, board.repo, [], "")   # everything that will be shown is readable and holds no secret
@@ -333,7 +339,8 @@ def settle(board: flow.Board, meta: dict, kept: dict, branch: str, reply: Path, 
         if got["verdict"] is None:
             raise Refused("no verdict")
     except (outcome.Refused, guard.Unreadable, Refused, OSError):
-        return drop(board, meta, n, f"#{p} is open, and the second agent gave no answer: it has to be read.", branch)
+        why = broke_off(reply.with_name(f"{n}.review.ended"), meta)
+        return drop(board, meta, n, f"#{p} is open, and the second agent gave no answer: it has to be read." + (f" {why}" if why else ""), branch)
     build.review(board, meta, p, sha, got["verdict"], text, by)
     if got["verdict"] == "rules":
         return stop(board, meta, n, " ".join(text.split()), branch)

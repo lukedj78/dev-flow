@@ -18,6 +18,7 @@ the nightly security review, the check of the published version, the planned iss
                                                          the same job as a GitHub Actions workflow, for any agent with a CLI
     jobs.py workflow --job live --url https://… --install "npm ci && …" --run "<test command>" --junit live.xml
                                                          no agent here: a plain test, always on GitHub Actions
+    jobs.py turns --repo O/N                             how many turns the agents of the workflows really took, next to their limit
     jobs.py created --job fix --ref <link or id> --on schedule [--on new-issue]
 
 The record is `.github/jobs.json` (`bug-jobs.json` in a project that said yes before 2026-12-30: read, and renamed at the next answer). This script creates nothing: the agent does, whichever it is, with the scheduler
@@ -56,6 +57,10 @@ WHAT = {"triage": "the automatic triage", "fix": "the automatic fixes", "board":
         "build": "the planned issues of the sprint, built at night"}
 # what each run is, never which model: dev-flow/references/levels.md. A run starts a deeper agent for what needs one
 LEVEL = {"triage": "standard", "fix": "standard", "board": "light", "test": "standard", "security": "deep", "build": "standard"}
+# the most turns an agent gets on GitHub Actions: a net for one that goes round in circles, not a target. Estimates of 2026-12-31, before any
+# real night: `jobs.py turns` says what to correct them with. Its own sub-agents are not counted. No entry: it has no tools, so one turn
+CAPS = {"triage": 40, "triage-second": 40, "fix": 200, "build": 500, "build-second": 150, "test": 500, "security": 100, "board": 60}
+CLAUDE = re.compile(r"(?<![\w-])claude\s(?:[^|;&]*?\s)?(?:-p|--print)(?=\s|$)")
 DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 SOURCE = "https://github.com/lukedj78/dev-flow"
 PROMPTS = {
@@ -66,11 +71,11 @@ PROMPTS = {
               "Finish with the report.",
     "board": "Use the `scrum` skill on `{repo}`, unattended, by its `references/unattended.md`: put `BUG_TRIAGE_UNATTENDED=1` in "
              "front of every script it runs. Change only the tracker, never the repository. If nothing is out of step, say so and stop. Finish with the report.",
-    "test": "Use the `qa-testing` skill on `{repo}`, unattended, by its `references/unattended.md`. If nothing landed "
-            "on the integration branch in the last 24 hours, say so and stop. Never push code, never test on production. "
+    "test": "Use the `qa-testing` skill on `{repo}`, unattended, by its `references/unattended.md`. If "
+            "`triage.py unread --job test` prints no commit, say so and stop. Never push code, never test on production. "
             "Finish with the report.",
-    "security": "Use the `app-security` skill on `{repo}`, unattended, by its `references/unattended.md`. If nothing landed on "
-                "the integration branch in the last 24 hours, say so and stop. Read only: never push code, never start the full "
+    "security": "Use the `app-security` skill on `{repo}`, unattended, by its `references/unattended.md`. If "
+                "`triage.py unread --job security` prints no commit, say so and stop. Read only: never push code, never start the full "
                 "audit or Strix. Finish with the report.",
     "build": "Use the `feature-build` skill on `{repo}`, unattended, by its `references/unattended.md`: put `BUG_TRIAGE_UNATTENDED=1` in "
              "front of every script it runs. Take only what `build.py next` gives; when it says `nothing_new`, or gives nothing, stop. An "
@@ -380,7 +385,9 @@ def checked(run: str, what: str = "--run") -> None:
                       "(bug-triage/references/untrusted-text.md)")
 
 
-def put(name: str, path: str, when: str = "always()") -> list:
+def put(name: str, path: str | list, when: str = "always()") -> list:
+    if isinstance(path, list):
+        path = "\n".join(["|", *(f"            {x}" for x in path)])
     return ["      - uses: actions/upload-artifact@v4", f"        if: {when}", "        with:", f"          name: {name}",
             f"          path: {path}", "          include-hidden-files: true", "          retention-days: 1"]
 
@@ -411,12 +418,37 @@ def script(*lines: str) -> list:
     return ["      - id: do", "        run: |", *(f"          {x}" for x in lines)]
 
 
-def agent(install: str, run: str, secret: str, packet: str, answer: str) -> list:
+def capped(run: str, name: str) -> tuple[str, int | None]:
+    """The command with its limit of turns, and the limit. Claude Code has one, and says how many it took only in JSON; the user's own limit
+    stays. For another agent the time limit of the step is all there is."""
+    m = CLAUDE.search(run)
+    if not m or name not in CAPS:
+        return run, None
+    own = re.search(r"--max-turns[ =](\d+)", run)
+    more = ("" if own else f" --max-turns {CAPS[name]}") + ("" if "--output-format" in run else " --output-format json")
+    return run[:m.end()] + more + run[m.end():], int(own[1]) if own else CAPS[name]
+
+
+CODE = "$RUNNER_TEMP/ended"
+
+
+def watched(command: str, minutes: int) -> list:
+    """An agent's step. Its own time limit, shorter than the job's, leaves time to say why it stopped."""
+    return ["      - id: agent", f"        timeout-minutes: {minutes}", "        run: |", "          code=0", f"          {command} || code=$?",
+            f'          echo "$code" > "{CODE}"', '          exit "$code"']
+
+
+def how(name: str, cap: int | None, answer: str, to: str = "", where: str = "dev-flow", when: str = "always()", show: bool = False) -> list:
+    """After the agent, also when it broke off: why, in one word of a closed list, and how many turns."""
+    return [f"      - if: {when}", "        run: >-", f'          python3 "$RUNNER_TEMP/{where}/bug-triage/scripts/guard.py" ended --answer "{answer}" --code "{CODE}"',
+            f"          --outcome '${{{{ steps.agent.outcome }}}}' --name {name}" + (f' --to "{to}"' if to else "") + (f" --cap {cap}" if cap else "") + (" --show" if show else "")]
+
+
+def agent(install: str, run: str, secret: str, packet: str, answer: str, minutes: int) -> list:
     """The packet goes in, one answer comes out. The key of the model is in this step alone; no token of GitHub is in the job. The
     file's name is written here, so the agent does not choose which issue it answers for. What it says on the way goes nowhere: the log of
     a public repository is public."""
-    return [f"      - run: {json.dumps(install)}",
-            f"      - run: {json.dumps(f'{run} < ' + chr(34) + packet + chr(34) + ' > ' + chr(34) + answer + chr(34) + ' 2> /dev/null')}", "        env:",
+    return [f"      - run: {json.dumps(install)}", *watched(f'{run} < "{packet}" > "{answer}" 2> /dev/null', minutes), "        env:",
             f"          {secret}: ${{{{ secrets.{secret} }}}}"]
 
 
@@ -441,23 +473,27 @@ def triage_jobs(root: Path, install: str, run: str, read: str, secret: str, repl
     go = lambda what, more="": [f"got=$({SCRIPT.format(guard, what)}{more}) || [ $? = 4 ]", 'echo "bugs=$got" >> "$GITHUB_OUTPUT"']  # noqa: E731
     published = (["      - run: |", "          " + tag[0],
                   '          if [ -n "$last" ]; then git worktree add --detach .published "$last"; fi'] if flow else [])
-    think = lambda who, run: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *published, *take("packets-triage"),  # noqa: E731
+    left = lambda n, who: [f"${{{{ runner.temp }}}}/out/{n}.{who}.json", f"${{{{ runner.temp }}}}/out/{n}.{who}.ended"]  # noqa: E731
+    bug = "${{ matrix.bug }}"
+    think = lambda who, run, cap: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *published, *take("packets-triage"),  # noqa: E731
                          "      - run: cp -r \"$RUNNER_TEMP/dev-flow/bug-triage\" .bug-triage",
-                         *agent(install, run, secret, OUT + "/${{ matrix.bug }}.triage.md", OUT + f"/${{{{ matrix.bug }}}}.{who}.json"),
+                         *agent(install, run, secret, f"{OUT}/{bug}.triage.md", f"{OUT}/{bug}.{who}.json", 25),
+                         *how("triage" if who == "first" else "triage-second", cap, f"{OUT}/{bug}.{who}.json", f"{OUT}/{bug}.{who}.ended"),
                          *no_key(secret),
-                         *put(f"{who}-${{{{ matrix.bug }}}}", "${{ runner.temp }}/out/${{ matrix.bug }}." + who + ".json", "success()")]
+                         *put(f"{who}-${{{{ matrix.bug }}}}", left(bug, who))]
     settle = lambda more: [*checkout(ref=branch, deep=bool(flow)), DEV_FLOW, *take("packets-triage"), *take("first-*"), *take("second-*"),  # noqa: E731
                            *script(*tag, *go("write", versions + signed + more))]
     return [
         *section("find", rights, [*checkout(), DEV_FLOW, *script('mkdir -p "' + OUT + '"', 'python3 "$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py" tidy --repo "$GITHUB_REPOSITORY"',
                  *go("pending")), *put("packets-read", "${{ runner.temp }}/out/")], when=reply, env=env, outputs=["bugs"]),
-        *section("read", [], [DEV_FLOW, *take("packets-read"), *agent(install, read, secret, OUT + "/${{ matrix.bug }}.read.md", OUT + "/${{ matrix.bug }}.read.json"),
-                 *no_key(secret, " --secrets-only"), *put("read-${{ matrix.bug }}", "${{ runner.temp }}/out/${{ matrix.bug }}.read.json", "success()")], ["find"], ran("find"), "needs.find.outputs.bugs"),
+        *section("read", [], [DEV_FLOW, *take("packets-read"), *agent(install, read, secret, f"{OUT}/{bug}.read.md", f"{OUT}/{bug}.read.json", 15),
+                 *how("read", None, f"{OUT}/{bug}.read.json", f"{OUT}/{bug}.read.ended"),
+                 *no_key(secret, " --secrets-only"), *put(f"read-{bug}", left(bug, "read"))], ["find"], ran("find"), "needs.find.outputs.bugs"),
         *section("screen", rights, [*checkout(), DEV_FLOW, *take("packets-read"), *take("read-*"), *script(*go("screen", " --skill .bug-triage")),
                  *put("packets-triage", "${{ runner.temp }}/out/*.triage.*")], ["find", "read"], ran("find"), env=env, outputs=["bugs"]),
-        *section("first", ["contents: read"], think("first", run), ["screen"], ran("screen"), "needs.screen.outputs.bugs", minutes=30),
+        *section("first", ["contents: read"], think("first", *capped(run, "triage")), ["screen"], ran("screen"), "needs.screen.outputs.bugs", minutes=30),
         *section("write", rights, settle(""), ["screen", "first"], ran("screen"), env=env, outputs=["bugs"]),
-        *section("second", ["contents: read"], think("second", second), ["write"], ran("write"), "needs.write.outputs.bugs", minutes=30),
+        *section("second", ["contents: read"], think("second", *capped(second, "triage-second")), ["write"], ran("write"), "needs.write.outputs.bugs", minutes=30),
         *section("end", rights, [*settle(" --final --only '${{ needs.write.outputs.bugs }}'"), "      - if: always()", "        run: python3 \"$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py\" report "
                  "--repo \"$GITHUB_REPOSITORY\" >> \"$GITHUB_STEP_SUMMARY\""], ["find", "write", "second"], "always() && needs.find.result == 'success'", env=env),
     ]
@@ -471,6 +507,7 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
     env = [f"GH_TOKEN: {token}", "BUG_TRIAGE_UNATTENDED: '1'", *(f"{x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), []))]
     fix, box = "bug-fix/scripts/fix.py", OUT + "/${{ matrix.bug.n }}"
     ask = SCRIPT.format(fix, "next") + signed
+    run, cap = capped(run, "fix")
     first = (['if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then', f"  got=$({ask} --urgent)", "else", f"  got=$({ask})", "fi"]
              if urgent else [f"got=$({ask})"])
     ran = "needs.take.outputs.bugs != '[]'"
@@ -479,13 +516,16 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
                  *put("packets", "${{ runner.temp }}/out/")], when=after, env=env, outputs=["bugs"]),
         *section("fix", ["contents: read"], [*checkout(ref="${{ matrix.bug.base }}", deep=True), DEV_FLOW, *take("packets"),
                  *([f"      - run: {json.dumps(prepare)}"] if prepare else []),
-                 *agent(install, run, secret, OUT + "/${{ matrix.bug.n }}.fix.md", "$RUNNER_TEMP/said.txt"),
+                 *agent(install, run, secret, OUT + "/${{ matrix.bug.n }}.fix.md", "$RUNNER_TEMP/said.txt", 75),
                  "      - if: always()", "        run: |", f'          rm -rf "{box}" && mkdir -p "{box}"', f'          if [ -f .fix.json ]; then mv .fix.json "{box}/fix.json"; fi',
                  f'          git add -A && git diff --cached --binary --no-renames --no-ext-diff > "{box}/fix.patch"',
+                 # an agent that broke off leaves why, never half a fix
+                 f'          if [ "$(cat "{CODE}" 2> /dev/null)" != 0 ]; then rm -f "{box}"/fix.*; fi',
                  # the agent had a shell here: what checks its answer is fetched again after it
                  '      - if: always()', f'        run: git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow-after"',
+                 *how("fix", cap, "$RUNNER_TEMP/said.txt", box + "/ended", "dev-flow-after"),
                  *no_key(secret, " --secrets-only", "always()", "dev-flow-after"),
-                 *put("fix-${{ matrix.bug.n }}", "${{ runner.temp }}/out/${{ matrix.bug.n }}/", "success()")],
+                 *put("fix-${{ matrix.bug.n }}", "${{ runner.temp }}/out/${{ matrix.bug.n }}/")],
                  ["take"], ran, "needs.take.outputs.bugs", minutes=90),
         *section("propose", ["contents: write", "issues: write", "pull-requests: write"], [*checkout(token, "${{ matrix.bug.base }}"), DEV_FLOW, *take("packets"),
                  "      - uses: actions/download-artifact@v4", "        continue-on-error: true", "        with:", "          name: fix-${{ matrix.bug.n }}",
@@ -507,6 +547,7 @@ def build_jobs(app: dict, install: str, run: str, secret: str, prepare: str, sec
     night, n = "feature-build/scripts/night.py", "${{ matrix.bug.n }}"
     box, found, on = f"{OUT}/{n}", "needs.take.outputs.bugs", "needs.take.result == 'success' && needs.take.outputs.bugs != '[]'"
     rights = ["contents: write", "issues: write", "pull-requests: write", "checks: read", "statuses: read"]
+    (run, cap), (second, cap2) = capped(run, "build"), capped(second, "build-second")
     sign = lambda who: f" --by '{who}'" if who else ""  # noqa: E731
     after = f'git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow-after"'   # the agent had a shell: what checks its answer is fetched again after it
     setup = lambda when="": [f"      - run: {json.dumps(prepare)}", *([f"        if: {when}"] if when else [])] if prepare else []  # noqa: E731
@@ -518,10 +559,11 @@ def build_jobs(app: dict, install: str, run: str, secret: str, prepare: str, sec
         *section("take", rights, [*checkout(), DEV_FLOW, *script('mkdir -p "' + OUT + '"', f"got=$({SCRIPT.format(night, 'take')}{sign(by)})", 'echo "bugs=$got" >> "$GITHUB_OUTPUT"'),
                  *put("packets", "${{ runner.temp }}/out/")], env=env, outputs=["bugs"]),
         *section("build", ["contents: read"], [*checkout(ref="${{ matrix.bug.at }}", deep=True), DEV_FLOW, *take("packets"), *setup(),
-                 *agent(install, run, secret, f"{OUT}/{n}.build.md", "$RUNNER_TEMP/said.txt"),
+                 *agent(install, run, secret, f"{OUT}/{n}.build.md", "$RUNNER_TEMP/said.txt", 130),
                  "      - if: always()", "        run: |", f'          rm -rf "{box}" && mkdir -p "{box}"', f'          if [ -f .build.json ]; then mv .build.json "{box}/build.json"; fi',
                  f'          git add -A && git diff --cached --binary --no-renames --no-ext-diff "${{{{ matrix.bug.at }}}}" > "{box}/build.patch"',
-                 "      - if: always()", f"        run: {after}", *no_key(secret, " --secrets-only", "always()", "dev-flow-after"),
+                 "      - if: always()", f"        run: {after}", *how("build", cap, "$RUNNER_TEMP/said.txt", f"{box}/ended", "dev-flow-after"),
+                 *no_key(secret, " --secrets-only", "always()", "dev-flow-after"),
                  *put(f"build-{n}", f"${{{{ runner.temp }}}}/out/{n}/")], ["take"], on, found, minutes=150),
         *section("propose", rights, [*checkout(ref="${{ matrix.bug.at }}", deep=True), DEV_FLOW, *take("packets"), *fetch(f"build-{n}", n),
                  "      - id: app", f"        uses: {PASS}", "        with:", f"          client-id: {app['client_id']}", "          private-key: ${{ secrets.AGENTS_APP_KEY }}",
@@ -530,10 +572,12 @@ def build_jobs(app: dict, install: str, run: str, secret: str, prepare: str, sec
                  "        env:", "          APP_TOKEN: ${{ steps.app.outputs.token }}", *put(f"pr-{n}", f"${{{{ runner.temp }}}}/out/{n}.*.*", "success()")],
                  ["take", "build"], f"always() && {on}", found, env=env, place="agents" if app.get("key_in") == "environment" else ""),
         *section("read", ["contents: read"], [*fetch(f"pr-{n}", ""), *script(f'if [ -f "{OUT}/{n}.pr.json" ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; echo "sha=$(jq -r .sha "{OUT}/{n}.pr.json")" >> "$GITHUB_OUTPUT"; fi'),
-                 *only([*checkout(ref="${{ steps.do.outputs.sha }}", deep=True), DEV_FLOW, *setup(), *agent(install, second, secret, f"{OUT}/{n}.review.md", "$RUNNER_TEMP/said.txt"),
-                        f"      - run: {after} && mkdir -p \"$RUNNER_TEMP/answer\" && if [ -f .review.json ]; then mv .review.json \"$RUNNER_TEMP/answer/{n}.review.json\"; fi"]),
-                 *only([x.replace('/out"', '/answer"') for x in no_key(secret, " --secrets-only", "", "dev-flow-after")]),
-                 *put(f"read-{n}", "${{ runner.temp }}/answer/", go)], ["take", "propose"], f"always() && {on}", found, minutes=90),
+                 *only([*checkout(ref="${{ steps.do.outputs.sha }}", deep=True), DEV_FLOW, *setup(), *agent(install, second, secret, f"{OUT}/{n}.review.md", "$RUNNER_TEMP/said.txt", 75)]),
+                 f"      - if: always() && {go}", "        run: |", f'          {after} && mkdir -p "$RUNNER_TEMP/answer"',
+                 f'          if [ -f .review.json ] && [ "$(cat "{CODE}" 2> /dev/null)" = 0 ]; then mv .review.json "$RUNNER_TEMP/answer/{n}.review.json"; fi',
+                 *how("build-second", cap2, "$RUNNER_TEMP/said.txt", f"$RUNNER_TEMP/answer/{n}.review.ended", "dev-flow-after", f"always() && {go}"),
+                 *[x.replace('/out"', '/answer"') for x in no_key(secret, " --secrets-only", f"always() && {go}", "dev-flow-after")],
+                 *put(f"read-{n}", "${{ runner.temp }}/answer/", f"always() && {go}")], ["take", "propose"], f"always() && {on}", found, minutes=90),
         # the answer in a folder of its own: an agent was next to it, and it must not cover our files
         *section("settle", rights, [*checkout(), DEV_FLOW, *fetch(f"pr-{n}", ""), *fetch(f"read-{n}", "answer"),
                  *script(SCRIPT.format(night, "settle") + f' --issue "{n}" --branch "${{{{ matrix.bug.branch }}}}"{sign(second_by)} >> "$GITHUB_STEP_SUMMARY"')],
@@ -582,18 +626,19 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str, read: st
     if "\n" in install + run:
         raise Refused("--install and --run are one line each")
     skill, name, flow = SKILL[job], NAME[job], "${{ runner.temp }}/dev-flow"
+    (run, cap), minutes = capped(run, job), 180 if job == "test" else 60
     prompt = PROMPTS[job].format(repo="${{ github.repository }}") + f" The skill is in {flow}/{skill}/SKILL.md."
     lines = head(root, job) + ["permissions:", "  contents: read", "  issues: write"] + \
-             (["  pull-requests: read"] if job == "board" else []) + (["  statuses: write"] if job == "security" else [])
+             (["  pull-requests: read"] if job == "board" else []) + (["  statuses: write"] if job in ("test", "security") else [])
     lines += ["concurrency:", f"  group: {name}", "jobs:", f"  {job}:", "    runs-on: ubuntu-latest",
-              f"    timeout-minutes: {180 if job == 'test' else 60}", "    env:", "      GH_TOKEN: ${{ github.token }}",
+              f"    timeout-minutes: {minutes}", "    env:", "      GH_TOKEN: ${{ github.token }}",
               "      BUG_TRIAGE_UNATTENDED: '1'", *(f"      {x}: ${{{{ secrets.{x} }}}}" for x in SECRETS.get(provider(root), [])),
               "    steps:", "      - uses: actions/checkout@v6", "        with:"]
     lines += ["          persist-credentials: false"] + (["          fetch-depth: 0"] if job in ("test", "security") else [])
     lines += [f'      - run: git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow"']
     first = []
-    if job in ("test", "security"):   # a day with nothing new is not tested again. The checkout is the default branch
-        first = ["todo=$(git log -1 --since='24 hours ago' --format=%h)", "left="]
+    if job in ("test", "security"):   # what landed after the last run that finished: the day of one that broke off is not lost. The checkout is the default branch
+        first = [f'todo=$(python3 "$RUNNER_TEMP/dev-flow/bug-triage/scripts/triage.py" unread --repo "$GITHUB_REPOSITORY" --job {job})', "left="]
     if job == "security":   # the log of a public repository is public, and so would be whatever the agent finds
         first = ["""if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != "true" ]; then""",
                  '  echo "::error::a public repository: run this review where the log is private"; exit 1; fi', *first]
@@ -604,9 +649,36 @@ def workflow(root: Path, job: str, install: str, run: str, secret: str, read: st
     lines += ["      - id: work", "        run: |", *(f"          {x}" for x in first),
               '          if [ -n "$todo$left" ]; then echo "any=yes" >> "$GITHUB_OUTPUT"; fi']
     when = ["        if: steps.work.outputs.any == 'yes'"]
-    lines += [f"      - run: {json.dumps(install)}", *when, f"      - run: {json.dumps(run)}", *when, "        env:",
-              f"          {secret}: ${{{{ secrets.{secret} }}}}", f"          PROMPT: {json.dumps(prompt)}"]
+    lines += [f"      - run: {json.dumps(install)}", *when]
+    step = watched(f'{run} > "$RUNNER_TEMP/said.txt"', minutes - 10)
+    lines += [step[0], *when, *step[1:], "        env:", f"          {secret}: ${{{{ secrets.{secret} }}}}", f"          PROMPT: {json.dumps(prompt)}",
+              *how(job, cap, "$RUNNER_TEMP/said.txt", when="always() && steps.work.outputs.any == 'yes'", show=True)]
     return "\n".join(lines)
+
+
+def turns(repo: str, api=tr.gh_api, runs: int = 60) -> str:
+    """From the notes that `guard.py ended` leaves on each run: numbers and one word, never what an agent said."""
+    seen: dict = {}
+    for r in api("GET", f"repos/{repo}/actions/runs?status=completed&per_page=100")["workflow_runs"]:
+        if r["name"] not in NAME.values() or not (runs := runs - 1) >= 0:
+            continue
+        for j in api("GET", f"repos/{repo}/actions/runs/{r['id']}/jobs?per_page=100")["jobs"]:
+            if j["conclusion"] == "skipped":
+                continue
+            for note in api("GET", f"repos/{repo}/check-runs/{j['id']}/annotations?per_page=50"):
+                if note.get("title") == "agent-turns":
+                    try:
+                        got = json.loads(note["message"])
+                        seen.setdefault(str(got["job"]), []).append((got["turns"], got["cap"], got["why"]))
+                    except (ValueError, KeyError, TypeError):
+                        continue
+    lines = ["job\truns\tmedian\tmost\tlimit\tbroke off"]
+    for job, rows in sorted(seen.items()):
+        took = sorted(x for x, _, _ in rows if isinstance(x, int))
+        off = [w for _, _, w in rows if w]
+        lines.append("\t".join(map(str, [job, len(rows), took[len(took) // 2] if took else "not said", took[-1] if took else "-", rows[0][1] or "none",
+                                         ", ".join(f"{off.count(w)} {w}" for w in sorted(set(off))) or "-"])))
+    return "\n".join(lines + ["Under about ten runs of a job, leave its limit as it is."]) if seen else "no agent has left its number of turns yet"
 
 
 def created(root: Path, job: str, ref: str, on: list) -> str:
@@ -654,6 +726,7 @@ def main(argv=None) -> int:
                    help="the name of the variable and of the secret that signs the agent in; for live, the test account's, repeatable")
     w.add_argument("--url", help="live: the published address")
     w.add_argument("--junit", help="live: the file where the test command writes its results")
+    sub.add_parser("turns").add_argument("--repo", required=True)
     c = sub.add_parser("created")
     c.add_argument("--job", required=True, choices=tuple(SKILL))
     c.add_argument("--ref", required=True)
@@ -679,6 +752,8 @@ def main(argv=None) -> int:
                 raise Refused("--secret, once: the one that signs the agent in")
             else:
                 print(workflow(a.root, a.job, a.install, a.run, a.secret[0], a.read, a.setup, a.second, a.by, a.second_by))
+        elif a.cmd == "turns":
+            print(turns(a.repo))
         elif a.cmd == "show":
             print(json.dumps(show(a.root, a.repo), ensure_ascii=False, indent=1))
         else:
