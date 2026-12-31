@@ -29,6 +29,10 @@ const securityHeaders = [
   },
   // CSP — adjust per app. The default below is a balanced starting point
   // that allows Next/shadcn/Tailwind. Add specific origins as needed.
+  // On Vercel previews it blocks the Vercel Toolbar (vercel.live), on by
+  // default: an error in the console, not a fault of the app. Turn the
+  // toolbar off in the project rather than open the CSP to it
+  // (project-infra-setup/references/provisioning.md, "The Vercel Toolbar").
   {
     key: "Content-Security-Policy",
     value: [

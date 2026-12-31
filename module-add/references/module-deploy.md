@@ -70,7 +70,7 @@ That's it for a single-app project. `$schema` gives editor autocomplete and vali
 |---|---|
 | `functions` | one route needs a different region, memory or `maxDuration` than the rest |
 | `functionFailoverRegions` | Enterprise, and you need multi-region redundancy. Must differ from `regions` |
-| `headers` | security headers (CSP, HSTS) that Next's `next.config` isn't already emitting |
+| `headers` | security headers (CSP, HSTS) that Next's `next.config` isn't already emitting. A strict CSP blocks the Vercel Toolbar on previews: `project-infra-setup/references/provisioning.md`, "The Vercel Toolbar and the CSP" |
 | `schedules` | the app has scheduled jobs — **this is the current primitive**, see below |
 | `crons` | ⚠️ **legacy.** Vercel's own words: *"Cron Jobs are a legacy feature and will be migrated to Schedules"* — use `schedules` for anything new |
 | `redirects` / `rewrites` | prefer Next's `next.config.ts` for app-level routing; use `vercel.json` only for platform-level cases |

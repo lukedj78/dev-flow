@@ -90,6 +90,14 @@ issues (`scrum-model.md` §Real times), the same as the page's *On time or late*
 plan's order. With too few issues measured, the dates are the ends of the sprints the work was packed in, at what fits and
 the sprint length, and the forecast says so. The sprints left are always those the plan needs at what fits.
 
+**Work that waits for an answer has no date.** A stage with no yes, a decision still open, a blocker outside the plan or
+written in words: the work they hold, and the work that waits for it, starts when somebody answers, and nobody knows when.
+The forecast says when the work that can go on ends (`free_until`), that it stops there, which answers the rest waits for
+and how much work comes after them. A version that holds such work is written *not before* its first possible day, as if
+the answer came today. Tell the user it that way: never give the last date alone. The project's page says the same. It is
+read from the tracker, so a stop written only in the prose of `sprints.md` is not seen: make it a stage
+(`planning.md` §Stages).
+
 The first forecast is **the base**: the plan as the user said yes to it. Each later one is set beside it, in the
 *Forecast* part at the top of `.workflow/sprints.md`. Two things are an **alert**:
 

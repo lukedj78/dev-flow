@@ -790,12 +790,16 @@ FORECAST = re.compile(r"<!-- dev-flow:forecast (\{.*?\}) -->.*?<!-- /dev-flow:fo
 SEEN = {
     "en": {"head": "Forecast", "said": "Made again on {d}, at {n} {u} a sprint ({f}).", "base": "Base, {d}", "now": "Today",
            "points": "Points", "issues": "Issues", "sprints": "Sprints", "version": "Version {v}", "pace": "The work left ends around {d}.",
+           "stops": "The work that can go on ends around {d}, and stops there.", "stuck": "Nothing planned can go on today.",
+           "rest": "The rest has no date: it waits for {w}. After the answer it needs about {t} more.", "sprints_more": "{n} sprint(s)", "not_before": "not before {d}: it waits for an answer",
            "from_times": "The dates come from the times measured on {m} issues, as on the project page; the sprints are those the plan needs at what fits.",
            "from_plan": "Too few issues measured yet: the dates are the ends of the sprints, at what fits and the sprint length.",
            "alerts": "Alerts", "slips": "Version {v} slips by {n} sprint(s): {f}, in the base {b}.", "grows": "The project has grown by {p}%: {n} {u}, in the base {b}.",
            "none": "No alert."},
     "it": {"head": "Previsione", "said": "Rifatta il {d}, con {n} {u} a sprint ({f}).", "base": "Base, {d}", "now": "Oggi",
            "points": "Punti", "issues": "Issue", "sprints": "Sprint", "version": "Versione {v}", "pace": "Il lavoro che resta finisce verso il {d}.",
+           "stops": "Il lavoro che può andare avanti finisce verso il {d}, e lì si ferma.", "stuck": "Oggi niente di previsto può andare avanti.",
+           "rest": "Il resto non ha una data: aspetta {w}. Dopo la risposta servono circa altri {t}.", "sprints_more": "{n} sprint", "not_before": "non prima del {d}: aspetta una risposta",
            "from_times": "Le date vengono dai tempi misurati su {m} issue, come nella pagina del progetto; gli sprint sono quelli che il piano chiede a quanto ci sta.",
            "from_plan": "Ancora poche issue misurate: le date sono le fine degli sprint, a quanto ci sta e alla durata dello sprint.",
            "alerts": "Allarmi", "slips": "La versione {v} slitta di {n} sprint: {f}, nella base {b}.", "grows": "Il progetto è cresciuto del {p}%: {n} {u}, nella base {b}.",
@@ -808,7 +812,9 @@ def forecast(board: flow.Board, root: Path, meta: dict, today: date, lang: str =
     (`issue_times.forecast`, the same as the project page's *On time or late*), each version at the end of the work up to it in that order;
     with too few measured, from the ends of the sprints the work was packed in. The first forecast is the base, kept in `.workflow/sprints.md`; an alert
     when a version slips by a sprint or more, or the project grows by more than 20% (`scrum.forecast_alerts`). It moves no issue: the planning
-    of each sprint does, with the user's yes. `said`: the user's yes to new dates, and today's forecast becomes the base."""
+    of each sprint does, with the user's yes. **Work that waits for an answer has no date** (`flow.held`: a stage, a decision, a blocker outside the plan):
+    `expected_end` is then None, `free_until` says when the work that goes on ends, `waits` what the rest depends on, and a version with held work
+    is in `after_answer`, its day being the first possible one, as if the answer came today. `said`: the user's yes to new dates, and today's forecast becomes the base."""
     if said and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
         raise flow.Refused("a new base needs the user's yes: nobody is here to give it")
     scrum = meta.get("scrum") or {}
@@ -838,15 +844,39 @@ def forecast(board: flow.Board, root: Path, meta: dict, today: date, lang: str =
         if v:
             ends[v] = ahead[:]                               # a version ends with the work up to it, in the plan's order
     pace = issue_times.forecast(items, names, ahead, now) if ahead else None
+    upto = ends
     if pace:
         ends = {v: issue_times.forecast(items, names, left, now)["ends"] for v, left in ends.items()}
     else:
         ends = rest["ends"]
     end = pace["ends"] if pace else (rest["sprints"] or [{"ends": dated[0]["due_on"][:10]}])[-1]["ends"]
-    versions = [{"name": v, "forecast": d} for v, d in ends.items()]
+    label = str((scrum.get("states") or {}).get("blocked_label") or "blocked")
+    planned = [number(i) for i in work]
+    held = flow.held(board, planned, label)
+    if stop := next((held[n] for n in planned if n in held and held[n] not in planned), None):
+        if any(s["number"] == stop for s in flow.stages(board)):
+            held |= {n: stop for n in loose if n not in held}   # it comes after the planned work, so after the stage
+    for i in ahead:
+        i["held"] = f"#{held[number(i)]}" if number(i) in held else None
+    free, waits = [i for i in ahead if not i["held"]], project_state.answers(items, ahead)
+    waiting = {v for v, left in upto.items() if any(i["held"] for i in left)}
+    until, more = end, ""
+    if waits:
+        after = [i for i in ahead if i["held"]]
+        if pace:
+            until = issue_times.forecast(items, names, free, now)["ends"] if free else None
+            more = issue_times.lasts(issue_times.forecast(items, names, after, now)["hours"], lang)
+        else:   # each issue in the sprint it was packed in
+            to = {x["issue"]: x["to"] for x in rest["_do"]["moves"]}
+            last_day = {running: dated[0]["due_on"][:10], **{x["sprint"]: x["ends"] for x in rest["sprints"]}}
+            day = lambda i: last_day.get(to.get(number(i), i["sprint"]), end)  # noqa: E731
+            until = max(map(day, free)) if free else None
+            more = SEEN[lang]["sprints_more"].format(n=len({day(i) for i in after}))
+    versions = [{"name": v, "forecast": d, **({"after_answer": True} if v in waiting else {})} for v, d in ends.items()]
     closed = sum(1 for m in board.pages("/milestones?state=all") if m["state"] == "closed" and flow.SPRINT.match(m["title"]) and flow.CANCELLED not in (m.get("description") or ""))
     total = sum(weigh(i) for i in items if not i["bug"] and i["state"] != "dropped" and (i["sprint"] or number(i) in chosen))
-    now_is = {"date": today.isoformat(), "points": total, "sprints": closed + 1 + len(rest["sprints"]), "versions": {v["name"]: v["forecast"] for v in versions}}
+    now_is = {"date": today.isoformat(), "points": total, "sprints": closed + 1 + len(rest["sprints"]), "versions": {v["name"]: v["forecast"] for v in versions},
+              **({"after_answer": sorted(waiting)} if waiting else {})}
     m = FORECAST.search(text)
     base = (None if said else json.loads(m.group(1)).get("base") if m else None) or {**now_is, **({"said": said} if said else {})}
     alerts, t = [], SEEN[lang]
@@ -855,7 +885,7 @@ def forecast(board: flow.Board, root: Path, meta: dict, today: date, lang: str =
         was = base["versions"].get(v["name"])
         late = (date.fromisoformat(v["forecast"]) - date.fromisoformat(was)).days // (7 * weeks) if was else 0
         if was and late >= limits["version_sprints"]:
-            alerts.append(t["slips"].format(v=v["name"], n=late, f=v["forecast"], b=was))
+            alerts.append(t["slips"].format(v=v["name"], n=late, f=t["not_before"].format(d=v["forecast"]) if v["name"] in waiting else v["forecast"], b=was))
     growth = round(100 * (total - base["points"]) / base["points"]) if base["points"] else 0
     if growth > limits["growth_percent"]:
         alerts.append(t["grows"].format(p=growth, n=f"{total:g}", u=unit, b=f"{base['points']:g}"))
@@ -865,17 +895,23 @@ def forecast(board: flow.Board, root: Path, meta: dict, today: date, lang: str =
             "dates_from": "times" if pace else "sprints",
             "sprints": [{"sprint": running, "ends": dated[0]["due_on"][:10], "points": sum(weigh(i) for i in work if i["sprint"] == running)}, *rest["sprints"]],
             "moves": rest["moves"], "new_sprints": rest["new_sprints"],
-            "versions": versions, "base": base, "now": now_is, "growth_percent": growth, "alerts": alerts, "expected_end": end}
+            "versions": versions, "base": base, "now": now_is, "growth_percent": growth, "alerts": alerts, "expected_end": None if waits else end,
+            **({"free_until": until, "waits": waits, "after_the_answer": more} if waits else {})}
 
 
 def forecast_block(got: dict, lang: str) -> str:
     """The part of `.workflow/sprints.md` that holds the forecast. No issue number in it: `sprints.md` orders the work by the numbers it names."""
     t, base, now = SEEN[lang], got["base"], got["now"]
     grow = f" ({got['growth_percent']:+d}%)" if got["growth_percent"] else ""
+    cell = lambda side, v: (t["not_before"].format(d=side["versions"][v]) if v in side.get("after_answer", []) else side["versions"].get(v, "—"))  # noqa: E731
+    if waits := got.get("waits"):
+        when = (t["stops"].format(d=got["free_until"]) if got["free_until"] else t["stuck"]) + " " + t["rest"].format(w=project_state.named(waits, lang), t=got["after_the_answer"])
+    else:
+        when = t["pace"].format(d=got["expected_end"]) if got["expected_end"] else ""
     rows = [f"| {t['points']} | {base['points']:g} | {now['points']:g}{grow} |", f"| {t['sprints']} | {base['sprints']} | {now['sprints']} |",
-            *(f"| {t['version'].format(v=v)} | {base['versions'].get(v, '—')} | {d} |" for v, d in now["versions"].items())]
+            *(f"| {t['version'].format(v=v)} | {cell(base, v)} | {cell(now, v)} |" for v in now["versions"])]
     mark = json.dumps({"base": base, "alerts": got["alerts"]}, sort_keys=True, ensure_ascii=False).replace(">", "\\u003e")
-    return "\n".join([f"<!-- dev-flow:forecast {mark} -->", f"## {t['head']}", "", got["said"] + (" " + t["pace"].format(d=got["expected_end"]) if got["expected_end"] else ""), "",
+    return "\n".join([f"<!-- dev-flow:forecast {mark} -->", f"## {t['head']}", "", f"{got['said']} {when}".strip(), "",
                       f"| | {t['base'].format(d=base['date'])} | {t['now']} |", "|---|---|---|", *rows, "",
                       f"**{t['alerts']}**: " + (" ".join(got["alerts"]) if got["alerts"] else t["none"]), "<!-- /dev-flow:forecast -->", "", ""])
 

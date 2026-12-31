@@ -730,6 +730,39 @@ def beyond(why: str) -> str:
     return re.sub(r"(?<![\w/])#\d+\b|\b(?:and|e|ed)\b|[\s,;.&+]", "", why)
 
 
+def held(board: Board, planned: list[int], label: str) -> dict[int, int]:
+    """The planned issues that cannot go on by themselves, each with the issue whose answer they wait for: a stage with no yes, a decision, a
+    blocker outside the plan, or the issue itself when its reason is in words. One that waits only for planned work that goes on is not held;
+    one that waits for held work waits for the same thing. The forecast and the project's page both read it: neither gives held work a date."""
+    is_open = {i["number"]: i for i in board.pages("/issues?state=open") if not i.get("pull_request")}
+    stage_at: dict[int | None, dict | None] = {}
+    out: dict[int, int] = {}
+    chain: dict[int, list[int]] = {}
+    for n in planned:
+        i = is_open.get(n)
+        if not i or is_bug(i, board.bug_label):
+            continue
+        at, names = (i.get("milestone") or {}).get("number"), {x["name"].lower() for x in i["labels"]}
+        if at not in stage_at:
+            stage_at[at] = stage_before(board, at)
+        if stage_at[at]:
+            out[n] = stage_at[at]["number"]
+        elif DECIDE[0] in names:
+            out[n] = n
+        elif label.lower() in names:
+            why, on = reasons(board, n)
+            left = [k for k in dict.fromkeys([*map(int, REF.findall(why)), *(int(k) for k, x in on.items() if x["state"] == "open")]) if k in is_open and k != n]
+            if outside := [k for k in left if k not in planned]:
+                out[n] = outside[0]
+            elif beyond(why) or not why and not on:
+                out[n] = n
+            else:
+                chain[n] = left
+    while found := {n: out[k] for n, ks in chain.items() if n not in out for k in ks if k in out}:
+        out |= found
+    return out
+
+
 def recheck(board: Board, label: str, apply: bool, today: str) -> dict:
     """Every blocked issue against what it waits for: the last `Waits for:` comment, and GitHub's own `blocked by`."""
     out: dict[str, list] = {"unblocked": [], "waiting": [], "to_judge": []}

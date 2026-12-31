@@ -34,7 +34,8 @@ TEMPLATE = Path(__file__).resolve().parent / "project_page.html"
 WORDS = {
     "en": {
         "points": "points", "issues": "issues", "title": "{p}, project status",
-        "late": "About {d} days late", "ahead_of": "About {d} days ahead", "on_time": "On time", "all_done": "All the planned work is done",
+        "late": "About {d} days late", "ahead_of": "About {d} days ahead", "on_time": "On time", "all_done": "All the planned work is done", "stops": "It stops at an answer",
+        "rest_waits": "That counts only what can go on. The other {n} have no date: they wait for {w}.", "stuck_waits": "Nothing planned can go on: {n} issues have no date, because they wait for {w}.",
         "early": "Too early to say if it is on time", "no_plan": "No date to compare with", "empty": "Nothing is planned yet",
         "why": "{n} {u} are left in the planned sprints. At the pace of the last {k} closed sprints ({a} each) they end around {e}; the plan says {p}.",
         "why_one": "{n} {u} are left in the planned sprints. At the pace of the last closed sprint ({a}) they end around {e}; the plan says {p}.",
@@ -85,7 +86,8 @@ WORDS = {
         "search": "A project's status page: whether it is on time, the roadmap by sprint and feature, what is in progress or blocked, open bugs, burndown, velocity, sprint reviews and retrospectives. A Scrum and project management dashboard to read, generated from the issue tracker."},
     "it": {
         "points": "punti", "issues": "issue", "title": "{p}, stato del progetto",
-        "late": "In ritardo di circa {d} giorni", "ahead_of": "In anticipo di circa {d} giorni", "on_time": "In linea con il piano", "all_done": "Tutto il lavoro previsto è chiuso",
+        "late": "In ritardo di circa {d} giorni", "ahead_of": "In anticipo di circa {d} giorni", "on_time": "In linea con il piano", "all_done": "Tutto il lavoro previsto è chiuso", "stops": "Si ferma in attesa di una risposta",
+        "rest_waits": "Qui si conta solo quello che può andare avanti. Le altre {n} non hanno una data: aspettano {w}.", "stuck_waits": "Niente di previsto può andare avanti: {n} issue non hanno una data, perché aspettano {w}.",
         "early": "Presto per dire se siamo in linea", "no_plan": "Manca una data con cui confrontarsi", "empty": "Non c'è ancora niente in programma",
         "why": "Negli sprint previsti restano {n} {u}. Al ritmo degli ultimi {k} sprint chiusi ({a} a sprint) finiscono verso il {e}; il piano dice {p}.",
         "why_one": "Negli sprint previsti restano {n} {u}. Al ritmo dell'ultimo sprint chiuso ({a}) finiscono verso il {e}; il piano dice {p}.",
@@ -296,7 +298,7 @@ def times_section(t: dict, w: dict, lang: str) -> str:
 def verdict(p: dict, unit: str, w: dict, lang: str) -> tuple[str, str]:
     n = lambda v: number(v, lang)  # noqa: E731
     code = p["code"]
-    title = {"late": w["late"], "ahead": w["ahead_of"], "done": w["all_done"]}.get(code) or w[code]
+    title = {"late": w["late"], "ahead": w["ahead_of"], "done": w["all_done"], "waits": w["stops"]}.get(code) or w[code]
     if "times" in p:
         say = w["why_times"].format(n=p["times"]["issues"], t=issue_times.lasts(p["times"]["hours"], lang), k=p["times"]["measured"],
                                     e=when(p["expected"], lang), p=when(p["planned"], lang))
@@ -307,6 +309,8 @@ def verdict(p: dict, unit: str, w: dict, lang: str) -> tuple[str, str]:
         say = w.get(f"why_{code}", "").format(n=n(p["left"]), u=unit)
     if p["unestimated"] and "times" not in p:
         say += " " + w["unweighed"].format(n=p["unestimated"])
+    if p.get("waits"):
+        say = " ".join([*([say] if say else []), w["rest_waits" if say else "stuck_waits"].format(n=p["held"], w=state.named(p["waits"], lang))])
     return title.format(d=p.get("days")), say
 
 
@@ -441,9 +445,13 @@ def gather(root: Path, meta: dict, data: dict, sprints_md: str, now: datetime, r
     rows = state.roadmap(items, [i["key"] for i in data["items"]], told, data["calendar"])
     versions = state.versions(sprints_md, data["published"] if "published" in data else state.published(root, repo, call))
     following = next((v for v in versions if not v["published"]), None)
+    held = data.get("held") or {}
+    for raw, i in zip(data["items"], items):
+        i["held"] = held.get(raw["key"])
+    waits = state.answers(items, [i for i in items if i["held"] and i["state"] == "open" and i["sprint"]])
     times = state.times(items, data["sprints"], now)
     return {"items": items, "rows": rows, "versions": versions, "times": times, "stages": state.stages(sprints_md), "alerts": state.forecast_alerts(sprints_md),
-            "pace": state.pace(items, data["calendar"], data["sprints"], data["unit"], now.date(), times["forecast"]),
+            "pace": state.pace(items, data["calendar"], data["sprints"], data["unit"], now.date(), times["forecast"], waits),
             "checks": (data.get("checks") or state.checks(root, following, rows, repo, call)) if following else None}
 
 
@@ -455,8 +463,11 @@ def read(provider: str, project: dict, scrum: dict, now: datetime) -> dict:
         try:
             board = flow.Board(project["repo"])
             out = history.github(board, scrum.get("cadence_weeks") or 2, now, states.get("blocked_label") or "blocked")
-            held = flow.recheck(board, states.get("blocked_label") or "blocked", False, now.date().isoformat())
-            return {**out, "waits": {x["issue"]: x["waits_for"] for rows in held.values() for x in rows}}
+            label = states.get("blocked_label") or "blocked"
+            blocked = flow.recheck(board, label, False, now.date().isoformat())
+            planned = [int(i["key"][1:]) for i in out["items"] if i["state"] == "open" and i["sprint"]]
+            return {**out, "waits": {x["issue"]: x["waits_for"] for rows in blocked.values() for x in rows},
+                    "held": {f"#{n}": f"#{on}" for n, on in flow.held(board, planned, label).items()}}
         except RuntimeError as e:
             raise history.NoHistory(str(e)) from None
     if provider == "linear":
