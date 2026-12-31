@@ -70,7 +70,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 25
+VERSION = 26
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1344,9 +1344,9 @@ def statuses(get, repo: str, number: int, sha: str, unstable: bool = False) -> l
     pr = get(f"repos/{repo}/pulls/{number}")
     state = pr.get("mergeable_state") or "unknown"
     if pr["head"]["sha"] == sha and (pr.get("draft") or state in ("clean", "has_hooks", *(["unstable"] if unstable else []))):   # nobody merges a draft: it is asked again when it is ready
-        print(f"NOT READ: the commit statuses of {sha[:7]}, this access may not (HTTP 403). GitHub's own verdict on #{number}, which counts them: "
+        once(f"NOT READ: the commit statuses of {sha[:7]}, this access may not (HTTP 403). GitHub's own verdict on #{number}, which counts them: "
               f"{'a draft, not judged yet' if pr.get('draft') else state}."
-              + (" The checks that never started explain it, and a red status would look the same: look at the page." if state == "unstable" else ""), file=sys.stderr)
+              + (" The checks that never started explain it, and a red status would look the same: look at the page." if state == "unstable" else ""), sys.stderr)
         return []
     return [{"context": f"what this access may not read (commit statuses, HTTP 403; GitHub calls #{number} {state!r}, not clean: look at its page)", "state": "pending"}]
 
@@ -1825,7 +1825,8 @@ def after_merge(repo: str, number: int, cfg: dict) -> str:
     pr = gh(f"repos/{repo}/pulls/{number}")
     head = pr["head"]
     name, k = head["ref"], kind(head["ref"], cfg)
-    auto = ((pr.get("base") or {}).get("repo") or {}).get("delete_branch_on_merge") is True
+    setting = ((pr.get("base") or {}).get("repo") or {}).get("delete_branch_on_merge")   # GitHub shows it only to some accesses
+    auto = setting is True
     if (head.get("repo") or {}).get("full_name", "").lower() != repo.lower():
         return f"{name} belongs to a fork: its owner deletes it"
     if k in ("main", "develop", "support"):
@@ -1843,7 +1844,7 @@ def after_merge(repo: str, number: int, cfg: dict) -> str:
     if others:
         return (f"{name} stays while {', '.join(f'#{n}' for n in others)} uses it: point a pull request based on it at "
                 f"this one's base first, then: git push origin --delete {name}")
-    return f"git push origin --delete {name}"
+    return f"git push origin --delete {name}" if setting is False else f"GitHub may delete {name} by itself. Only if it is still there: git push origin --delete {name}"
 
 
 CHANGELOG = "CHANGELOG.md"
@@ -2186,6 +2187,16 @@ def unfinished(root: Path, cfg: dict) -> list[str]:
 
 # --- cli --------------------------------------------------------------------------------------------------
 
+SAID: set[str] = set()   # by this command
+
+
+def once(text: str, to=None) -> None:
+    """What `merge` asks a second time after the checks have the same answer: it is not news."""
+    if text not in SAID:
+        SAID.add(text)
+        print(text, file=to or sys.stdout)
+
+
 def report(problems: list[str], ok: str) -> int:
     for p in problems:
         print(f"✗ {p}")
@@ -2200,7 +2211,7 @@ def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: bool, cwd: Path | No
     no, sha = ready(a.repo, a.pr, cfg, pr, here)
     if cwd and any(x.startswith(OWN) for x in no):
         try:
-            print(f"✓ {only_an_update(a.repo, a.pr, pr, cfg, cwd)}")
+            once(f"✓ {only_an_update(a.repo, a.pr, pr, cfg, cwd)}")
             no = [x for x in no if not x.startswith(OWN)]
         except CannotCheck as e:
             no = [f"{x} Not an update that an agent may merge: {e}." if x.startswith(OWN) else x for x in no]
@@ -2213,7 +2224,7 @@ def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: bool, cwd: Path | No
         try:
             wrong = gate_here(a.pr, pr, cfg, cwd)[0]
         except CannotCheck as e:   # then GitHub's own gate decides: `ready` has refused already where it is not green, and `run_here` asks again
-            print(f"the rule of the branches was not looked at from here, GitHub's check alone answers for it: {e}", file=sys.stderr)
+            once(f"the rule of the branches was not looked at from here, GitHub's check alone answers for it: {e}", sys.stderr)
     if wrong:
         # first, and alone: asked for a yes to a release, the user would not know that the branch may not go there at all (fitness game, 2026-12-31)
         no, must, look = [*(f"{w} The user's yes does not change this rule." for w in wrong), *no], [], []
@@ -2276,6 +2287,7 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--apply", action="store_true")
             p.add_argument("--agent", action="store_true", help="an agent is running it, with the user's recorded yes")
     a = ap.parse_args(argv)
+    SAID.clear()
 
     try:
         if a.cmd == "setup":
@@ -2343,13 +2355,17 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "try":
             pr = gh(f"repos/{a.repo}/pulls/{a.pr}")
             sha, base = pr["head"]["sha"], pr["base"]["ref"]
-            if sha != a.sha:
-                raise CannotCheck(f"#{a.pr} is at {sha[:7]}, not at {a.sha[:7]}: judge that one first")
+            if not re.fullmatch(r"[0-9a-f]{7,40}", a.sha):
+                raise CannotCheck(f"--sha {a.sha} is not a commit: at least its first 7 characters")
+            if not sha.startswith(a.sha):
+                raise CannotCheck(f"#{a.pr} is at {sha[:9]}, not at {a.sha[:9]}: judge that one first")
             here = checks_here(a.repo, base, cfg)
             if not here:
                 raise CannotCheck(f"no checks_here for #{a.pr}: GitHub's checks count")
-            # what `merge` asks before it runs anything. Not who merges a change to the checks: nothing is merged here
-            no = [x for x in ready(a.repo, a.pr, cfg, pr, True)[0] if not x.startswith(OWN)]
+            # What `merge` asks before it runs anything. Who merges a change to the checks is not asked: nothing is merged here, and it gets no more than any
+            # other change does. The commands are those of the base on GitHub, the rules those of this folder; what the pull request brings runs either way
+            asked = ready(a.repo, a.pr, cfg, pr, True)[0]
+            no, own = [x for x in asked if not x.startswith(OWN)], [x for x in asked if x.startswith(OWN)]
             if ((pr["head"].get("repo") or {}).get("full_name") or "").lower() != a.repo.lower():
                 no.append("it does not come from this repository: the user reads it first.")
             onto = ""
@@ -2357,6 +2373,8 @@ def main(argv: list[str] | None = None) -> int:
                 no, onto, _ = run_here(a.pr, pr, here, cfg, root)
             if not no:
                 still(a.repo, a.pr, sha, base, onto)
+            if own and not no:
+                print(f"the checks were tried, and that is not a yes to merge it: {own[0]}")
             return report(no, f"the project's checks passed on {sha[:7]} merged with {base} {onto[:7]}")
         if a.cmd in ("ready", "merge"):
             pr = gh(f"repos/{a.repo}/pulls/{a.pr}")

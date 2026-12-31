@@ -813,7 +813,7 @@ def remember(kind: str, seconds: float, code: int, head: str, by: str | None = N
 def finish_quick(root: Path, out: Path, state: dict, by: str | None = None, took: float | None = None) -> int:
     replies = {n: out / "replies" / f"{n}.txt" for n in READERS}
     there = {n: p for n, p in replies.items() if p.is_file()}
-    said = {n: sorted_out(there[n].read_text(encoding="utf-8", errors="replace") if n in there else "", state["end"]) for n in READERS}
+    said = {n: sorted_out(from_root(root, there[n].read_text(encoding="utf-8", errors="replace")) if n in there else "", state["end"]) for n in READERS}
     seconds = took or (max(p.stat().st_mtime for p in there.values()) if len(there) == len(READERS) else time.time()) - state["started"]
     doubts = list(dict.fromkeys(d for _, more in said.values() for d in more))
     silent = tuple(n for n, (answer, _) in said.items() if answer == "none")
@@ -883,11 +883,23 @@ def left_out(out: Path) -> list[str]:
     return [f["path"] for f in sorted(packet_files(out), key=lambda f: -f.get("missing_lines", 0)) if f.get("role") == "review" and f.get("missing_lines")]
 
 
+def from_root(root: Path, reply: str) -> str:
+    """The reply with the project's files named from its root, as the packet names them: a reader that opens files knows them by their whole path."""
+    for here in sorted({str(root.absolute()), str(root.resolve())}, key=len, reverse=True):
+        reply = re.sub(r"(?<![\w./-])" + re.escape(here.rstrip("/")) + "/", "", reply)
+    return reply
+
+
+def lost(findings: list) -> list[dict]:
+    """The serious ones whose place is not in this checkout: a wrong path or line does not make a finding false."""
+    return [f for f in findings if f.get("location") in ("no-such-file", "line-out-of-range") and f.get("severity") in ("high", "critical") and f.get("confidence") != "low"]
+
+
 def finish(root: Path, out: Path, by: str | None = None, took: float | None = None) -> int:
     """`took`: the reader's own seconds. Without it, up to when its reply was saved, which is later when other work ran beside it."""
     out = out.resolve()
     if by and not BY.fullmatch(by):
-        raise CannotRun(f"--by {by!r} is not level:agent/model/effort, e.g. deep:codex/<model>/medium, with `unknown` for what you "
+        raise CannotRun(f"--by {by!r} is not level:agent/model/effort, e.g. deep:codex/<model>/medium. The level is light (the quick read), standard or deep; `unknown` for what you "
                         "cannot tell (dev-flow/references/levels.md)")
     try:
         state = json.loads((out / "state.json").read_text(encoding="utf-8"))
@@ -904,9 +916,20 @@ def finish(root: Path, out: Path, by: str | None = None, took: float | None = No
     reply.touch()   # an empty answer makes the gate say that the review did not run
     verdict, check = out / "replies" / "verify.txt", out / "packets" / "verify.md"
     second = ["--verdicts", str(verdict)] if verdict.is_file() else ["--check-packet", str(check), "--packet", str(out / "packets" / "change.md")]
-    got = node(skill() / "diff-review" / "gate.cjs", "--input", str(reply), "--meta", str(out / "meta.json"), "--repo", str(root),
+    given = out / "change-reply.txt"
+    given.write_text(from_root(root, reply.read_text(encoding="utf-8", errors="replace")), encoding="utf-8")
+    got = node(skill() / "diff-review" / "gate.cjs", "--input", str(given), "--meta", str(out / "meta.json"), "--repo", str(root),
                "--markdown", str(out / "report.md"), "--json", str(out / "result.json"), *second)
     code = {0: 0, 1: 1, 3: 1, 4: 4}.get(got.returncode, 2)
+    try:
+        result = json.loads((out / "result.json").read_text(encoding="utf-8")) if code != 2 else {}
+    except (OSError, ValueError):
+        result = {}
+    if code != 2 and "findings" not in result:   # nothing says what was found
+        code = 2
+    nowhere = lost(result.get("findings") or [])
+    if nowhere:
+        code = 1
     unopened = state.get("unopened") or []
     if code == 0 and unopened:
         code = 4
@@ -924,10 +947,6 @@ def finish(root: Path, out: Path, by: str | None = None, took: float | None = No
     print(f"for a public pull request, only this: {line}" if code == 0 else
           "for a public pull request: nothing yet. Even \"it found something\" tells a stranger where to look")
     print(f"details, private: {out / 'report.md'}")
-    try:
-        result = json.loads((out / "result.json").read_text(encoding="utf-8")) if code != 2 else {}
-    except (OSError, ValueError):
-        result = {}
     # the gate keeps a low one that the reader is not sure of out of the report: said here, or nobody would know of it
     sure, unsure = result.get("findings") or [], result.get("hidden") or []
     for k, (key, f) in enumerate(keyed([*sure, *unsure])):
@@ -939,7 +958,11 @@ def finish(root: Path, out: Path, by: str | None = None, took: float | None = No
     if missing:   # said next to a finding too: one hole found does not mean that the rest was read
         print(f"NOT read, too much for one packet: {len(missing)} file(s), such as {', '.join(missing[:5])}. Read them with "
               f"`start --files <up to ten of them>`, a new --out each time. All of them: {out / 'meta.json'}")
-    if code == 1 and not verdict.is_file():
+    if nowhere:
+        print(f"{len(nowhere)} of them name{'s' if len(nowhere) == 1 else ''} a file or a line that is not in this checkout, and count{'s' if len(nowhere) == 1 else ''} all the same, whatever the report says. "
+              "Is this the checkout of the change? Then ask that reader where it is: the path from the project's root and a line that is there now, also for code that was "
+              f"taken away. Its whole reply goes in {reply}, then `finish` again")
+    if got.returncode in (1, 3) and not verdict.is_file():
         print(f"a false alarm? Not for the author to say: a second agent answers {check}, its reply goes in {verdict}, then `finish` again\n"
               f"without sub-agents: {runner(root, out, '=== FINDINGS TO CHECK ===')}")
     mark(state.get("repo"), state.get("pr"), state["head"], "success" if code == 0 else "failure", "completed" if code == 0 else "")
