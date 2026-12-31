@@ -107,9 +107,13 @@ function findBrowser() {
   return candidates.find((p) => existsSync(p)) || null;
 }
 
+// Chrome opens its socket in a tenth of a second once it has run. The first start on a machine reads it all from the disk:
+// on a CI runner that took more than 20 seconds, twice (2026-12-31), always the first one of the job.
+const START_SECONDS = Number(process.env.RENDER_PROBE_START_SECONDS) || 90;
+
 // ─── a minimal CDP client over the browser's WebSocket ──────────────────────────────────────────────────────────
 
-function launch(browser, seconds) {
+function launch(browser) {
   const profile = mkdtempSync(join(tmpdir(), "render-probe-"));
   const child = spawn(browser, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
@@ -140,7 +144,7 @@ function launch(browser, seconds) {
   };
   const ws = new Promise((resolve, reject) => {
     let buf = "";
-    const timer = setTimeout(() => reject(Object.assign(new Error(`the browser did not open a DevTools socket within ${seconds}s`), { silent: true })), seconds * 1000);
+    const timer = setTimeout(() => reject(new Error(`the browser did not open a DevTools socket within ${START_SECONDS}s. It printed: ${buf.trim().slice(-600) || "nothing"}`)), START_SECONDS * 1000);
     child.stderr.on("data", (d) => {
       buf += d;
       const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
@@ -511,25 +515,14 @@ async function main() {
       : "no Chrome, Chromium or Edge found — install one or set CHROME_PATH.");
   }
 
-  // Chrome opens its socket in a tenth of a second. Now and then it starts and never does (seen in CI,
-  // 2026-12-31): a second one, with a profile of its own, is worth more than a longer wait. Any other failure is final.
-  let { ws, cleanup } = launch(browser, 10);
+  const { ws, cleanup } = launch(browser);
   for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
     process.on(sig, () => { cleanup().finally(() => process.exit(code)); });
   }
   let cdp;
   try {
     try {
-      let url;
-      try {
-        url = await ws;
-      } catch (err) {
-        if (!err.silent) throw err;
-        await cleanup();
-        ({ ws, cleanup } = launch(browser, 20));
-        url = await ws;
-      }
-      cdp = connect(url);
+      cdp = connect(await ws);
       await cdp.ready;
     } catch (err) {
       throw Object.assign(new Error(`the browser would not start: ${err.message}`), { exitCode: 3 });

@@ -20,10 +20,10 @@ Found by a third project, Dieta, 2026-12-31.
 - **A library chosen before "what is being built" opens its own questions at once.** With `stack.framework` still null, `choices.py list` left out `agent-authority` and `forms`,
   and `ui_library.py check` answered "no web UI" with a library recorded. Now they are listed, and while nothing is known the list and the check say that they cannot tell.
 
-### Fixed — a browser that starts and says nothing is started once more
+### Fixed — the first start of the browser on a machine has the time it needs
 
-- **`render_probe.mjs` tries a second time when Chrome does not open its DevTools socket.** In CI one start that never answered in 20 seconds turned the whole run red. The first try
-  now waits 10 seconds and the second 20, with a new profile. A browser that is missing, or that exits, is still an error at once.
+- **`render_probe.mjs` waits up to 90 seconds for Chrome, and says what it printed when it never answers.** It waited 20: enough once Chrome has run, not always for the first start on
+  a CI runner, which turned the whole run red twice in one day.
 
 ### Fixed — a check that GitHub never started is not a red one, and it says why
 
