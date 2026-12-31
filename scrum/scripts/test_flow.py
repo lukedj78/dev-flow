@@ -627,6 +627,8 @@ class Flow(unittest.TestCase):
         self.assertTrue(once.startswith("# Mine\n"))
         self.run_cli("install")
         self.assertEqual(path.read_text(encoding="utf-8"), once)
+        (self.root / "new").mkdir()
+        self.assertIn("the whole section added", flow.install(self.root / "new", "github"))
         self.meta({"provider": "jira"})
         self.run_cli("install")
         self.assertEqual(path.read_text(encoding="utf-8").count("<!-- BEGIN:scrum-flow -->"), 1)

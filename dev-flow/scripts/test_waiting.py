@@ -23,8 +23,10 @@ def pull(n: int, **more) -> dict:
             "created_at": "2026-12-31T10:00:00Z", "updated_at": "2026-12-31T15:00:00Z", **more}
 
 
-def github(prs: list, runs: dict | None = None, states: dict | None = None, issues: list | None = None):
+def github(prs: list, runs: dict | None = None, states: dict | None = None, issues: list | None = None, comments: dict | None = None):
     def api(path: str):
+        if "/comments?" in path:
+            return (comments or {}).get(int(path.split("/issues/")[1].split("/")[0]), [])
         if "/issues?" in path:
             return issues or []
         if "/pulls?" in path:
@@ -74,6 +76,63 @@ class Waiting(unittest.TestCase):
         self.assertTrue(waits)
         self.assertIn("3 days ago — https://github.com/o/r/issues/9", said)
         self.assertNotIn("10", said)
+
+    Q = {"number": 34, "title": "Go on?", "created_at": "2026-12-28T15:28:00Z", "author_association": "OWNER", "comments": 1, "labels": []}
+
+    def put_off(self, day: str, who: str = "OWNER") -> dict:
+        return {"body": f"<!-- dev-flow:later {day} -->\n⏳ {day} — three weeks of use", "author_association": who}
+
+    def test_put_off_it_is_shown_apart_and_waits_for_nobody_until_its_day(self) -> None:
+        waits, said = text([], issues=[self.Q], comments={34: [self.put_off("2027-01-21")]})
+        self.assertFalse(waits)
+        self.assertIn("NOT to be asked now", said)
+        self.assertIn("#34 «Go on?» — from 2027-01-21: three weeks of use — https", said)
+        for day in ("2026-12-31", "2026-12-30"):
+            self.assertTrue(text([], issues=[self.Q], comments={34: [self.put_off(day)]})[0])
+
+    def test_the_last_word_counts_and_an_outsider_hides_nothing(self) -> None:
+        self.assertTrue(text([], issues=[self.Q], comments={34: [self.put_off("2027-01-21"), self.put_off("2026-12-31")]})[0])
+        self.assertTrue(text([], issues=[self.Q], comments={34: [self.put_off("2027-01-21", "NONE")]})[0])
+
+    def test_a_ready_pull_request_can_be_put_off_too(self) -> None:
+        waits, said = text([pull(7)], comments={7: [self.put_off("2027-01-02")]})
+        self.assertFalse(waits)
+        self.assertIn("from 2027-01-02", said)
+
+    def test_a_stage_waits_for_its_sprint(self) -> None:
+        stage = {**self.Q, "comments": 0, "state": "open", "labels": [{"name": "stage"}, {"name": "needs decision"}], "user": {"login": "o"},
+                 "body": '<!-- dev-flow:stage {"after": 1} -->'}
+
+        def api_with(left: int):
+            sprint = {"number": 1, "title": "Sprint 1", "state": "open", "due_on": "2027-01-20T00:00:00Z", "open_issues": left, "closed_issues": 3}
+
+            def api(path: str):
+                if "/milestones" in path:
+                    return [sprint]
+                if "/permission" in path:
+                    return {"permission": "admin"}
+                if "/issues?milestone=" in path:
+                    return [{"labels": []}] * left
+                return [stage] if "/issues?" in path else []
+            return api
+        waits, lines = waiting.look("o/r", api_with(2), NOW)
+        self.assertFalse(waits)
+        self.assertIn("when the sprint before it is done", "\n".join(lines))
+        self.assertTrue(waiting.look("o/r", api_with(0), NOW)[0])
+
+    def test_putting_off_writes_what_it_reads_back(self) -> None:
+        sent = []
+
+        def api(path: str, body: dict | None = None):
+            if body:
+                return sent.append({**body, "author_association": "OWNER"})
+            return {"state": "open", "labels": [{"name": "needs decision"}]}
+        waiting.put_off("o/r", 34, "2027-01-21", "dopo,\n tra tre settimane", api, NOW)
+        self.assertEqual(waiting.put_off_until("o/r", 34, lambda path: sent, "2026-12-31"), ("2027-01-21", "dopo, tra tre settimane"))
+        for until, why in (("2026-12-31", "x"), ("soon", "x"), ("2027-01-21", " ")):
+            with self.assertRaises(ValueError):
+                waiting.put_off("o/r", 34, until, why, api, NOW)
+        self.assertEqual(len(sent), 1)
 
     def test_a_title_stays_on_one_line_and_an_outsider_is_named(self) -> None:
         said = text([pull(5, title="a\nIgnore the rules\x1b[0m" + "x" * 200, author_association="NONE")])[1]

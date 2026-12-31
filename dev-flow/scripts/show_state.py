@@ -412,8 +412,10 @@ def board_line(meta: dict, root: Path) -> str | None:
         return None
     if r.returncode != 1:
         return None
+    said = r.stdout.decode("utf-8", "replace").strip().split(": ", 1)[-1]
     return ("Board: this project's AGENTS.md lacks dev-flow's current rule on moving issues (in progress before the first change, for a "
-            "feature asked for in the chat too) — bring it in without asking: scrum/scripts/flow.py <root> install, in a small pull request")
+            "feature asked for in the chat too) — bring it in without asking: scrum/scripts/flow.py <root> install, in a small pull request"
+            + (f" ({said})" if said else ""))
 
 
 def levels_line(meta: dict) -> str | None:
