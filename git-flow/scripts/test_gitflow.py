@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import base64
 import contextlib
 import copy
@@ -1117,6 +1118,15 @@ class Server(unittest.TestCase):
                 self.assertEqual(ask(*args, files=("lib/auth.ts",))[0], 1)
             self.assertEqual(ask("--yes", "sì", files=("db/migrations/1.sql",))[0], 1)
 
+    def test_a_branch_that_may_not_go_there_is_said_before_anybody_is_asked_for_a_yes(self) -> None:
+        for base, head, word in (("main", "feature/a", "only release/X.Y.Z"), ("develop", "release/1.0.0", "back-merge"), ("develop", "x/a", "branch name")):
+            for yes in ("", "sì"):
+                pr = {"number": 3, "base": {"ref": base}, "head": {"ref": head, "sha": "a" * 40}}
+                with mock.patch.object(gf, "ready", lambda *_: ([], "a" * 40)), mock.patch.object(gf, "users_call", lambda *_: (["that is a release."], [])):
+                    no, _, asked = gf.judge(argparse.Namespace(repo="o/r", pr=3, yes=yes, harmless=""), CFG, pr, False)
+                self.assertEqual((len(no), asked), (1, ""))
+                self.assertIn(word, no[0])
+
     def test_after_a_merge_the_branch_goes_unless_it_must_stay(self) -> None:
         def ask(head: str, others: tuple = (), repo: str = "o/r", auto: bool = False) -> str:
             def gh(path: str):
@@ -1408,7 +1418,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (20, "d66bc26ed13d2dbf"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (21, "bef52bb29ca85cc6"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

@@ -70,7 +70,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 20
+VERSION = 21
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -175,6 +175,19 @@ def show(commits: set[str], cwd: Path | None) -> str:
     return "; ".join(some) + (f"; and {len(commits) - 3} more" if len(commits) > 3 else "")
 
 
+def wrong_way(base: str, head: str, cfg: dict) -> str | None:
+    """The rule of the branches that the two names alone break: said by `gate`, and by `ready` when nobody can run the gate."""
+    bk, hk, main_n, dev_n = kind(base, cfg), kind(head, cfg), cfg["main"], cfg["develop"]
+    if bk == "main" and hk not in ("release", "hotfix"):
+        return f"only release/X.Y.Z and hotfix/X.Y.Z enter {main_n}. Point this pull request at {dev_n}."
+    if bk == "develop" and hk in ("release", "hotfix", "main", "support"):
+        return (f"{head} does not enter {dev_n} directly: after the tag, back-merge {main_n} through a "
+                f"backmerge/X.Y.Z branch, so conflicts are solved off {main_n}.")
+    if bk == "develop" and hk == "unknown":
+        return f"branch name {head}: use one of {', '.join(cfg['topic_prefixes'])} or add the prefix to {CONFIG}."
+    return None
+
+
 def gate(base: str, head: str, head_ref: str, same_repo: bool, cfg: dict, cwd: Path | None = None) -> list[str]:
     """Reasons to refuse. Empty: allowed."""
     bk, hk = kind(base, cfg), kind(head, cfg)
@@ -188,8 +201,8 @@ def gate(base: str, head: str, head_ref: str, same_repo: bool, cfg: dict, cwd: P
     main, dev = remote_ref(main_n, cwd), remote_ref(dev_n, cwd)
 
     if bk == "main":
-        if hk not in ("release", "hotfix"):
-            return [f"only release/X.Y.Z and hotfix/X.Y.Z enter {main_n}. Point this pull request at {dev_n}."]
+        if wrong := wrong_way(base, head, cfg):
+            return [wrong]
         if not same_repo:
             return [f"{head} comes from a fork: a release or hotfix is cut in this repository."]
         v = version(head.split("/", 1)[1])
@@ -221,11 +234,8 @@ def gate(base: str, head: str, head_ref: str, same_repo: bool, cfg: dict, cwd: P
                           f"and take the fix with git cherry-pick -x.")
 
     elif bk == "develop":
-        if hk in ("release", "hotfix", "main", "support"):
-            no.append(f"{head} does not enter {dev_n} directly: after the tag, back-merge {main_n} through a "
-                      f"backmerge/X.Y.Z branch, so conflicts are solved off {main_n}.")
-        elif hk == "unknown":
-            no.append(f"branch name {head}: use one of {', '.join(cfg['topic_prefixes'])} or add the prefix to {CONFIG}.")
+        if wrong := wrong_way(base, head, cfg):
+            no.append(wrong)
         elif hk == "backmerge":
             missing = revs(main, f"^{head_ref}", cwd=cwd)
             if missing:
@@ -2020,6 +2030,9 @@ def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: bool) -> tuple[list[
     must, look = users_call(a.repo, a.pr, cfg, pr)
     if here or any(NEVER in x for x in no):   # run here; or the user's yes would not help
         must = [m for m in must if m != UNTESTED]
+    if wrong := wrong_way(pr["base"]["ref"], pr["head"].get("ref") or "", cfg) if pr["head"].get("ref") else None:
+        # first, and alone: asked for a yes to a release, the user would not know that the branch may not go there at all (fitness game, 2026-12-31)
+        no, must, look = [f"{wrong} The user's yes does not change this rule.", *no], [], []
     if (must or look) and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
         # nobody is there to have said it, nor to be told what an agent called harmless
         no += [f"{m} It waits for the user: this run has nobody there." for m in must + look]

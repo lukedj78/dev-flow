@@ -415,7 +415,7 @@ def tried(root: Path, repo: str, n: int, sha: str) -> str | None:
     if r.returncode == 0:
         return None
     said = (r.stdout + r.stderr).strip()
-    return ("git-flow's copy in the project is older than version 20: `gitflow.py setup`, then the user merges it" if "invalid choice: 'try'" in said else
+    return ("git-flow's copy in the project is older than version 21: `gitflow.py setup`, then the user merges it" if "invalid choice: 'try'" in said else
             "the project's checks, run here, gave no yes:\n" + "\n".join(said.splitlines()[-40:]))
 
 

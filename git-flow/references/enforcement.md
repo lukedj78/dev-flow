@@ -185,6 +185,9 @@ project's checks where it is started, the project's cloud environment or a compu
 - **Not covered**: a pull request into `main`, a release or a support line, and the publish job, wait for GitHub (`references/runbooks.md` §Publish by hand). The door wants GitHub's checks too, and so
   does every run with nobody there: it holds keys, and the pull request's code must not run beside them. A public repository ignores the key: Actions are free there.
 
+**Tried on a real project**, fitness game, 2026-12-31: five green pull requests merged in 39 to 45 seconds each, browser tests included; one made red on purpose refused in 10. There the commit statuses
+could never be read (HTTP 403).
+
 **Turn it on**, with the user's yes, in one pull request that they merge, after the setup's. The one that brings the CI job is the right one. A branch born before it needs nothing: it is tried merged
 with `develop`, so the scripts are there.
 
