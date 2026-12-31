@@ -27,6 +27,11 @@ Found by fitness game, 2026-12-31: its first deploy came from a feature branch, 
   branch is looked at, and until then a branch is tried on its production build run locally (the issue format, the sprint review, the release runbook, `qa-testing`, `vercel-deploy`).
 - **For a project** already on Vercel: update the CLI (65.0.0 cannot set the scope), open the production address logged out (the setting's name can mislead), ask the user who can open the site and record it. One with no code yet is asked by the list of choices.
 
+### Fixed — a check counts as never started only when its job has no steps
+
+- **`git-flow`, `bug-fix` and `feature-build` look at the job itself** before they say that GitHub never started it, and say it in their own words. It changes what is said, never a no into a yes.
+- **For a project that uses git-flow**: version 17, taken with `setup`; no hurry.
+
 ### Fixed — git-flow's workflow of version 15 could not be read by GitHub
 
 - **Version 15 wrote a `git-flow.yml` that is not valid YAML**: its check started on no pull request (found by mini shop, 2026-12-31). **Who ran `setup` with version 15 runs it again**, for version 16,

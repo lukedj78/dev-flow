@@ -386,11 +386,17 @@ def review(board: flow.Board, meta: dict, p: int, sha: str, verdict: str, text: 
 
 
 def unstarted(board: flow.Board, run: dict) -> str | None:
-    """GitHub's own words when a payment or a spending limit kept it from starting this check: red, and nothing was tested."""
+    """Why GitHub never started this check: red, and nothing was tested. A job that did start has steps, whatever it says of itself."""
     if run["conclusion"] != "failure" or not (run.get("output") or {}).get("annotations_count"):
         return None
-    said = [" ".join((a.get("message") or "").split()) for a in board.call("GET", f"/check-runs/{run['id']}/annotations")]
-    return next((x for x in said if x.startswith("The job was not started because")), None)
+    try:
+        if board.call("GET", f"/actions/jobs/{run['id']}").get("steps"):
+            return None
+        said = [a.get("message") or "" for a in board.call("GET", f"/check-runs/{run['id']}/annotations")]
+    except RuntimeError:
+        return None   # it stays red
+    # our words: a job can write GitHub's itself
+    return "a payment of the account failed, or its spending limit is reached." if any(x.startswith("The job was not started because") for x in said) else None
 
 
 def checks(board: flow.Board, p: int, sha: str) -> tuple[list, list, int]:
@@ -406,7 +412,7 @@ def checks(board: flow.Board, p: int, sha: str) -> tuple[list, list, int]:
                 running.append(r["name"])
             elif r["conclusion"] in BAD:
                 why = unstarted(board, r)
-                red.append(r["name"] + (f" (GitHub never started it: \"{why}\" Nothing to correct in the code: tell the user, then re-run it)" if why else ""))
+                red.append(r["name"] + (f" (GitHub never started it: {why} Nothing to correct in the code: tell the user, then re-run it)" if why else ""))
             elif r["conclusion"] == "success":
                 green += 1
         if len(got) < 100:

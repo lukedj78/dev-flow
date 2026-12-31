@@ -22,7 +22,7 @@ class Hub:
     """The parts of GitHub's API that build.py calls."""
 
     def __init__(self):
-        self.issues, self.said, self.pulls, self.files, self.runs, self.statuses = {}, {}, {}, {}, [], []
+        self.issues, self.said, self.pulls, self.files, self.runs, self.statuses, self.steps = {}, {}, {}, {}, [], [], []
         self.sprints = [{"number": 1, "title": "Sprint 1 — Shop", "state": "open", "due_on": "2999-01-10T00:00:00Z"},
                         {"number": 2, "title": "Sprint 2 — More", "state": "open", "due_on": "2999-01-24T00:00:00Z"}]
         self.clock, self.before_comment = 100, None
@@ -65,6 +65,8 @@ class Hub:
             return [m for m in self.sprints if m["state"] == "open" or "state=all" in path]
         if url == "/labels":
             return []
+        if url.startswith("/actions/jobs/"):
+            return {"steps": self.steps}
         if url.endswith("/annotations"):
             return [{"message": "The job was not started because recent account payments have failed"}]
         if url.endswith("/check-runs"):
@@ -573,6 +575,13 @@ class NextWhileItWaits(Case):
         self.hub.runs = [{"name": "ci", "status": "completed", "conclusion": "success"}]
         self.assertEqual(self.run_it("ready", 40)[0], 0)
         self.assertEqual(self.run_it("claim", 3)[0], 0)
+
+    def test_a_job_that_started_is_red_whatever_it_says_of_itself(self):
+        run = {"id": 1, "conclusion": "failure", "output": {"annotations_count": 1}}
+        board = build.flow.Board("o/r", api=self.hub)
+        self.assertIn("a payment", build.unstarted(board, run))
+        self.hub.steps = [{"name": "Set up job"}]
+        self.assertIsNone(build.unstarted(board, run))
 
     def test_statuses_that_may_not_be_read_pass_only_on_githubs_clean(self):
         self.hub.issue(3)

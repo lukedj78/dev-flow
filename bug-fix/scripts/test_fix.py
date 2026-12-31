@@ -368,7 +368,7 @@ class Hub:
         self.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "success"}]
         self.writes, self.commits = [], ["Check the owner"]
         self.permission = "write"
-        self.unread = False
+        self.unread, self.steps = False, []
 
     @staticmethod
     def f(name, add, rem, status="modified", patch=""):
@@ -400,6 +400,8 @@ class Hub:
             return {"sha": "f" * 40}
         if path == "pulls/9":
             return copy.deepcopy(self.pr)
+        if path.startswith("actions/jobs/"):
+            return {"steps": self.steps}
         if path.endswith("/annotations"):
             return [{"message": "The job was not started because recent account payments have failed"}]
         if path.endswith("check-runs"):
@@ -634,6 +636,9 @@ class Gate(unittest.TestCase):
         self.expect("fix", "mac: cancelled, it gave no answer: re-run it, once")
         self.hub.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "failure", "output": {"annotations_count": 1}}]
         self.expect("fix", "GitHub never started it")
+        self.hub.steps = [{"name": "Set up job"}]   # it did start: red like any other
+        self.assertNotIn("never started", " ".join(fix.gate(self.t, 9)[1]))
+        self.hub.steps = []
         self.hub.runs = [{"id": 2, "name": "test", "status": "completed", "conclusion": "success"},
                          {"id": 1, "name": "test", "status": "completed", "conclusion": "failure"}]
         self.expect("merge")

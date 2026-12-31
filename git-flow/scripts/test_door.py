@@ -60,6 +60,8 @@ class Hub:
             return {}
         if path == "repos/O/N":
             return {"private": self.private, "default_branch": "develop"}
+        if "/actions/jobs/" in path:
+            return {"steps": getattr(self, "steps", [])}
         if path.endswith("/annotations"):
             return [{"message": "The job was not started because recent account payments have failed"}]
         if "/contents/docs/test-book" in path:
@@ -117,6 +119,9 @@ class Door(unittest.TestCase):
             got = door.judge("O/N", 12, {**gf.DEFAULTS, "required_checks": ["ci"]})
         self.assertEqual(got["next"], "wait")
         self.assertIn("never started", got["why"][0])
+        hub.steps = [{"name": "Set up job"}]   # it did start: red like any other
+        with self.on(hub):
+            self.assertEqual(door.judge("O/N", 12, {**gf.DEFAULTS, "required_checks": ["ci"]})["next"], "fix")
 
     def decide(self, hub: Hub, answers: dict, **kw) -> str:
         for role, a in answers.items():
