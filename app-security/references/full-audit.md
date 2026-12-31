@@ -23,11 +23,11 @@ only to the model provider of the agent already in use. Read at commit `ff8913ca
 It needs git, Node 18 or later, and an agent that can start sub-agents.
 
 ```bash
-AUDIT_HOME=~/.cache/dev-flow/security-audit-skill
-git clone https://github.com/cloudflare/security-audit-skill.git "$AUDIT_HOME"   # skip when it is already there
-git -C "$AUDIT_HOME" checkout --detach ff8913ca900023b4b50b7d0db54fb9c321d7d29f
-SKILL_DIR="$AUDIT_HOME/skills/security-audit"
+python3 <skills>/app-security/scripts/change_review.py prepare   # Node, and the pinned commit; it does nothing when they are there
+SKILL_DIR=~/.cache/dev-flow/security-audit-skill/skills/security-audit
 ```
+
+It is per machine: a new cloud environment starts without it, and `show_state.py` says so.
 
 **Do not install it in the agent's skills folder.** Its own triggers ("security audit", "find vulnerabilities")
 would then answer in place of this skill, without the question of §3. A newer commit is a decision: read what

@@ -670,6 +670,11 @@ class Publish(Repo):
 
 
 class Server(unittest.TestCase):
+    def setUp(self) -> None:   # GitHub is in memory here, there is no clone to look at: `ChecksHere` has one
+        p = mock.patch.object(gf, "gate_here", lambda *_: ([], ""))
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_what_we_apply_verifies_clean(self) -> None:
         self.assertEqual(gf.compare(gf.rulesets(CFG), gf.rulesets(CFG)), [])
 
@@ -1199,7 +1204,7 @@ class ChecksHere(Repo):
         self.run_ = {"run": ["grep -q feature a.txt"]}
 
     def go(self, cmd: str = "merge", *args: str, private: bool = True, base: str = "develop", there: object = ..., runs: tuple = (), files: tuple = ("a.txt",),
-           status: str | None = "success", mergeable: str = "unstable", meanwhile=None, pull: dict | None = None, review: str | None = "success") -> tuple[int, str, list]:
+           status: str | None = "success", mergeable: str = "unstable", meanwhile=None, pull: dict | None = None, review: str | None = "success", head: str = "feature/a") -> tuple[int, str, list]:
         writes, asked = [], {"n": 0}
         there = {"checks_here": self.run_} if there is ... else there
         checks = [{"id": i, "status": "completed" if c else "in_progress", "conclusion": "failure" if c == "unpaid" else c,
@@ -1218,7 +1223,7 @@ class ChecksHere(Repo):
                 if asked["n"] == 2 and meanwhile:
                     meanwhile()
                 return {"state": "open", "changed_files": len(files), "mergeable_state": mergeable, "base": {"ref": base, "repo": {"full_name": "o/r"}},
-                        "head": {"sha": self.sha, "ref": "feature/a", "repo": {"full_name": "o/r"}}, **(pull or {})}
+                        "head": {"sha": self.sha, "ref": head, "repo": {"full_name": "o/r"}}, **(pull or {})}
             if "/files?" in tail:
                 return [{"filename": f} for f in files]
             if "/comments?" in tail:
@@ -1377,6 +1382,37 @@ class ChecksHere(Repo):
         with mock.patch.object(gf, "gate", lambda *a: ["wrong source"]):
             self.no("wrong source")
 
+    def test_every_long_lived_branch_has_its_rule_without_github(self) -> None:
+        def pushed(name: str, start: str, *files: str) -> str:
+            self.branch(name, start, *files)
+            self.g("push", "-q", "-f", "origin", f"{name}:refs/pull/3/head")
+            self.sha = self.g("rev-parse", "HEAD")
+            return name
+        self.branch("release/1.2.0", "develop")
+        self.branch("support/1.1", "v1.1.0")
+        for base, head, word in (("release/1.2.0", "feature/a", "release/1.2.0 takes only"), ("support/1.1", "feature/a", "support/1.1 takes only"),
+                                 ("main", "feature/a", "only release/X.Y.Z")):
+            for runs in ((), ((f"git-flow ({'main' if base == 'main' else base.split('/')[0]})", "success"), ("ci", "success"))):   # asleep, and green from before
+                with self.subTest(base=base, runs=runs):
+                    said = self.go("ready", base=base, head=head, runs=runs)[1]
+                    self.assertIn(word, said)
+                    self.assertIn("yes does not change this rule", said)
+                    self.assertNotIn("Ask the user", said)
+        green = (("git-flow (main)", "success"), ("ci", "success"))
+        self.no("not above the last release", base="main", head=pushed("release/1.1.0", "develop", "b.txt"), runs=green)
+        head = pushed("release/1.3.0", "develop", "c.txt")
+        self.assertNotIn("does not change this rule", self.go("ready", base="main", head=head, runs=green)[1])
+        self.branch("hotfix/1.1.1", "main", "fix.txt")   # it ships after that green
+        self.merge("hotfix/1.1.1", "main")
+        self.tag("v1.1.1")
+        self.no("missing 2 commit(s) already on main", base="main", head=head, runs=green)
+
+    def test_from_a_folder_that_cannot_look_github_alone_answers(self) -> None:
+        self.sha = "d" * 40
+        said = self.go("ready", base="main", head="release/1.2.0", runs=(("git-flow (main)", None), ("ci", "success")))[1]
+        self.assertIn("was not looked at from here", said)
+        self.assertIn("git-flow (main)' is in_progress", said)
+
     def test_a_server_left_running_is_stopped(self) -> None:
         mark = self.r.parent / "pid"
         self.run_ = {"run": [f"sleep 300 & echo $! > {mark}", "true"]}
@@ -1391,10 +1427,33 @@ class ChecksHere(Repo):
 
 
 class Setup(Repo):
+    def setup_(self, *extra: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with mock.patch.object(gf, "unfinished", lambda *_: []), contextlib.redirect_stdout(out):
+            return gf.main(["setup", str(self.r), "--user-said", "sì, git flow", *extra]), out.getvalue()
+
     def run_setup(self, *extra: str) -> None:
-        r = subprocess.run([sys.executable, gf.__file__, "setup", str(self.r), "--user-said", "sì, git flow", *extra],
-                           capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.setup_(*extra)[0], 0)
+
+    def test_a_setup_that_lacks_something_does_not_look_finished(self) -> None:
+        reading, now = self.r.parent / "change_review.py", {"default_branch": "main"}
+
+        def said(script: str) -> tuple[int, str]:
+            reading.write_text(script)
+            out = io.StringIO()
+            with mock.patch.object(gf, "gh", lambda path: now), mock.patch.object(gf, "CHANGE_REVIEW", reading), contextlib.redirect_stdout(out):
+                return gf.main(["setup", str(self.r), "--user-said", "sì"]), out.getvalue()
+        self.assertIn("not a repository on GitHub yet", said("")[1])
+        self.g("remote", "set-url", "origin", "https://github.com/o/r.git")
+        code, text = said("raise SystemExit('cannot run: no copy')")
+        self.assertEqual(code, 1)
+        for words in ("is main, not develop", "repos/o/r -f default_branch=develop", "cannot run: no copy", "NOT FINISHED: the files are written, 2 things"):
+            self.assertIn(words, text)
+        self.assertTrue((self.r / gf.CONFIG).is_file())
+        now["default_branch"] = "develop"
+        self.assertEqual(said("")[0], 0)
+        (self.r / gf.REVIEW).write_text('{"review": "off"}')
+        self.assertEqual(said("raise SystemExit('no copy')")[0], 0)   # the project does not want the reading
 
     def test_setup_keeps_what_is_there_and_repeats_cleanly(self) -> None:
         (self.r / ".claude").mkdir()
@@ -1426,31 +1485,25 @@ class Setup(Repo):
         self.assertIn("off", (self.r / gf.REVIEW).read_text())  # the project's choice stays
 
     def test_an_update_keeps_the_choices_and_says_what_is_new(self) -> None:
-        def run(*a: str) -> subprocess.CompletedProcess:
-            return subprocess.run([sys.executable, gf.__file__, "setup", str(self.r), "--user-said", "sì", *a],
-                                  capture_output=True, text=True)
-        first = run("--check", "ci")
-        self.assertIn("nothing is enforced yet", first.stdout)
+        self.assertIn("nothing is enforced yet", self.setup_("--check", "ci")[1])
         config, script = self.r / gf.CONFIG, self.r / gf.SCRIPT
         old = json.loads(config.read_text())
         del old["merges"], old["publish"]
         config.write_text(json.dumps(old))
         script.write_text("# a copy from before the numbers\n")
-        out = run("--check", "e2e").stdout
+        out = self.setup_("--check", "e2e")[1]
         for words in (f"version 0 -> {gf.VERSION}", '"merges": "agent"', '"publish": true', "did nothing: e2e", "`verify`"):
             self.assertIn(words, out)
         self.assertNotIn("nothing is enforced yet", out)
         self.assertEqual(json.loads(config.read_text())["required_checks"], ["ci"])
         script.write_text(f"VERSION = {gf.VERSION + 1}\n")
-        r = run()
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("update the skill first", r.stderr)
+        self.assertRaisesRegex(SystemExit, "update the skill first", self.setup_)
         self.assertEqual(script.read_text(), f"VERSION = {gf.VERSION + 1}\n")
 
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (22, "c3ad7e8c9dd82b3a"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (23, "2cf5275fa3b5dffb"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
