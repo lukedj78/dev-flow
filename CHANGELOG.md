@@ -15,6 +15,7 @@ Found by Dieta, 2026-12-31. Reproduced, then checked in a browser on two built a
 
 - **TanStack**: `form.useStore` does not exist and broke the page; now `useSelector(form.store, …)`. The schema runs on change only: with `onBlur` too, an error outlived its correction and Enter or the
   click on Save was lost. A field the server rejected blocked the form for good; now it clears when corrected.
+  After a failed submit the focus could miss the first wrong field, because it moved before the page had marked it.
 - **react-hook-form**: the template did not compile, and `form.handleSubmit()` submitted nothing. The hooks are rewritten on a shared `useToolkitForm.ts`.
 - **Both**: the error is passed to `<FieldError errors>`, because ui-agent's shows its children only when the browser's own validity fails. The toolkit's sentences are in `messages.ts` (next-intl keys, Italian or English).
 - **`scaffold_lib_forms.py`** recognises ui-agent's toast, and says when the toaster needs a client component: in the layout it breaks the build. `theme-and-announcer.md` says it too, and its `Announcer` passes the React lint.

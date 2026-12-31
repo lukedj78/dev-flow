@@ -81,12 +81,12 @@ last wrapper and save once more.
 
 ```ts
 "use client";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef } from "react";
 import { useForm, type DefaultValues, type FieldValues } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import type { AnyRHFForm, ToolkitForm } from "./FormProvider";
-import { focusFirstInvalid } from "./focusFirstInvalid";
+import { useFocusFirstInvalid } from "./focusFirstInvalid";
 import { mapFormError } from "./mapFormError";
 import { useFormMessages } from "./messages";
 
@@ -96,8 +96,8 @@ export function useToolkitForm<T extends FieldValues>(opts: {
   onValid: (value: T, ctx: { signal: AbortSignal; form: AnyRHFForm }) => Promise<void>;
 }): ToolkitForm {
   const inFlight = useRef<AbortController | null>(null);
-  const [failures, setFailures] = useState(0);
   const messages = useFormMessages();
+  const focusInvalid = useFocusFirstInvalid(messages);
 
   const form = useForm<T, unknown, T>({
     defaultValues: opts.defaultValues as DefaultValues<T>,
@@ -107,12 +107,6 @@ export function useToolkitForm<T extends FieldValues>(opts: {
     // RHF focuses through a ref that `<FormField>` does not ask its consumers to pass.
     shouldFocusError: false,
   }) as unknown as AnyRHFForm;
-
-  // After the commit, not in RHF's `onInvalid`: `aria-invalid` is not on the controls until then.
-  const onFailure = useEffectEvent(() => focusFirstInvalid(messages));
-  useEffect(() => {
-    if (failures > 0) onFailure();
-  }, [failures]);
 
   const submit = async (value: T): Promise<void> => {
     inFlight.current?.abort();
@@ -135,7 +129,8 @@ export function useToolkitForm<T extends FieldValues>(opts: {
       await form.handleSubmit(submit, () => {
         invalid = true;
       })();
-      if (invalid) setFailures((n) => n + 1);
+      // After RHF has updated its state, not inside its `onInvalid`, which runs before.
+      if (invalid) focusInvalid();
     },
   };
 }
@@ -415,7 +410,7 @@ export function mapFormError(err: unknown, { form, messages }: FormErrorContext)
 |---|---|---|
 | Dirty tracking | `state.isDirty` (deep equal) | `formState.isDirty` (RHF tracks per field) |
 | Baseline reset | `form.reset(savedValue)` | `form.reset(savedValue)` |
-| Focus on a failed submit | `onSubmitInvalid` → `focusFirstInvalid()` | an effect after the commit → `focusFirstInvalid()` |
+| Focus on a failed submit | `onSubmitInvalid` → `useFocusFirstInvalid()` | after `handleSubmit` → `useFocusFirstInvalid()` |
 | Per-field error from server | `setFieldMeta` + `errorMap.onSubmit`: the field must be corrected before the next submit | `setError(field, { type: "server", message })`: a new submit clears it |
 | Subscribe primitive | `form.Subscribe selector={...}` | `useFormState({ control })` |
 | Field render prop | `<form.Field name>` | `<Controller name render={({field, fieldState})}>` |

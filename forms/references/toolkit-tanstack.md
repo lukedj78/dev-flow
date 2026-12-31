@@ -87,7 +87,7 @@ import { useRef } from "react";
 import { useForm } from "@tanstack/react-form";
 import type { z } from "zod";
 import type { AnyReactFormApi } from "./FormProvider";
-import { focusFirstInvalid } from "./focusFirstInvalid";
+import { useFocusFirstInvalid } from "./focusFirstInvalid";
 import { mapFormError } from "./mapFormError";
 import { useFormMessages } from "./messages";
 
@@ -103,6 +103,7 @@ export function useEditForm<T>(opts: UseEditFormOptions<T>): AnyReactFormApi {
   // A ref, not a local: the controller must survive the re-renders between submits.
   const inFlight = useRef<AbortController | null>(null);
   const messages = useFormMessages();
+  const focusInvalid = useFocusFirstInvalid(messages);
 
   return useForm({
     defaultValues: opts.defaultValues,
@@ -128,7 +129,7 @@ export function useEditForm<T>(opts: UseEditFormOptions<T>): AnyReactFormApi {
       }
     },
     // The Save button is enabled on an invalid form on purpose; this is what pressing it buys.
-    onSubmitInvalid: () => focusFirstInvalid(messages),
+    onSubmitInvalid: focusInvalid,
   });
 }
 ```
@@ -145,7 +146,7 @@ import { useRef } from "react";
 import { useForm } from "@tanstack/react-form";
 import type { z } from "zod";
 import type { AnyReactFormApi } from "./FormProvider";
-import { focusFirstInvalid } from "./focusFirstInvalid";
+import { useFocusFirstInvalid } from "./focusFirstInvalid";
 import { mapFormError } from "./mapFormError";
 import { useFormMessages } from "./messages";
 
@@ -161,6 +162,7 @@ export function useCreateForm<TInput, TResult>(
 ): AnyReactFormApi {
   const inFlight = useRef<AbortController | null>(null);
   const messages = useFormMessages();
+  const focusInvalid = useFocusFirstInvalid(messages);
 
   return useForm({
     defaultValues: opts.defaultValues,
@@ -184,7 +186,7 @@ export function useCreateForm<TInput, TResult>(
       }
     },
     // On an empty create form, pressing Create is how the user learns what is required.
-    onSubmitInvalid: () => focusFirstInvalid(messages),
+    onSubmitInvalid: focusInvalid,
   });
 }
 ```

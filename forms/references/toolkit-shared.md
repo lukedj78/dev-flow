@@ -82,8 +82,22 @@ is wrong.
 
 ```ts
 "use client";
+import { useEffect, useEffectEvent, useState } from "react";
 import { announce } from "@/lib/a11y/announcer";
 import type { FormMessages } from "./messages";
+
+/**
+ * Returns the function to call when a submit fails validation. The focus moves after the next commit:
+ * both libraries report the failure before React has put `aria-invalid` on the controls.
+ */
+export function useFocusFirstInvalid(messages: FormMessages): () => void {
+  const [failures, setFailures] = useState(0);
+  const focus = useEffectEvent(() => focusFirstInvalid(messages));
+  useEffect(() => {
+    if (failures > 0) focus();
+  }, [failures]);
+  return () => setFailures((n) => n + 1);
+}
 
 export function focusFirstInvalid(messages: FormMessages): void {
   // The submit came from a control inside the form — the Save button, or the field the user
