@@ -691,6 +691,7 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
         if runs.pop("door")["conclusion"] == "action_required":
             told = door_said(p)
             (user if told == "user" else fix).append("the door asks the user: its comment holds the question. Do not push: it would start again" if told == "user" else
+                                                     "the door has no private place for what it found: its comment says what the user sets up. Do not push" if told == "shut" else
                                                      "the door sent it back: read its comment")
     for name in cfg.get("checks", []):
         if name not in runs and not here:
@@ -750,9 +751,9 @@ def door_refused(p: Pull) -> str | None:
     A security fix has its marks on the private issue, and the door writes on the pull request."""
     for c in p.t.comments(p.n) if p.private else p.comments:
         got = door_mark(c)
-        # in doubt twice, on two commits: it leaves the second to the user, and on trial nobody asks them
-        twice = got and got.get("sha") == p.sha and got.get("said") == "user" and got.get("open")
-        if got and (twice or p.sha in [*got.get("back", []), *got.get("open", [])]):
+        # a doubt that it leaves to the user, or has no place for: on trial nobody asks them. `open` with `user` is how older doors say it
+        doubt = got and got.get("sha") == p.sha and (got.get("said") == "shut" or got.get("doubt") or got.get("said") == "user" and got.get("open"))
+        if got and (doubt or p.sha in [*got.get("back", []), *got.get("open", [])]):
             return re.sub(r"\A<!--.*?-->\s*", "", c["body"], flags=re.S)
     return None
 
