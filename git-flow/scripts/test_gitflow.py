@@ -418,6 +418,43 @@ class Hooks(Repo):
             with self.subTest(c):
                 self.assertEqual(self.why(c), [])
 
+    def test_a_commit_is_judged_in_the_folder_it_runs_in(self) -> None:
+        main, wt = self.r / "main", self.r / "wt"
+        for folder, branch in ((main / "sub", "develop"), (wt, "feature/x")):
+            folder.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", "-b", branch, str(main if branch == "develop" else wt)], check=True, env=ENV)
+        stopped = (
+            'git commit -m x', '(cd {wt} && ls); git commit -m x', '(cd {wt}); git commit -m x', 'x=$(cd {wt} && pwd); git commit -m x',
+            'x=`cd {wt}`; git commit -m x', 'cd {wt} | cat; git commit -m x', 'cd {wt} & git commit -m x',
+            'false && cd {wt}; git commit -m x', 'true || cd {wt}; git commit -m x', 'if false; then cd {wt}; fi; git commit -m x',
+            "bash -c 'cd {wt}'; git commit -m x", 'cd sub && git commit -m x', 'cd {wt}; cd {main}; git commit -m x',
+            'cd {wt} && cd - && git commit -m x', 'f() { cd {wt}; }; git commit -m x', '(cd {wt}\n(cd {main}; git commit -m x))',
+            'timeout 5 cd {wt}; git commit -m x', 'cat <(cd {wt}) ; git commit -m x', 'pushd {wt}; popd; git commit -m x',
+            'true && cd {wt} && cd . ; git commit -m x', 'echo $((1+1)); (cd {wt}); git commit -m x', 'cd nope; git commit -m x',
+        )
+        stopped_from_wt = (
+            'cd {main}; git commit -m x', '(cd {main} && git commit -m x)', "bash -c 'cd {main} && git commit -m x'",
+            "eval 'cd {main}'; git commit -m x", 'command cd {main}; git commit -m x', 'test -d a || cd {main}; git commit -m x',
+            'pushd {main}; git commit -m x', 'f() { cd {main}; }; f; git commit -m x', 'for x in 1; do cd {main}; done; git commit -m x',
+            '{ cd {main}; }; git commit -m x', 'git -C {main} commit -m x',
+        )
+        passes = (
+            'cd {wt} && git commit -m x', 'cd {wt}; git commit -m x', 'cd {wt}\ngit commit -m x && git push -u origin feature/x',
+            '(cd {wt} && git commit -m x)', "bash -c 'cd {wt} && git commit -m x'",
+            "cd {wt} && git add -A && git commit -m 'fix foo() now'", 'ls && cd {wt} && git commit -m x',
+            'cd {wt} && (cd sub; ls); git commit -m x', 'cd {wt} && x=$(ls) && git commit -m x', '{ cd {wt} && git commit -m x; }',
+            'cd {wt} && for i in 1 2; do git add $i; done && git commit -m x', 'cd {wt} && if true; then git commit -m x; fi',
+            'cd {wt} && ls | head -3; git commit -m x', '(cd {main} && git status); cd {wt} && git commit -m x',
+        )
+        passes_from_wt = (
+            'git commit -m x', '(cd {main} && ls); git commit -m x', 'cd {main} && git pull && cd {wt} && git commit -m x',
+        )
+        for commands, cwd, stops in ((stopped, main, True), (stopped_from_wt, wt, True), (passes, main, False), (passes_from_wt, wt, False)):
+            for c in commands:
+                c = c.replace("{main}", str(main)).replace("{wt}", str(wt))
+                with self.subTest(c):
+                    self.assertEqual(bool(gf.hook_reasons({"tool_name": "Bash", "cwd": str(cwd), "tool_input": {"command": c}}, CFG)), stops)
+
     def test_a_command_that_cannot_be_read_does_not_pass(self) -> None:
         def run(command: str, seconds: float = 7):
             code = (f"import sys; sys.path.insert(0, {str(Path(gf.__file__).parent)!r}); import gitflow as g; "
@@ -785,7 +822,7 @@ class Server(unittest.TestCase):
 
     def test_before_the_setup_only_documents_go_in(self) -> None:
         """Fitness game, 2026-12-30: with no config every pull request was refused, and agents merged by other means."""
-        def ask(*files: object, runs: tuple = (), installed: str = "", fork: bool = False, said: str = "", moves: bool = False, cmd: str = "merge", **pr: object) -> tuple:
+        def ask(*files: object, runs: tuple = (), installed: str = "", fork: bool = False, said: str = "", moves: object = False, cmd: str = "merge", **pr: object) -> tuple:
             wrote, reads = [], []
 
             def gh(path: str, method: str = "GET", body: dict | None = None):
@@ -803,8 +840,8 @@ class Server(unittest.TestCase):
                     return [f if isinstance(f, dict) else {"filename": f} for f in files]
                 if "/pulls/" in path:
                     reads.append(path)
-                    sha = "b" * 40 if moves and len(reads) > 2 else "a" * 40
-                    return {"state": "open", "base": {"ref": "main"}, "head": {"sha": sha, "ref": "docs/prd", "repo": {"full_name": "x/r" if fork else "o/r"}}, **pr}
+                    sha = "b" * 40 if moves is True and len(reads) > 1 else "a" * 40
+                    return {"state": "open", "updated_at": "later" if moves and len(reads) > 1 else "before", "base": {"ref": "main"}, "head": {"sha": sha, "ref": "docs/prd", "repo": {"full_name": "x/r" if fork else "o/r"}}, **pr}
                 if path.endswith("/status?per_page=100"):
                     return {"statuses": []}
                 if "/check-runs" in path:
@@ -824,7 +861,8 @@ class Server(unittest.TestCase):
                           "moved": ask({"filename": "docs/a.md", "previous_filename": "app/a.ts"}), "red": ask(*papers, runs=("failure",)),
                           "running": ask(*papers, runs=(None,)), "fork": ask(*papers, fork=True), "draft": ask(*papers, draft=True),
                           "review": ask(*papers, said="failure"), "installed": ask(*papers, installed="main"),
-                          "installed on develop": ask(*papers, installed="develop"), "changed meanwhile": ask(*papers, moves=True)}.items():
+                          "installed on develop": ask(*papers, installed="develop"), "changed meanwhile": ask(*papers, moves=True),
+                          "changed there and back": ask(*papers, moves="back")}.items():
             with self.subTest(name):
                 self.assertNotEqual(got[0], 0)
                 self.assertEqual(got[1], [])
@@ -1072,7 +1110,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (11, "d0b9e24977ef0a93"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (12, "4df9177f461945dc"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
@@ -1236,7 +1274,7 @@ class Setup(Repo):
         last, writes = run("merge")
         self.assertEqual((last, writes), (f"✓ #3 is merged into develop as {'c' * 9}", [
             ["PUT", "repos/o/r/pulls/3/merge", {"sha": "a" * 40, "merge_method": "merge"}]]))
-        last, writes = run("merge", moves=4)   # a commit lands while it is being checked
+        last, writes = run("merge", moves=2)   # a commit lands while it is being checked
         self.assertTrue(last.startswith("✗ NO, #3"), last)
         self.assertEqual(writes, [])
 

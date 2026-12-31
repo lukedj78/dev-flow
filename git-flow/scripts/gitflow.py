@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as dt
+import itertools
 import json
 import os
 import re
@@ -65,7 +66,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 11
+VERSION = 12
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -368,6 +369,7 @@ MATCHER = f"^(Bash|Write|Edit|MultiEdit|NotebookEdit|{MERGE_TOOLS})$"
 # about a merge is not one. What cannot be known before it runs is UNKNOWN, and whoever asks a yes-or-no question about it stops.
 
 UNKNOWN = "\0"
+COUNT = itertools.count()
 UNREAD = "\0unread"                         # a place where this reader and the shell may not agree on what is a command
 FROM_FILE = re.compile(r"\0<([^\0]*)\0")   # what a file holds: it can still be read
 KEYWORDS = {"", "if", "then", "elif", "else", "while", "until", "do", "{", "!", "function"}
@@ -379,7 +381,7 @@ TAKE_A_LINE = {"watch", "parallel", "flock", "su", "runuser", "script"}   # one 
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
 WEB = {"curl", "wget", "http", "https", "xh"}
 CODE = re.compile(r"python[\d.]*|node|deno|bun|ruby|perl|php")
-KNOWN = {"git", "gh", "hub", "eval", "alias", "trap", "rm", "mv", "sed", "tee", "cp", "truncate"} | SHELLS | WEB
+KNOWN = {"cd", "pushd", "popd", "git", "gh", "hub", "eval", "alias", "trap", "rm", "mv", "sed", "tee", "cp", "truncate"} | SHELLS | WEB
 
 
 class Command:
@@ -389,6 +391,9 @@ class Command:
         self.fed: str | None = None       # a here-document or a here-string
         self.writes: list[str] = []
         self.sets: list[str] = []         # the variables set for this command alone
+        self.scope: tuple = ()            # the brackets it is in: a `cd` inside them ends with them
+        self.op = self.then = ";"         # what stands between it and the command before, and the one after
+        self.maybe = False                # it may not run, or not in this shell
 
 
 class Reader:
@@ -396,11 +401,14 @@ class Reader:
 
     def __init__(self, text: str, known: dict[str, str] | None = None) -> None:
         self.s, self.i, self.vars, self.found, self.later = text, 0, dict(known or {}), [], []
+        self.scope, self.blocks, self.functions = (), 0, False
 
     def read(self, closing: bool = False) -> list[Command]:
         mine: list[Command] = []
-        cur, word, plain, into, depth = Command(), None, True, "", 0
-        s = self.s
+        cur, word, plain, into, outer, op = Command(), None, True, "", [], ";"
+        s, home = self.s, self.scope
+        if closing:
+            self.scope += (next(COUNT),)
 
         def end_word() -> None:
             nonlocal word, plain, into
@@ -425,8 +433,8 @@ class Reader:
             else:
                 cur.words.append(w)
 
-        def end_command(pipe: bool = False) -> None:
-            nonlocal cur
+        def end_command(pipe: bool = False, then: str = ";") -> None:
+            nonlocal cur, op
             end_word()
             if cur.words or cur.writes or cur.sets:
                 if cur.words[:1] and cur.words[0] in ("export", "declare", "local", "readonly", "typeset"):
@@ -437,8 +445,15 @@ class Reader:
                     for w in cur.words[1:]:
                         if re.fullmatch(r"\w+", w):
                             self.vars[w] = UNKNOWN
+                first = cur.words[0] if cur.words else ""
+                self.functions = self.functions or first == "function"   # when its body runs is not followed
+                self.blocks += (first in ("if", "while", "until", "for", "case", "select")) - (first in ("fi", "done", "esac"))
+                cur.scope, cur.op, cur.then, cur.maybe = self.scope, op, then, self.blocks > 0 or self.functions
+                op = then
                 mine.append(cur)
                 self.found.append(cur)
+            elif then in ("&&", "||", "|") or op not in ("&&", "||", "|"):
+                op = then
             cur = Command(cur if pipe else None)
 
         while self.i < len(s):
@@ -486,26 +501,32 @@ class Reader:
                 self.here_documents()
             elif c in ";&|":
                 pipe = c == "|" and not s.startswith("||", self.i)
-                self.i += 2 if s[self.i:self.i + 2] in ("||", "&&", "|&", ";;") else 1
-                end_command(pipe)
+                two = s[self.i:self.i + 2] in ("||", "&&", "|&", ";;")
+                self.i += 2 if two else 1
+                end_command(pipe, "|" if pipe else c * 2 if two else c)
             elif c == "[" and not cur.words and word and re.fullmatch(r"\w+", word) and (m := re.compile(r"\[[^\]\n]*\]\+?=").match(s, self.i)):
                 word, self.i = word + m.group(0), m.end()   # an index is arithmetic: `<` in it is not a redirection
             elif s.startswith("((", self.i) and self.arithmetic(self.i + 2):
                 pass
             elif c == "(":
                 end_command()
-                depth += 1
+                self.functions = self.functions or bool(re.compile(r"\(\s*\)").match(s, self.i))
+                outer.append(self.scope)
+                self.scope += (next(COUNT),)
                 self.i += 1
             elif c == ")":
                 self.i += 1
                 end_command()
-                if closing and not depth:
+                if closing and not outer:
+                    self.scope = home
                     return mine
-                depth = max(0, depth - 1)
+                if outer:
+                    self.scope = outer.pop()
             else:
                 word = (word or "") + c
                 self.i += 1
         end_command()
+        self.scope = home
         if self.later and not closing:
             self.unread()
         return mine
@@ -594,6 +615,7 @@ class Reader:
 
     def inside(self, text: str) -> list[Command]:
         sub = Reader(text, self.vars)
+        sub.scope = self.scope + (next(COUNT),)
         got = sub.read()
         self.found += sub.found
         return got
@@ -619,6 +641,7 @@ class Reader:
             command.fed = "\n".join(lines)
             if bare and re.search(r"[$`]", command.fed):   # an unquoted end word: what is inside is expanded
                 sub = Reader(command.fed.replace('"', '\\"') + '"', self.vars)
+                sub.scope = self.scope + (next(COUNT),)
                 command.fed = sub.quoted()
                 self.found += sub.found
         self.later = []
@@ -675,9 +698,9 @@ def unwrapped(c: Command) -> list[Command]:
                 words = words[:n] + re.sub(r"[\"']", "", " ".join(line)).split() + words[n + 1 + (not m.group(1)):]
                 break
     if prog in TAKE_A_LINE:
-        out += [x for a in words[1:] if re.search(r"\s", a) for x in simple(a)]
+        out += [x for a in words[1:] if re.search(r"\s", a) for x in handed(c, a)]
     if prog in ("watch", "parallel"):   # they join their words and hand them to a shell
-        out += simple("command " + " ".join(words[1:]))
+        out += handed(c, "command " + " ".join(words[1:]))
     at = starts(words[1:])
     if prog in ("xargs", "parallel"):
         given = fed(c) or UNKNOWN
@@ -689,8 +712,17 @@ def unwrapped(c: Command) -> list[Command]:
     for n in at:
         one = Command(c.before)
         one.words, one.fed, one.writes, one.sets = words[n + 1:], c.fed, c.writes, c.sets + words[1:n + 1]
+        one.scope, one.op, one.then, one.maybe = c.scope, c.op, c.then, True
         out.append(one)
     return out or [c]
+
+
+def handed(c: Command, text: str, here: bool = False) -> list[Command]:
+    """The commands in a text that `c` runs: in a shell of its own, or `here`, in the same one."""
+    out, inside = simple(text), c.scope if here else c.scope + (next(COUNT),)
+    for x in out:
+        x.scope, x.maybe = inside + x.scope, x.maybe or here
+    return out
 
 
 def simple(text: str) -> list[Command]:
@@ -704,16 +736,48 @@ def simple(text: str) -> list[Command]:
         prog = Path(words[0]).name
         shown = fed(c) if prog == "tee" else output(c)
         if prog == "eval":
-            out += simple(" ".join(words[1:]))
+            out += handed(c, " ".join(words[1:]), here=True)
         elif prog in ("alias", "trap"):
-            out += [x for a in words[1:] for x in simple(re.sub(r"^\w+=", "", a) if prog == "alias" else a)]
+            out += [x for a in words[1:] for x in handed(c, re.sub(r"^\w+=", "", a) if prog == "alias" else a)]
         elif prog in SHELLS:
             code = [a for a in words[1:] if re.search(r"\s", a)]
             piped = fed(c)
             for t in code or ([piped] if piped else []):
-                out += simple(t)
+                out += handed(c, t)
         elif shown and any(re.search(r"(^|/)[^./]+$|\.(ba|z)?sh$", w) for w in c.writes + (words[1:] if prog == "tee" else [])):
-            out += simple(shown)   # a script written here and run a moment later
+            out += handed(c, shown)   # a script written here and run a moment later
+    return out
+
+
+def placed(found: list[Command], cwd: Path) -> list[tuple[Command, Path]]:
+    """Each command with the folder it runs in, or with every folder that is possible when that is not sure."""
+    at, after, seen, out = {(): [cwd]}, {}, [cwd], []
+    for c in found:
+        if c.scope not in at:
+            at[c.scope] = next(at[c.scope[:n]] for n in range(len(c.scope) - 1, -1, -1) if c.scope[:n] in at)
+        if c.op != "&&" and c.scope in after:
+            at[c.scope] = after.pop(c.scope)
+        here = at[c.scope]
+        out += [(c, p) for p in here]
+        prog = Path(c.words[0]).name if c.words else ""
+        if prog not in ("cd", "pushd", "popd"):
+            continue
+        to = [a for a in c.words[1:] if a == "-" or not a.startswith("-")]
+        if len(to) == 1 and to[0] != "-" and UNKNOWN not in to[0]:
+            there = [p / os.path.expanduser(to[0]) for p in here]
+            there = [p for p in there if p.is_dir()]
+            if not there:
+                continue   # it fails, or the folder is made by this same command: what follows is judged where it was
+        else:
+            there = seen
+        seen = list(dict.fromkeys([*seen, *there]))
+        both = list(dict.fromkeys([*there, *here]))
+        if c.maybe or c.op in ("||", "|") or c.then in ("|", "&"):
+            at[c.scope] = both
+        else:
+            at[c.scope] = there
+            if c.op == "&&":   # what `&&` joins to it runs only if it did
+                after[c.scope] = list(dict.fromkeys([*both, *after.get(c.scope, [])]))
     return out
 
 
@@ -914,7 +978,7 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
     written = [w for c in found for w in c.writes + (c.words[1:] if c.words[:1] and Path(c.words[0]).name in ("tee", "cp", "mv") else [])]
     if any(ENFORCEMENT.search(w) for w in written):
         no.append("those files are the git-flow enforcement: the user changes them, not an agent.")
-    for c in found:
+    for c, cwd in placed(found, cwd):
         if any(re.match(r"GIT_CONFIG\w*=.*core\.hookspath", x, re.I | re.S) for x in c.sets + c.words):
             no.append("core.hooksPath is not overridden: the hooks are part of the flow.")
         if not c.words:
@@ -924,8 +988,6 @@ def hook_reasons(payload: dict, cfg: dict) -> list[str]:
             no.append("a here-document in this command has no line that ends it, so what follows cannot be judged: close it.")
             continue
         prog, args = Path(w[0]).name.lower().removesuffix(".exe"), w[1:]
-        if prog == "cd" and len(args) == 1 and UNKNOWN not in args[0] and (cwd / args[0]).is_dir():
-            cwd = cwd / args[0]
         if prog == "git":
             where = cwd
             while args and args[0].startswith("-"):
@@ -1149,10 +1211,10 @@ def changed(repo: str, pr: dict) -> list[dict]:
     return files
 
 
-def users_call(repo: str, number: int, cfg: dict) -> tuple[list[str], list[str]]:
+def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[list[str], list[str]]:
     """(what only the user can say yes to, what an agent may settle by reading the diff). It sees names, not meaning:
     a product rule changed in a plain file is for the agent to recognise."""
-    pr = {"number": number, **gh(f"repos/{repo}/pulls/{number}")}
+    pr = {"number": number, **(pr or gh(f"repos/{repo}/pulls/{number}"))}
     base, head = pr["base"]["ref"], pr["head"]
     k, must, look = kind(base, cfg), [], []
     if k in ("main", "support"):
@@ -1185,9 +1247,9 @@ def users_call(repo: str, number: int, cfg: dict) -> tuple[list[str], list[str]]
 OWN = "it changes the check that judges it"
 
 
-def ready(repo: str, number: int, cfg: dict) -> tuple[list[str], str]:
+def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[list[str], str]:
     """(reasons not to merge, the commit they were checked on). A check that is missing or running is a reason."""
-    pr = gh(f"repos/{repo}/pulls/{number}")
+    pr = pr or gh(f"repos/{repo}/pulls/{number}")
     base, sha, no = pr["base"]["ref"], pr["head"]["sha"], []
     if pr.get("state") != "open" or pr.get("draft"):
         no.append(f"#{number} is not an open pull request ready for review.")
@@ -1247,10 +1309,10 @@ PAPER = re.compile(r"^(\.workflow/|docs/)([\w-][^/]*/)*[^/.][^/]*\.(md|json|html
 OBEYED = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$", re.I)
 
 
-def before_setup(repo: str, number: int) -> tuple[list[str], str]:
+def before_setup(repo: str, number: int, pr: dict | None = None) -> tuple[list[str], str]:
     """As `ready`, for a project where git-flow is not installed yet: only papers go in, with nothing red on them. GitHub is asked whether that is so,
     not this folder: a copy that is behind, or a deleted file, opens nothing."""
-    pr = gh(f"repos/{repo}/pulls/{number}")
+    pr = pr or gh(f"repos/{repo}/pulls/{number}")
     base, sha, no = pr["base"]["ref"], pr["head"]["sha"], []
     for ref in dict.fromkeys((base, gh(f"repos/{repo}")["default_branch"], DEFAULTS["develop"])):
         for name in (CONFIG, SCRIPT):
@@ -1290,10 +1352,11 @@ def refusal(repo: str, number: int, no: list[str]) -> str:
     return f"✗ NO, #{number} is not to be merged: {who}"
 
 
-def merge(repo: str, number: int, sha: str, base: str) -> str:
-    """GitHub merges the commit that was just checked, or nothing. `ready` has said yes in this same run."""
+def merge(repo: str, number: int, sha: str, pr: dict) -> str:
+    """GitHub merges the commit that was just checked, or nothing. `ready` has said yes in this same run, on `pr` as it was read once: whatever
+    moved since, there and back too, means starting again."""
     now = gh(f"repos/{repo}/pulls/{number}")
-    if (now["head"]["sha"], now["base"]["ref"]) != (sha, base):
+    if (now["head"]["sha"], now["base"]["ref"], now.get("updated_at")) != (sha, pr["base"]["ref"], pr.get("updated_at")):
         raise CannotCheck(f"#{number} changed while it was being checked: start again")
     return gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"sha": sha, "merge_method": "merge"})["sha"]
 
@@ -1793,15 +1856,16 @@ def main(argv: list[str] | None = None) -> int:
         except NotInstalled:
             if a.cmd not in ("ready", "merge"):
                 raise
-            base = gh(f"repos/{a.repo}/pulls/{a.pr}")["base"]["ref"]
-            no, sha = before_setup(a.repo, a.pr)
+            pr = gh(f"repos/{a.repo}/pulls/{a.pr}")
+            base = pr["base"]["ref"]
+            no, sha = before_setup(a.repo, a.pr, pr)
             if no:
                 report(no, "")
                 print(refusal(a.repo, a.pr, no))
                 return 1
             print("git-flow is not installed yet: only documents, and nothing red. A rule of the product that the user did not ask for still needs their yes")
             if a.cmd == "merge":
-                return report([], f"#{a.pr} is merged into {base} as {merge(a.repo, a.pr, sha, base)[:9]}")
+                return report([], f"#{a.pr} is merged into {base} as {merge(a.repo, a.pr, sha, pr)[:9]}")
             return report([], f"#{a.pr} may be merged: the same command with `merge`")
         if a.cmd == "gate":
             return report(gate(a.base, a.head, a.head_ref or f"refs/remotes/origin/{a.head}",
@@ -1827,9 +1891,10 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "publish":
             return report(*publish(a.repo, a.sha, a.base, cfg))
         if a.cmd in ("ready", "merge"):
-            base = gh(f"repos/{a.repo}/pulls/{a.pr}")["base"]["ref"]
-            no, sha = ready(a.repo, a.pr, cfg)
-            must, look = users_call(a.repo, a.pr, cfg)
+            pr = gh(f"repos/{a.repo}/pulls/{a.pr}")
+            base = pr["base"]["ref"]
+            no, sha = ready(a.repo, a.pr, cfg, pr)
+            must, look = users_call(a.repo, a.pr, cfg, pr)
             if (must or look) and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
                 # nobody is there to have said it, nor to be told what an agent called harmless
                 no += [f"{m} It waits for the user: this run has nobody there." for m in must + look]
@@ -1847,7 +1912,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             after = f"after the merge: {after_merge(a.repo, a.pr, cfg)}"  # asked before: GitHub may delete the branch
             if a.cmd == "merge":
-                done = merge(a.repo, a.pr, sha, base)
+                done = merge(a.repo, a.pr, sha, pr)
                 print(after)
                 return report([], f"#{a.pr} is merged into {base} as {done[:9]}")
             print(after)

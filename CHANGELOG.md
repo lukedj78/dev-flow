@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — git-flow judges a commit in its own folder, and a pull request as it was read once
+
+- **The agent hook follows the folder of each command better**, and when it is not sure it looks at every possible one. **`merge` reads the
+  pull request once**, and starts again when anything on it changed meanwhile (found by mini shop, 2026-12-31).
+- **For a project that uses git-flow**: it goes to version 12, taken with `setup` as always.
+
 ### Added — the door can look at the pages
 
 - **The project's checks photograph its pages and one more reader of the door looks at them** (`git-flow/scripts/photos.py`, `door.py workflow --look`). It only says what
