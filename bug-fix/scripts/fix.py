@@ -678,7 +678,7 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
                 name in cfg.get("checks", []) and r["conclusion"] != "success"):
             # no runner, a timeout: it says nothing about the code, and changing the code would not help
             why = unstarted(t, r)
-            again = (f", but GitHub never started it: \"{why}\" Nothing to correct in the code: tell the user, then re-run it" if why else
+            again = (f", but GitHub never started it: {why} Nothing to correct in the code: tell the user, then re-run it" if why else
                      ", it gave no answer: re-run it, once" if r["conclusion"] in NO_ANSWER else "")
             fix.append(f"{name}: {r['conclusion']}{again}")
     fix += [f"{s['context']}: {s['state']}" for s in tr.statuses(lambda path: t.api("GET", path), t.repo, p.n, p.sha) if s["state"] != "success"]
@@ -816,11 +816,17 @@ def needs_security(p: Pull, b: tr.Tracker, bugs: list, delicate: object) -> bool
 
 
 def unstarted(t: tr.Tracker, run: dict) -> str | None:
-    """GitHub's own words when a payment or a spending limit kept it from starting this check: red, and nothing was tested."""
+    """Why GitHub never started this check: red, and nothing was tested. A job that did start has steps, whatever it says of itself."""
     if run["conclusion"] != "failure" or not (run.get("output") or {}).get("annotations_count"):
         return None
-    said = [" ".join((a.get("message") or "").split()) for a in t.api("GET", f"repos/{t.repo}/check-runs/{run['id']}/annotations")]
-    return next((x for x in said if x.startswith("The job was not started because")), None)
+    try:
+        if t.api("GET", f"repos/{t.repo}/actions/jobs/{run['id']}").get("steps"):
+            return None
+        said = [a.get("message") or "" for a in t.api("GET", f"repos/{t.repo}/check-runs/{run['id']}/annotations")]
+    except RuntimeError:
+        return None   # it stays red
+    # our words: a job can write GitHub's itself
+    return "a payment of the account failed, or its spending limit is reached." if any(x.startswith("The job was not started because") for x in said) else None
 
 
 def checks(t: tr.Tracker, sha: str) -> list:

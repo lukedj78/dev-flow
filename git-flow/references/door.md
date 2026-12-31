@@ -23,7 +23,8 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
   reads it again, by day. A missing answer is not a yes, nor a try.
 - A "no" is looked at by a second reader before it counts: confirmed, it goes back; refuted, it falls. When reading cannot tell, the author
   shows it with a test or a try on the running app; the second time it is the user's.
-- It starts once for each commit, when the project's checks end green, and when a draft becomes ready (git-flow's own workflow, version 13 or later, tells it). On red checks it says nothing:
+- It starts once for each commit, when the project's checks end green, and when a draft becomes ready (git-flow's own workflow, version 13 or later, tells it by the title of its run,
+  which GitHub writes in the run's `name` too: who looks for those runs goes by the file, not by the name `git-flow`). On red checks it says nothing:
   GitHub shows them already. A check that ends just after waits for it two minutes at most.
 - What needs the user is never asked at night. By day it is asked as soon as the checks of the pull request end; what became ready at night waits for a
   scheduled run: three by day and one at night. GitHub starts those late and skips many (2 of 7 on Mini Shop in the first day): *Run workflow* starts one by hand.

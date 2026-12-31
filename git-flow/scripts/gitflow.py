@@ -66,7 +66,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 16
+VERSION = 17
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1272,30 +1272,33 @@ def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tup
 OWN = "it changes the check that judges it"
 UNTESTED = "no check has tested this code: the gate only reads branches."
 NEVER = "never started on"
-UNSTARTED = re.compile(r"The job was not started because\b.*", re.S)
+UNSTARTED = re.compile(r"The job was not started because\b")
+UNPAID = "a payment of the account failed, or its spending limit is reached."   # ours, and not the words on the page: a job can write those itself
 
 
 def unstarted(repo: str, run: dict) -> str | None:
-    """GitHub's own words when it never started this job: a payment that failed, a spending limit reached. The check is then red like one that failed, and
-    nothing was tested. A job can write these words itself: whoever reads them only changes what is said, never a no into a yes."""
+    """Why GitHub never started this job: a payment that failed, a spending limit reached. The check is then red like one that failed, and nothing was
+    tested. A job that did start has steps, whatever it says of itself. This changes only what is said, never a no into a yes."""
     if run.get("conclusion") != "failure" or (run.get("app") or {}).get("id") != ACTIONS_APP_ID or not (run.get("output") or {}).get("annotations_count"):
         return None
     try:
+        if gh(f"repos/{repo}/actions/jobs/{run['id']}").get("steps"):
+            return None
         notes = gh(f"repos/{repo}/check-runs/{run['id']}/annotations")
     except CannotCheck:
         return None   # it stays red
-    return next((" ".join(m.group(0).split()) for a in notes if (m := UNSTARTED.match(a.get("message") or ""))), None)
+    return UNPAID if any(UNSTARTED.match(a.get("message") or "") for a in notes) else None
 
 
 def not_green(repo: str, name: str, run: dict | None, sha: str) -> str:
     """Why this check is not a yes."""
     if run and (why := unstarted(repo, run)):
-        return f"'{name}' {NEVER} {sha[:7]}. GitHub says: \"{why}\""
+        return f"'{name}' {NEVER} {sha[:7]}. It says why: {why}"
     return f"'{name}' is {'missing' if run is None else run.get('conclusion') or run.get('status')} on {sha[:7]}."
 
 
 def asleep(repo: str) -> str | None:
-    """The same words, when the last run of any workflow that ended here is one that GitHub never started."""
+    """The same, when the last run of any workflow that ended here is one that GitHub never started."""
     try:
         ended = [r for r in gh(f"repos/{repo}/actions/runs?per_page=30")["workflow_runs"] if r.get("conclusion") in ("success", "failure")]
         if not ended or ended[0]["conclusion"] == "success":
@@ -1308,7 +1311,7 @@ def asleep(repo: str) -> str | None:
 
 
 def pay(why: str) -> str:
-    return (f"GitHub starts no check on this repository: \"{why}\" Until the owner of the account settles it (for a personal account, "
+    return (f"GitHub starts no check on this repository: {why} Until the owner of the account settles it (for a personal account, "
             "https://github.com/settings/billing) every pull request is refused, right ones too. Tell the user now, then re-run the checks")
 
 

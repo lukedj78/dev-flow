@@ -831,7 +831,7 @@ class Server(unittest.TestCase):
     # as GitHub answered on Fitness game, 2026-12-31
     UNPAID = "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the settings"
 
-    def unpaid(self, cmd: str, *, words: str = UNPAID, plan: bool = False, config: bool = True, files: tuple = ("docs/a.md",), latest: str = "failure") -> tuple[int, str]:
+    def unpaid(self, cmd: str, *, words: str = UNPAID, plan: bool = False, config: bool = True, files: tuple = ("docs/a.md",), latest: str = "failure", steps: tuple = ()) -> tuple[int, str]:
         """GitHub where the checks of the last pull request ended red and no job had a step."""
         def gh(path: str, method: str = "GET", body: dict | None = None):
             self.assertEqual(method, "GET", path)
@@ -841,8 +841,8 @@ class Server(unittest.TestCase):
                 raise gf.NotOnThisPlan("CONVENTION")
             if tail.startswith("/contents/"):
                 raise gf.CannotCheck("HTTP 404")
-            for start, value in (("/check-runs/9/annotations", [{"message": words}]), ("/check-runs/9", check), ("/actions/runs/5/jobs", {"jobs": [
-                    {"id": 9, "conclusion": "failure", "steps": []}]}), ("/actions/", {"workflow_runs": [
+            for start, value in (("/check-runs/9/annotations", [{"message": words}]), ("/check-runs/9", check), ("/actions/jobs/9", {"steps": list(steps)}), ("/actions/runs/5/jobs", {"jobs": [
+                    {"id": 9, "conclusion": "failure", "steps": list(steps)}]}), ("/actions/", {"workflow_runs": [
                         {"id": 6, "event": "pull_request", "conclusion": None}, {"id": 5, "event": "pull_request", "conclusion": latest}]}),
                     ("/rulesets", []), ("/pulls/3/files", [{"filename": f} for f in files]), ("/issues/3/comments", []),
                     ("/pulls/3", {"state": "open", "base": {"ref": "develop"}, "head": {"sha": "a" * 40, "ref": "docs/a", "repo": {"full_name": "o/r"}}}),
@@ -868,11 +868,13 @@ class Server(unittest.TestCase):
                 code, out = self.unpaid(name.split()[0] if name != "the setup itself" else "ready", **how)
                 self.assertEqual(code, 1)
                 self.assertIn("never started on aaaaaaa", out)
-                self.assertIn("recent account payments have failed", out)
+                self.assertIn("a payment of the account failed", out)
+                self.assertNotIn("Please check the settings", out)   # nothing of the page
                 self.assertIn("settings/billing", out.splitlines()[-1])
                 self.assertNotIn("Ask the user in chat", out)   # their yes would not help
-        code, out = self.unpaid("ready", words="Process completed with exit code 1.")
-        self.assertEqual((code, "is failure on" in out, "billing" in out), (1, True, False))
+        for how in ({"words": "Process completed with exit code 1."}, {"steps": ({"name": "Set up job"},)}):   # the second did start, and wrote those words
+            code, out = self.unpaid("ready", **how)
+            self.assertEqual((code, "is failure on" in out, "billing" in out), (1, True, False))
 
     def test_enforceable_and_verify_say_that_github_starts_nothing(self) -> None:
         for cmd, plan, code in (("enforceable", False, 1), ("enforceable", True, 0), ("verify", False, 1), ("verify", True, 1)):
@@ -1197,7 +1199,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (16, "aebb6b51ea979e38"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (17, "7b535581b7543c84"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
