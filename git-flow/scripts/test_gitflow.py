@@ -953,6 +953,7 @@ class Server(unittest.TestCase):
                 if "/status" in path:
                     raise gf.CannotCheck(words)
                 return {"head": {"sha": "a" * 40}, **pr}
+            gf.SAID.clear()   # each time is another command
             said = io.StringIO()
             with contextlib.redirect_stderr(said):
                 return gf.statuses(gh, "o/r", 3, "a" * 40), said.getvalue()
@@ -1137,7 +1138,7 @@ class Server(unittest.TestCase):
                 self.assertIn(word, no[0])
 
     def test_after_a_merge_the_branch_goes_unless_it_must_stay(self) -> None:
-        def ask(head: str, others: tuple = (), repo: str = "o/r", auto: bool = False) -> str:
+        def ask(head: str, others: tuple = (), repo: str = "o/r", auto: bool | None = False) -> str:
             def gh(path: str):
                 if "?" in path:
                     return [{"number": 3, "base": {"ref": "develop"}, "head": {"ref": head}},
@@ -1154,6 +1155,7 @@ class Server(unittest.TestCase):
                           "fork": ask("feature/a", repo="x/r")}.items():
             with self.subTest(name):
                 self.assertFalse(got.startswith("git push"))
+        self.assertIn("Only if it is still there", ask("feature/a", auto=None))   # this access does not see the setting
         # GitHub's own setting: nothing to run, except when the deletion would close or move another pull request
         for head in ("feature/a", "release/1.2.0"):
             self.assertEqual(ask(head, auto=True), f"GitHub deletes {head} by itself")
@@ -1280,6 +1282,10 @@ class ChecksHere(Repo):
         self.assertEqual((code, writes), (0, []))
         self.assertIn("grep -q", said)   # its yes is a yes: it ran them too
 
+    def test_what_is_asked_twice_is_said_once(self) -> None:
+        code, said, _ = self.go(status=None, runs=(("ci", "unpaid"),))
+        self.assertEqual((code, said.count("NOT READ")), (0, 1), said)
+
     def test_a_red_a_missing_or_an_endless_command_merges_nothing(self) -> None:
         for name, (run, word) in {"red": ({"run": ["true", "echo why; false", "touch never"]}, "why"), "in a pipe": ({"run": ["false | cat"]}, "failed"),
                                   "missing": ({"run": ["no-such-tool"]}, "exit code 127"),
@@ -1343,7 +1349,12 @@ class ChecksHere(Repo):
         code, said, writes = self.go("try", "--sha", self.sha)
         self.assertEqual((code, writes), (0, []), said)
         self.assertIn("passed on", said)
-        self.assertEqual(self.go("try", "--sha", "d" * 40)[0], 2)
+        for bad, word in (("d" * 40, "judge that one first"), ("d" * 9, "judge that one first"), (self.sha[:5], "first 7"), ("", "first 7")):
+            code, said, _ = self.go("try", "--sha", bad)
+            self.assertEqual((code, word in said), (2, True), said)
+        self.assertEqual(self.go("try", "--sha", self.sha[:7])[0], 0)
+        code, said, writes = self.go("try", "--sha", self.sha, files=(gf.CONFIG,))   # tried like the others, and still the user's
+        self.assertEqual((code, writes, "not a yes to merge" in said), (0, [], True), said)
         self.assertEqual(self.go("try", "--sha", self.sha, private=False)[0], 2)
         self.run_ = {"run": ["false"]}
         self.assertEqual(self.go("try", "--sha", self.sha)[0], 1)
@@ -1629,7 +1640,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (25, "c5a074d42ff8f87d"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (26, "828a29abf721b838"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

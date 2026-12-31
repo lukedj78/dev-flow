@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — how `finish` reads the place of a finding
+
+Reported by fitness game, 2026-12-31, on version 25.
+
+- **`change_review.py finish` is stricter about the place that a finding names**, reads a whole path as the project's own, and says what to ask the reader when it does not find it.
+- **`gitflow.py try` says when a change is one that only the user merges**, takes the first characters of a commit too, and explains itself when they are too few.
+- **`merge` says each thing once**, and does not tell to delete a branch that GitHub may have deleted already.
+- **`finish --by` names the levels** when the one given is not a level: a quick read is `light`.
+- **For a project**: update dev-flow's skills, which is what fixes the reading, and run `gitflow.py setup` (version 26). An agent may merge that update when it is identical.
+
 ### Added — no step before the code is skipped, or done halfway, without the user
 
 On a real project, 2026-12-31: a search that covered two channels was marked done, the full market check was left out without a question, the style was drawn by hand with no starting point,

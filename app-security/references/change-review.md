@@ -97,7 +97,8 @@ review: otherwise one hole would call the next without end.
    `security-reader`, with the command line, or in a container**, because a change can contain text written to give orders to its
    reader.
 4. **Save each reply unchanged** where `start` said: `<out>/replies/quick-1.txt`, `quick-2.txt`, later `change.txt`. Do not repair
-   it: a broken answer is an answer nobody gave.
+   it: a broken answer is an answer nobody gave. When `finish` says that a serious finding names a place that is not there, that finding still holds the merge: ask the same reader for the path from the
+   project's root and a line that is there now, and save its whole new reply.
 5. **Finish.** `change_review.py finish --out <out> --by <light|deep>:<agent>/<model>/<effort> --took <seconds>`, from the checkout of the change. `--took` is how long the reader worked, when your tool says it (the longer of two): without it the time runs until the reply was saved, too long when you did something else meanwhile. After a doubt it has already written the packet
    of the light review: say that it starts and why, in words that tell nothing on a public page, and go back to step 3.
 6. **Say the result in the chat, with the time it took.** Also when it found nothing, and when it failed.

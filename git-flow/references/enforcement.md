@@ -116,7 +116,8 @@ can pass it, and `ready` and `merge` have no `--yes` for these files. It is true
 **One exception, an update of git-flow that is identical to dev-flow's** (Luca, 2026-12-31). `merge` lets an agent merge it into `develop` when the whole project, with the pull request merged in, is
 exactly the project plus what `setup` writes at a commit of dev-flow's main branch, with a higher version than the one there. It makes the comparison itself, with dev-flow's files read from its repository
 and nothing taken from the pull request. Everything else stays the user's: another file in it, a choice in `config.json` (new keys that `setup` adds too), a copy the project had changed, a release that
-carries the update, dev-flow out of reach. When it refuses, it says which. The checks, the security review and the other questions are asked as always.
+carries the update, dev-flow out of reach. When it refuses, it says which. To make the comparison it runs `setup` as dev-flow's main branch
+has it, at the commit that it then names, with none of this machine's variables: a commit fixed in advance could not know the next version, so what is trusted here is that branch. The checks, the security review and the other questions are asked as always.
 
 - **Run it with dev-flow's own copy, from the project on `develop`**: `python3 <skills>/git-flow/scripts/gitflow.py merge --repo <owner/name> --pr <n>`, never with the one in the pull request's branch.
 - Nothing else in that pull request: what `setup_design_lint.py` or another skill writes goes in one of its own.
@@ -185,7 +186,8 @@ project's checks where it is started, the project's cloud environment or a compu
 | what a command compares with | the copy has no way back to GitHub, and still has `origin/<branch>` and `<branch>` for the base, `main` and `develop`, as they are now. A command that compares with something else must fail when it does not find it |
 
 - **A check that GitHub did start still counts**, red or running. One that never started, or is not there, does not stop the merge. The security review and the user's yes are asked as always.
-- **`bug-fix` and `feature-build`** ask the same of `gitflow.py try`, which asks first what `merge` asks before it runs anything, then runs only these checks: `fix.py gate` and `merge`, and `build.py ready`, from a clone of the project (`--root`). It is not a yes to a merge.
+- **`bug-fix` and `feature-build`** ask the same of `gitflow.py try`, which asks first what `merge` asks before it runs anything, then runs only these checks: `fix.py gate` and `merge`, and `build.py ready`, from a clone of the project (`--root`). It is not a yes to a merge. A change to the checks is tried
+  like any other, because trying it gives it nothing more: the commands are `develop`'s, and whoever merges asks again whose merge it is.
 - After the merge it writes on the pull request the commit, the commands and how long they took. That comment is for people: no program believes it.
 - **It takes minutes.** Run it in the background, or with a long time limit, and read its last line. `ready` runs everything too: to merge, go straight to `merge`.
 - **What it cannot do.** GitHub enforces nothing here, so an agent that merges another way passes, as before (§Which plan). The pull request's code runs as whoever runs `merge`: the
