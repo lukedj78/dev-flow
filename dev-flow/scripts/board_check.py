@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Page = board: a screen is done only when its render matches its approved artboard, desktop and phone.
 
-    board_check.py record <root> --screen C1 --desktop <render-1440.png> --phone <render-390.png> [--threshold 2.0]
+    board_check.py record <root> --screen C1 --desktop <render-1440.png> --phone <render-390.png> [--threshold 1.0]
+    board_check.py accept <root> --screens A1,A2 --renders <dir> --change "<what the user decided>" --asked "<the question>" \\
+                          --option accept="<as shown>" --option fix="<as shown>" --user-said "<their words>"
     board_check.py waive  <root> --screen D3 --reason "..." --user-said "<the user's words>"
     board_check.py verify <root> [--json]      # exit 1 when a built screen has no passing check
 
@@ -10,6 +12,13 @@
 result in `.workflow/board-checks.json` with the board's sha256, so a board changed after the check makes the
 check stale. `verify` lists the screens of the inventory whose route has a `page.tsx` in the app, and refuses
 each one without a passing, current check or a waiver the user gave in words.
+
+A decided change that is on every page (a new entry in the menu) takes every page away from its board, and on a phone
+it moves all that is below. `accept` makes the renders the user has seen the new boards, all together: `<ID>-desktop.png`
+and `<ID>-phone.png` in one folder, each measured by `record` before, so there is a difference to show them. It keeps
+the change, the question, their words and how far each page was. `record` refuses a board file that changed any other
+way: without an `accept`, or an approval of that screen in `wireframes`, an agent could move the target by itself.
+What this cannot see: whether the pictures were really shown, or whether a second difference hides beside the decided one.
 
 Why (measured 2026-12-19 on cpq-platform): twelve routes were built and merged with CI green, and none had
 been compared with its approved board — the screenshot-to-page loop that does it is a step in one skill, and
@@ -23,12 +32,14 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asked  # noqa: E402
 import meta_io  # noqa: E402
 
 CHECKS = ".workflow/board-checks.json"
@@ -176,9 +187,85 @@ def screen_status(root: Path, sid: str, entry: dict | None) -> tuple[bool, str]:
     return True, "matches its board, desktop and phone"
 
 
+def read_meta(root: Path) -> dict:
+    path = root / ".workflow" / "meta.json"
+    return meta_io.read_meta(path) if path.is_file() else {}
+
+
+def known_board(data: dict, sid: str) -> dict:
+    """{"desktop": sha, "phone": sha, "at"}: the board this screen was last measured against or that the user accepted. {} the first time."""
+    if kept := data.get("boards", {}).get(sid):
+        return kept
+    e = data["screens"].get(sid) or {}   # a check recorded before `boards` was kept
+    return {**{v: e[v]["board_sha256"] for v in VARIANTS}, "at": e.get("checked_at", "")} if all(e.get(v) for v in VARIANTS) else {}
+
+
+def approved_since(meta: dict, sid: str, at: str) -> bool:
+    """Did the user approve this screen's drawing after `at`? wireframes.py approve, with --amend or --replace."""
+    wf = meta.get("wireframes") or {}
+    times = [wf.get("approved_at")] + [x.get("approved_at") for x in wf.get("amendments") or [] if sid in (x.get("screens") or [])]
+    return any(str(t or "") > at for t in times)
+
+
+def moved_board(root: Path, data: dict, sid: str) -> str | None:
+    """Why the board file is not the one the user approved, or None."""
+    known = known_board(data, sid)
+    changed = [v for v in VARIANTS if known and sha256(root / PNG_DIR / f"{sid}-{v}.png") != known[v]]
+    if not changed or approved_since(read_meta(root), sid, known["at"]):
+        return None
+    return (f"{sid}: the {' and '.join(changed)} board is not the file of the last check, and no approval of the user came in between. Restore it from git. "
+            f"If they decided to change the drawing: wireframe-canvas/scripts/wireframes.py approve --amend --screens {sid} --user-said \"<their words>\"")
+
+
+def png_width(path: Path) -> int | None:
+    head = path.read_bytes()[:24]
+    return int.from_bytes(head[16:20], "big") if head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24 else None
+
+
+def cmd_accept(a: argparse.Namespace) -> int:
+    root, data, problems = a.root, load_checks(a.root), []
+    screens = list(dict.fromkeys(x for x in re.split(r"[\s,]+", a.screens) if x))
+    try:
+        question = asked.shown(a.asked, a.option, "accept", ("accept", "fix"))
+    except ValueError as e:
+        problems.append(str(e))
+    if not screens or not a.change.strip() or not a.user_said.strip():
+        problems.append("--screens, --change (what the user decided) and --user-said (their words) are all needed")
+    for sid in screens:
+        files = {v: (root / PNG_DIR / f"{sid}-{v}.png", a.renders / f"{sid}-{v}.png") for v in VARIANTS}
+        if gone := [str(f) for pair in files.values() for f in pair if not f.is_file()]:
+            problems.append(f"{sid}: not there: {', '.join(gone)}")
+        elif why := moved_board(root, data, sid):
+            problems.append(why)
+        else:
+            entry = data["screens"].get(sid) or {}
+            for v, (board, render) in files.items():
+                e = entry.get(v) or {}
+                if e.get("render_sha256") != sha256(render) or e.get("board_sha256") != sha256(board):
+                    problems.append(f"{sid}: `record` never measured this {v} render against its board, so there was no difference to show the user")
+                elif png_width(render) != png_width(board):
+                    problems.append(f"{sid}: the {v} render is {png_width(render)} px wide, the board {png_width(board)}")
+    if problems:
+        print("\n".join(["Refused, nothing changed:", *(f"  ✗ {p}" for p in problems)]), file=sys.stderr)
+        return 1
+    at, was = now_iso(), {}
+    for sid in screens:
+        entry = data["screens"][sid]
+        was[sid] = {v: entry[v]["delta_pct"] for v in VARIANTS}
+        for v in VARIANTS:
+            shutil.copyfile(a.renders / f"{sid}-{v}.png", root / PNG_DIR / f"{sid}-{v}.png")
+            entry[v] = {**entry[v], "board_sha256": entry[v]["render_sha256"], "delta_pct": 0.0, "passed": True}
+        entry["checked_at"] = at
+        data.setdefault("boards", {})[sid] = {**{v: entry[v]["board_sha256"] for v in VARIANTS}, "at": at}
+    data.setdefault("accepted", []).append({"change": a.change.strip(), "screens": was, "asked": question, "user_said": a.user_said.strip(), "at": at})
+    save_checks(root, data)
+    print(f"{len(screens)} screens have a new board: {a.change.strip()}\n"
+          f"  Commit {PNG_DIR}/ with .workflow/board-checks.json. The canvas still shows the old drawing: start from these pictures when a screen is drawn again.")
+    return 0
+
+
 def report(root: Path) -> dict:
-    meta_path = root / ".workflow" / "meta.json"
-    meta = meta_io.read_meta(meta_path) if meta_path.is_file() else {}
+    meta = read_meta(root)
     inventory = str((meta.get("wireframes") or {}).get("inventory") or INVENTORY)
     rows = inventory_rows(root, inventory)
     routes = app_routes(root)
@@ -197,7 +284,13 @@ def report(root: Path) -> dict:
 
 
 def cmd_record(a: argparse.Namespace) -> int:
-    root = a.root
+    root, data = a.root, load_checks(a.root)
+    if a.threshold > DEFAULT_THRESHOLD:
+        print(f"Refused: the limit is {DEFAULT_THRESHOLD}%. A page the user accepts as it is: `waive`; a change they decided: `accept`.", file=sys.stderr)
+        return 1
+    if all((root / PNG_DIR / f"{a.screen}-{v}.png").is_file() for v in VARIANTS) and (why := moved_board(root, data, a.screen)):
+        print(f"Refused: {why}", file=sys.stderr)
+        return 1
     entry: dict = {"threshold": a.threshold, "checked_at": now_iso()}
     out_dir = root / ".workflow" / "board-checks"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -213,14 +306,19 @@ def cmd_record(a: argparse.Namespace) -> int:
         delta, passed = measure(board, render, a.threshold, out_dir / f"{a.screen}-{v}.diff.png")
         entry[v] = {"board_sha256": sha256(board), "render_sha256": sha256(render), "delta_pct": round(delta, 2),
                     "passed": passed}
-    data = load_checks(root)
+    shas = {v: entry[v]["board_sha256"] for v in VARIANTS}
+    known = known_board(data, a.screen)
+    if shas != {v: known.get(v) for v in VARIANTS}:   # `at` stays when the board is the same: an approval may be waiting for its new file
+        known = {**shas, "at": entry["checked_at"]}
+    data.setdefault("boards", {})[a.screen] = known
     data["screens"][a.screen] = entry
     save_checks(root, data)
     ok = all(entry[v]["passed"] for v in VARIANTS)
     print(f"{'✓' if ok else '✗'} {a.screen}: desktop {entry['desktop']['delta_pct']}%, phone {entry['phone']['delta_pct']}% "
           f"(threshold {a.threshold}%) — diffs in .workflow/board-checks/")
     if not ok:
-        print("  Not done: tune the primitive until it renders the board (golden rule 3), then record again.")
+        print("  Not done: tune the primitive until it renders the board (golden rule 3), then record again.\n"
+              "  Only a change the user decided, on several pages at once (a menu entry): show them the pages, then `accept`.")
     return 0 if ok else 1
 
 
@@ -229,6 +327,8 @@ def cmd_waive(a: argparse.Namespace) -> int:
         print("Refused: a waiver needs --reason and --user-said, the user's own words.", file=sys.stderr)
         return 1
     data = load_checks(a.root)
+    if known := known_board(data, a.screen):
+        data.setdefault("boards", {})[a.screen] = known
     data["screens"][a.screen] = {"waived": {"reason": a.reason.strip(), "user_said": a.user_said.strip(),
                                             "recorded_at": now_iso()}}
     save_checks(a.root, data)
@@ -255,8 +355,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--screen", required=True)
     p.add_argument("--desktop", type=Path, required=True, help="the route rendered at 1440")
     p.add_argument("--phone", type=Path, required=True, help="the route rendered at 390")
-    p.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
+    p.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD, help=f"stricter than {DEFAULT_THRESHOLD}, never looser")
     p.set_defaults(func=cmd_record)
+    c = sub.add_parser("accept")
+    c.add_argument("root", type=Path)
+    c.add_argument("--screens", required=True, metavar="IDS", help="every screen the change touches, e.g. A1,A2")
+    c.add_argument("--renders", type=Path, required=True, help="the folder with <ID>-desktop.png and <ID>-phone.png, as `record` measured them")
+    c.add_argument("--change", required=True, help="what the user decided, in one line")
+    asked.add_arguments(c, ("accept", "fix"))
+    c.add_argument("--user-said", required=True)
+    c.set_defaults(func=cmd_accept)
     w = sub.add_parser("waive")
     w.add_argument("root", type=Path)
     w.add_argument("--screen", required=True)

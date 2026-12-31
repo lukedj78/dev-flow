@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a new menu entry failed every page, and an agent could move the drawing it is compared with
+
+Reported by mini shop, 2026-12-31: one entry added to the menu put four pages 3 to 22% away from boards they otherwise matched.
+
+- **`board_check.py accept`** makes the pages the user has seen the new boards, all together, with the change, the question and their words. Each page must have been measured first, so there is a difference to show.
+- **`record` refuses a board file that changed any other way.** Until now an agent could copy its own render over the board and pass. The other way stays `wireframes.py approve --amend`.
+- **`--threshold` only goes down.** Above 2% it was accepted, against what the documents say. Checks already recorded stay as they are.
+- **What it cannot know**: whether the pages were really shown, or whether another difference hides beside the decided one.
+- **For a project**: nothing to migrate. A board replaced without an approval is refused at its next check, and the message says how to go on.
+
 ### Security — the project's checks run in a closed environment
 
 Reported by mini shop, 2026-12-31, on version 26.

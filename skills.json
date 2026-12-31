@@ -663,7 +663,7 @@
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 226,
+      "skill_md_lines": 227,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {
@@ -948,7 +948,7 @@
       "scripts": [
         "visual_diff.py"
       ],
-      "skill_md_lines": 311,
+      "skill_md_lines": 315,
       "bundle": "dist/screenshot-to-page.skill"
     },
     {
