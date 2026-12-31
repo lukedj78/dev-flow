@@ -117,6 +117,55 @@ class Record(Project):
         status = bc.screen_status(self.root, "C1", bc.load_checks(self.root)["screens"]["C1"])
         self.assertEqual(status, (False, "desktop board changed after the check — re-run it"))
 
+    ASK = ("--change", "voce Sconti nel menu", "--asked", "Il menu ha la voce nuova: queste pagine diventano il riferimento?", "--option", "accept=Sì",
+           "--option", "fix=No, correggi", "--user-said", "sì, vanno bene")
+
+    def accept(self, screens: str, *ask: str) -> int:
+        folder = self.root / "seen"
+        folder.mkdir(exist_ok=True)
+        for f in (self.root / "shots").glob("*.png"):
+            (folder / f.name.replace("-d.", "-desktop.").replace("-p.", "-phone.")).write_bytes(f.read_bytes())
+        return quiet(bc.main, ["accept", str(self.root), "--screens", screens, "--renders", str(folder), *(ask or self.ASK)])
+
+    def test_a_decided_change_moves_the_boards_of_all_its_pages(self) -> None:
+        for sid in ("C1", "D1"):
+            self.boards(sid)
+            self.assertEqual(self.record(sid, (0, 0, 0)), 1)
+        self.assertEqual(self.accept("C1,D1"), 0)
+        self.assertEqual([i["id"] for i in bc.report(self.root)["failing"]], ["D2"])
+        self.assertEqual(self.record("C1", (0, 0, 0)), 0)
+        self.assertEqual(self.record("C1", (255, 255, 255)), 1)
+        kept = bc.load_checks(self.root)["accepted"][0]
+        self.assertEqual((kept["change"], kept["screens"]["D1"]["phone"]), ("voce Sconti nel menu", 100.0))
+
+    def test_accept_is_all_or_nothing_and_needs_the_question_and_a_measure(self) -> None:
+        for sid in ("C1", "D1"):
+            self.boards(sid)
+        self.record("C1", (0, 0, 0))
+        png(self.root / "shots/D1-d.png", (0, 0, 0)), png(self.root / "shots/D1-p.png", (0, 0, 0))
+        before = (self.root / bc.PNG_DIR / "C1-desktop.png").read_bytes()
+        self.assertEqual(self.accept("C1,D1"), 1)   # D1 was never measured
+        self.assertEqual(self.accept("C1", *self.ASK[:6], *self.ASK[8:]), 1)   # one option is not a question
+        self.assertEqual((self.root / bc.PNG_DIR / "C1-desktop.png").read_bytes(), before)
+
+    def test_an_agent_cannot_move_the_board_alone(self) -> None:
+        self.boards("C1")
+        self.record("C1", (0, 0, 0))
+        self.boards("C1", (0, 0, 0))   # its own render over the board
+        self.assertEqual(self.record("C1", (0, 0, 0)), 1)
+        self.assertEqual(self.accept("C1"), 1)
+        quiet(bc.main, ["waive", str(self.root), "--screen", "C1", "--reason", "x", "--user-said", "per ora"])
+        self.assertEqual(self.record("C1", (0, 0, 0)), 1)
+        self.meta["wireframes"]["amendments"] = [{"approved_at": "2099-01-01T00:00:00Z", "screens": ["C1"]}]
+        (self.root / ".workflow/meta.json").write_text(json.dumps(self.meta))
+        self.assertEqual(self.record("C1", (0, 0, 0)), 0)
+
+    def test_a_looser_limit_is_refused(self) -> None:
+        self.boards("C1")
+        shot = str(png(self.root / "shots/x.png", (0, 0, 0)))
+        self.assertEqual(quiet(bc.main, ["record", str(self.root), "--screen", "C1", "--desktop", shot, "--phone", shot, "--threshold", "100"]), 1)
+        self.assertNotIn("C1", bc.load_checks(self.root)["screens"])
+
     def test_no_board_no_record(self) -> None:
         self.assertEqual(self.record("C1", (255, 255, 255)), 1)
 
