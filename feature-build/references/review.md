@@ -25,7 +25,7 @@ reason for a `no`: say it to whoever called you, and it goes through `bug-triage
 **Not blocking**, one line each. A security hole never goes on the pull request.
 
 ```bash
-build.py <root> review P --sha <the commit you read> --verdict ok --text-file <your text> --by deep:<agent>/<model>/<effort>
+build.py <root> review P --sha <the whole commit you read> --verdict ok --text-file <your text> --by deep:<agent>/<model>/<effort>
 ```
 
 Write what you checked, not that it looks good. **A second reading** starts from what changed since the commit you read, repeats what failed, then

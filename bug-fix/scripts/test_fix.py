@@ -557,10 +557,9 @@ class Gate(unittest.TestCase):
 
     def test_a_verdict_is_on_the_commit_that_was_read(self):
         head = "abc1234" + "0" * 33
-        fix.read_at("abc1234", head)
         fix.read_at(head, head)
-        for other in ("def5678", "abc", ""):
-            with self.assertRaisesRegex(tr.Refused, "read what changed"):
+        for other, why in (("abc1234" + "1" * 33, "read what changed"), ("abc1234", "whole commit"), (head[:39], "whole commit"), ("", "whole commit")):
+            with self.assertRaisesRegex(tr.Refused, why):
                 fix.read_at(other, head)
 
     def test_a_test_alone_needs_its_proof_and_words_alone_do_not(self):
@@ -967,35 +966,38 @@ class AnotherTracker(unittest.TestCase):
         self.assertIn("ABC-1 has to be moved to done by hand: Jira answered 503", said)
 
 
+SHA = "abc1234" + "0" * 33
+
+
 class Refused(unittest.TestCase):
     """The verdict of the second agent says whether the fix is finished or work again."""
 
     def closing_after(self, verdict, proof):
-        pull = mock.Mock(sha="abc1234", private=None, comments=[], **{"mark.return_value": proof, "bugs.return_value": [1]})
+        pull = mock.Mock(sha=SHA, private=None, comments=[], **{"mark.return_value": proof, "bugs.return_value": [1]})
         with tempfile.TemporaryDirectory() as d, mock.patch.object(fix, "Pull", return_value=pull), \
                 mock.patch.object(fix, "moved", return_value=""), mock.patch.object(fix.turns, "closing") as closing, \
                 contextlib.redirect_stdout(io.StringIO()):
             Path(d, "why.md").write_text("read")
-            self.assertEqual(fix.main(["review", "9", "--repo", "o/r", "--sha", "abc1234", "--verdict", verdict,
+            self.assertEqual(fix.main(["review", "9", "--repo", "o/r", "--sha", SHA, "--verdict", verdict,
                                        "--text-file", str(Path(d, "why.md"))]), 0)
         return closing.call_args.kwargs["done"]
 
     def test_a_refusal_makes_it_work_again_and_a_yes_on_the_proved_commit_takes_it_back(self):
-        self.assertFalse(self.closing_after("no", {"sha": "abc1234"}))
-        self.assertTrue(self.closing_after("ok", {"sha": "abc1234"}))
+        self.assertFalse(self.closing_after("no", {"sha": SHA}))
+        self.assertTrue(self.closing_after("ok", {"sha": SHA}))
         self.assertFalse(self.closing_after("ok", None))
 
     def test_an_ok_answers_the_door_that_sent_the_commit_back(self):
-        door = {"body": '<!-- door {"sha": "abc1234", "said": "fix", "back": ["abc1234"]} -->\nwords are lost', "user": {"type": "Bot"}}
+        door = {"body": '<!-- door {"sha": "%s", "said": "fix", "back": ["%s"]} -->\nwords are lost' % (SHA, SHA), "user": {"type": "Bot"}}
         for mode, verdict, more, want in (("watch", "ok", [], None), ("watch", "rules", [], None), ("watch", "no", [], False),
                                           ("watch", "ok", ["--door", "it is only a guess, says ada@corp.com"], True), ("on", "ok", [], False)):
-            pull = mock.Mock(sha="abc1234", private=None, comments=[door], base="develop", **{"bugs.return_value": []})
+            pull = mock.Mock(sha=SHA, private=None, comments=[door], base="develop", **{"bugs.return_value": []})
             pull.file.side_effect = {fix.DOOR: {"mode": mode}, ".github/git-flow/config.json": {"develop": "develop"}}.get
             err = io.StringIO()
             with self.subTest(mode=mode, verdict=verdict, more=more), tempfile.TemporaryDirectory() as d, mock.patch.object(fix, "Pull", return_value=pull), \
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
                 Path(d, "why.md").write_text("read")
-                code = fix.main(["review", "9", "--repo", "o/r", "--sha", "abc1234", "--verdict", verdict, "--text-file", str(Path(d, "why.md")), *more])
+                code = fix.main(["review", "9", "--repo", "o/r", "--sha", SHA, "--verdict", verdict, "--text-file", str(Path(d, "why.md")), *more])
                 if want is None:
                     self.assertEqual(code, 2)
                     self.assertIn("words are lost", err.getvalue())

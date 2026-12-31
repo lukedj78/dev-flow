@@ -1349,10 +1349,9 @@ class ChecksHere(Repo):
         code, said, writes = self.go("try", "--sha", self.sha)
         self.assertEqual((code, writes), (0, []), said)
         self.assertIn("passed on", said)
-        for bad, word in (("d" * 40, "judge that one first"), ("d" * 9, "judge that one first"), (self.sha[:5], "first 7"), ("", "first 7")):
+        for bad, word in (("d" * 40, "judge that one first"), (self.sha[:7], "the whole commit"), (self.sha[:39], "the whole commit"), ("", "the whole commit")):
             code, said, _ = self.go("try", "--sha", bad)
             self.assertEqual((code, word in said), (2, True), said)
-        self.assertEqual(self.go("try", "--sha", self.sha[:7])[0], 0)
         code, said, writes = self.go("try", "--sha", self.sha, files=(gf.CONFIG,))   # tried like the others, and still the user's
         self.assertEqual((code, writes, "not a yes to merge" in said), (0, [], True), said)
         self.assertEqual(self.go("try", "--sha", self.sha, private=False)[0], 2)
@@ -1640,7 +1639,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (26, "828a29abf721b838"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (27, "31f6ba250aa727e7"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

@@ -59,7 +59,7 @@ app and its database when you run it.
 | `no` | anything in 1–5 fails, a small thing in the test too: say what, with the file and line, and what would convince you |
 
 ```bash
-fix.py review P --repo O/N --sha <the commit you read> --verdict ok --text-file <your text>
+fix.py review P --repo O/N --sha <the whole commit you read> --verdict ok --text-file <your text>
 ```
 
 It is a comment on the pull request, in the project's language, public where the code is. The verdict is written on top by the script: do
