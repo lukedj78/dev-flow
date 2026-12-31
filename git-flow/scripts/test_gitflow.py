@@ -430,15 +430,19 @@ class Hooks(Repo):
             "bash -c 'cd {wt}'; git commit -m x", 'cd sub && git commit -m x', 'cd {wt}; cd {main}; git commit -m x',
             'cd {wt} && cd - && git commit -m x', 'f() { cd {wt}; }; git commit -m x', '(cd {wt}\n(cd {main}; git commit -m x))',
             'timeout 5 cd {wt}; git commit -m x', 'cat <(cd {wt}) ; git commit -m x', 'pushd {wt}; popd; git commit -m x',
+            'pushd -n {wt}; git commit -m x', 'pushd -n {wt} && git commit -m x', 'cd -Z {wt}; git commit -m x', 'cd {wt} -P; git commit -m x',
+            'cd -- -P; git commit -m x', 'pushd +1; git commit -m x', 'cd -Z {wt}; cd sub; git commit -m x',
             'true && cd {wt} && cd . ; git commit -m x', 'echo $((1+1)); (cd {wt}); git commit -m x', 'cd nope; git commit -m x',
         )
         stopped_from_wt = (
             'cd {main}; git commit -m x', '(cd {main} && git commit -m x)', "bash -c 'cd {main} && git commit -m x'",
             "eval 'cd {main}'; git commit -m x", 'command cd {main}; git commit -m x', 'test -d a || cd {main}; git commit -m x',
             'pushd {main}; git commit -m x', 'f() { cd {main}; }; f; git commit -m x', 'for x in 1; do cd {main}; done; git commit -m x',
-            '{ cd {main}; }; git commit -m x', 'git -C {main} commit -m x',
+            '{ cd {main}; }; git commit -m x', 'git -C {main} commit -m x', 'cd -P {main}; git commit -m x', 'cd -- {main}; git commit -m x',
+            'cd -Z {main}; git commit -m x',
         )
         passes = (
+            'cd -P {wt} && git commit -m x', 'cd -LP -- {wt}; git commit -m x', 'pushd {wt} && git commit -m x',
             'cd {wt} && git commit -m x', 'cd {wt}; git commit -m x', 'cd {wt}\ngit commit -m x && git push -u origin feature/x',
             '(cd {wt} && git commit -m x)', "bash -c 'cd {wt} && git commit -m x'",
             "cd {wt} && git add -A && git commit -m 'fix foo() now'", 'ls && cd {wt} && git commit -m x',
@@ -1170,7 +1174,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (14, "49732628146bc4a1"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (15, "6865a8f641a7ecdb"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

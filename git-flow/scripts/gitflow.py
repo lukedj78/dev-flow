@@ -66,7 +66,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 14
+VERSION = 15
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -778,8 +778,15 @@ def placed(found: list[Command], cwd: Path) -> list[tuple[Command, Path]]:
         prog = Path(c.words[0]).name if c.words else ""
         if prog not in ("cd", "pushd", "popd"):
             continue
-        to = [a for a in c.words[1:] if a == "-" or not a.startswith("-")]
-        if len(to) == 1 and to[0] != "-" and UNKNOWN not in to[0]:
+        args, i = c.words[1:], 0
+        while i < len(args) and args[i].startswith("-") and args[i] not in ("-", "--"):
+            i += 1
+        options, to = args[:i], args[i + (args[i:i + 1] == ["--"]):]
+        # `pushd -n` stays where it is, and with an option that it does not know so does `cd`
+        known = all(re.fullmatch("-[LPe@]+", x) for x in options) if prog == "cd" else prog == "pushd" and not options
+        if not known and len(to) == 1:
+            there = [*here, *seen, *(p for p in (h / os.path.expanduser(to[0]) for h in here) if p.is_dir())] if UNKNOWN not in to[0] else [*here, *seen]
+        elif len(to) == 1 and (to[0] != "-" or "--" in args) and not (prog == "pushd" and re.fullmatch(r"\+\d+", to[0])) and UNKNOWN not in to[0]:
             there = [p / os.path.expanduser(to[0]) for p in here]
             there = [p for p in there if p.is_dir()]
             if not there:

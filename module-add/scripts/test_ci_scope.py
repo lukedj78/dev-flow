@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -77,6 +79,28 @@ class Scope(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             r = subprocess.run([sys.executable, str(SCRIPT)], cwd=tmp, capture_output=True, text=True, env={**os.environ, "GITHUB_EVENT_NAME": "pull_request"})
             self.assertEqual(r.stdout, "full=true\n")
+
+    def test_the_step_takes_the_script_from_the_branch_it_goes_into(self):
+        page = (SCRIPT.parent.parent / "references" / "module-ci.md").read_text(encoding="utf-8")
+        steps = re.findall(r"        run: \|\n((?:          .*\n)+)", page)
+        steps = [textwrap.dedent(s) for s in steps if "ci_scope" in s]
+        self.assertEqual((len(steps), len(set(steps))), (2, 1))
+
+        def run(base: str = "develop", event: str = "pull_request") -> str:
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                subprocess.run(["bash", "-e", "-c", steps[0]], cwd=self.at, check=True, capture_output=True, env={
+                    **os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base, "GITHUB_REF_NAME": "develop", "GITHUB_OUTPUT": str(out), "RUNNER_TEMP": tmp})
+                return out.read_text()
+        self.assertTrue(self.full({".github/ci_scope.py": "print('full=false')"}))
+        self.assertEqual(run(), "full=true\n")   # the branch had none: the pull request's own says nothing
+        self.put({".github/ci_scope.py": SCRIPT.read_text()})
+        self.full({"docs/a.md": "b"})
+        self.assertEqual(run(), "full=false\n")
+        self.assertEqual(run(base="feature/x"), "full=true\n")
+        self.assertEqual(run(base="", event="push"), "full=true\n")
+        self.full({".github/ci_scope.py": "print('full=false')", "app/a.ts": "x"})
+        self.assertEqual(run(), "full=true\n")
 
     def test_by_the_clock_only_when_something_was_merged(self):
         actions, other = {"id": 15368}, {"id": 1}

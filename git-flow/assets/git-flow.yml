@@ -9,8 +9,9 @@
 # The job's name carries the base branch, and each ruleset requires its own name. A green result earned against
 # `develop` therefore says nothing about `main`, even for the same commit or after the pull request is retargeted.
 name: git-flow
-# the door (door.yml) starts on this title: a draft that became ready runs no other check again. Empty: GitHub's own
-run-name: ${{ github.event.action == 'ready_for_review' && 'ready for the door' || '' }}
+# the door (door.yml) starts on this title: a draft that became ready runs no other check again. Never empty: GitHub would put the pull request's title,
+# which its author writes
+run-name: ${{ github.event.action == 'ready_for_review' && 'ready for the door' || format('git-flow: {0}', github.event.pull_request.title || github.event_name) }}
 
 on:
   pull_request:
