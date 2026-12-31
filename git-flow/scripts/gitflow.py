@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as dt
+import glob
 import itertools
 import json
 import os
@@ -72,7 +73,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 28
+VERSION = 29
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1198,6 +1199,10 @@ def compare(want: list[dict], have: list[dict]) -> list[str]:
     return out
 
 
+BOTH = (f"GitHub can hold the rules on this repository, and checks_here in {CONFIG} takes the gate off pull requests into the integration branch: its rule would "
+        "wait for a check that never starts. checks_here is for a plan without rules: take it out, run `setup` again, and merge that first")
+
+
 def verify(repo: str, cfg: dict) -> list[str]:
     """What is not as it must be. NotOnThisPlan only when everything the plan offers is in place."""
     info = gh(f"repos/{repo}")
@@ -1215,6 +1220,8 @@ def verify(repo: str, cfg: dict) -> list[str]:
             return out
         raise
     out += compare(rulesets(cfg), have)
+    if cfg.get("checks_here"):
+        out.append(BOTH)
     state = gate_state(repo)
     if state != "ran" and not why:
         out.append("the gate has not run on a pull request yet: open the throwaway one, then verify again"
@@ -1287,6 +1294,7 @@ def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tup
 
 OWN = "it changes the check that judges it"
 ON_GITHUB = (".github/workflows/", ".github/actions/")
+SKIPS = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true", re.I | re.M)   # GitHub's own words for it
 UNTESTED = "no check has tested this code: the gate only reads branches."
 NEVER = "never started on"
 UNSTARTED = re.compile(r"The job was not started because\b")
@@ -1400,9 +1408,13 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None, here: dict 
             others[(r.get("app") or {}).get("id"), r["name"]] = r
     must = [f"git-flow ({base if k in ('main', 'develop') else k})", *cfg.get("required_checks", [])]
     asleep_here = [n for n, x in last.items() if unstarted(repo, x)] if here else []
+    if here and SKIPS.search(((gh(f"repos/{repo}/commits/{sha}").get("commit") or {}).get("message")) or ""):
+        no.append(f"the message of {sha[:7]} asks GitHub not to run the checks: push a commit that does not.")
     for name in must:
         got = last.get(name)
         if here and (got is None or name in asleep_here or name.startswith("git-flow (")):   # the gate is judged here again, by the same rules
+            if got is None and not name.startswith("git-flow ("):
+                once(f"'{name}' is not on GitHub for {sha[:7]}: checks_here is there in its place, and nobody compared the two")
             continue
         if got is None or got.get("conclusion") != "success":
             no.append(not_green(repo, name, got, sha))
@@ -1503,7 +1515,7 @@ NEVER_OPEN = re.compile(r"(^|\.)(github\.com|githubusercontent\.com|ghcr\.io|git
 CAPS = "-all,+chown,+dac_override,+fowner,+fsetid,+kill,+setgid,+setuid,+net_bind_service"
 WAYS = (["--user", "--map-root-user"],)   # the kernel's own room for who is not root; root of a cloud machine makes it without
 WALL = r'''
-import fcntl, json, os, re, shutil, socket, struct, subprocess, sys, threading, time
+import fcntl, json, os, re, resource, socket, struct, subprocess, sys, threading, time
 a = json.loads(sys.argv[1])
 new, room, say, log = a["root"], a["room"], os.fdopen(os.dup(1), "w", buffering=1), os.open(a["log"], os.O_WRONLY | os.O_CREAT, 0o600)
 def run(*c): subprocess.run(c, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -1521,21 +1533,29 @@ def shown(path):   # to read, at its own place, with whatever is mounted below i
         run("mount", "-o", ",".join(["remount", "bind", "ro", *(o for o in had if o in ("nosuid", "nodev", "noexec", "noatime", "nodiratime", "relatime"))]), p)
 try:
     run("mount", "--make-rprivate", "/")
-    run("mount", "-t", "tmpfs", "-o", "mode=755", "tmpfs", new)
+    run("mount", "-t", "tmpfs", "-o", "mode=755,size=64m", "tmpfs", new)
     for d in a["system"]:
         if os.path.islink(d):
+            os.makedirs(os.path.dirname(new + d), exist_ok=True)
             os.symlink(os.readlink(d), new + d)
-        elif os.path.isdir(d):
+        elif os.path.exists(d):
             shown(d)
-    for d in ("/root", "/home", "/run/postgresql", "/var/lib/postgresql", "/sys", "/mnt", "/proc", "/dev/pts", "/dev/shm", room_in := "/room"):
+    for d in ("/root", "/home", "/run", "/var/lib/postgresql", "/sys", "/mnt", "/proc", "/dev/pts", "/dev/shm", room_in := "/room"):
         os.makedirs(new + d, exist_ok=True)
-    for d in ("/run/postgresql", "/var/lib/postgresql", "/dev/shm"):
-        os.chmod(new + d, 0o1777)
+    run("mount", "-t", "tmpfs", "-o", "mode=1777,size=2g", "tmpfs", new + "/dev/shm")
     for link, to in (("/tmp", "/room/tmp"), ("/var/tmp", "/room/tmp"), ("/var/run", "/run"), ("/dev/fd", "/proc/self/fd"), ("/dev/stdin", "/proc/self/fd/0"),
                      ("/dev/stdout", "/proc/self/fd/1"), ("/dev/stderr", "/proc/self/fd/2"), ("/dev/ptmx", "pts/ptmx")):
         os.symlink(to, new + link)
     for d in a["tools"]:
         shown(d)
+    for d in ("/usr", "/usr/local", *a["tools"]):   # a program's own settings can hold a key: npm keeps one there
+        if os.path.isdir(new + d + "/etc"):
+            run("mount", "-t", "tmpfs", "-o", "ro,mode=755,size=4k", "tmpfs", new + d + "/etc")
+    for d, size in (("/run", "64m"), ("/var/lib/postgresql", "1g")):
+        run("mount", "-t", "tmpfs", "-o", "mode=755,size=" + size, "tmpfs", new + d)
+    os.makedirs(new + "/run/postgresql")
+    for d in ("/run/postgresql", "/var/lib/postgresql"):
+        os.chmod(new + d, 0o1777)
     run("mount", "--bind", room, new + room_in)
     run("mount", "-t", "proc", "proc", new + "/proc")
     for d in ("sys", "sysrq-trigger", "irq", "bus", "fs"):
@@ -1552,6 +1572,7 @@ try:
     os.chdir("/")
     run("umount", "-l", "/.old")
     os.rmdir("/.old")
+    run("mount", "-o", "remount,bind,ro", "/")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:   # its own network has only this machine's address, still off
         fcntl.ioctl(s, 0x8914, struct.pack("16sH14x", b"lo", 0x41))
     door = socket.create_server(("127.0.0.1", 0), backlog=128)
@@ -1586,6 +1607,9 @@ out = "http://127.0.0.1:%d" % door.getsockname()[1]
 env = {**a["env"], **{k: out for k in ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY")}, **{k: "localhost,127.0.0.1,::1" for k in ("no_proxy", "NO_PROXY")},
        "NODE_USE_ENV_PROXY": "1", **a["own"]}
 os.umask(0o022)
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+most = min(x for x in (8 << 30, resource.getrlimit(resource.RLIMIT_FSIZE)[1]) if x >= 0)   # one file, the log too
+resource.setrlimit(resource.RLIMIT_FSIZE, (most, most))
 say.write(json.dumps({"ready": True}) + "\n")
 for n, line in enumerate(a["run"]):
     os.ftruncate(log, 0)
@@ -1705,24 +1729,44 @@ def doorman(c: socket.socket, hosts: set[str], refused: set[str]) -> None:
 
 
 def tools() -> list[str]:
-    """The folders of the programs that a person or a version manager installed among their own files: those folders, and nothing beside them."""
+    """The folders of the programs that are not among the system's: each program's own, and nothing beside them."""
     home, out = Path(os.path.expanduser("~")).resolve(), set()
+
     def add(p: Path) -> None:
-        p = p.resolve()
-        if p.is_dir() and p not in (home, home / ".local", *home.parents) and not {".claude", ".ssh", ".aws", ".config"} & set(p.parts) \
-                and not any(p == Path(s) or Path(s) in p.parents for s in SYSTEM):
-            out.add(str(p))
+        """At the place it is asked for, which can be a link, and at its own: programs look for their files from either."""
+        real = p.resolve()
+        if real.is_dir() and not {Path("/opt"), home, home / ".local", *home.parents} & {p, real} and not {".claude", ".ssh", ".aws", ".config"} & {*p.parts, *real.parts}:
+            out.update(x for x in (p, real) if not any(x == Path(y) or Path(y) in x.parents for y in SYSTEM))
     for d in os.environ.get("PATH", "").split(os.pathsep):
         if os.path.isabs(d) and Path(d).name == "bin":
-            add(Path(d))
-    for t in ("node", "pnpm", "yarn", "bun"):
+            p = Path(os.path.normpath(d))
+            add(p.parent if Path("/opt") in p.parents and p.parent != Path("/opt") else p)
+    for t in ("node", "npm", "pnpm", "yarn", "bun", "corepack", "google-chrome", "chromium"):
         if at := shutil.which(t):
-            real = Path(at).resolve().parent
-            add(real.parent if t == "node" and real.name == "bin" else real)
-    return sorted(out)
+            real = Path(at).resolve()
+            if "node_modules" in real.parts:   # a program made of packages: all of them
+                add(Path(*real.parts[:real.parts.index("node_modules") + 1]))
+            else:
+                add(real.parent.parent if t == "node" and real.parent.name == "bin" else real.parent)
+                if t == "node" and Path(at).parent.name == "bin":   # a manager's link to the version in use
+                    add(Path(at).parent.parent)
+    if os.path.isabs(own := os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")):   # for a project whose tests name the browser that is there
+        add(Path(own).resolve())
+    return sorted(str(p) for p in out if not out & set(p.parents))
 
 
-SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/opt", "/nix")
+SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/nix/store")
+# of the machine's settings, what programs need to start and to trust a certificate: the others can hold keys and passwords
+OF_ETC = ("alternatives", "ca-certificates", "ca-certificates.conf", "debian_version", "fonts", "group", "hosts", "java-*", "ld.so.*", "locale.alias", "localtime",
+            "lsb-release", "mime.types", "nsswitch.conf", "os-release", "passwd", "pki/ca-trust/extracted", "pki/tls/certs", "postgresql-common/user_clusters", "protocols",
+            "services", "ssl/certs", "ssl/openssl.cnf", "timezone")
+
+
+def tail(log: Path) -> str:
+    with log.open("rb") as f:
+        f.seek(max(0, f.seek(0, os.SEEK_END) - 100_000))
+        text = f.read().decode(errors="replace")
+    return re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]|[^\n\t\x20-\x7e\xa0-\U0010ffff]", "", "\n".join(text.splitlines()[-60:]))   # it is read in a terminal
 
 
 def walled(here: dict, room: Path, tmp: Path) -> tuple[str, list[str]]:
@@ -1755,7 +1799,7 @@ def walled(here: dict, room: Path, tmp: Path) -> tuple[str, list[str]]:
                     return
                 threading.Thread(target=doorman, args=(c, hosts, refused), daemon=True).start()
         threading.Thread(target=answer, daemon=True).start()
-        given = json.dumps({"root": str(tmp / "root"), "room": str(room), "log": str(log), "system": SYSTEM, "tools": tools(), "env": env, "own": here["env"],
+        given = json.dumps({"root": str(tmp / "root"), "room": str(room), "log": str(log), "system": [*SYSTEM, *(x for n in OF_ETC for x in sorted(glob.glob(f"/etc/{n}")))], "tools": tools(), "env": env, "own": here["env"],
                             "run": here["run"], "caps": CAPS})
         until, why, heard = time.monotonic() + here["minutes"] * 60, "", None
         for way in ([], *WAYS) if os.geteuid() == 0 else WAYS:
@@ -1783,7 +1827,7 @@ def walled(here: dict, room: Path, tmp: Path) -> tuple[str, list[str]]:
                     code = ended.get("code") if ended.get("end") == n else None
                 if code != 0:
                     if log.exists():
-                        print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]))
+                        print(tail(log))
                     if refused:
                         print(f"The closed environment did not let it reach: {', '.join(sorted(refused)[:10])}. A place that packages come from is added by the user, "
                               f"in \"hosts\" of checks_here ({CONFIG})")
@@ -1861,12 +1905,25 @@ QUIET = ("-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false", "-c", "c
          "-c", "user.email=git-flow@localhost")
 
 
+def calm(copy: Path, *args: str) -> subprocess.CompletedProcess:
+    """git in a copy that is ours, with none of this machine's settings: its filters would run on what a pull request brings."""
+    settings = copy.with_name(copy.name + ".gitconfig")   # a file: said with `-c`, git does not pass it on to the clone it reads from
+    if not settings.exists():
+        settings.write_text("[safe]\n\tdirectory = *\n", encoding="utf-8")
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k == "GIT_ALLOW_PROTOCOL"},
+           "GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_NOSYSTEM": "1"}
+    return subprocess.run(["git", *QUIET, *args], cwd=copy, env=env, capture_output=True, text=True)
+
+
 def merged_in(copy: Path, head: str, base: str, sha: str, onto: str, cwd: Path) -> bool:
-    """A clone of its own, on the pull request's commit merged with the base as it is now. False: they conflict."""
-    git("clone", "-q", "--no-checkout", "--no-hardlinks", str((cwd / git("rev-parse", "--git-common-dir", cwd=cwd)).resolve()), str(copy))
-    git("fetch", "-q", "origin", f"+{head}:{head}", f"+refs/remotes/origin/{base}:refs/gitflow/base", cwd=copy)
-    git(*QUIET, "checkout", "-q", "--detach", onto, cwd=copy)
-    return subprocess.run(["git", *QUIET, "merge", "-q", "--no-ff", "--no-edit", sha], cwd=copy, capture_output=True).returncode == 0
+    """A repository of its own, on the pull request's commit merged with the base as it is now. False: they conflict. Of this clone it takes those two
+    and their past: other branches, and what nobody pushed, stay here."""
+    copy.mkdir()
+    for args in (("init", "-q"), ("fetch", "-q", "--no-tags", str((cwd / git("rev-parse", "--git-common-dir", cwd=cwd)).resolve()), f"+{head}:{head}",
+                                  f"+refs/remotes/origin/{base}:refs/gitflow/base"), ("checkout", "-q", "--detach", onto)):
+        if (r := calm(copy, *args)).returncode:
+            raise CannotCheck(f"the copy to try could not be made: {r.stderr.strip()[-200:]}")
+    return calm(copy, "merge", "-q", "--no-ff", "--no-edit", sha).returncode == 0
 
 
 # --- an update of git-flow itself --------------------------------------------------------------------------
@@ -1959,15 +2016,14 @@ def only_an_update(repo: str, number: int, pr: dict, cfg: dict, cwd: Path) -> st
                 for path in FROM.values():
                     (src / path).parent.mkdir(parents=True, exist_ok=True)
                     (src / path).write_text(at(flow, c, path), encoding="utf-8")
-                git(*QUIET, "checkout", "-q", "-f", "--detach", onto, cwd=copy)
-                git("clean", "-q", "-ffdx", cwd=copy)
+                if calm(copy, "checkout", "-q", "-f", "--detach", onto).returncode or calm(copy, "clean", "-q", "-ffdx").returncode:
+                    raise CannotCheck("the copy to compare could not be made")
                 for step in ("setup", "reader"):
                     r = subprocess.run([sys.executable, "-I", "-c", WRITE, str(src), str(copy), step], env=env, cwd=tmp, capture_output=True, text=True, timeout=60)
                     if r.returncode:
                         break
                     (copy / CONFIG).write_text(at(copy, merged, CONFIG), encoding="utf-8")   # the same choices, compared above: only their order can differ
-                    git(*QUIET, "add", "-A", "-f", cwd=copy)
-                    if git("write-tree", cwd=copy) == want:
+                    if calm(copy, "add", "-A", "-f").returncode == 0 and calm(copy, "write-tree").stdout.strip() == want:
                         return f"it only brings git-flow from version {old} to {new}, identical to dev-flow's main branch at {c[:9]}"
             raise CannotCheck("it is not exactly what dev-flow's `setup` writes there: something differs, or something else is in it")
     except (OSError, UnicodeDecodeError, ValueError, KeyError, subprocess.SubprocessError) as e:
@@ -1988,10 +2044,9 @@ def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[l
         copy = room / "project"
         if not merged_in(copy, head, base, sha, onto, cwd):
             return [f"it does not merge into {base} as it is now: bring {base} into the branch and solve it there."], onto, ""
-        git("remote", "remove", "origin", cwd=copy)   # nothing that runs here finds the way back
-        for b in dict.fromkeys((base, cfg["main"], cfg["develop"])):   # and yet a command that looks only at what changed finds what to compare with,
+        for b in dict.fromkeys((base, cfg["main"], cfg["develop"])):   # a command that looks only at what changed finds what to compare with,
             at = git("rev-parse", remote_ref(b, cwd), cwd=cwd)          # by either name: without, it can pass having looked at nothing (Dieta, 2026-12-31)
-            git("fetch", "-q", str((cwd / git("rev-parse", "--git-common-dir", cwd=cwd)).resolve()), at, cwd=copy)
+            git("fetch", "-q", "--no-tags", str((cwd / git("rev-parse", "--git-common-dir", cwd=cwd)).resolve()), at, cwd=copy)
             for ref in (f"refs/remotes/origin/{b}", f"refs/heads/{b}"):
                 git("update-ref", ref, at, cwd=copy)
         why, done = walled(here, room, Path(tmp))
@@ -2012,7 +2067,12 @@ def merge(repo: str, number: int, sha: str, pr: dict) -> str:
     now = gh(f"repos/{repo}/pulls/{number}")
     if (now["head"]["sha"], now["base"]["ref"], now.get("updated_at")) != (sha, pr["base"]["ref"], pr.get("updated_at")):
         raise CannotCheck(f"#{number} changed while it was being checked: start again")
-    return gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"sha": sha, "merge_method": "merge"})["sha"]
+    said, words = {}, now.get("title") or ""
+    if SKIPS.search(f"{words}\n{now.get('body') or ''}"):   # GitHub can put them in the merge commit: there they would stop the checks of the branch, or a release
+        while SKIPS.search(words):
+            words = SKIPS.sub("", words)
+        said = {"commit_title": f"Merge pull request #{number} from {now['head'].get('ref')}", "commit_message": words.strip() or f"#{number}"}
+    return gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"sha": sha, "merge_method": "merge", **said})["sha"]
 
 
 def security_said(repo: str, number: int, sha: str) -> str | None:
@@ -2270,6 +2330,8 @@ def protect(repo: str, cfg: dict) -> list[str]:
         gh(f"repos/{repo}", "PATCH", change)
         print("\n".join(f"✓ {k}: {v}" for k, v in change.items()))
     live = {r["name"]: r["id"] for r in gh(f"repos/{repo}/rulesets?per_page=100")}
+    if cfg.get("checks_here"):
+        raise CannotCheck(BOTH)
     for w in rulesets(cfg):
         if w["name"] in live:
             gh(f"repos/{repo}/rulesets/{live[w['name']]}", "PUT", w)
