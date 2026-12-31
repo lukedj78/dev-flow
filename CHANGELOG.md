@@ -16,7 +16,14 @@ Found by a third project, Dieta, 2026-12-31.
 - **`--outside "<their words that name it>"`** in `ui_library.py decide`, `choices.py record` and `data_residency.py pick`. Four libraries were shown and the user wrote "ui-agent":
   it could be recorded only by declaring an option that nobody had shown. The words must be theirs and must name something, and the recap says that the answer was outside the options.
 - **The question about the library ends with an open line**, another one or a registry of their own. A registry was named only when the project's documents did.
-- **A `DESIGN.md` written by hand needs the user's choice of style and their yes** (`stack-decisions.md` §The look). The routing table did not say so.
+- **A `DESIGN.md` written by hand needs the user's choice of style and their yes** (`stack-decisions.md` §The look). The routing table and `show_state.py` did not say so.
+- **A library chosen before "what is being built" opens its own questions at once.** With `stack.framework` still null, `choices.py list` left out `agent-authority` and `forms`,
+  and `ui_library.py check` answered "no web UI" with a library recorded. Now they are listed, and while nothing is known the list and the check say that they cannot tell.
+
+### Fixed — the first start of the browser on a machine has the time it needs
+
+- **`render_probe.mjs` waits up to 90 seconds for Chrome, and says what it printed when it never answers.** It waited 20: enough once Chrome has run, not always for the first start on
+  a CI runner, which turned the whole run red twice in one day.
 
 ### Fixed — a check that GitHub never started is not a red one, and it says why
 

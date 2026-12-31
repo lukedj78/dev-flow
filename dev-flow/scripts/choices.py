@@ -101,7 +101,7 @@ def strict(meta: dict) -> bool:
 
 def applies(meta: dict) -> list:
     stack = part(meta, "stack")
-    web = stack.get("framework") in ("next", "monorepo")
+    web = stack.get("framework") in ("next", "monorepo") or ui_library_gate.web_before_framework(stack)
     accounts = part(records(meta), "access").get("answer") or stack.get("auth") not in (None, "", "none")
     bridge = web and ui_library_gate.web_ui(stack) == "ui-sdk"   # the only library whose interface an agent can operate
     return [c for c in CHOICES if c != "scaffold" and not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)
@@ -189,7 +189,9 @@ def problems(meta: dict, root: Path) -> list:
                 out.append("services: eve needs an AI provider — never asked (data_residency.py pick --service ai)")
             continue
         if not isinstance(r, dict) or not (r.get("skipped") or r.get("answer") and (r.get("assumed") or r.get("user_said") and (r.get("asked") or r.get("unprompted")))):
-            out.append(f"{c}: {CHOICES[c][0]} — never asked{today(meta, c)}")
+            out.append(f"{c}: {CHOICES[c][0]} — never asked{today(meta, c)}" + (
+                "; until it is answered, this list cannot tell whether the component library and the forms are needed"
+                if c == "app" and not part(meta, "stack").get("framework") and not ui_library_gate.applies(meta) else ""))
         elif r.get("answer") and (why := differs(meta, c, r["answer"])):
             out.append(why)
     out += reopened(meta) + [x for x in (no_rows(meta, root), forecast(meta, root)) if x]

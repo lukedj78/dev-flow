@@ -188,6 +188,22 @@ class Choices(unittest.TestCase):
         self.change(lambda m: m["stack_config"]["choices"].pop("agent-authority"))
         self.assertEqual(self.left(), "")                                  # no other library has the bridge
 
+    def test_a_library_chosen_before_the_app_already_opens_its_questions(self) -> None:
+        """2026-12-31: ui-sdk was recorded while stack.framework was still null, and the question about the agent was not on the list."""
+        self.change(lambda m: m["stack"].update(framework=None, agent=None))
+        self.assertIn("cannot tell whether the component library and the forms are needed", self.left())
+        self.assertNotIn("agent-authority: ", self.left())
+        r = self.call("ui_library.py", "check", self.root)
+        self.assertEqual((r.returncode, r.stdout[:1]), (0, "?"), r.stdout)
+        ui = {"ui": "ui-sdk", "registry": None, "offered": ["shadcn", "ui-sdk"], "user_said": "la seconda"}
+        self.change(lambda m: (m["stack"].update(ui="ui-sdk"), m["stack_config"].update(ui_decision=ui)))
+        for text in ("app: ", "agent-authority: ", "forms: "):
+            self.assertIn(text, self.left())
+        self.assertNotIn("cannot tell", self.left())
+        self.assertIn("chosen by the user: ui-sdk", self.call("ui_library.py", "check", self.root).stdout)
+        self.change(lambda m: m["stack"].update(framework="expo-rn", ui="nativewind"))   # it was a mobile app after all
+        self.assertNotIn("agent-authority: ", self.left())
+
     def test_an_agent_chosen_later_opens_the_questions_it_changes(self) -> None:
         self.web()
         self.run_("confirm", "--user-said", "ok")

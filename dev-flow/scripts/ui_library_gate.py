@@ -22,8 +22,15 @@ def web_ui(stack: dict) -> str | None:
     return stack.get("ui")
 
 
+def web_before_framework(stack: dict) -> bool:
+    """Nobody has recorded what is being built yet, and a library for web screens is already there: there is a web UI."""
+    return not stack.get("framework") and stack.get("ui") not in (None, "", "none", "nativewind")
+
+
 def applies(meta: dict) -> bool:
     stack = meta.get("stack") or {}
+    if web_before_framework(stack):
+        return True
     if stack.get("framework") == "next":
         return True
     if stack.get("framework") == "monorepo":
@@ -34,6 +41,8 @@ def applies(meta: dict) -> bool:
 def verify(root: Path, meta: dict) -> tuple[bool, str]:
     """(passes, explanation). Never raises."""
     if not applies(meta):
+        if not (meta.get("stack") or {}).get("framework"):
+            return True, "component library not known yet: nobody has recorded what is being built (stack.framework), so this cannot say whether one is needed"
         return True, "component library not applicable: no web UI"
     stack = meta.get("stack") or {}
     ui = web_ui(stack)
