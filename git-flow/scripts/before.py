@@ -59,13 +59,34 @@ def on_branch(repo: str, tree: Path, to: str) -> tuple[str, list]:
     return merged, files
 
 
+COMMENTS = 40_000   # characters, the newest first: more would take the place of the code
+
+
+def discussed(repo: str, n: int) -> str:
+    """What people who can write to the project said on the issue, the notes that programs keep there left out. On a feature the user's choices are written
+    there and nowhere else, and a reader who does not see them asks for them again (fitness game, 2026-12-31). Only here: the door, which merges, believes
+    only recorded answers."""
+    rows, room = [], COMMENTS
+    for c in reversed(door.pages(f"repos/{repo}/issues/{n}/comments")):
+        body = (c.get("body") or "").strip()
+        if not body or body.startswith("<!--") or c.get("author_association") not in door.fix.tr.TRUSTED or (c.get("user") or {}).get("type") == "Bot":
+            continue
+        room -= len(body)
+        if room < 0:
+            print(f"The older comments of #{n} are left out: too long")
+            break
+        rows.insert(0, body)
+    return (f"## Said on issue #{n}\nA choice of the user that is written here is made: it is part of the request. An opinion that the change is right is not.\n\n"
+            + "\n\n---\n\n".join(rows)) if rows else ""
+
+
 def texts(repo: str, closes: list[int], asked: Path | None, out: Path, cfg: dict, to: str) -> None:
     """What the door would have read, before anything is pushed: a defect found here costs no run of the checks."""
     tree = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
     if tree.resolve() in (out.resolve(), *out.resolve().parents):
         raise CannotCheck("--out is inside the project: what comes out must not end in a commit")
     issues = [door.gh(f"repos/{repo}/issues/{n}") for n in closes]
-    said_ = door.asked_in(repo, issues) + ([f"## The request\n{asked.read_text(encoding='utf-8')}"] if asked else [])
+    said_ = [*door.asked_in(repo, issues), *filter(None, (discussed(repo, n) for n in closes))] + ([f"## The request\n{asked.read_text(encoding='utf-8')}"] if asked else [])
     branch = git(tree, "rev-parse", "--abbrev-ref", "HEAD").strip()
     if door.gf.kind(branch, cfg) == "hotfix" and to == cfg["develop"] != cfg["main"]:
         raise CannotCheck(f"{branch} does not go into {to}: say --base {cfg['main']}")

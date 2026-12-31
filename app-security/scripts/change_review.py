@@ -75,6 +75,7 @@ ORDERS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$|(^|/)(\.
 CONTROLS = re.compile(r"^\.github/(workflows/|git-flow/|bug-fix\.json$|feature-build\.json$|next-sprint\.json$|door\.json$|security-review\.json$|CODEOWNERS$)|(^|/)CODEOWNERS$|^\.githooks/|"
                       r"(^|/)\.claude/(agents/|hooks/|settings[^/]*\.json$)", re.I)
 SOURCE = re.compile(r"\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|php|cs|sh|sql|vue|svelte|astro|html?|css|json|ya?ml|toml)$", re.I)
+PROGRAM = re.compile(r"\.([cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|php|cs|c|cc|cpp|h|(ba|z|fi)?sh|ps1|bat|cmd|pl|lua|sql|vue|svelte|astro)$|(^|/)(Dockerfile|Makefile)[^/]*$", re.I)
 WORDS = re.compile(r"\.(mdx?|txt|rst|adoc)$", re.I)   # shown also with an odd byte inside: an agent reads them
 LOCK = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)$")
 # Shown by its number: a carriage return, a change of writing direction or a letter of no width makes code look like something else
@@ -753,9 +754,22 @@ def say_why(reasons: dict[str, list[str]]) -> None:
         print(f"why: {r}{' — ' if touched else ''}{', '.join(touched[:4])}{f' and {len(touched) - 4} more' if len(touched) > 4 else ''}")
 
 
+def runs(root: Path, state: dict) -> list[str]:
+    """The files that a program can be, by their name or because they may be run, tests left out. Their folder does not count: Cloudflare's packet leaves out
+    whatever is under `fixtures/`, `testing/` or `docs/`, and a script there runs like any other. Files asked for by name are all here."""
+    names = [f for f in git(root, "diff", "--name-only", "--no-renames", "-z", f"{state['base']}{'..' if state['whole'] else '...'}{state['head']}").split("\0") if f]
+    if state["whole"]:
+        return names
+    here = (row.split("\t", 1) for row in git(root, "ls-tree", "-r", "--full-tree", "-z", state["head"]).split("\0") if row)
+    may_run = {name for meta, name in here if meta.startswith("100755")}
+    return [f for f in names if not SKIP.search(f) and (PROGRAM.search(f) or f in may_run)]
+
+
 def review_packet(root: Path, out: Path, state: dict) -> bool:
     """Cloudflare's packet for this change. False: it holds nothing that their review reads."""
-    got = node(skill() / "diff-review" / "build-packet.cjs", "--repo", str(root), "--base", state["base"], "--head", state["head"],
+    shown_too = out / "shown.json"
+    shown_too.write_text(json.dumps(runs(root, state)), encoding="utf-8")
+    got = node(Path(__file__).resolve().parent / "build-packet.cjs", str(skill() / "diff-review" / "build-packet.cjs"), str(shown_too), "--repo", str(root), "--base", state["base"], "--head", state["head"],
                "--out", str(out / "packets" / "change.md"), "--meta", str(out / "meta.json"), *(["--no-merge-base"] if state["whole"] else []))
     if got.returncode not in (0, NOTHING):
         raise CannotRun(f"build-packet: {(got.stderr or got.stdout).strip()[:500]}")

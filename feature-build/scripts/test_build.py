@@ -403,6 +403,9 @@ class Finished(Case):
 
     def test_finished_and_who_merges(self):
         self.assertEqual(self.run_it("ready", 40)[0], 3)
+        for short in ("a" * 6, "", "HEAD"):
+            self.assertIn("first 7 characters", self.read(40, "ok", sha=short)[1])
+        self.assertEqual(self.read(40, "ok", sha="a" * 7)[0], 0)
         self.assertEqual(self.read(40, "ok")[0], 0)
         code, out = self.run_it("ready", 40)
         self.assertEqual((code, "The user merges" in out), (0, True), out)
