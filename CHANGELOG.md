@@ -28,6 +28,7 @@ Found by Dieta, 2026-12-31. Reproduced, then checked in a browser on two built a
 - Only private repositories, only into `develop`. Without the key nothing changes. Releases, the publish job, the door and the runs with nobody there still want GitHub's checks.
 - **`bug-fix` and `feature-build` use it too**, through `gitflow.py try`: `fix.py gate` and `merge`, `build.py ready`. For a built issue the user still decides, and their yes goes to `gitflow.py merge`.
 - **`PLAYWRIGHT_BROWSERS_PATH` does not reach the project's commands** (found by fitness game): `playwright install` would have written among the machine's own browsers.
+- **The setup's own `Closes #n` did not close its issue** (fitness game): the pull request was merged while `main` was still the default branch. The setup now checks it before the merge.
 - **For a project**: run `gitflow.py setup` (version 20). To turn it on: `git-flow/references/enforcement.md` §The project's checks, run by `merge` itself.
 
 ### Added — what to do while GitHub starts no check
