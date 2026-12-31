@@ -18,6 +18,13 @@ Reported by fitness game, 2026-12-31.
 - **A test keeps the accepted values of `lint` and `test` equal to those in the contract.** The other fields that dev-flow checks were compared too, and agree.
 - **For a project**: nothing to run, only dev-flow's skills up to date.
 
+### Changed — a verdict names the whole commit
+
+Reported by fitness game, 2026-12-31, on version 26.
+
+- **`gitflow.py try`, `build.py review` and `fix.py review` want the whole commit in `--sha`**, 40 characters, and compare it whole. A shorter one is refused, and the refusal says how to get the whole one.
+- **For a project**: dev-flow's skills up to date, then `gitflow.py setup` (version 27). There is no hurry: `merge` always compared the whole commit.
+
 ### Fixed — three things fitness game saw while building an issue
 
 Reported on 2026-12-31.
