@@ -34,6 +34,13 @@ message**, in their language: how far behind, and which files. Then:
 
 With nobody there, update the session's own clone, write the rest in the report and go on.
 
+## Always: the user knows what is being done and what waits for them
+
+The user's rule, for every skill: say what you are about to do before long work; the moment something is ready for them, stops or changes direction, tell them, with the link and
+the one thing to do; end no turn with something hanging that you have not named. What waits for them is said again until it is settled: they can forget. And end no turn waiting
+for something that will not wake you. **When to speak, when not to, and the reminders: `references/telling-the-user.md`.** `show_state.py` lists the open pull requests and
+questions (`scripts/waiting.py`): with a job that goes straight to a specialist skill, run that one too.
+
 ## The contract
 
 `.workflow/` is the load-bearing convention. **`references/contracts.md`** defines the folder layout, the `meta.json` schema, the `phase` enum, and which skill owns which file. Read the part you are about to act on before acting — the phase enum and the folder layout on a routing turn, §stack at the stack decision, the owning skill's rows before invoking it — rather than the whole file every turn. **Do not improvise.** If a skill behaves in a way the contract doesn't describe, fix the contract or fix the skill — never silently diverge.
@@ -356,6 +363,7 @@ an artifact — is **`references/scripts.md`**.
 
 - `scripts/init_workflow.py <root> [--name …]` — create `.workflow/` with a fresh `meta.json`.
 - `scripts/version_check.py <root>` — is this dev-flow the latest on `main`, and are the project's copies of its files current. First, in every job.
+- `scripts/waiting.py <root>` — the pull requests and questions open on GitHub that may be waiting for the user, with link and age (`references/telling-the-user.md`).
 - `scripts/show_state.py <root>` — current phase, files present, the proposed next step and any missing gate.
 - `scripts/update_meta.py <root> record-artifact | set-phase | append-history` — the only way to change
   `meta.json`; `set-phase` and `append-history --phase-after` hold the phase gates.

@@ -14,6 +14,36 @@ What a bump means here:
 - **git-flow's check runs when the branches or the commits change**, not when only the title or the description does (measured by mini shop, 2026-12-31: a minute each time).
 - **For a project**: run `gitflow.py setup` (version 20). It changes the check, so the user merges it.
 
+### Added — the user always knows what is being done and what waits for them
+
+Luca's rule, 2026-12-31, after a pull request of fitness game was ready for 41 minutes and nobody told them.
+
+- **`dev-flow/references/telling-the-user.md`**, the one place: say what a long job is about to do; tell at once, with the link and the one action, what becomes ready, stops or changes direction; end no
+  turn with something hanging unnamed, nor waiting for something that will not wake the agent; repeat what waits until it is settled. And what not to say: not every step.
+- **`waiting.py`**, printed by `show_state.py` too: the open pull requests whose checks have ended, those stopped, and the questions (`needs decision`), with link and age. Reads GitHub only, at most
+  about twenty free requests, no model.
+- **For a project**: `scrum/scripts/flow.py <root> install`, in a small pull request, brings the rule into `AGENTS.md`; `show_state.py` proposes it.
+
+### Fixed — the form toolkit in a monorepo, and what Dieta met after regenerating it
+
+- **`scaffold_lib_forms.py` works in a monorepo.** It wanted `app/` beside `.workflow/` and stopped. Now it writes in `apps/web/lib/forms/` and imports the primitives from where `apps/web/components.json` says.
+- **It says what language it chose.** With `stack.i18n` missing it looks for next-intl in `package.json`; with `stack.locales` missing it looks in `messages/`, and warns in both cases.
+- **`focusFirstInvalid` counts fields, not controls**: a question with radio buttons counted once per option (18 instead of 5).
+- **`FormActions` takes its Reset label from `messages.ts`** when none is passed; it was fixed in English.
+- **For a project**: `--force` again, and with next-intl add the new key `forms.toolkit.reset`. A `resetLabel` you pass still wins.
+
+### Fixed — the form toolkit works with today's packages, on shadcn and on ui-agent
+
+Found by Dieta, 2026-12-31. Reproduced, then checked in a browser on two built apps (Next 16.5.3, TanStack Form 1.33.6, react-hook-form 7.94.0), one with each kit.
+
+- **TanStack**: `form.useStore` does not exist and broke the page; now `useSelector(form.store, …)`. The schema runs on change only: with `onBlur` too, an error outlived its correction and Enter or the
+  click on Save was lost. A field the server rejected blocked the form for good; now it clears when corrected.
+  After a failed submit the focus could miss the first wrong field, because it moved before the page had marked it.
+- **react-hook-form**: the template did not compile, and `form.handleSubmit()` submitted nothing. The hooks are rewritten on a shared `useSharedForm.ts`.
+- **Both**: the error is passed to `<FieldError errors>`, because ui-agent's shows its children only when the browser's own validity fails. The toolkit's sentences are in `messages.ts` (next-intl keys, Italian or English).
+- **`scaffold_lib_forms.py`** recognises ui-agent's toast, and says when the toaster needs a client component: in the layout it breaks the build. `theme-and-announcer.md` says it too, and its `Announcer` passes the React lint.
+- **For a project that has `lib/forms/`**: run the script again with `--force` on a clean branch and put back your own error classes in `mapFormError.ts`. With next-intl, add the keys it prints.
+
 ### Added — a private project can run its checks without GitHub's minutes
 
 - **`checks_here` in git-flow's `config.json`** (chosen by Luca, 2026-12-31: everything on the free plan). `gitflow.py merge` runs the project's commands itself, on a clean copy of the pull request's commit merged

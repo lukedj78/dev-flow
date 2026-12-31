@@ -117,7 +117,7 @@ The two libraries (TanStack Form + Zod, react-hook-form + Zod) are **equally sup
 
 | `meta.json#stack.forms` | Hooks | Schema validator | Library docs |
 |---|---|---|---|
-| `"tanstack-form"` *(default when nothing else indicates a preference)* | `useEditForm` + `useCreateForm` wrap `useForm` from `@tanstack/react-form` | Pass schema to `validators: { onChange, onBlur }` | https://tanstack.com/form/latest |
+| `"tanstack-form"` *(default when nothing else indicates a preference)* | `useEditForm` + `useCreateForm` wrap `useForm` from `@tanstack/react-form` | Pass schema to `validators: { onChange }`, never to `onBlur` too: the blur's error outlives the correction and the next submit is lost | https://tanstack.com/form/latest |
 | `"react-hook-form"` *(fully supported; auto-detected when already present)* | Same hook names; wrap `useForm` from `react-hook-form` with `zodResolver` | `zodResolver(schema)` from `@hookform/resolvers/zod` | https://react-hook-form.com |
 
 The consumer of `useEditForm` / `useCreateForm` never imports the underlying library. They get a typed hook with `state.isDirty`, `state.isValid`, `state.isSubmitting`, `state.canSave`, `handleSubmit()`, `reset(value?)`, `Subscribe(...)`, and a `<form.Field>` (TanStack) or `<form.Field>` (RHF wrapper) equivalent for raw escape-hatch usage.
@@ -405,9 +405,12 @@ export function CreateProjectForm({
         <FormField name="name" label="Name">
           {(field) => (
             <Input
+              id={field.name}
               value={String(field.value ?? "")}
               onChange={(e) => field.setValue(e.target.value)}
               onBlur={field.onBlur}
+              aria-invalid={field.invalid}
+              aria-describedby={field.describedBy}
             />
           )}
         </FormField>
@@ -482,7 +485,7 @@ On any error the hook does **not** reset baseline — `isDirty` stays `true`.
 
 ## i18n
 
-If the project uses `next-intl` (or any other i18n library), all visible strings (labels, placeholders, button text, error messages) route through it. Never inline strings in form code. Add keys as you go. If the project has no i18n setup, flag the cost once at the top of the conversation but allow inline strings.
+If the project uses `next-intl` (or any other i18n library), all visible strings (labels, placeholders, button text, error messages) route through it. Never inline strings in form code. Add keys as you go. The sentences the toolkit says itself (network error, missing permission, how many fields need attention) come from `lib/forms/messages.ts`, keys under `forms.toolkit`. If the project has no i18n setup, flag the cost once at the top of the conversation but allow inline strings.
 
 ## Red flags / rationalizations
 
@@ -525,10 +528,13 @@ lib/forms/
 ├── FormProvider.tsx          # React context wrapping the form instance
 ├── FormField.tsx             # shadcn Field + Label + Error, render-prop API
 ├── FormActions.tsx           # Save + Reset buttons, gated via Subscribe
-└── mapFormError.ts           # discriminated-union error → toast / per-field meta
+├── mapFormError.ts           # discriminated-union error → toast / per-field meta
+├── messages.ts               # the toolkit's own sentences: next-intl keys, or one language
+├── focusFirstInvalid.ts      # focus + announcement after a failed submit
+└── useSharedForm.ts          # react-hook-form only: what the two hooks share
 ```
 
-For the canonical wiring of each file under both library backends (TanStack Form and react-hook-form), see `references/toolkit-tanstack.md` and `references/toolkit-rhf.md`.
+For the canonical wiring of each file under both library backends (TanStack Form and react-hook-form), see `references/toolkit-tanstack.md` and `references/toolkit-rhf.md`; the two files they share are in `references/toolkit-shared.md`.
 
 To scaffold the toolkit in a fresh project run:
 
@@ -536,7 +542,9 @@ To scaffold the toolkit in a fresh project run:
 python3 scripts/scaffold_lib_forms.py --root <project-root>
 ```
 
-The script reads `meta.json#stack.forms`, picks the matching template, writes the 7 files, prints the `npx shadcn@latest add field input textarea select checkbox switch radio-group button label <toast|sonner>` line for the missing UI primitives, and appends a `history` entry to `meta.json`. The toast backend follows the installed primitive: shadcn's Base UI `components/ui/toast.tsx` (`toast.add`, the default for `--base base`) or `components/ui/sonner.tsx` (`toast.error`) — `mapFormError.ts` is written for the one it finds.
+`<project-root>` is the folder with `.workflow/`. In a monorepo the files go to `apps/web/lib/forms/`, and import the primitives from where `apps/web/components.json` says (`@workspace/ui/components`, for shadcn's template).
+
+The script reads `meta.json#stack.forms`, picks the matching template, writes the files, prints the `npx shadcn@latest add field input textarea select checkbox switch radio-group button label <toast|sonner>` line for the missing UI primitives (from `stack.ui_registry` when there is one), and appends a `history` entry to `meta.json`. The toast backend follows the installed primitive: a `components/ui/toast.tsx` with `toast.add` (shadcn's Base UI one, the default for `--base base`, or a UI SDK registry's) or `components/ui/sonner.tsx` (`toast.error`) — `mapFormError.ts` is written for the one it finds, and a toaster without `"use client"` is said, with the client component to mount it from. `messages.ts` follows `stack.i18n` and `stack.locales`.
 
 ## Workflow
 
@@ -552,7 +560,7 @@ Resolve `stack.forms` per the [selection logic](#selection-logic--decide-once-up
 
 ### Step 2 — confirm prerequisites
 
-Run the prereq checklist from the [Toolkit reference](#toolkit-reference) — `package.json` Next 16, shadcn configured (`components.json`), the underlying form library installed, `lib/forms/index.ts` exports the 7 surface items. If the toolkit is missing, run `scripts/scaffold_lib_forms.py` first.
+Run the prereq checklist from the [Toolkit reference](#toolkit-reference) — `package.json` Next 16, shadcn configured (`components.json`), the underlying form library installed, `lib/forms/index.ts` exports the surface items. If the toolkit is missing, run `scripts/scaffold_lib_forms.py` first.
 
 ### Step 3 — apply the pattern
 

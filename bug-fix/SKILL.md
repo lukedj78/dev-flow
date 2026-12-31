@@ -13,7 +13,8 @@ three things together replace the user's look: the **proof** (red without the fi
 (reads the diff cold), the **gate** (`scripts/fix.py`, which counts and refuses). When all three say yes, it merges.
 
 **First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
-(`dev-flow/SKILL.md` §First, at the start of every job).
+(`dev-flow/SKILL.md` §First, at the start of every job). What waits for the user is told at once, and again until it is
+settled: `dev-flow/references/telling-the-user.md`.
 
 ## Once per project
 
