@@ -111,6 +111,8 @@ def load(root: Path) -> dict:
 
 def save(root: Path, meta: dict) -> None:
     meta["updated_at"] = now()
+    import choices   # here, because it imports this file
+    choices.carry(meta_path(root), meta)
     meta_io.write_json(meta_path(root), meta)
 
 

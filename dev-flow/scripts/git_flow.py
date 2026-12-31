@@ -111,6 +111,8 @@ def cmd_decide(a: argparse.Namespace) -> int:
         meta = meta_io.load_or_exit(path)
         meta.setdefault("stack_config", {})["git_flow"] = record
         meta["updated_at"] = now
+        import choices   # here: it reads the other choices' scripts
+        choices.carry(path, meta)
         meta_io.write_json(path, meta)
     print(f"git: {a.model}" + (" — assumed: list it in PRD.md §Open questions" if assumed else ", left to you by the user" if a.delegated else ", chosen by the user"))
     if a.model == "git-flow":

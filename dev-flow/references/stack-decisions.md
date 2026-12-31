@@ -42,7 +42,9 @@ python3 $C confirm <root> --user-said "<their words>"
   `meta_tracker.py`, `data_residency.py`), then here. `data_residency.py decide` and `pick` write on this list by themselves. The words quoted answer *that* question: an answer to another card is not a choice.
 - **`--option` and `--offered` list what the user was shown, and nothing else.** An answer that was not there is refused, unless the user wrote it themselves: then add
   `--outside "<their words that name it>"`, copied from `--user-said`. The recap says that it was outside the options and asks if it was read right. An "ok" names nothing: ask again.
-  It exists for `choices.py`, `ui_library.py` and `data_residency.py pick`. What gives a permission or spends money (Git's protections, jobs, levels, the agents' App) is always asked again.
+  It exists for `choices.py`, `ui_library.py` and `data_residency.py pick`. What gives a permission or spends money (Git's protections, jobs, levels, the agents' App) is always asked again, with one exception: the next point.
+- **One card with more points and one answer** ("ok tutto") answers each point the user read there. For the agents' App: `agents_app.py decide --card "<the whole card>" --line "<its point>"`, with no
+  options made up. Prefer one question at a time: a yes to three things says little about each.
 - **This adds no question.** One that the project does not need is skipped, and the reason is about the project ("no account in any story"),
   never about time. One that they had already answered in their own words is not asked again: next point.
 - **An answer written before the question** ("voglio un gioco nel browser") is recorded with `--unprompted "<link to the message, or the file with
@@ -57,7 +59,7 @@ python3 $C confirm <root> --user-said "<their words>"
 - **With the user there, nothing is assumed.** `--assumed` is for a run where nobody can answer.
 - **Before the first code, show the whole recap**, in their language, with every `⚠` line, and ask if it is right. Do not shorten it: a script
   cannot tell whether a question was really asked, and the user can. What they correct is recorded again, then `confirm`. A choice changed
-  after their yes asks for it again.
+  after their yes asks for it again, **for that choice only**: the script that writes it names what falls, and `recap` puts it first, with what still holds in one line each. Tell the user then, not at the next gate.
 - **An answer can be opened again by a later one.** Each record keeps the answers it rested on (`given`). When the agent changes, `services`
   and `agent-authority` are asked again; when what is being built changes, `services`, `shape`, `access` and `cms`. Ask with the new fact in
   the question, and record it even if the answer stays the same. Services picked one by one only need the AI provider.

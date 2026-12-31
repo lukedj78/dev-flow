@@ -100,6 +100,17 @@ class App(unittest.TestCase):
         app.decide(self.root, "yes", "sì, anche di notte", **SHOWN)
 
     # --- the question
+    def test_an_answer_given_on_a_card_with_other_points_is_kept_as_it_was(self):
+        """2026-12-31, fitness game: three points and one answer. No options for this one had been shown, and none is made up."""
+        line = "Lavoro di notte: sì, con un'identità nuova per gli agenti."
+        card = f"Tre punti. Stile: Refero. {line} Tappe: dopo ogni versione. Va bene così?"
+        for bad in (dict(card=card, line="Lavoro di notte: con la App che ho"), dict(card=card), dict(card=card, line="notte"), dict(card=line, line=line),
+                    dict(card=card, line=line, question="Di notte?")):
+            with self.assertRaises(app.Refused):
+                app.decide(self.root, "yes", "ok tutto", **bad)
+        self.assertIn("one point of a card", app.decide(self.root, "yes", "ok tutto", card=card, line=line))
+        self.assertEqual(app.load(self.root)["asked"], {"question": line, "card": card})
+
     def test_the_question_is_asked_once(self):
         self.assertIn("never asked", app.todo(self.root))
         with self.assertRaises(app.Refused):
