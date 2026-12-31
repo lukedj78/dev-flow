@@ -542,6 +542,8 @@ To scaffold the toolkit in a fresh project run:
 python3 scripts/scaffold_lib_forms.py --root <project-root>
 ```
 
+`<project-root>` is the folder with `.workflow/`. In a monorepo the files go to `apps/web/lib/forms/`, and import the primitives from where `apps/web/components.json` says (`@workspace/ui/components`, for shadcn's template).
+
 The script reads `meta.json#stack.forms`, picks the matching template, writes the files, prints the `npx shadcn@latest add field input textarea select checkbox switch radio-group button label <toast|sonner>` line for the missing UI primitives (from `stack.ui_registry` when there is one), and appends a `history` entry to `meta.json`. The toast backend follows the installed primitive: a `components/ui/toast.tsx` with `toast.add` (shadcn's Base UI one, the default for `--base base`, or a UI SDK registry's) or `components/ui/sonner.tsx` (`toast.error`) — `mapFormError.ts` is written for the one it finds, and a toaster without `"use client"` is said, with the client component to mount it from. `messages.ts` follows `stack.i18n` and `stack.locales`.
 
 ## Workflow
