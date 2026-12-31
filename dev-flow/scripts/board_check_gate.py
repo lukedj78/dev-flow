@@ -42,5 +42,6 @@ def remedy(root: Path) -> str:
     script = Path(__file__).resolve().parent / "board_check.py"
     return (f"  Fix: for each screen, screenshot the route at 1440 and 390 and run\n"
             f"       python3 {script} record {root} --screen <ID> --desktop <1440.png> --phone <390.png>\n"
-            f"       tuning the primitives until it passes (screenshot-to-page Step 6). Only the user can waive one:\n"
+            f"       tuning the primitives until it passes (screenshot-to-page Step 6). A change the user decided, on several pages at once: show them, ask, then\n"
+            f"       python3 {script} accept {root} --screens <IDS> --renders <dir> …   (--help). Only the user can waive one:\n"
             f"       python3 {script} waive {root} --screen <ID> --reason \"...\" --user-said \"<their words>\"")
