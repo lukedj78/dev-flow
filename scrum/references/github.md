@@ -12,7 +12,7 @@ How each `scrum` operation maps to GitHub when `meta.json#tracker.provider` is `
 - **Every body is written to the project's format** (`.workflow/issue-format.md`, else `issue-standard.md`), never left as the stub the script creates.
 - Size the sprints in **points**, never in hours: agents do the work, and how long it takes is measured, not given (`scrum-model.md` §Real times).
   At Setup no sprint has finished, so propose one number of points per sprint as a guess, from the estimates and how many pieces a sprint
-  should hold; with the user's yes write it in `scrum.velocity_target` and record the question (`dev-flow/scripts/choices.py record --choice velocity`). From the first sprint that finishes, the real velocity counts instead
+  should hold; with the user's yes write it (`dev-flow/scripts/update_meta.py <root> set scrum.velocity_target=<n>`) and record the question (`dev-flow/scripts/choices.py record --choice velocity`). From the first sprint that finishes, the real velocity counts instead
   (`scrum-model.md` §Sprint planning). Pack in dependency order, setup and domain first; start a new sprint at the boundary between priority bands,
   so a release closes on a sprint boundary. Spare capacity in the last sprint of a release is kept for testing and review. **Each sprint leaves
   something the user can try**: one story whole rather than pieces of three. Write the plan to `.workflow/sprints.md`. **It is a forecast**: each

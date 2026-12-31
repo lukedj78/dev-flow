@@ -38,7 +38,7 @@ python3 $C recap <root>
 python3 $C confirm <root> --user-said "<their words>"
 ```
 
-- **Record right after the answer**, with the question and the options copied as the user read them, first the value in its own place (`stack`,
+- **Record right after the answer**, with the question and the options copied as the user read them, first the value in its own place (`update_meta.py <root> set stack.agent=eve`,
   `meta_tracker.py`, `data_residency.py`), then here. `data_residency.py decide` and `pick` write on this list by themselves. The words quoted answer *that* question: an answer to another card is not a choice.
 - **`--option` and `--offered` list what the user was shown, and nothing else.** An answer that was not there is refused, unless the user wrote it themselves: then add
   `--outside "<their words that name it>"`, copied from `--user-said`. The recap says that it was outside the options and asks if it was read right. An "ok" names nothing: ask again.
@@ -49,7 +49,11 @@ python3 $C confirm <root> --user-said "<their words>"
   their text>"` in place of `--asked` and `--option`, and `--user-said` with the whole sentence, copied. Only when the sentence says it: what you
   deduce ("a game, so probably web") is a question to ask. **It does not count until they confirm it**: the recap puts these first, each with
   its sentence and the other possible answers, and `confirm` wants their names, `--unprompted app,tracker`. One they correct is recorded
-  again. Never for where the data lives, which is four questions, nor for a choice opened again; Git and the component library are always asked.
+  again. Never for where the data lives, which is four questions, nor for a choice opened again; Git is always asked.
+  **The component library too**, when the sentence names it: `ui_library.py decide --ui mui --user-said "…" --unprompted "…"`, without `--asked` and `--offered`. Before the boards are
+  drawn, say it back in one line ("uso MUI, come hai scritto"): the yes on the recap comes after them, and a library corrected there means drawing them again.
+- **A message with no link** (the Claude app): copy it whole, as it is, into `.workflow/_source/<date>-chat.md` and pass that file. The script checks that the words are in it. An id alone is
+  refused: the user could not open it from the recap.
 - **With the user there, nothing is assumed.** `--assumed` is for a run where nobody can answer.
 - **Before the first code, show the whole recap**, in their language, with every `⚠` line, and ask if it is right. Do not shorten it: a script
   cannot tell whether a question was really asked, and the user can. What they correct is recorded again, then `confirm`. A choice changed
@@ -90,7 +94,7 @@ canvas is drawn** — the boards draw that library's primitives:
    screen (the Knowledge Graph) is a reason to ask whether the whole UI comes from it. **With no signal, the question still ends with**
    "Ne usi un'altra, o un registro di componenti tuo (per esempio `@ui-agent`)? Scrivila": one line, without recommending it. If they name one, record it with `--outside`.
 2. **Recommend one, with its reason** — and wait for the answer. A brief that copies the dev-flow default
-   bundle is not an answer: it is the default, written down.
+   bundle is not an answer: it is the default, written down. **If they had already named it themselves**, do not ask again: `--unprompted` (§The list of choices).
 3. **Record it with the user's words:** `python3 dev-flow/scripts/ui_library.py decide <root> --ui <choice>
    --offered <every option shown> --asked "<the question>" --user-said "<their words>"` (a registry adds `--registry-namespace`,
    `--registry-url`, `--ui-sdk-version`). It writes `stack.ui` (or `stack.monorepo.web.ui`),

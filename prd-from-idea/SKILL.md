@@ -106,7 +106,8 @@ attracts an interview more strongly than five abstract questions do. So:
 2. **What's the problem they have right now?** (in their own words, not yours)
 3. **How do they solve it today?** (status quo / competitors)
 4. **What's the wedge?** (the one thing this product does better than the status quo — be ruthless, one sentence)
-5. **What does success look like in 6 months?** (one or two measurable signals — MAU, revenue, retention, qualitative quotes)
+5. **What does success look like, and by when?** (one or two measurable signals — MAU, revenue, retention, qualitative quotes — and the date or the time they are for. The time is the user's: a trial can be one
+   month, a company two years. Signals without a time: ask it; never write one of your own)
    Then, once: **"Do you want to measure how the product is used?"** Measurement is opt-in. **No** — a prototype, an
    internal tool — ends the subject: no `## Measurement`, no `stack.analytics`, no follow-up. **Yes** asks, in one
    batch, the moment a user first gets the value (the **activation event**, a `snake_case` past-tense name such as
@@ -187,7 +188,17 @@ The user can override at any time by saying "add (marketing) group" etc. — the
 
 ### Writing the stack into meta.json
 
-Depending on Q6, write to `meta.json` immediately:
+Depending on Q6, write to `meta.json` immediately, with the script and never by hand (`null` empties a field, all the pairs are written or none):
+
+```bash
+U="python3 dev-flow/scripts/update_meta.py <root> set"
+$U stack.framework=next "stack.route_groups=(marketing),(auth),(app)" stack.forms=tanstack-form stack.nextjs_version=16            # web only
+$U stack.framework=expo-rn stack.ui=nativewind "stack.route_groups=(auth),(app),(tabs)"                                            # mobile only
+$U stack.framework=monorepo stack.monorepo.web.framework=next stack.monorepo.mobile.framework=expo-rn stack.monorepo.mobile.ui=nativewind   # both
+$U stack.agent=eve scrum.plan_scope=full                                                                                           # Q9 and 6b, when they apply
+```
+
+The web library is not here: `ui_library.py decide` writes it (Q7). What `meta.json` holds after:
 
 ```json
 // framework="next" (web only)
@@ -266,8 +277,8 @@ nothing missing that belongs to this interview; what comes later (`velocity`, `s
 first code (`dev-flow/references/stack-decisions.md` §The list of choices).
 
 If the user pastes a long brief, parse it and ask only the unanswered questions. Don't make them re-state things they already wrote.
-An answer that a sentence of theirs gives outright is recorded with `choices.py record … --unprompted "<link to the message, or .workflow/_source/ file>"`, and
-they confirm it in the recap. One that you deduce from it is still a question.
+An answer that a sentence of theirs gives outright is recorded with `choices.py record … --unprompted "<link to the message, or .workflow/_source/ file>"`
+(the component library: `ui_library.py decide … --unprompted`), and they confirm it in the recap. A message with no link is copied whole into `.workflow/_source/` first. One that you deduce from it is still a question.
 
 #### Autonomous runs — nobody to interview
 
@@ -336,7 +347,7 @@ role, context, and what they're trying to do.>
 <The wedge — the one thing this product does that nothing else does, or does better. One sentence,
 then optionally a paragraph elaborating.>
 
-## Success criteria (6 months)
+## Success criteria (<by when, as the user said: "1 month after the launch", "6 months">)
 
 - <Measurable signal #1>
 - <Measurable signal #2>

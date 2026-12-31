@@ -276,6 +276,27 @@ class Build(Base):
             level["font"] = "Inter"
         self.assertEqual(self.staged()["typography"]["h1"]["fontFamily"], "Inter")
 
+    def test_the_variable_file_of_a_free_font_is_that_font(self):
+        """2026-12-31: the source said `Inter Variable`, and the free Inter was refused as a brand term."""
+        for name in ("Inter Variable", "InterVariable", "Inter Display"):
+            with self.subTest(name):
+                style = json.loads((self.out / "style.json").read_text())
+                style["fonts"] = {name: next(iter(style["fonts"].values()))}
+                (self.out / "style.json").write_text(json.dumps(style))
+                self.plan["fonts"] = {name: {"use": "Inter"} if "Var" in name else {"use": "Inter", "alternative": "Barlow", "why": "close to it"}}
+                for level in self.plan["typography"].values():
+                    level["font"] = name
+                self.assertEqual(self.staged()["typography"]["h1"]["fontFamily"], "Inter")
+                self.assertEqual("kept, it is a free font" in (self.out / "design-source.md").read_text(), "Var" in name)
+        self.plan["prose"]["overview"] = "Set in Inter Display."       # the source's own cut is not the free family
+        self.refused("Inter Display")
+        style["fonts"] = {"Zanzibar Variable": style["fonts"][name]}
+        (self.out / "style.json").write_text(json.dumps(style))
+        self.plan["fonts"] = {"Zanzibar Variable": {"use": "Zanzibar"}}
+        for level in self.plan["typography"].values():
+            level["font"] = "Zanzibar Variable"
+        self.refused("not in the Google Fonts catalogue")               # the same name is not enough: it must be free
+
     def test_a_component_with_a_literal_colour(self):
         self.plan["components"]["button-primary"]["backgroundColor"] = "#123456"
         self.refused("neither a token reference")
