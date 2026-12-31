@@ -933,8 +933,28 @@ class Server(unittest.TestCase):
                 self.assertIn("NO, #3", got[2])
         self.assertIn("Run `setup`", ask("app/page.tsx")[2])
 
+    def test_statuses_that_may_not_be_read_pass_only_on_githubs_clean_and_are_said(self) -> None:
+        def ask(words: str = "Resource not accessible by integration (HTTP 403)", **pr) -> tuple[list[dict], str]:
+            def gh(path: str):
+                if "/status" in path:
+                    raise gf.CannotCheck(words)
+                return {"head": {"sha": "a" * 40}, **pr}
+            said = io.StringIO()
+            with contextlib.redirect_stderr(said):
+                return gf.statuses(gh, "o/r", 3, "a" * 40), said.getvalue()
+        for state in ("clean", "has_hooks"):
+            got, said = ask(mergeable_state=state)
+            self.assertEqual(got, [])
+            self.assertIn("NOT READ: the commit statuses", said)
+        for pr in ({"mergeable_state": "unstable"}, {"mergeable_state": "blocked"}, {"mergeable_state": "behind"}, {"mergeable_state": "unknown"}, {}, {"mergeable_state": None},
+                   {"mergeable_state": "clean", "head": {"sha": "b" * 40}}):
+            with self.subTest(pr):
+                self.assertEqual([s["state"] for s in ask(**pr)[0]], ["pending"])
+        with self.assertRaises(gf.CannotCheck):
+            ask("HTTP 502", mergeable_state="clean")
+
     def test_ready_stops_on_any_red_or_running_check(self) -> None:
-        def ask(*runs: tuple, statuses: tuple = ()) -> list[str]:
+        def ask(*runs: tuple, statuses: tuple = (), unread: str = "") -> list[str]:
             def gh(path: str):
                 if "/comments?" in path:
                     return []
@@ -943,8 +963,10 @@ class Server(unittest.TestCase):
                 if "/files?" in path:
                     return [{"filename": "a.ts"}]
                 if "/pulls/" in path:
-                    return {"state": "open", "base": {"ref": "develop"}, "head": {"sha": "a" * 40}}
+                    return {"state": "open", "base": {"ref": "develop"}, "head": {"sha": "a" * 40}, "mergeable_state": unread}
                 if "/status" in path:
+                    if unread:
+                        raise gf.CannotCheck("Resource not accessible by integration (HTTP 403)")
                     return {"statuses": [{"context": "deploy", "state": s} for s in statuses]}
                 rows = [("git-flow (develop)", "success", gf.ACTIONS_APP_ID), *runs]
                 return {"total_count": len(rows), "check_runs": [
@@ -955,8 +977,9 @@ class Server(unittest.TestCase):
         ours = gf.ACTIONS_APP_ID
         self.assertEqual(ask(("e2e", "success", ours), ("bot", "neutral", 7), ("git-flow audit", "failure", ours),
                              statuses=("success",)), [])
+        self.assertEqual(ask(unread="clean"), [])
         for got in (ask(("e2e", "failure", ours)), ask(("e2e", None, ours)), ask(("bot", "failure", 7)),
-                    ask(statuses=("pending",)), ask(statuses=("failure",))):
+                    ask(statuses=("pending",)), ask(statuses=("failure",)), ask(unread="unstable"), ask(("e2e", "failure", ours), unread="clean")):
             self.assertEqual(len(got), 1)
 
     @staticmethod
@@ -1174,7 +1197,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (15, "6865a8f641a7ecdb"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (15, "9989cfd73e91c3b5"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

@@ -1312,6 +1312,23 @@ def pay(why: str) -> str:
             "https://github.com/settings/billing) every pull request is refused, right ones too. Tell the user now, then re-run the checks")
 
 
+def statuses(get, repo: str, number: int, sha: str) -> list[dict]:
+    """The commit statuses, which older services write beside the checks. An agent's cloud session on a private repository may not read them: there GitHub's
+    own verdict on the pull request counts, which includes them, and what was not read is said. Anything but a clean one is a no."""
+    try:
+        return get(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", [])
+    except CannotCheck as e:
+        if "not accessible by integration" not in str(e):
+            raise
+    pr = get(f"repos/{repo}/pulls/{number}")
+    state = pr.get("mergeable_state") or "unknown"
+    if pr["head"]["sha"] == sha and (pr.get("draft") or state in ("clean", "has_hooks")):   # nobody merges a draft: it is asked again when it is ready
+        print(f"NOT READ: the commit statuses of {sha[:7]}, this access may not (HTTP 403). GitHub's own verdict on #{number}, which counts them: "
+              f"{'a draft, not judged yet' if pr.get('draft') else state}.", file=sys.stderr)
+        return []
+    return [{"context": f"what this access may not read (commit statuses, HTTP 403; GitHub calls #{number} {state!r}, not clean: look at its page)", "state": "pending"}]
+
+
 def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[list[str], str]:
     """(reasons not to merge, the commit they were checked on). A check that is missing or running is a reason."""
     pr = pr or gh(f"repos/{repo}/pulls/{number}")
@@ -1354,7 +1371,7 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[li
         state = r.get("conclusion") or r.get("status")
         if state not in ("success", "neutral", "skipped") and not (app == ACTIONS_APP_ID and name in must):
             no.append(not_green(repo, name, r, sha))
-    for s in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", []):
+    for s in statuses(gh, repo, number, sha):
         if s["state"] != "success":
             no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}.")
     # A back-merge carries what was already judged on its own pull request; a release is judged by its own checks.
@@ -1400,7 +1417,7 @@ def before_setup(repo: str, number: int, pr: dict | None = None) -> tuple[list[s
         raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")
     last = {((r.get("app") or {}).get("id"), r["name"]): r for r in sorted(runs["check_runs"], key=lambda r: r["id"])}
     no += [not_green(repo, name, r, sha) for (_, name), r in last.items() if (r.get("conclusion") or r.get("status")) not in ("success", "neutral", "skipped")]
-    no += [f"'{x['context']}' is {x['state']} on {sha[:7]}." for x in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", [])
+    no += [f"'{x['context']}' is {x['state']} on {sha[:7]}." for x in statuses(gh, repo, number, sha)
            if x["state"] != "success"]
     said = security_said(repo, number, sha)
     if said not in (None, "success"):

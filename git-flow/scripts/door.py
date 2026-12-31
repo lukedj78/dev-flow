@@ -272,7 +272,7 @@ def checks(repo: str, pr: dict, cfg: dict) -> tuple[list[str], list[str]]:
             running.append(f"{name} gave no answer ({r['conclusion']}): it has to run again")
         elif r["conclusion"] != "success" and (name in must or r["conclusion"] not in ("neutral", "skipped")):
             red.append(f"{name}: {r['conclusion']}")
-    for s in gh(f"repos/{repo}/commits/{sha}/status")["statuses"]:
+    for s in gf.statuses(gh, repo, pr["number"], sha):
         if s["state"] != "success":
             (running if s["state"] == "pending" else red).append(f"{s['context']}: {s['state']}")
     return red, running
