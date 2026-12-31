@@ -685,6 +685,8 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     if repo and not pr:
         raise CannotRun("--repo needs --pr: the outcome is written on the pull request")
     sha = git(root, "rev-parse", head).strip()
+    if repo and (there := gh(f"repos/{repo}/pulls/{pr}")["head"]["sha"]) != sha:   # its outcome would take the place of the one on the commit that is there
+        raise CannotRun(f"#{pr} is at {there[:8]} on GitHub and this is {sha[:8]}: push it first. Just pushed? GitHub takes a few seconds")
     what = "" if because or not repo else carries(root, base, repo, pr)
     if what:
         if any(x.get("state") == "pending" for _, x in records(repo, pr)[-1:]):   # started by mistake before: it would wait for ever

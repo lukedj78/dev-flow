@@ -779,6 +779,13 @@ class OnGitHub(Fixture):
             self.review(0)
         self.assertEqual(len(self.comments), 5)
 
+    def test_a_commit_that_was_not_pushed_writes_nothing(self):
+        self.commit({"lib/x.ts": "here only"})
+        with self.answers(0), mock.patch.object(cr, "gh", lambda path: {"head": {"sha": "b" * 40}}):
+            code, said = self.run_it("start", "--base", "main", "--repo", "o/r", "--pr", "1", "--out", str(self.out))
+        self.assertEqual((code, self.wrote), (2, []))
+        self.assertIn("push it first", said)
+
     def test_a_status_that_cannot_be_written_is_said(self):
         self.refuse = True
         self.commit({"lib/session.ts": "x"})

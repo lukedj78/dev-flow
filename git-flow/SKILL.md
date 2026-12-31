@@ -167,7 +167,8 @@ have to remember it: `dev-flow/scripts/version_check.py` compares the two copies
    warns, when a copy of the project has the git hook off. A new `.github/security-review.json` means that from the merge on agents
    do not merge without the security review's answer (`app-security`). `setup` adds the reader that can only read, for the same pull request, and
    ends with "NOT FINISHED" when something is missing, as in Step 2.
-3. Pull request to `develop`. After the merge run `verify`. A project already protected stays so; a setting that is new here
+3. Pull request to `develop`, with nothing but what `setup` wrote. An agent merges it when it is identical to dev-flow's and changes no choice in `config.json`: `merge`, run with this
+   skill's copy from the project on `develop`, looks and says so. Otherwise the user does (`references/enforcement.md` §Who merges a change to the checks). After the merge run `verify`. A project already protected stays so; a setting that is new here
    shows as missing, and Step 2.6 says who applies it. For `user`, clicking works too:
    `https://github.com/<owner/name>/settings`, *Pull Requests*: only *Allow merge commits* and *Automatically delete head branches* on.
 4. **Publishing starts with the first release cut from `develop` after that merge**: the job runs from the commit that lands on
@@ -246,7 +247,7 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
 - Ask one plain question about the change, not about the merge: "Lo sconto ora vale anche sui prodotti in saldo: va bene?".
   Go on with other work meanwhile.
 - `ready` also stops when no check has tested the code, on a fork's pull request, and on a change to the enforcement
-  files. That one **no agent merges, not even after the user's yes in chat**: give them the link
+  files. That one **no agent merges, not even after the user's yes in chat**, unless `merge` finds that it is only an identical update of git-flow: give them the link
   (`references/enforcement.md` §Who merges a change to the checks).
 - What only an eye can judge (a page's look, a text) does not hold a merge into `develop`: list it for the release, where
   the user tries the app (`references/release-readiness.md`).
