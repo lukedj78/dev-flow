@@ -159,7 +159,8 @@ def cmd_check(a: argparse.Namespace) -> int:
         return 2
     meta = meta_io.load_or_exit(path)
     passed, why = ui_library_gate.verify(a.root, meta)
-    print(("✓ " if passed else "✗ ") + why.replace("\n", "\n  "))
+    known = (meta.get("stack") or {}).get("framework") or ui_library_gate.applies(meta)
+    print(("✗ " if not passed else "✓ " if known else "? ") + why.replace("\n", "\n  "))
     if not passed:
         print(ui_library_gate.remedy(a.root))
     return 0 if passed else 1

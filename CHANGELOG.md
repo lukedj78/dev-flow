@@ -17,6 +17,8 @@ Found by a third project, Dieta, 2026-12-31.
   it could be recorded only by declaring an option that nobody had shown. The words must be theirs and must name something, and the recap says that the answer was outside the options.
 - **The question about the library ends with an open line**, another one or a registry of their own. A registry was named only when the project's documents did.
 - **A `DESIGN.md` written by hand needs the user's choice of style and their yes** (`stack-decisions.md` §The look). The routing table and `show_state.py` did not say so.
+- **A library chosen before "what is being built" opens its own questions at once.** With `stack.framework` still null, `choices.py list` left out `agent-authority` and `forms`,
+  and `ui_library.py check` answered "no web UI" with a library recorded. Now they are listed, and while nothing is known the list and the check say that they cannot tell.
 
 ### Fixed — a check that GitHub never started is not a red one, and it says why
 
