@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security — a secret kept on the machine does not reach an issue
+
+Read by fitness game, 2026-12-31. What an agent writes for an issue was compared with the environment and the `.env` of the main folder. It is now compared also with the
+`.env` of every subfolder, the passwords inside addresses, and the files where git, npm, ssh, the clouds and the agents keep their keys. The analyst is told to open only the project.
+Projects have nothing to do but update.
+
 ### Fixed — a fix refused at the start, for agents nobody had been told to install
 
 Reported by fitness game, 2026-12-31. With the user away `fix.py claim` wants the bug read apart first, whoever wrote it. The rule does not change. The two agents it
