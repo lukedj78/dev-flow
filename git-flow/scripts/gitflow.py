@@ -70,7 +70,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 23
+VERSION = 24
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1379,13 +1379,12 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None, here: bool 
     base, sha, no = pr["base"]["ref"], pr["head"]["sha"], []
     if pr.get("state") != "open" or pr.get("draft"):
         no.append(f"#{number} is not an open pull request ready for review.")
-    k = kind(base, cfg)
-    if k not in ("main", "develop", "release", "support"):
-        return no, sha  # a stacked pull request: it is judged when it reaches a long-lived branch
-    files = changed(repo, {"number": number, **pr})
+    k, files = kind(base, cfg), changed(repo, {"number": number, **pr})
     own = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if ENFORCEMENT.search(n)})
-    if own:
+    if own:   # wherever it goes: whose merge it is does not depend on the branch
         no.append(f"{OWN} ({', '.join(own[:3])}): the user reads it and merges it. No --yes settles this.")
+    if k not in ("main", "develop", "release", "support"):
+        return no, sha  # a stacked pull request: the rest is judged when it reaches a long-lived branch
     runs = gh(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
     if runs["total_count"] > len(runs["check_runs"]):
         raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")

@@ -835,6 +835,10 @@ class Server(unittest.TestCase):
                           "edits the rules": ask(gate, ci, files=(gf.CONFIG,))}.items():
             with self.subTest(name):
                 self.assertTrue(got)
+        self.assertEqual(ask(base="feature/below"), [])
+        for file in (gf.CONFIG, gf.WORKFLOW, gf.SCRIPT):   # the user's, whatever branch it goes to
+            for base in ("feature/below", "backmerge/1.2.0", "develop", "release/1.2.0", "main"):
+                self.assertTrue(any(x.startswith(gf.OWN) for x in ask(gate, ci, base=base, files=("a.ts", file))), (file, base))
 
     # as GitHub answered on Fitness game, 2026-12-31
     UNPAID = "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the settings"
@@ -1503,7 +1507,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (23, "2cf5275fa3b5dffb"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (24, "f47b8f42e6c71500"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

@@ -23,6 +23,10 @@ eve's integrations were listed and never asked, and the sprints were about to co
 - **The tour of eve's integrations keeps the question** and needs the official catalogue in its list.
 - **What it cannot know**: whether a page was read, whether a comparison is good, whether a skill was followed. On Linear and Jira no script creates the issues: the check is run by hand.
 - **For a project**: nothing to do. One that began before is told by `show_state.py` what was never done, and never stopped.
+### Fixed — a change to the checks is the user's whatever branch it goes to
+
+- **`gitflow.py ready` and `merge` leave a pull request that changes the checks to the user** also when it goes to a branch that is not long-lived (reported by Dieta, 2026-12-31).
+- **For a project**: run `gitflow.py setup` (version 24). It changes the check, so the user merges it.
 
 ### Fixed — the forecast says where the work stops, and Vercel's toolbar under a strict CSP
 
