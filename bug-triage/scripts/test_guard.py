@@ -533,6 +533,27 @@ class Page(unittest.TestCase):
         with self.assertRaisesRegex(tr.Refused, "secret"):
             guard.clean("ghp_" + "a" * 10 + "<!-- -->" + "b" * 12, "o/r")
 
+    def test_a_secret_kept_on_this_machine_is_not_published(self):
+        with tempfile.TemporaryDirectory() as d:
+            home, here, back = Path(d) / "home", Path(d) / "here", Path.cwd()
+            for f, text in ((home / ".aws/credentials", "aws_secret_access_key = wJalrXUtnFEMIK7MDENGbPxRfiCY\nregion = eu-central-1\n"),
+                            (home / ".netrc", "machine h login me password only-letters-here\n"),
+                            (home / ".ssh/id_x", "b3BlbnNzaC1rZXktdjEAAAAABG5vbmU\n"),
+                            (here / "apps/web/.env.local", "DB_PASSWORD=plainword-in-a-folder\nDATABASE_URL=postgres://me:in-the-address@db.example.com/x\n"),
+                            (here / "apps/web/.env.example", "DB_PASSWORD=put-your-own-here\n")):
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text)
+            os.chdir(here)
+            try:
+                with mock.patch.object(Path, "home", return_value=home):
+                    for said in ("wJalrXUtnFEMIK7MDENGbPxRfiCY", "only-letters-here", "b3BlbnNzaC1rZXktdjEAAAAABG5vbmU", "plainword-in-a-folder", "in-the-address"):
+                        with self.assertRaisesRegex(tr.Refused, "secret", msg=said):
+                            guard.clean(f"the value is {said}", "o/r")
+                    for said in ("the region is eu-central-1", "write put-your-own-here", "see apps/web/.env.local:1"):
+                        self.assertEqual(guard.clean(said, "o/r"), said)
+            finally:
+                os.chdir(back)
+
     def test_the_details_of_a_hole_do_not_travel_on_public_code(self):
         import urllib.error
         with tempfile.TemporaryDirectory() as d:
