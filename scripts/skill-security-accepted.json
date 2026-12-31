@@ -56,7 +56,8 @@
   },
   "git-flow": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git",
-   "2026-12-30": "read: a list of commands that test_gitflow.py asserts the agent hook refuses; nothing runs them, and the line is not new; the word is in the list of programs that can stand in front of a command: the hook reads it, and never runs it"
+   "2026-12-30": "read: a list of commands that test_gitflow.py asserts the agent hook refuses; nothing runs them, and the line is not new; the word is in the list of programs that can stand in front of a command: the hook reads it, and never runs it",
+   "2026-12-31": "Read: the opposite of harvesting. The line keeps a short list of names (PATH, HOME, proxies, tool folders) and drops every other variable, keys included, before a project's own checks run; nothing is sent anywhere. test_gitflow.py checks that GH_TOKEN does not get through."
   },
   "iframe-canvas": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -294,6 +295,7 @@
   "git-flow": [
    "AR2 scripts/gitflow.py 8fbacd049217",
    "AS1 scripts/test_gitflow.py 078e37fff813",
+   "E2 scripts/gitflow.py 857bcbaa369c",
    "E2 scripts/test_gitflow.py 42e95a378f90",
    "PE5 scripts/gitflow.py 8c37ad6317e4",
    "TM1 references/everyday-git.md 5b2d40df12c7",
