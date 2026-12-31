@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — git-flow's workflow of version 15 could not be read by GitHub
+
+- **Version 15 wrote a `git-flow.yml` that is not valid YAML**: its check started on no pull request (found by mini shop, 2026-12-31). **Who ran `setup` with version 15 runs it again**, for version 16,
+  before the pull request is merged.
+- **Every workflow that dev-flow gives to a project is now read as YAML by the tests** (`scripts/test_workflows.py`): the copied files, the door, the scheduled jobs, the ones written in the pages.
+
 ### Fixed — the plan of a project no longer asks for a paid GitHub plan
 
 - **`prd-to-tasks` and `scrum`'s issues say what the free plan can keep**: on a private repository the checks show red and agents do not merge, but GitHub refuses nothing. Fitness game had a
