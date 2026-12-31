@@ -251,6 +251,22 @@ class Packets(Door):
         with self.on(hub):
             return door.packets("O/N", self.out, CFG, sha, day)
 
+    def test_a_check_that_ends_just_after_the_one_that_started_it_is_waited_for(self):
+        for ends, sha, day, waited, read in ((2, SHA, False, 2, 1), (99, SHA, False, door.WAITS, 0), (99, None, True, 0, 0)):
+            hub, waits = Hub(), []
+            hub.runs[1] = run("git-flow (develop)", None, n=2)
+
+            def sleep(_):
+                waits.append(1)
+                if len(waits) == ends:
+                    hub.runs[1] = run("git-flow (develop)", n=2)
+            with mock.patch.object(door.time, "sleep", sleep):
+                self.assertEqual((len(self.rows(hub, sha, day)), len(waits)), (read, waited))
+        hub = Hub()
+        hub.there = [run("ci", "failure")]   # the integration branch is broken: that does not pass in two minutes
+        with mock.patch.object(door.time, "sleep", side_effect=AssertionError):
+            self.assertEqual(self.rows(hub), [])
+
     def test_the_reader_gets_the_request_and_never_the_authors_reasons(self):
         self.assertEqual(len(self.rows(Hub())), 1)
         text = (self.out / "12.harm.md").read_text()
@@ -743,9 +759,21 @@ class Workflow(unittest.TestCase):
         return door.workflow(**{**dict(install="npm i -g x", quick=self.RUN, deep=self.RUN, secret="KEY", tz="Europe/Rome", day="08:30-20:00", pin=SHA,
                                        after=["ci", "git-flow"]), **over})
 
-    def test_it_looks_every_hour_by_day_and_seldom_at_night(self):
-        for day, hours in (("08:00-20:00", [1, 4, *range(7, 20), 22]), ("08:30-20:30", [1, 4, *range(7, 21), 22]), ("00:00-06:00", [*range(6), 7, 10, 13, 16, 19, 22])):
+    def test_the_clock_starts_it_three_times_by_day_and_once_at_night(self):
+        for day, hours in (("08:00-20:00", [2, 8, 12, 16]), ("08:30-20:30", [3, 9, 13, 17]), ("00:00-06:00", [0, 2, 4, 15]), ("09:00-10:00", [9, 21])):
             self.assertIn(f"cron: '17 {','.join(map(str, hours))} * * *'", self.make(day=day))
+
+    def test_it_starts_when_the_projects_checks_are_green_and_on_the_small_machine(self):
+        for after in (["ci"], ["ci", "git-flow"]):
+            self.assertIn('workflows: ["ci", "git-flow"]', self.make(after=after))
+        text = self.make()
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", text)
+        self.assertEqual(text.count("runs-on:"), text.count("runs-on: ubuntu-slim"))
+        self.assertTrue(all(int(x) < 15 for x in re.findall(r"timeout-minutes: (\d+)", text)))   # GitHub stops that machine at 15
+        flow = (Path(door.__file__).parent.parent / "assets/git-flow.yml").read_text(encoding="utf-8")
+        title = re.search(r"display_title == '([^']+)'", text)[1]
+        self.assertIn(f"run-name: ${{{{ github.event.action == 'ready_for_review' && '{title}' || '' }}}}", flow)
+        self.assertIn("ready_for_review]", flow)
 
     def test_the_readers_have_no_token_and_no_job_takes_the_projects_code(self):
         text = self.make()
@@ -756,7 +784,7 @@ class Workflow(unittest.TestCase):
         self.assertIn("permissions: {}", read)
         self.assertNotIn("github.token", read)
         self.assertEqual(text.count("secrets."), read.count("secrets."))
-        reader, after = read.split("\n      - env:\n          GH_TOKEN:")   # the token for the private place comes when the reader has ended
+        reader, after = read.split("        env:\n          GH_TOKEN:")   # the token for the private place comes when the reader has ended
         self.assertNotIn("DOOR_REPORTS_TOKEN", reader)
         self.assertNotIn("secrets.KEY", after)
         self.assertLess(after.index("door.py\" keep"), after.index("upload-artifact"))
@@ -765,21 +793,21 @@ class Workflow(unittest.TestCase):
 
     def test_a_reader_that_stops_shows_its_words_only_where_the_log_is_private(self):
         text = self.make(quick="sh -c 'echo HOLE; echo HOLE >&2; exit 1'")
-        script = re.search(r"( +)out=\"\$RUNNER_TEMP/out\"\n.*?read_or_say \"\$ROLE\"\n", text, re.S)[0]
+        script = re.search(r"( +)out=\"\$RUNNER_TEMP/out\"\n.*?exit \"\$failed\"\n", text, re.S)[0]
         for everyone, seen in (("true", False), ("", False), ("false", True)):
             with tempfile.TemporaryDirectory() as tmp:
                 (Path(tmp) / "out").mkdir()
                 (Path(tmp) / "out" / "12.harm.md").write_text("x")
                 got = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
-                                     env={**os.environ, "RUNNER_TEMP": tmp, "EVERYONE": everyone, "PR": "12", "ROLE": "harm", "LEVEL": "quick"})
+                                     env={**os.environ, "RUNNER_TEMP": tmp, "EVERYONE": everyone, "PR": "12", "ROLES": "harm", "LEVEL": "quick", "LOOKS": "false"})
                 self.assertNotEqual(got.returncode, 0)
                 self.assertIn("the reader stopped", got.stdout)
                 self.assertEqual("HOLE" in got.stdout + got.stderr, seen, got)
         self.assertIn('[ "$now" -ge 0830 ] && [ "$now" -lt 2000 ]', text)
 
-    def test_the_pictures_are_read_in_the_first_readers_job_and_their_failure_stops_nothing(self):
+    def test_the_pictures_are_read_in_the_readers_job_and_their_failure_stops_nothing(self):
         text = self.make(look="sh -c 'cat; exit 1'", quick="cat")
-        script = re.search(r"( +)out=\"\$RUNNER_TEMP/out\"\n.*?read_or_say looks[^\n]*\n", text, re.S)[0]
+        script = re.search(r"( +)out=\"\$RUNNER_TEMP/out\"\n.*?exit \"\$failed\"\n", text, re.S)[0]
         script = re.sub(r"python3 [^\n]* doubt [^\n]*", "true", script)
         for looks in ("true", "false", ""):
             with tempfile.TemporaryDirectory() as tmp:
@@ -788,17 +816,34 @@ class Workflow(unittest.TestCase):
                 for role in ("harm", "looks"):
                     (out / f"12.{role}.md").write_text(role)
                 got = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
-                                     env={**os.environ, "RUNNER_TEMP": tmp, "EVERYONE": "true", "PR": "12", "ROLE": "harm", "LEVEL": "quick", "LOOKS": looks})
+                                     env={**os.environ, "RUNNER_TEMP": tmp, "EVERYONE": "true", "PR": "12", "ROLES": "harm", "LEVEL": "quick", "LOOKS": looks})
                 self.assertEqual(got.returncode, 0, got)
                 self.assertEqual((out / "12.harm.answer").read_text(), "harm")
                 self.assertEqual((out / "12.looks.answer").exists(), looks == "true")
+
+    def test_the_readers_of_one_change_work_together_and_one_that_stops_does_not_lose_the_other(self):
+        text = self.make(quick="grep harm")
+        script = re.search(r"( +)out=\"\$RUNNER_TEMP/out\"\n.*?exit \"\$failed\"\n", text, re.S)[0]
+        script = re.sub(r"python3 [^\n]* doubt [^\n]*", "true", script)
+        for request, code in (("harm", 0), ("stops", 1)):
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                out.mkdir()
+                (out / "12.harm.md").write_text("harm\n")
+                (out / "12.request.md").write_text(f"{request}\n")
+                got = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
+                                     env={**os.environ, "RUNNER_TEMP": tmp, "EVERYONE": "true", "PR": "12", "ROLES": "harm request", "LEVEL": "quick", "LOOKS": "false"})
+                self.assertEqual(got.returncode, code, got)
+                self.assertEqual((out / "12.harm.answer").read_text(), "harm\n")
+                self.assertEqual((out / "12.request.answer").read_text(), "" if code else "harm\n")
+        self.assertEqual(text.count("if: ${{ !cancelled() && steps.ask.outcome != 'skipped' }}"), 2)   # what the other said is handed on
 
     def test_who_looks_is_there_only_when_asked(self):
         look = self.RUN + " --input-format stream-json --output-format stream-json --verbose"
         self.assertIn("DOOR_LOOKS: '0'", self.make())
         text = self.make(look=look)
         self.assertIn("DOOR_LOOKS: '1'", text)
-        self.assertIn(f'[ "$LEVEL" = look ]; then {look} < "$in"', text)
+        self.assertIn(f'[ "$2" = look ]; then {look} < "$in"', text)
 
     def test_refuses(self):
         for over in ({"look": self.RUN}, {"look": "claude -p --input-format stream-json"}, {"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"day": "8"}, {"day": "20:00-08:00"}, {"secret": "a b"}, {"reports": "KEY"}, {"install": "a\nb"}):

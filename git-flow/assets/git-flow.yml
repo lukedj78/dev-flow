@@ -9,6 +9,8 @@
 # The job's name carries the base branch, and each ruleset requires its own name. A green result earned against
 # `develop` therefore says nothing about `main`, even for the same commit or after the pull request is retargeted.
 name: git-flow
+# the door (door.yml) starts on this title: a draft that became ready runs no other check again. Empty: GitHub's own
+run-name: ${{ github.event.action == 'ready_for_review' && 'ready for the door' || '' }}
 
 on:
   pull_request:
@@ -28,7 +30,7 @@ jobs:
   gate:
     if: github.event_name == 'pull_request'
     name: git-flow (${{ startsWith(github.base_ref, 'release/') && 'release' || startsWith(github.base_ref, 'support/') && 'support' || github.base_ref }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim   # it reads and compares: a third of the price of the usual machine
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
@@ -55,7 +57,7 @@ jobs:
   audit:
     if: github.event_name == 'schedule'
     name: git-flow audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim   # it reads and compares: a third of the price of the usual machine
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
@@ -67,7 +69,7 @@ jobs:
   publish:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     name: git-flow publish
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim   # it reads and compares: a third of the price of the usual machine
     timeout-minutes: 5
     permissions:
       contents: write

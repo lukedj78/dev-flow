@@ -65,7 +65,7 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
    ```
    Without `.workflow/meta.json`, add `--user-said "<their words>"` and `--protections agent|user`. `--prefix` once per prefix the project's agents and bots use; `--check` once per required CI job, spelled as
    the pull request shows it.
-4. Point the project's CI at the new branches: `pull_request` with no `branches` filter, `push` on `main` and `develop`.
+4. Point the project's CI at the new branches: `pull_request` with no `branches` filter, `push` on `main`, and `develop` twice a day by the clock (`module-add/references/module-ci.md` §Minutes).
 5. Open the pull request to `develop` and let the user merge it.
 6. **Turn the protections on.** Who does it was decided with git-flow: `meta.json#stack_config.git_flow.protections`,
    copied into `config.json`. Never ask it again. Missing on an older project: ask once and record it

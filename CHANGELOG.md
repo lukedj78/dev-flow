@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — fewer minutes of GitHub Actions on private repositories
+
+- **The door and git-flow's own checks run on `ubuntu-slim`**, a third of the price. The door starts once for each commit, when the project's checks end green or a draft becomes
+  ready; the readers of one pull request share a job; the clock starts it four times a day instead of sixteen.
+- **`develop` is checked twice a day, and only when something was merged**, instead of after each merge (`module-add/references/module-ci.md` §Minutes). A fault born from two changes
+  together is found some hours later.
+- **A pull request of documents only skips the checks that cost** (`module-add/scripts/ci_scope.py`), and the required check still answers. A document that the project reads is checked as before.
+- **For a project that uses git-flow**: version 13, taken with `setup`; then `door.yml` written again with `--after ci`, `after_merge` out of `.github/door.json`, and the project's
+  checks changed as in §Minutes. All of it changes the checks: the user merges it. By estimate, on Mini Shop, from 25 minutes a pull request to 11; not measured yet.
+
 ### Fixed — git-flow judges a commit in its own folder, and a pull request as it was read once
 
 - **The agent hook follows the folder of each command better**, and when it is not sure it looks at every possible one. **`merge` reads the
