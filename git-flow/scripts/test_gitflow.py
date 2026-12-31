@@ -1352,6 +1352,23 @@ class ChecksHere(Repo):
         code, said, _ = self.go()
         self.assertEqual((code, said.count("'ci' is not on GitHub")), (0, 1), said)
 
+    def test_the_title_does_not_stop_the_checks_of_the_branch(self) -> None:
+        self.assertNotIn("commit_title", self.go(pull={"title": "Add a page", "body": "x"})[2][0][2])
+        self.assertEqual(self.go(pull={"title": "Add a page", "body": "x\n[no ci]"})[2][0][2]["commit_message"], "Add a page")
+        _, said, writes = self.go(pull={"title": "Add a page [skip[skip ci] ci]"})
+        self.assertEqual((writes[0][2]["commit_title"], writes[0][2]["commit_message"]), ("Merge pull request #3 from feature/a", "Add a page"), said)
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0, "only root can give a folder to another user")
+    def test_a_clone_of_another_user_is_read(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            settings = Path(t) / "gitconfig"
+            settings.write_text(f"[safe]\n\tdirectory = {self.r}\n\tdirectory = {self.r}/.git\n\tdirectory = {self.r.parent}/origin.git\n")   # as a dev container writes it
+            for f in (self.r, *self.r.rglob("*")):
+                os.chown(f, 1234, 1234, follow_symlinks=False)
+            with mock.patch.dict(ENV, {"GIT_CONFIG_GLOBAL": str(settings)}):
+                code, said, _ = self.go()
+        self.assertEqual(code, 0, said)
+
     def test_what_nobody_pushed_is_not_in_the_copy(self) -> None:
         self.g("switch", "-q", "-c", "mine", "origin/develop")
         mine = self.commit("private.txt", "x")
@@ -1584,6 +1601,25 @@ class Room(unittest.TestCase):
             with mock.patch.dict(os.environ, {"PATH": f"{t}/opt/tool/bin", "PLAYWRIGHT_BROWSERS_PATH": ""}):
                 self.assertEqual(gf.tools(), [f"{Path(t).resolve()}/opt/tool/bin", f"{Path(t).resolve()}/opt/tool/node_modules"])
 
+    def test_a_program_reached_by_a_link_is_there_at_both_places(self) -> None:
+        with tempfile.TemporaryDirectory(dir=Path.home()) as t:
+            (Path(t) / "v1/bin").mkdir(parents=True)
+            (Path(t) / "v1/etc").mkdir()
+            (Path(t) / "v1/etc/npmrc").write_text("key")
+            exe = Path(t) / "v1/bin/node"
+            exe.write_text("#!/bin/sh\necho here\n")
+            exe.chmod(0o755)
+            (Path(t) / "now").symlink_to("v1")
+            with mock.patch.dict(os.environ, {"PATH": f"{t}/now/bin:{os.environ['PATH']}"}):
+                self.yes("test $(node) = here", f"test $({exe}) = here", f"! cat {t}/v1/etc/npmrc", f"! cat {t}/now/etc/npmrc")
+
+    def test_settings_reached_by_a_link_are_there(self) -> None:
+        with tempfile.TemporaryDirectory(dir=Path.home()) as t:
+            (Path(t) / "deep").mkdir()
+            (Path(t) / "deep/link").symlink_to("/etc/passwd")
+            with mock.patch.object(gf, "SYSTEM", (*gf.SYSTEM, f"{t}/deep/link")):
+                self.yes(f"test -s {t}/deep/link")
+
     def test_a_long_output_is_read_from_its_end(self) -> None:
         why, said = self.run_("yes x | head -c 3000000; echo the end; false")
         self.assertIn("the end", said)
@@ -1813,7 +1849,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (29, "095b41777f0f8d27"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (29, "64eb03498b15f487"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

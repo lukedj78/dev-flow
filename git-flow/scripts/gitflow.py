@@ -1414,7 +1414,7 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None, here: dict 
         got = last.get(name)
         if here and (got is None or name in asleep_here or name.startswith("git-flow (")):   # the gate is judged here again, by the same rules
             if got is None and not name.startswith("git-flow ("):
-                once(f"'{name}' is not on GitHub for {sha[:7]}: the commands of checks_here answer for it")
+                once(f"'{name}' is not on GitHub for {sha[:7]}: checks_here is there in its place, and nobody compared the two")
             continue
         if got is None or got.get("conclusion") != "success":
             no.append(not_green(repo, name, got, sha))
@@ -1536,6 +1536,7 @@ try:
     run("mount", "-t", "tmpfs", "-o", "mode=755,size=64m", "tmpfs", new)
     for d in a["system"]:
         if os.path.islink(d):
+            os.makedirs(os.path.dirname(new + d), exist_ok=True)
             os.symlink(os.readlink(d), new + d)
         elif os.path.exists(d):
             shown(d)
@@ -1547,8 +1548,11 @@ try:
         os.symlink(to, new + link)
     for d in a["tools"]:
         shown(d)
-    for d in ("/run", "/var/lib/postgresql"):
-        run("mount", "-t", "tmpfs", "-o", "mode=755,size=64m", "tmpfs", new + d)
+    for d in ("/usr", "/usr/local", *a["tools"]):   # a program's own settings can hold a key: npm keeps one there
+        if os.path.isdir(new + d + "/etc"):
+            run("mount", "-t", "tmpfs", "-o", "ro,mode=755,size=4k", "tmpfs", new + d + "/etc")
+    for d, size in (("/run", "64m"), ("/var/lib/postgresql", "1g")):
+        run("mount", "-t", "tmpfs", "-o", "mode=755,size=" + size, "tmpfs", new + d)
     os.makedirs(new + "/run/postgresql")
     for d in ("/run/postgresql", "/var/lib/postgresql"):
         os.chmod(new + d, 0o1777)
@@ -1729,12 +1733,13 @@ def tools() -> list[str]:
     home, out = Path(os.path.expanduser("~")).resolve(), set()
 
     def add(p: Path) -> None:
-        if p.is_dir() and p not in (Path("/opt"), home, home / ".local", *home.parents) and not {".claude", ".ssh", ".aws", ".config"} & set(p.parts) \
-                and not any(p == Path(x) or Path(x) in p.parents for x in SYSTEM):
-            out.add(p)
+        """At the place it is asked for, which can be a link, and at its own: programs look for their files from either."""
+        real = p.resolve()
+        if real.is_dir() and not {Path("/opt"), home, home / ".local", *home.parents} & {p, real} and not {".claude", ".ssh", ".aws", ".config"} & {*p.parts, *real.parts}:
+            out.update(x for x in (p, real) if not any(x == Path(y) or Path(y) in x.parents for y in SYSTEM))
     for d in os.environ.get("PATH", "").split(os.pathsep):
         if os.path.isabs(d) and Path(d).name == "bin":
-            p = Path(d).resolve()
+            p = Path(os.path.normpath(d))
             add(p.parent if Path("/opt") in p.parents and p.parent != Path("/opt") else p)
     for t in ("node", "npm", "pnpm", "yarn", "bun", "corepack", "google-chrome", "chromium"):
         if at := shutil.which(t):
@@ -1743,6 +1748,8 @@ def tools() -> list[str]:
                 add(Path(*real.parts[:real.parts.index("node_modules") + 1]))
             else:
                 add(real.parent.parent if t == "node" and real.parent.name == "bin" else real.parent)
+                if t == "node" and Path(at).parent.name == "bin":   # a manager's link to the version in use
+                    add(Path(at).parent.parent)
     if os.path.isabs(own := os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")):   # for a project whose tests name the browser that is there
         add(Path(own).resolve())
     return sorted(str(p) for p in out if not out & set(p.parents))
@@ -1758,7 +1765,8 @@ OF_ETC = ("alternatives", "ca-certificates", "ca-certificates.conf", "debian_ver
 def tail(log: Path) -> str:
     with log.open("rb") as f:
         f.seek(max(0, f.seek(0, os.SEEK_END) - 100_000))
-        return "\n".join(f.read().decode(errors="replace").splitlines()[-60:])
+        text = f.read().decode(errors="replace")
+    return re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]|[^\n\t\x20-\x7e\xa0-\U0010ffff]", "", "\n".join(text.splitlines()[-60:]))   # it is read in a terminal
 
 
 def walled(here: dict, room: Path, tmp: Path) -> tuple[str, list[str]]:
@@ -1897,19 +1905,25 @@ QUIET = ("-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false", "-c", "c
          "-c", "user.email=git-flow@localhost")
 
 
+def calm(copy: Path, *args: str) -> subprocess.CompletedProcess:
+    """git in a copy that is ours, with none of this machine's settings: its filters would run on what a pull request brings."""
+    settings = copy.with_name(copy.name + ".gitconfig")   # a file: said with `-c`, git does not pass it on to the clone it reads from
+    if not settings.exists():
+        settings.write_text("[safe]\n\tdirectory = *\n", encoding="utf-8")
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k == "GIT_ALLOW_PROTOCOL"},
+           "GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_NOSYSTEM": "1"}
+    return subprocess.run(["git", *QUIET, *args], cwd=copy, env=env, capture_output=True, text=True)
+
+
 def merged_in(copy: Path, head: str, base: str, sha: str, onto: str, cwd: Path) -> bool:
     """A repository of its own, on the pull request's commit merged with the base as it is now. False: they conflict. Of this clone it takes those two
-    and their past: other branches, and what nobody pushed, stay here. Of this machine's git settings it takes none."""
-    env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_CONFIG")}, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-
-    def own(*args: str) -> subprocess.CompletedProcess:
-        return subprocess.run(["git", *QUIET, "-c", "safe.directory=*", *args], cwd=copy, env=env, capture_output=True, text=True)
+    and their past: other branches, and what nobody pushed, stay here."""
     copy.mkdir()
     for args in (("init", "-q"), ("fetch", "-q", "--no-tags", str((cwd / git("rev-parse", "--git-common-dir", cwd=cwd)).resolve()), f"+{head}:{head}",
                                   f"+refs/remotes/origin/{base}:refs/gitflow/base"), ("checkout", "-q", "--detach", onto)):
-        if (r := own(*args)).returncode:
+        if (r := calm(copy, *args)).returncode:
             raise CannotCheck(f"the copy to try could not be made: {r.stderr.strip()[-200:]}")
-    return own("merge", "-q", "--no-ff", "--no-edit", sha).returncode == 0
+    return calm(copy, "merge", "-q", "--no-ff", "--no-edit", sha).returncode == 0
 
 
 # --- an update of git-flow itself --------------------------------------------------------------------------
@@ -2002,15 +2016,14 @@ def only_an_update(repo: str, number: int, pr: dict, cfg: dict, cwd: Path) -> st
                 for path in FROM.values():
                     (src / path).parent.mkdir(parents=True, exist_ok=True)
                     (src / path).write_text(at(flow, c, path), encoding="utf-8")
-                git(*QUIET, "checkout", "-q", "-f", "--detach", onto, cwd=copy)
-                git("clean", "-q", "-ffdx", cwd=copy)
+                if calm(copy, "checkout", "-q", "-f", "--detach", onto).returncode or calm(copy, "clean", "-q", "-ffdx").returncode:
+                    raise CannotCheck("the copy to compare could not be made")
                 for step in ("setup", "reader"):
                     r = subprocess.run([sys.executable, "-I", "-c", WRITE, str(src), str(copy), step], env=env, cwd=tmp, capture_output=True, text=True, timeout=60)
                     if r.returncode:
                         break
                     (copy / CONFIG).write_text(at(copy, merged, CONFIG), encoding="utf-8")   # the same choices, compared above: only their order can differ
-                    git(*QUIET, "add", "-A", "-f", cwd=copy)
-                    if git("write-tree", cwd=copy) == want:
+                    if calm(copy, "add", "-A", "-f").returncode == 0 and calm(copy, "write-tree").stdout.strip() == want:
                         return f"it only brings git-flow from version {old} to {new}, identical to dev-flow's main branch at {c[:9]}"
             raise CannotCheck("it is not exactly what dev-flow's `setup` writes there: something differs, or something else is in it")
     except (OSError, UnicodeDecodeError, ValueError, KeyError, subprocess.SubprocessError) as e:
@@ -2054,7 +2067,12 @@ def merge(repo: str, number: int, sha: str, pr: dict) -> str:
     now = gh(f"repos/{repo}/pulls/{number}")
     if (now["head"]["sha"], now["base"]["ref"], now.get("updated_at")) != (sha, pr["base"]["ref"], pr.get("updated_at")):
         raise CannotCheck(f"#{number} changed while it was being checked: start again")
-    return gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"sha": sha, "merge_method": "merge"})["sha"]
+    said, words = {}, now.get("title") or ""
+    if SKIPS.search(f"{words}\n{now.get('body') or ''}"):   # GitHub can put them in the merge commit: there they would stop the checks of the branch, or a release
+        while SKIPS.search(words):
+            words = SKIPS.sub("", words)
+        said = {"commit_title": f"Merge pull request #{number} from {now['head'].get('ref')}", "commit_message": words.strip() or f"#{number}"}
+    return gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"sha": sha, "merge_method": "merge", **said})["sha"]
 
 
 def security_said(repo: str, number: int, sha: str) -> str | None:

@@ -185,7 +185,7 @@ project's checks where it is started, normally the project's cloud environment, 
 | the gate | judged again here by the same rules, as `merge` does towards every long-lived branch, with or without `checks_here` |
 | what a command compares with | the copy has no way back to GitHub, and still has `origin/<branch>` and `<branch>` for the base, `main` and `develop`, as they are now. A command that compares with something else must fail when it does not find it |
 
-- **A check that GitHub did start still counts**, red or running. One that never started, or is not there, does not stop the merge: the commands answer for it, and `merge` names it. A last commit that asks GitHub to skip the checks (`[skip ci]`) is refused. The security review and the user's yes are asked as always.
+- **A check that GitHub did start still counts**, red or running. One that never started, or is not there, does not stop the merge: `merge` names it, and whether the commands cover it is for who writes them. A last commit that asks GitHub to skip the checks (`[skip ci]`) is refused. The security review and the user's yes are asked as always.
 - **`bug-fix` and `feature-build`** ask the same of `gitflow.py try`, which asks first what `merge` asks before it runs anything, then runs only these checks: `fix.py gate` and `merge`, and `build.py ready`, from a clone of the project (`--root`). It is not a yes to a merge. A change to the checks is tried
   like any other, because trying it gives it nothing more: the commands are `develop`'s, and whoever merges asks again whose merge it is.
 - After the merge it writes on the pull request the commit, the commands and how long they took. That comment is for people: no program believes it.
