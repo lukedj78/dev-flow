@@ -367,7 +367,7 @@ def fetched(repo: str, sha: str, tree: Path) -> None:
         raise gf.CannotCheck(f"cannot fetch {sha[:9]}: {r.stderr.strip()[-200:]}")
 
 
-def users_of(tree: Path, files: list) -> list[str]:
+def users_of(tree: Path, files: list, ref: str = "FETCH_HEAD") -> list[str]:
     """The files that name a changed one where they import it. A change can be right where it is and wrong where it is used."""
     changed_, stems = {f["filename"] for f in files}, set()
     for f in files:
@@ -380,26 +380,26 @@ def users_of(tree: Path, files: list) -> list[str]:
     if not stems:
         return []
     one = "|".join(sorted(stems))
-    found = git(tree, "grep", "-lE", rf"[/'\"]({one})(\.[a-z]+)?['\"]|(import|from) +([A-Za-z_.]+\.)?({one})( |$)", "FETCH_HEAD", "--").splitlines()
+    found = git(tree, "grep", "-lE", rf"[/'\"]({one})(\.[a-z]+)?['\"]|(import|from) +([A-Za-z_.]+\.)?({one})( |$)", ref, "--").splitlines()
     names = [x.partition(":")[2] for x in found]
     return [x for x in names if x not in changed_ and not fix.TEST.search(x) and not fix.PLAIN.search(x)]
 
 
-def installed(tree: Path) -> str:
+def installed(tree: Path, ref: str = "FETCH_HEAD") -> str:
     """The versions the project really has. From the ranges, or from memory, a reader takes what is there for missing."""
     try:
-        wanted = json.loads(git(tree, "show", "FETCH_HEAD:package.json"))
+        wanted = json.loads(git(tree, "show", f"{ref}:package.json"))
         names = [n for key in ("dependencies", "devDependencies") for n in wanted.get(key) or {}]
     except (gf.CannotCheck, ValueError, AttributeError, TypeError):
         return ""
     got = {}
     try:
-        lock = git(tree, "show", "FETCH_HEAD:pnpm-lock.yaml")
+        lock = git(tree, "show", f"{ref}:pnpm-lock.yaml")
         for m in re.finditer(r"^ {6}'?([^\s':]+)'?:\n {8}specifier: .*\n {8}version: ([^\s(]+)", lock, re.M):
             got.setdefault(m[1], m[2])
     except gf.CannotCheck:
         try:
-            packages = json.loads(git(tree, "show", "FETCH_HEAD:package-lock.json")).get("packages") or {}
+            packages = json.loads(git(tree, "show", f"{ref}:package-lock.json")).get("packages") or {}
             got = {n: packages[f"node_modules/{n}"]["version"] for n in names if f"node_modules/{n}" in packages}
         except (gf.CannotCheck, ValueError, AttributeError, KeyError, TypeError):
             pass
@@ -419,54 +419,73 @@ def doubt(out: Path, n: int, role: str) -> bool:
     return True
 
 
+def asked_in(repo: str, issues: list[dict]) -> list[str]:
+    return [f"## The request, issue #{i['number']}\n{i['title']}\n\n{i.get('body') or ''}{decided(repo, i['number'])}" for i in issues]
+
+
 def packet(repo: str, n: int, role: str, language: str) -> str:
     pr = gh(f"repos/{repo}/pulls/{n}")
-    code = secrets.token_hex(12)
     # the author's description is left out, not marked: it is the one text that says why the change is right
-    texts = [f"## The request, issue #{i['number']}\n{i['title']}\n\n{i.get('body') or ''}{decided(repo, i['number'])}" for i in requests(repo, pr)] or [
-        f"## The request\nNo issue is named. The title of the pull request: {pr['title']}"]
+    asked = asked_in(repo, requests(repo, pr)) or [f"## The request\nNo issue is named. The title of the pull request: {pr['title']}"]
     files = gf.changed(repo, {"number": n, **pr})
-    texts += [f"## {f['status']}: {f['filename']}\n{f.get('patch') or '(no lines to show)'}" for f in files]
-    whole, room, left = [], PACKET - sum(map(len, texts)), []
     # GitHub's own trial merge: the change on the integration branch of today, not of when the work began
     with tempfile.TemporaryDirectory() as tmp:
-        tree = Path(tmp)
-        fetched(repo, pr.get("merge_commit_sha") or pr["head"]["sha"], tree)
-        for f in files:   # what is around the change: from the lines alone a reader cannot tell what a function gets
-            if f["status"] in ("removed", "added") or fix.TEST.search(f["filename"]) or fix.PLAIN.search(f["filename"]):
-                continue
-            got = git(tree, "show", f"FETCH_HEAD:{f['filename']}")
-            if len(got) < room:
-                room -= len(got)
-                whole.append(f"## The whole file after the change: {f['filename']}\n{got}")
-        if versions := installed(tree):
-            whole.append(versions)
-        room = min(room, AROUND)
-        for name in users_of(tree, files):
-            got = git(tree, "show", f"FETCH_HEAD:{name}")
-            if len(got) < room:
-                room -= len(got)
-                whole.append(f"## Not changed, but it uses what changed: {name}\n{got}")
-            else:
-                left.append(name)
-        if left:
-            whole.append("## They use what changed too, and there was no room for them\n" + "\n".join(left[:50]))
+        fetched(repo, pr.get("merge_commit_sha") or pr["head"]["sha"], Path(tmp))
+        return written(role, language, asked, files, Path(tmp), "FETCH_HEAD")
+
+
+def written(role: str, language: str, asked: list[str], files: list, tree: Path, ref: str) -> str:
+    """The text one reader gets. `ref`, in `tree`: the files with the change in them."""
+    code = secrets.token_hex(12)
+    texts = asked + [f"## {f['status']}: {f['filename']}\n{f.get('patch') or '(no lines to show)'}" for f in files]
+    whole, room, left = [], PACKET - sum(map(len, texts)), []
+    for f in files:   # what is around the change: from the lines alone a reader cannot tell what a function gets
+        if f["status"] in ("removed", "added") or f.get("binary") or fix.TEST.search(f["filename"]) or fix.PLAIN.search(f["filename"]):
+            continue
+        got = git(tree, "show", f"{ref}:{f['filename']}")
+        if len(got) < room:
+            room -= len(got)
+            whole.append(f"## The whole file after the change: {f['filename']}\n{got}")
+    if versions := installed(tree, ref):
+        whole.append(versions)
+    room = min(room, AROUND)
+    for name in users_of(tree, files, ref):
+        got = git(tree, "show", f"{ref}:{name}")
+        if len(got) < room:
+            room -= len(got)
+            whole.append(f"## Not changed, but it uses what changed: {name}\n{got}")
+        else:
+            left.append(name)
+    if left:
+        whole.append("## They use what changed too, and there was no room for them\n" + "\n".join(left[:50]))
     data = guard.HIDDEN.sub("�", "\n\n".join(texts + whole))
     return f"{READER.format(task=READERS[role], code=code, language=language)}\n{code}\n{data}\n{code}\n"
 
 
+def hand(out: Path, name: str, roles: list[str], weight: str, text) -> None:
+    """The texts, and how to have them read."""
+    out.mkdir(parents=True, exist_ok=True)
+    for role in READERS:   # a lighter change has one reader: the other text would be of an earlier one
+        (out / f"{name}.{role}.md").unlink(missing_ok=True)
+    print(f"Weight: {weight}. Each file is one reading. Give it to a fresh agent without tools, and with nothing else, as the door does:")
+    for role in roles:
+        to = out / f"{name}.{role}.md"
+        to.write_text(text(role), encoding="utf-8")
+        print(f"  claude -p --tools \"\" --strict-mcp-config --effort {'high' if weight == 'high' else 'medium'} < {shlex.quote(str(to))}")
+    print("Is `claude` not signed in here, as in a cloud session? A subagent for each, of a kind that can only read files: tell it only to read that file to its end, open nothing else, and answer as the file asks.")
+    print("Run it from an empty folder. Correct what is true. The readers' words stay here: not in a commit, a pull request, an issue or a comment.")
+
+
+def language_of(repo: str, cfg: dict) -> str:
+    return {"it": "Italian"}.get(file_at(repo, CONFIG, cfg["develop"]).get("language"), "English")
+
+
 def again(repo: str, n: int, out: Path, cfg: dict) -> None:
     """One change, read by its author: on a public repository the page may say only that a doubt stops it."""
-    out.mkdir(parents=True, exist_ok=True)
-    j, own = judge(repo, n, cfg, watch=True), file_at(repo, CONFIG, cfg["develop"])
+    j, language = judge(repo, n, cfg, watch=True), language_of(repo, cfg)
     if not j.get("readers"):
         raise gf.CannotCheck(f"nobody reads #{n} now: {'; '.join(j['why'])}")
-    print("Each file is one reading. Give it to a fresh agent without tools, and with nothing else, as the door does:")
-    for role in j["readers"]:
-        to = out / f"{n}.{role}.md"
-        to.write_text(packet(repo, n, role, {"it": "Italian"}.get(own.get("language"), "English")), encoding="utf-8")
-        print(f"  claude -p --tools \"\" --strict-mcp-config --effort {'high' if j['weight'] == 'high' else 'medium'} < {shlex.quote(str(to))}")
-    print("Run it from an empty folder. Correct what is true. The answers stay here: not in a commit, a pull request, an issue or a comment.")
+    hand(out, str(n), j["readers"], j["weight"], lambda role: packet(repo, n, role, language))
 
 
 def kind_of(data: bytes) -> str | None:
