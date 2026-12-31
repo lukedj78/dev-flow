@@ -456,7 +456,7 @@ def config_regions(root: Path) -> list[tuple[str, str]]:
 
 # A model written as "provider/model" goes through Vercel's AI Gateway from any host; an AI SDK provider instance does not
 # (eve-agent/references/eve-concepts.md §Models). An agent that names no model runs on eve's default, which is such a string.
-GATEWAY_MODEL = re.compile(r"""\bmodel\w*\s*[:=]\s*["'`]([\w.-]+/[\w.:-]+)["'`]""", re.I)
+GATEWAY_MODEL = re.compile(r"""\bmodel(?!Id\s*:)\w*\s*[:=]\s*["'`]([\w.-]+/[\w.:-]+)["'`]""", re.I)
 COMMENTS = re.compile(r"/\*.*?\*/|(?<![:\w])//[^\n]*", re.S)
 
 

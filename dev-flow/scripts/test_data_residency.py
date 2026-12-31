@@ -269,7 +269,9 @@ class Check(unittest.TestCase):
     def test_an_eve_agent_that_nothing_sends_to_vercel(self) -> None:
         direct = 'import { anthropic } from "@ai-sdk/anthropic";\n// model: "openai/gpt" would go through the Gateway\n'\
                  'export default defineAgent({ model: anthropic("claude-sonnet-5.5") });\n'
-        for files, stack in (({}, {}), ({"agent/agent.ts": direct}, {}), ({"apps/web/agent/agent.ts": direct}, {}),
+        mock = 'export default defineAgent({\n  model: mockModel({ provider: "our-shop", modelId: "%s", respond: answer }),\n});\n'
+        for files, stack in (({}, {}), ({"agent/agent.ts": direct}, {}), ({"agent/agent.ts": mock % "fixed-answers"}, {}),
+                             ({"agent/agent.ts": mock % "our-shop/fixed-answers"}, {}), ({"apps/web/agent/agent.ts": direct}, {}),
                              ({"agent/agent.ts": direct}, {"deploy": "fly", "phase": "deployed"})):
             with self.subTest(files=list(files), stack=stack):
                 self.assertEqual(self.eve_warnings(files, **stack), "")
