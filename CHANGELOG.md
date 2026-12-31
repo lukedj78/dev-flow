@@ -9,6 +9,18 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security — a smaller closed environment
+
+Read by mini shop and tried by Dieta, 2026-12-31, on version 28.
+
+- **The closed environment holds less**: of the machine's settings and programs only what the commands need, of the clone only the pull request, `main` and `develop` as they are on GitHub. Its output and its files have a limit.
+- **The copy is made without the machine's git settings**, also from a clone that belongs to another user, as in a dev container.
+- **The closed environment starts where certificates or programs are reached through a link**, as on Fedora or with a version manager.
+- **`merge` leaves out of the merge commit the words that make GitHub skip the checks**, on every project.
+- **A last commit that asks GitHub to skip the checks is refused** where `checks_here` is on, and `merge` names each required check that GitHub does not have.
+- **`protect` and `verify` say that `checks_here` does not go with rules held by GitHub**: the rule on `develop` would wait for a check that never starts.
+- **For a project with `checks_here`**: dev-flow's skills up to date, then `gitflow.py setup` (version 29). A pull request that was open before `checks_here` came in needs `develop` brought into it, once. The others update when they like.
+
 ### Changed — who creates an eve agent is told about the telemetry of its command line
 
 From a remark of mini shop, 2026-12-31.
