@@ -140,7 +140,9 @@ a release and the pull requests that change the checks. Where it has not, tell t
 
 1. **Tell the user once**, not at each pull request: nothing was tested, nothing in the code is wrong, and which of the two it is can be read on `https://github.com/settings/billing` (an organization has
    its own page). Do not propose a paid plan, nor take for granted that they will pay: with no payment, the wait is until the new cycle, and the points below are for that wait.
-2. **Try the change yourself, on the last commit**: a clean checkout of it, and the same commands that the CI job runs, in its order. Write in the pull request:
+2. **Try the change yourself, on the last commit**: a clean checkout of it, and the same commands that the CI job runs, in its order.
+   No CI job on this branch yet: those of the pull request that brings it. A script that the branch does not have (`test:run`) goes under *non provato*, it is not a red. On the setup's own pull request the
+   gate has nothing to say: it reads the rules from `develop`, where they are not yet, and answers "nothing is judged". Do not report that as a check that passed. The browser: next section. Write in the pull request:
    > GitHub non ha avviato i controlli (pagamento o quota). Questa è una prova dell'agente, non il controllo. Commit `<sha>` · comandi ed esiti: … · non provato: …
 
    A new commit makes it old: run it again. It tells the user what is known. **It is not a check: `ready` still says no, and so does `merge`.**
@@ -182,13 +184,17 @@ project's checks where it is started, the project's cloud environment or a compu
 - **Not covered**: a pull request into `main`, a release or a support line, and the publish job, wait for GitHub (`references/runbooks.md` §Publish by hand). `bug-fix` and `feature-build` still
   want GitHub's checks in their own `ready` and `merge`; the door does too. A public repository ignores the key: Actions are free there.
 
-**Turn it on**, with the user's yes, in one pull request that they merge:
+**Turn it on**, with the user's yes, in one pull request that they merge, after the setup's. The one that brings the CI job is the right one. A branch born before it needs nothing: it is tried merged
+with `develop`, so the scripts are there.
 
-1. Take the commands from the CI job, steps for the browser included (`pnpm exec playwright install chromium`; `--with-deps` wants administrator rights). A service container becomes a command that starts it, and needs
+1. Take the commands from the CI job. A service container becomes a command that starts it, and needs
    Docker there: if there is none, say which checks are left out before asking.
 2. Try them all where agents work, in a clean clone. What passes only on one machine is not ready.
-3. In `ci.yml`, so that ordinary work asks GitHub for nothing: `pull_request: branches: [main, 'release/**', 'support/**']`, and no `schedule`. Keep `push` on `main` and `workflow_dispatch`.
-4. Write `checks_here`, run `gitflow.py setup` again (it tells the agents in `AGENTS.md`), open the pull request.
+3. **The browser** has to be the one of the project's Playwright, not the one the machine happens to have: put `pnpm exec playwright install chromium` before the tests (`--with-deps` wants administrator
+   rights). It downloads from `cdn.playwright.dev`, which a cloud environment may refuse (seen on 2026-12-31, HTTP 403): the user adds that host to the environment's allowed ones. Until then, either leave the
+   browser tests out and say so, or point `launchOptions.executablePath` in `playwright.config.ts` at the browser that is there, by a variable set in that one command: another version than GitHub's, and that is said too.
+4. In `ci.yml`, so that ordinary work asks GitHub for nothing: `pull_request: branches: [main, 'release/**', 'support/**']`, and no `schedule`. Keep `push` on `main` and `workflow_dispatch`.
+5. Write `checks_here`, run `gitflow.py setup` again (it tells the agents in `AGENTS.md`), open the pull request.
 
 ## Fields worth knowing
 
