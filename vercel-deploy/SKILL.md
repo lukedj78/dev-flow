@@ -180,7 +180,7 @@ This decides the path, and the difference is documented behaviour, not a prefere
 pnpm dlx vercel@latest deploy
 ```
 
-`stdout` is always the deployment URL — capture it. Then smoke-test the actual flows the release touches (auth, the changed route, one write path), not just "the homepage 200s".
+`stdout` is always the deployment URL — capture it. **"Ready" is not the proof that the app is there**: with no framework preset Vercel serves loose files and still says Ready. Open a page of the app and read its own text; a 404, a list of files or somebody's login page is not it. Then smoke-test the actual flows the release touches (auth, the changed route, one write path), not just "the homepage 200s".
 
 If the project has **Deployment Protection** enabled — Standard Protection is the Hobby default and protects preview URLs — the URL asks for a Vercel login before it renders. That is expected; log in rather than "fixing" it. From a script `vercel curl <url>` gets through, but it creates a bypass secret in the project when there is none, valid on every deployment: that is a change of the project's settings, so ask first. Note that with Standard Protection the generated production URL is restricted too, so anything reading `VERCEL_URL` / `NEXT_PUBLIC_VERCEL_URL` for a fetch must target the requested domain instead.
 

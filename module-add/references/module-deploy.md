@@ -50,7 +50,7 @@ grep -qx '.vercel' .gitignore || echo '.vercel' >> .gitignore
 
 ## Step 2 — Write `vercel.json`
 
-Keep it minimal. Vercel auto-detects Next.js and sets the build command, output directory and install command correctly — **overriding them is how builds break**. Only write what you actually need to differ from the defaults.
+Keep it minimal. With the Next.js preset Vercel sets the build command, output directory and install command correctly — **overriding them is how builds break**. Only write what you actually need to differ from the defaults.
 
 ### The baseline this module writes
 
@@ -62,7 +62,7 @@ Keep it minimal. Vercel auto-detects Next.js and sets the build command, output 
 }
 ```
 
-That's it for a single-app project. `$schema` gives editor autocomplete and validation. `framework` pins the preset so a stray detection change can't silently switch it. `regions` is the one decision that genuinely matters — see Step 3.
+That's it for a single-app project. `$schema` gives editor autocomplete and validation. `framework` pins the preset. It is not decoration: a project created with `vercel project create` has **no preset**, and a branch without this line is then deployed as loose files, with the state "Ready" and no app (fitness game, 2026-12-31). The project's own setting covers the branches that do not have the file yet (`project-infra-setup`, step 3). `regions` is the one decision that genuinely matters — see Step 3.
 
 ### What to add only when there's a reason
 
