@@ -455,7 +455,7 @@ class Decide(Door):
             other = Hub()
             other.pr[k] = v
             self.assertEqual(self.decide(other, {"harm": OK}), "merge")
-            self.assertEqual(other.merged(), [{"sha": SHA, "merge_method": "merge", "commit_title": "Merge pull request #12 from fix/7-cart", "commit_message": "fix: cart"}])
+            self.assertEqual(other.merged(), [{"sha": SHA, "merge_method": "merge", "commit_title": "Merge pull request #12", "commit_message": "#12"}])
         self.assertIn(("POST", "repos/O/N/actions/workflows/ci.yml/dispatches", {"ref": "develop"}), hub.sent)
 
     def test_watch_or_no_file_merges_nothing_and_marks_nothing(self):

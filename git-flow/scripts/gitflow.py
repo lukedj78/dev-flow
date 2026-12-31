@@ -1294,7 +1294,7 @@ def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tup
 
 OWN = "it changes the check that judges it"
 ON_GITHUB = (".github/workflows/", ".github/actions/")
-SKIPS = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true", re.I | re.M)   # GitHub's own words for it
+SKIPS = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^\s*skip-checks\s*:\s*true", re.I | re.M)   # GitHub's own words for it
 UNTESTED = "no check has tested this code: the gate only reads branches."
 NEVER = "never started on"
 UNSTARTED = re.compile(r"The job was not started because\b")
@@ -2071,12 +2071,11 @@ def still(repo: str, number: int, sha: str, base: str, onto: str) -> dict:
 
 def put(repo: str, number: int, sha: str, pr: dict) -> dict:
     """The only call that merges, for `merge` and for the door. GitHub can write the title and the text of the pull request in the merge commit: the words
-    that make it skip the checks would then stop those of the branch, or a release."""
-    said, words = {}, pr.get("title") or ""
-    if SKIPS.search(f"{words}\n{pr.get('body') or ''}"):
-        while SKIPS.search(words):
-            words = SKIPS.sub("", words)
-        said = {"commit_title": f"Merge pull request #{number} from {pr['head'].get('ref')}", "commit_message": words.strip() or f"#{number}"}
+    that make it skip the checks would then stop those of the branch, or a release. With them there, nothing of the author's goes in: what is left of a text
+    after a cut can be one of those words again."""
+    said = {}
+    if SKIPS.search(f"{pr.get('title') or ''}\n{pr.get('body') or ''}"):
+        said = {"commit_title": f"Merge pull request #{number}", "commit_message": f"#{number}"}
     return gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"sha": sha, "merge_method": "merge", **said})
 
 

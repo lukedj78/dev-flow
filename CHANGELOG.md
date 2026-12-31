@@ -14,7 +14,8 @@ What a bump means here:
 Read by mini shop, 2026-12-31, on version 30.
 
 - **The door and `fix.py merge` leave them out of the merge commit**, as `gitflow.py merge` does since version 29. In a squash the messages of the commits count too, and with `rebase` a commit that has them is refused.
-- **For a project with the door**: move the commit of dev-flow that `door.yml` names. The others have only dev-flow's skills to update: `gitflow.py` (version 31) does what it did.
+- **Where they are found, the merge commit gets a fixed message with the number only**, no longer the title cleaned of them.
+- **For a project with the door**: move the commit of dev-flow that `door.yml` names. The others have only dev-flow's skills to update: `gitflow.py setup` (version 31), when convenient.
 
 ### Security — a secret kept on the machine does not reach an issue
 

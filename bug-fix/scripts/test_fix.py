@@ -468,10 +468,11 @@ class Gate(unittest.TestCase):
         def sent():
             fix.merge(self.t, 9)
             return [w[2] for w in self.hub.writes if w[0] == "PUT"][-1]
-        self.hub.pr["title"] = "Fix the cart [skip[no ci] ci]"
-        clean = {"sha": "abc", "merge_method": "squash", "commit_title": "Fix the cart (#9)", "commit_message": "Pull request #9"}
-        self.assertEqual(sent(), clean)
-        self.setUp()
+        clean = {"sha": "abc", "merge_method": "squash", "commit_title": "Pull request #9", "commit_message": "#9"}
+        for title in ("Fix the cart [skip[no ci] ci]", "[skip ci] skip-checks: true", " skip-checks : true"):
+            self.hub.pr["title"] = title
+            self.assertEqual(sent(), clean)
+            self.setUp()
         self.hub.pr["title"], self.hub.commits = "Fix the cart", ["a", "b\n\nskip-checks: true"]
         self.assertEqual(sent(), clean)
         self.hub.contents[fix.CONFIG]["method"] = "rebase"
