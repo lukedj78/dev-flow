@@ -70,7 +70,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 22
+VERSION = 23
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1526,9 +1526,9 @@ def stop(p: subprocess.Popen) -> None:
     p.wait()
 
 
-def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[list[str], str, str]:
-    """(why not, the commit of the base it was tried on, what was run). The commit GitHub has, merged with the base as it is now, in a new folder:
-    not this one, with what is written and not committed, nor a result that somebody wrote down."""
+def gate_here(number: int, pr: dict, cfg: dict, cwd: Path) -> tuple[list[str], str]:
+    """(why the rule of the branches refuses it, the commit its base is at). The same `gate` as the check on GitHub, on what GitHub has now: a check that
+    was green an hour ago does not know what entered the main branch since, and one that never started knows nothing."""
     base, sha, head = pr["base"]["ref"], pr["head"]["sha"], f"refs/gitflow/{number}"
     deep = ["--unshallow"] if git("rev-parse", "--is-shallow-repository", cwd=cwd) == "true" else []
     git("fetch", "-q", "--tags", *deep, "origin", f"+refs/pull/{number}/head:{head}",
@@ -1537,7 +1537,15 @@ def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[l
         raise CannotCheck(f"origin of this folder does not have {sha[:7]} as #{number}: run this in a clone of the project, or start again if somebody just pushed")
     onto = git("rev-parse", remote_ref(base, cwd), cwd=cwd)
     same = ((pr["head"].get("repo") or {}).get("full_name") or "").lower() == ((pr["base"].get("repo") or {}).get("full_name") or "?").lower()
-    if no := gate(base, pr["head"]["ref"], head, same, cfg, cwd):
+    return gate(base, pr["head"]["ref"], head, same, cfg, cwd), onto
+
+
+def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[list[str], str, str]:
+    """(why not, the commit of the base it was tried on, what was run). The commit GitHub has, merged with the base as it is now, in a new folder:
+    not this one, with what is written and not committed, nor a result that somebody wrote down."""
+    base, sha, head = pr["base"]["ref"], pr["head"]["sha"], f"refs/gitflow/{number}"
+    no, onto = gate_here(number, pr, cfg, cwd)
+    if no:
         return no, onto, ""
     env = {**{k: v for k, v in os.environ.items() if KEPT.fullmatch(k)}, "CI": "true", **here["env"]}
     until, done, started = time.monotonic() + here["minutes"] * 60, [], []
@@ -2022,6 +2030,44 @@ def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
     return notes
 
 
+CHANGE_REVIEW = Path(__file__).resolve().parents[2] / "app-security" / "scripts" / "change_review.py"
+
+
+def unfinished(root: Path, cfg: dict) -> list[str]:
+    """What nobody would miss until work is under way: found on fitness game (2026-12-31) when issues did not close and the first review could not start."""
+    out, dev = [], cfg["develop"]
+    try:
+        m = re.search(r"github\.com(?::\d+)?[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$", git("remote", "get-url", "origin", cwd=root))
+    except CannotCheck:
+        m = None
+    if not m:
+        out.append(f"the default branch is not known: `origin` is not a repository on GitHub yet. Create it, with {dev}")
+    else:
+        repo = m.group(1)
+        how = (f"python3 <skills>/dev-flow/scripts/git_flow.py repo {shlex.quote(str(root))} --repo {repo} --apply" if (root / ".workflow" / "meta.json").is_file()
+               else f"gh api -X PATCH repos/{repo} -f default_branch={dev}")
+        try:
+            now = gh(f"repos/{repo}")["default_branch"]
+            if now != dev:
+                out.append(f"the default branch on GitHub is {now}, not {dev}: new pull requests point at the wrong branch and `Closes #n` closes nothing. "
+                           f"Push {dev} if it is not there, then: {how}")
+        except CannotCheck as e:
+            out.append(f"the default branch is not known ({e}). It must be {dev}: {how}")
+    try:
+        off = json.loads((root / REVIEW).read_text(encoding="utf-8")).get("review") == "off"
+    except (OSError, ValueError, AttributeError):
+        off = False   # change_review.py says what is wrong with that file
+    if off:
+        return out
+    if not CHANGE_REVIEW.is_file():
+        return [*out, "the security reading cannot start: the `app-security` skill is not beside this one. Install it"]
+    confined(root, ".claude/agents/security-reader.md")
+    r = subprocess.run([sys.executable, str(CHANGE_REVIEW), "setup", "--root", str(root)], capture_output=True, text=True)
+    if r.returncode:
+        out.append(f"the security reading is not ready on this machine, and `ready` wants it on every pull request: {(r.stderr or r.stdout).strip()[-600:]}")
+    return out
+
+
 # --- cli --------------------------------------------------------------------------------------------------
 
 def report(problems: list[str], ok: str) -> int:
@@ -2032,15 +2078,23 @@ def report(problems: list[str], ok: str) -> int:
     return 1 if problems else 0
 
 
-def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: bool) -> tuple[list[str], str, str]:
-    """(reasons not to merge, the commit, the line to write in the pull request) for `ready` and `merge`, with the user's words they were given."""
+def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: bool, cwd: Path | None = None) -> tuple[list[str], str, str]:
+    """(reasons not to merge, the commit, the line to write in the pull request) for `ready` and `merge`, with the user's words they were given.
+    `cwd`: the project's clone, where the rule of the branches is looked at."""
     no, sha = ready(a.repo, a.pr, cfg, pr, here)
     must, look = users_call(a.repo, a.pr, cfg, pr)
     if here or any(NEVER in x for x in no):   # run here; or the user's yes would not help
         must = [m for m in must if m != UNTESTED]
-    if wrong := wrong_way(pr["base"]["ref"], pr["head"].get("ref") or "", cfg) if pr["head"].get("ref") else None:
+    base, head = pr["base"]["ref"], pr["head"].get("ref") or ""
+    wrong = [w] if head and (w := wrong_way(base, head, cfg)) else []
+    if cwd and not wrong and kind(base, cfg) in ("main", "develop", "release", "support"):
+        try:
+            wrong = gate_here(a.pr, pr, cfg, cwd)[0]
+        except CannotCheck as e:   # then GitHub's own gate decides: `ready` has refused already where it is not green, and `run_here` asks again
+            print(f"the rule of the branches was not looked at from here, GitHub's check alone answers for it: {e}", file=sys.stderr)
+    if wrong:
         # first, and alone: asked for a yes to a release, the user would not know that the branch may not go there at all (fitness game, 2026-12-31)
-        no, must, look = [f"{wrong} The user's yes does not change this rule.", *no], [], []
+        no, must, look = [*(f"{w} The user's yes does not change this rule." for w in wrong), *no], [], []
     if (must or look) and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
         # nobody is there to have said it, nor to be told what an agent called harmless
         no += [f"{m} It waits for the user: this run has nobody there." for m in must + look]
@@ -2107,7 +2161,12 @@ def main(argv: list[str] | None = None) -> int:
                    "topic_prefixes": [*DEFAULTS["topic_prefixes"], *a.prefix], "required_checks": a.check, **chosen(a.root, a.user_said, a.protections)}
             for n in setup(a.root, cfg, a.owners, Path(__file__).resolve().parent.parent / "assets"):
                 print(f"• {n}")
-            return 0
+            left = unfinished(a.root, load_config(a.root))
+            for x in left:
+                print(f"✗ {x}")
+            print(f"✗ NOT FINISHED: the files are written, {len(left)} thing{'s' if len(left) > 1 else ''} above still missing. Do it now, before any other work, "
+                  "then run this again" if left else "✓ the files are written, the default branch and the security reading are ready")
+            return 1 if left else 0
         if a.cmd == "enforceable":
             try:
                 code, said = 0, f"✓ {enforceable(a.repo)}"
@@ -2181,13 +2240,13 @@ def main(argv: list[str] | None = None) -> int:
             pr = gh(f"repos/{a.repo}/pulls/{a.pr}")
             base = pr["base"]["ref"]
             here = checks_here(a.repo, base, cfg)
-            no, sha, asked = judge(a, cfg, pr, here is not None)
+            no, sha, asked = judge(a, cfg, pr, here is not None, root)
             tried, onto = "", ""
             if here and not no:   # last, because it takes minutes: nothing else stands in the way
                 no, onto, tried = run_here(a.pr, pr, here, cfg, root)
                 if not no:   # and what was true before those minutes is asked again
                     pr = still(a.repo, a.pr, sha, base, onto)
-                    no, sha, asked = judge(a, cfg, pr, True)
+                    no, sha, asked = judge(a, cfg, pr, True, root)
             if asked and not no:
                 print(asked)
             if no:

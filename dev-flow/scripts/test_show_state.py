@@ -10,11 +10,13 @@ phase came to print five "scaffolded" warnings and then route as `empty`.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -543,6 +545,12 @@ class Security(unittest.TestCase):
             (root / ".github").mkdir()
             (root / ".github" / "security-review.json").write_text('{"review": "off"}')
             self.assertIsNone(ss.security_line({"phase": "deployed"}, root))
+            (root / ".github" / "security-review.json").write_text('{"review": "delicate"}')
+            with mock.patch.dict(os.environ, {"SECURITY_AUDIT_HOME": str(root / "nothing")}):   # a new environment, before any code too
+                self.assertIn("change_review.py prepare", ss.security_line({"phase": "prd_drafted"}, root))
+            with mock.patch.object(ss, "REVIEW_SCRIPT", root / "ok.py"):
+                (root / "ok.py").write_text("")
+                self.assertIsNone(ss.security_line({"phase": "deployed"}, root))
 
 
 class Board(unittest.TestCase):
