@@ -31,7 +31,9 @@ Notes:
   "```tsx" from the matching toolkit reference and writes them out by
   recognizing the file path mentioned in the section heading immediately
   above the fence (e.g. "## `lib/forms/useEditForm.ts`").
-- messages.ts follows stack.i18n and stack.locales: next-intl keys, or a plain
+- In a monorepo --root is the repository, the files go to apps/web/lib/forms/ and the
+  primitives are imported from where apps/web/components.json says (`aliases.ui`)
+- messages.ts follows stack.i18n (or next-intl in package.json) and stack.locales: next-intl keys, or a plain
   object in Italian or English
 - After scaffolding, prints a checklist of remaining manual steps:
   * Install dependencies (npm install … or pnpm add …)
@@ -186,9 +188,57 @@ TOAST_ADD = re.compile(r"createToastManager|^\s*(?:async\s+)?add\s*[(:]", re.MUL
 USE_CLIENT = re.compile(r"""^\s*(?:(?://[^\n]*\n|/\*.*?\*/)\s*)*["']use client["']""", re.DOTALL)
 
 
-def detect_toast(root: Path, stack: dict) -> tuple[str, Path | None]:
+def read_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def find_app(root: Path, framework: str, name: str) -> Path:
+    """The Next.js app: the root, or apps/<name> in a monorepo."""
+    if framework == "monorepo" and not (root / "app").exists():
+        return root / "apps" / name
+    return root
+
+
+def find_ui(root: Path, app: Path) -> tuple[str, Path]:
+    """(import prefix, folder) of the primitives, from the app's components.json. A shadcn monorepo keeps them in a
+    workspace package (`@workspace/ui/components` → packages/ui/src/components)."""
+    alias = str((read_json(app / "components.json").get("aliases") or {}).get("ui") or "@/components/ui").rstrip("/")
+    if alias.startswith("@/"):
+        return alias, app / alias[2:]
+    for pkg in sorted(root.glob("packages/*/package.json")):
+        data = read_json(pkg)
+        name = data.get("name")
+        if name and alias.startswith(f"{name}/"):
+            rest = alias[len(name) + 1:]
+            target = (data.get("exports") or {}).get(f"./{rest}/*")
+            folder = target.split("*")[0] if isinstance(target, str) else f"src/{rest}"
+            return alias, pkg.parent / folder
+    fail(f"{app / 'components.json'} says the primitives are in {alias!r}, and no packages/*/package.json has that name.")
+
+
+def detect_i18n(root: Path, app: Path, stack: dict) -> dict:
+    """The stack with `i18n` and `locales` filled in from the project when meta.json does not say."""
+    out = dict(stack)
+    if not stack.get("i18n"):
+        deps = {**read_json(app / "package.json").get("dependencies", {}), **read_json(root / "package.json").get("dependencies", {})}
+        if "next-intl" in deps:
+            out["i18n"] = "next-intl"
+            warn("meta.json#stack.i18n is not set, and next-intl is in package.json: messages.ts reads its keys. "
+                 'Record it: stack.i18n = "next-intl".')
+    if not stack.get("locales"):
+        found = sorted(p.stem for p in (app / "messages").glob("*.json")) if (app / "messages").is_dir() else []
+        out["locales"] = found or ["en"]
+        warn("meta.json#stack.locales is not set: "
+             + (f"taken from messages/: {', '.join(found)}." if found else "the toolkit's sentences are in English.")
+             + " Record it, and run again with --force if the language is wrong.")
+    return out
+
+
+def detect_toast(ui_dir: Path, stack: dict) -> tuple[str, Path | None]:
     """Return (backend, its file if installed). `toast.add` wins when both exist."""
-    ui_dir = root / "components" / "ui"
     toast_file = ui_dir / "toast.tsx"
     if toast_file.exists() and TOAST_ADD.search(toast_file.read_text()):
         return "toast.add", toast_file
@@ -203,15 +253,16 @@ MESSAGES_IT = {
     "Some fields need attention.": "Alcuni campi sono da correggere.",
     "Network error. Please retry.": "Errore di rete. Riprova.",
     "Something went wrong.": "Qualcosa è andato storto.",
+    'reset: "Reset"': 'reset: "Annulla le modifiche"',
     "${count} fields need attention": "${count} campi da correggere",
 }
 # What `messages.ts` reads under next-intl, for messages/<locale>.json
 MESSAGE_KEYS = {
     "en": {"forbidden": "You don't have permission to do this.", "fields": "Some fields need attention.",
-           "network": "Network error. Please retry.", "generic": "Something went wrong.",
+           "network": "Network error. Please retry.", "generic": "Something went wrong.", "reset": "Reset",
            "invalidCount": "{count} fields need attention"},
     "it": {"forbidden": "Non hai il permesso di farlo.", "fields": "Alcuni campi sono da correggere.",
-           "network": "Errore di rete. Riprova.", "generic": "Qualcosa è andato storto.",
+           "network": "Errore di rete. Riprova.", "generic": "Qualcosa è andato storto.", "reset": "Annulla le modifiche",
            "invalidCount": "{count} campi da correggere"},
 }
 
@@ -294,7 +345,7 @@ def _append_history(meta_path: Path, library: str, written: list[str]) -> None:
     meta_io.write_json(meta_path, meta)
 
 
-def print_next_steps(root: Path, stack: dict, library: str, toast: str, toast_file: Path | None) -> None:
+def print_next_steps(root: Path, ui: str, stack: dict, library: str, toast: str, toast_file: Path | None) -> None:
     toast_pkg = " sonner" if toast == "sonner" else ""
     toast_primitive = "sonner" if toast == "sonner" else "toast"
     namespace = (stack.get("ui_registry") or {}).get("namespace")
@@ -308,7 +359,7 @@ def print_next_steps(root: Path, stack: dict, library: str, toast: str, toast_fi
         print(f"     npm install react-hook-form @hookform/resolvers zod{toast_pkg}")
     print()
     primitives = ["field", "input", "textarea", "select", "checkbox", "switch", "radio-group", "button", "label"]
-    print("2. Install the primitives (skip the ones already in components/ui/):")
+    print("2. Install the primitives (skip the ones already installed), from the app's folder:")
     print("     npx shadcn@latest add "
           + " ".join(f"{namespace}/{p}" if namespace else p for p in [*primitives, toast_primitive]))
     if not toast_file:
@@ -317,14 +368,14 @@ def print_next_steps(root: Path, stack: dict, library: str, toast: str, toast_fi
     print("3. Mount the toaster in app/layout.tsx:")
     props = ' richColors position="top-right"' if toast == "sonner" else ""
     if toast_file and not USE_CLIENT.match(toast_file.read_text()):
-        print(f"   ⚠ {toast_file.relative_to(root)} has no \"use client\": mounted directly in the layout, a")
+        print(f"   ⚠ {toast_file.name} has no \"use client\": mounted directly in the layout, a")
         print("   server component, it breaks the build. Write app/toast-host.tsx:")
         print("     \"use client\";")
-        print(f"     import {{ Toaster }} from \"@/components/ui/{toast_primitive}\";")
+        print(f"     import {{ Toaster }} from \"{ui}/{toast_primitive}\";")
         print(f"     export function ToastHost() {{ return <Toaster{props} />; }}")
         print("   and render <ToastHost /> in the layout.")
     else:
-        print(f"     import {{ Toaster }} from \"@/components/ui/{toast_primitive}\";")
+        print(f"     import {{ Toaster }} from \"{ui}/{toast_primitive}\";")
         print(f"     <Toaster{props} />")
         if not toast_file:
             print("   If the installed file has no \"use client\", mount it from a client component instead.")
@@ -388,7 +439,10 @@ def main() -> None:
             "only applies to Next.js 16. Pages Router and pre-16 are out of scope."
         )
 
-    check_app_router(root)
+    app = find_app(root, meta["stack"]["framework"], args.monorepo_app)
+    check_app_router(app)
+    ui, ui_dir = find_ui(root, app)
+    stack = detect_i18n(root, app, stack)
 
     library = args.library or stack.get("forms")
     if not library:
@@ -407,14 +461,15 @@ def main() -> None:
         if not path.exists():
             fail(f"Missing toolkit reference {path}.")
 
-    print(f"→ Scaffolding lib/forms/ ({library}) at {root}")
+    print(f"→ Scaffolding lib/forms/ ({library}) at {app}")
     files = parse_toolkit_md(md_path, EXPECTED_FILES + EXTRA_FILES[library])
     files.update(parse_toolkit_md(shared_md, SHARED_FILES))
-    toast, toast_file = detect_toast(root, stack)
+    toast, toast_file = detect_toast(ui_dir, stack)
     info(f"toast backend: {toast}{'' if toast_file else ' (not installed yet)'}")
     files = apply_toast(files, toast)
     files = apply_messages(files, stack, shared_md)
-    target_dir = root / "lib" / "forms"
+    files = {name: body.replace("@/components/ui/", f"{ui}/") for name, body in files.items()}
+    target_dir = app / "lib" / "forms"
     written = write_files(target_dir, files, args.force)
     if not written:
         print()
@@ -422,11 +477,11 @@ def main() -> None:
         sys.exit(0)
 
     meta_path = root / ".workflow" / "meta.json"
-    append_history(meta_path, library, written)
+    append_history(meta_path, library, [str((app / w).relative_to(root)) for w in written])
     print()
     print(f"✓ Wrote {len(written)} file(s) into lib/forms/")
     print(f"✓ Appended history entry to {meta_path.relative_to(root)}")
-    print_next_steps(root, stack, library, toast, toast_file)
+    print_next_steps(app, ui, stack, library, toast, toast_file)
 
 
 if __name__ == "__main__":

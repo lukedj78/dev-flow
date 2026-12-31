@@ -10,7 +10,8 @@ One invariant carries the rest: **`main` only ever receives a tagged release, an
 next one.** Every rule below keeps it true, and each rule that can be code is code (`scripts/gitflow.py`).
 
 **First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
-(`dev-flow/SKILL.md` §First, at the start of every job).
+(`dev-flow/SKILL.md` §First, at the start of every job). What waits for the user is told at once, and again until it is
+settled: `dev-flow/references/telling-the-user.md`.
 
 ## Pick the mode
 

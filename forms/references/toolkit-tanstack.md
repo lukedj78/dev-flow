@@ -263,7 +263,7 @@ export function FormField({
         const errorId = `${name}-error`;
         const shown = invalid && Boolean(errors[0]);
         return (
-          <Field data-invalid={invalid}>
+          <Field data-form-field={name} data-invalid={invalid}>
             <FieldLabel htmlFor={name}>{label}</FieldLabel>
             {children({
               name: field.name,
@@ -300,11 +300,12 @@ Save + Reset button row. Reads form state via `form.Subscribe` so only this subt
 "use client";
 import { Button } from "@/components/ui/button";
 import { useFormContext } from "./FormProvider";
+import { useFormMessages } from "./messages";
 
 export function FormActions({
   submitLabel,
   submittingLabel,
-  resetLabel = "Reset",
+  resetLabel,
   requireDirty = true,
 }: {
   submitLabel: string;
@@ -313,6 +314,7 @@ export function FormActions({
   requireDirty?: boolean;
 }) {
   const form = useFormContext();
+  const messages = useFormMessages();
   return (
     <form.Subscribe
       // Deliberately NOT `s.canSubmit` — TanStack's own `canSubmit` folds in validity, which is
@@ -330,7 +332,7 @@ export function FormActions({
             disabled={!isDirty || isSubmitting}
             onClick={() => form.reset()}
           >
-            {resetLabel}
+            {resetLabel ?? messages.reset}
           </Button>
           <Button
             type="submit"
@@ -443,4 +445,4 @@ export function mapFormError(err: unknown, { form, messages }: FormErrorContext)
 - **The form state stays dirty on error** so the user can fix and retry without losing edits.
 - **`requireDirty` defaults to true** on `<FormActions>` for edit forms; pass `requireDirty={false}` for create forms (or split the component if your team prefers).
 - **AbortController** is wired inside the hooks so re-submitting cancels the in-flight request. The button being disabled during submit is the primary defense; AbortController is the backstop for out-of-order resolution after reset.
-- **i18n**: the toolkit's own sentences are in `lib/forms/messages.ts` (`toolkit-shared.md`). `FormActions` takes its labels as props: pass `resetLabel` too, its default is English.
+- **i18n**: the toolkit's own sentences are in `lib/forms/messages.ts` (`toolkit-shared.md`). `FormActions` takes its labels as props: `resetLabel` can be left out, its default is there too.

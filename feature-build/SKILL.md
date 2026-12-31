@@ -19,7 +19,8 @@ sprint → next → claim → plan → build, tests, criteria tried → second a
 where `git-flow` lets the agent that wrote the code do it: nobody was there while it was built.
 
 **First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
-(`dev-flow/SKILL.md` §First, at the start of every job).
+(`dev-flow/SKILL.md` §First, at the start of every job). What waits for the user is told at once, and again until it is
+settled: `dev-flow/references/telling-the-user.md`.
 
 ## Off until the user turns it on
 

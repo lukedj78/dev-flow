@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import meta_io  # noqa: E402 — reads meta.json, refusing an invalid one with exit 2
 import surfaces  # noqa: E402 — what the project is made of, the one place that decides it
 import phases  # noqa: E402 — the phase enum and its aliases, shared with update_meta.py
+import waiting  # noqa: E402 — what is open on GitHub and may be waiting for the user
 import version_check  # noqa: E402 — is this dev-flow the latest, and are the project's copies its own
 
 # Next-step proposals per phase, keyed by `stack.framework`: THE routing table. dev-flow/SKILL.md
@@ -899,6 +900,10 @@ def main() -> int:
         print(note)
         print()
     if (note := ci_line(meta, root)):
+        print(note)
+        print()
+
+    if os.environ.get("DEV_FLOW_VERSION_CHECK") != "off" and (note := waiting.note(root)[1]):   # off: the test suites, with no network
         print(note)
         print()
 
