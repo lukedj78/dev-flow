@@ -289,6 +289,7 @@ class Packets(Door):
         hub = Hub([changed("lib/checkout.ts")])
         self.assertEqual(self.rows(hub), [])
         self.assertEqual(len(self.rows(hub, None, True)), 1)
+        self.assertEqual(len(self.rows(hub, SHA, True)), 1)   # by day the end of its checks is enough
         self.assertEqual(len(self.rows(Hub([changed("lib/checkout.ts")], high="alone"))), 1)
         self.assertEqual(self.rows(Hub([changed("package.json")], high="alone")), [])
 
@@ -401,7 +402,7 @@ class Decide(Door):
         self.assertEqual(self.decide(self.told(back=[NEW]), {"harm": NO}), "stop")
         hub = self.told(back=[NEW, "c" * 40])
         with self.on(hub):
-            self.assertEqual(door.packets("O/N", self.out, CFG, SHA, False), [])
+            self.assertEqual(door.packets("O/N", self.out, CFG, SHA, True), [])   # no more a round for each push
             self.assertEqual(len(door.packets("O/N", self.out, CFG, None, True)), 1)
         self.assertEqual(self.decide(hub, {"harm": OK}), "merge")   # it was put right after the second refusal
 

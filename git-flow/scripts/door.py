@@ -564,11 +564,11 @@ def packets(repo: str, out: Path, cfg: dict, sha: str | None, day: bool) -> list
         # said already on this commit: while the door is off that was all, and once the user is asked GitHub keeps the button for them
         if kept.get("sha") == j["sha"] and (watch and kept.get("said") in ("merge", "user") or kept.get("asked")):
             continue
-        # what needs the user is prepared in a daytime run: nothing rings at night. In `watch` nobody is asked anything
+        # what needs the user is prepared by day: nothing rings at night. In `watch` nobody is asked anything
         if j["next"] != "fix" and not day and not watch and (j["user"] or j["weight"] == "high" and own.get("high") != "alone"):
             continue
-        # refused twice already: no more a round for each push, only the few daytime runs read it
-        if len(back) >= TRIES and j["next"] != "fix" and not day:
+        # refused twice already: no more a round for each push, only the scheduled runs read it, by day
+        if len(back) >= TRIES and j["next"] != "fix" and (sha or not day):
             continue
         readers = j.get("readers", [])
         for role in readers:
