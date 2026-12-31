@@ -21,6 +21,14 @@ Read by mini shop and tried by Dieta, 2026-12-31, on version 28.
 - **`protect` and `verify` say that `checks_here` does not go with rules held by GitHub**: the rule on `develop` would wait for a check that never starts.
 - **For a project with `checks_here`**: dev-flow's skills up to date, then `gitflow.py setup` (version 29). A pull request that was open before `checks_here` came in needs `develop` brought into it, once. The others update when they like.
 
+### Fixed — an eve agent that runs on the user's machine is not a transfer to Vercel
+
+Reported by mini shop, 2026-12-31.
+
+- **`data_residency.py check` no longer deduces Vercel from `stack.agent = "eve"` alone**: it asked for a row in the register that would have been false.
+- **It still asks for the row when something says that data goes there**, and says what: `stack.deploy`, a service chosen from Vercel, a `vercel.json` or a linked project, a project that is deployed without saying where, or a model called through Vercel's AI Gateway. The last one counts on a local machine too: a model written as `"provider/model"` goes through the Gateway, an AI SDK provider with its own key does not.
+- **For a project**: dev-flow's skills up to date, then `data_residency.py check` again.
+
 ### Fixed — a new menu entry failed every page, and an agent could move the drawing it is compared with
 
 Reported by mini shop, 2026-12-31: one entry added to the menu put four pages 3 to 22% away from boards they otherwise matched.
