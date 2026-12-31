@@ -258,7 +258,7 @@ export function FormField({
           !!fieldState.error;
         const shown = invalid && Boolean(fieldState.error?.message);
         return (
-          <Field data-invalid={invalid}>
+          <Field data-form-field={name} data-invalid={invalid}>
             <FieldLabel htmlFor={name}>{label}</FieldLabel>
             {children({
               name: field.name,
@@ -295,11 +295,12 @@ Save + Reset row. RHF re-renders on `formState` changes; we use `useFormState` (
 "use client";
 import { useFormState, useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
+import { useFormMessages } from "./messages";
 
 export function FormActions({
   submitLabel,
   submittingLabel,
-  resetLabel = "Reset",
+  resetLabel,
   requireDirty = true,
 }: {
   submitLabel: string;
@@ -308,6 +309,7 @@ export function FormActions({
   requireDirty?: boolean;
 }) {
   const form = useFormContext();
+  const messages = useFormMessages();
   // `isValid` is deliberately not read here: it is not a gate. See the `forms` skill,
   // §The Save button is not a validity light.
   const { isDirty, isSubmitting } = useFormState({ control: form.control });
@@ -319,7 +321,7 @@ export function FormActions({
         disabled={!isDirty || isSubmitting}
         onClick={() => form.reset()}
       >
-        {resetLabel}
+        {resetLabel ?? messages.reset}
       </Button>
       <Button
         type="submit"

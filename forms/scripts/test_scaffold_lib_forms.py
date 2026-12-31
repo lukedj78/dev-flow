@@ -12,20 +12,23 @@ UI_AGENT_TOAST = "import { toast as sdkToast } from '@ui-sdk/react/toast'\nconst
 
 
 class Scaffold(unittest.TestCase):
-    def run_it(self, library="tanstack-form", ui=None, **stack):
+    def run_it(self, library="tanstack-form", ui=None, app=".", extra=None, **stack):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name).resolve()
-        for d in ("app", ".workflow", "components/ui"):
+        for d in (f"{app}/app", ".workflow", "components/ui"):
             (root / d).mkdir(parents=True)
         for name, body in (ui or {}).items():
             (root / "components/ui" / name).write_text(body)
+        for name, body in (extra or {}).items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(body)
         meta = {"stack": {"framework": "next", "nextjs_version": "16", "forms": library, **stack}, "history": []}
         (root / ".workflow/meta.json").write_text(json.dumps(meta))
         r = subprocess.run([sys.executable, str(HERE / "scaffold_lib_forms.py"), "--root", str(root)],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        return {p.name: p.read_text() for p in (root / "lib/forms").iterdir()}, r.stdout
+        return {p.name: p.read_text() for p in (root / app / "lib/forms").iterdir()}, r.stdout + r.stderr
 
     def test_both_backends_write_every_file_their_index_exports(self):
         for library in ("tanstack-form", "react-hook-form"):
@@ -70,6 +73,29 @@ class Scaffold(unittest.TestCase):
         for library in ("tanstack-form", "react-hook-form"):
             files, _ = self.run_it(library)
             self.assertNotRegex(files["mapFormError.ts"], r'notifyError\("')
+
+    def test_next_intl_in_the_project_counts_when_meta_does_not_say(self):
+        files, out = self.run_it(extra={"package.json": '{"dependencies": {"next-intl": "4.17.4"}}', "messages/it.json": "{}", "messages/en.json": "{}"})
+        self.assertIn("useTranslations", files["messages.ts"])
+        self.assertIn("stack.i18n is not set", out)
+        self.assertIn("en, it", out)
+
+    def test_an_unknown_language_is_said_and_a_known_one_is_not(self):
+        _, out = self.run_it()
+        self.assertIn("stack.locales is not set", out)
+        _, out = self.run_it(locales=["it"])
+        self.assertNotIn("is not set", out)
+
+    def test_a_shadcn_monorepo_writes_in_the_app_and_imports_from_the_ui_package(self):
+        web = {"framework": "next", "nextjs_version": "16", "forms": "tanstack-form", "locales": ["en"]}
+        files, out = self.run_it(app="apps/web", framework="monorepo", monorepo={"web": web}, extra={
+            "apps/web/components.json": '{"aliases": {"ui": "@workspace/ui/components"}}',
+            "packages/ui/package.json": '{"name": "@workspace/ui", "exports": {"./components/*": "./src/components/*.tsx"}}',
+            "packages/ui/src/components/toast.tsx": UI_AGENT_TOAST})
+        self.assertNotIn("No toast primitive found", out)
+        self.assertIn('from "@workspace/ui/components/toast"', files["mapFormError.ts"])
+        self.assertIn('from "@workspace/ui/components/field"', files["FormField.tsx"])
+        self.assertNotIn("@/components/ui", "".join(files.values()))
 
 
 if __name__ == "__main__":

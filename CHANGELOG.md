@@ -19,6 +19,14 @@ Luca's rule, 2026-12-31, after a pull request of fitness game was ready for 41 m
   about twenty free requests, no model.
 - **For a project**: `scrum/scripts/flow.py <root> install`, in a small pull request, brings the rule into `AGENTS.md`; `show_state.py` proposes it.
 
+### Fixed — the form toolkit in a monorepo, and what Dieta met after regenerating it
+
+- **`scaffold_lib_forms.py` works in a monorepo.** It wanted `app/` beside `.workflow/` and stopped. Now it writes in `apps/web/lib/forms/` and imports the primitives from where `apps/web/components.json` says.
+- **It says what language it chose.** With `stack.i18n` missing it looks for next-intl in `package.json`; with `stack.locales` missing it looks in `messages/`, and warns in both cases.
+- **`focusFirstInvalid` counts fields, not controls**: a question with radio buttons counted once per option (18 instead of 5).
+- **`FormActions` takes its Reset label from `messages.ts`** when none is passed; it was fixed in English.
+- **For a project**: `--force` again, and with next-intl add the new key `forms.toolkit.reset`. A `resetLabel` you pass still wins.
+
 ### Fixed — the form toolkit works with today's packages, on shadcn and on ui-agent
 
 Found by Dieta, 2026-12-31. Reproduced, then checked in a browser on two built apps (Next 16.5.3, TanStack Form 1.33.6, react-hook-form 7.94.0), one with each kit.

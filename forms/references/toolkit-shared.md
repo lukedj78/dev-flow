@@ -15,7 +15,7 @@ The script picks the version from `meta.json`:
 
 | `stack.i18n` | What is written |
 |---|---|
-| `"next-intl"` | the [next-intl version](#messagests-with-next-intl); the script prints the keys to add to each `messages/<locale>.json` |
+| `"next-intl"`, or next-intl in `package.json` | the [next-intl version](#messagests-with-next-intl); the script prints the keys to add to each `messages/<locale>.json` |
 | anything else | this one, in Italian when `stack.locales[0]` is `it`, otherwise in English. Another i18n library: replace the body of `useFormMessages()` with its own hook |
 
 ```ts
@@ -27,6 +27,8 @@ export interface FormMessages {
   fields: string;
   network: string;
   generic: string;
+  /** The default label of the button that takes the edits back. */
+  reset: string;
   /** Read out by a screen reader after a failed submit, only when `count` is more than one. */
   invalidCount: (count: number) => string;
 }
@@ -36,6 +38,7 @@ const messages: FormMessages = {
   fields: "Some fields need attention.",
   network: "Network error. Please retry.",
   generic: "Something went wrong.",
+  reset: "Reset",
   invalidCount: (count) => `${count} fields need attention`,
 };
 
@@ -56,6 +59,8 @@ export interface FormMessages {
   fields: string;
   network: string;
   generic: string;
+  /** The default label of the button that takes the edits back. */
+  reset: string;
   /** Read out by a screen reader after a failed submit, only when `count` is more than one. */
   invalidCount: (count: number) => string;
 }
@@ -67,6 +72,7 @@ export function useFormMessages(): FormMessages {
     fields: t("fields"),
     network: t("network"),
     generic: t("generic"),
+    reset: t("reset"),
     invalidCount: (count) => t("invalidCount", { count }),
   };
 }
@@ -109,9 +115,21 @@ export function focusFirstInvalid(messages: FormMessages): void {
   // Focus announces that field's own message through `aria-describedby`.
   invalid[0]?.focus();
 
+  // Fields, not controls: a question with six radio buttons marks all six. `<FormField>` marks its
+  // field; outside it, the group is the question.
+  const fields = new Set(
+    Array.from(
+      invalid,
+      (control) =>
+        control.closest("[data-form-field]") ??
+        control.closest('[role="radiogroup"], [role="group"], fieldset') ??
+        control,
+    ),
+  );
+
   // The count is the thing focus cannot say, so it is the only thing the region says.
   // One field: focus already read it out, and repeating it talks over the screen reader.
-  if (invalid.length > 1) announce(messages.invalidCount(invalid.length));
+  if (fields.size > 1) announce(messages.invalidCount(fields.size));
 }
 ```
 
