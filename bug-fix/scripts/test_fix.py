@@ -514,6 +514,10 @@ class Gate(unittest.TestCase):
             with self.assertRaises(tr.Refused):
                 fix.merge(self.t, 9, away=True)
             self.assertEqual(self.gate_here(), "merge")   # with the user there the second agent is enough
+        lines = ' {price}\n-  <p className="mt-1">{total}</p>\n+  <p className="mt-2">{%s}</p>'
+        for name, what, waits in (("app/orders/page.tsx", "total", False), ("app/orders/page.tsx", "subtotal", True), ("app/checkout/page.tsx", "total", True)):   # a delicate name still waits
+            self.hub.files[0] = self.hub.f(name, 1, 1, patch=lines % what)
+            self.assertEqual("with the user away it waits" in "\n".join(away()[1]), waits, (name, what))
         self.hub.files[0] = self.hub.f("pages/api/menu.test.ts", 60, 0, patch="+ export default menu")   # a route, whatever its name says
         self.assertIn("60 lines of logic", "\n".join(away()[1]))
         self.hub.files[0] = self.hub.f("components/menu.tsx", 5, 2, patch="+ <nav>")
