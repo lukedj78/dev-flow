@@ -532,7 +532,9 @@ class Pull:
 
 def read_at(sha: str, head: str) -> None:
     """A verdict is on the commit that was read: a push during the reading must not pass for read."""
-    if not re.fullmatch(r"[0-9a-f]{7,40}", sha) or not head.startswith(sha):
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):   # a few characters can be made to match by another commit
+        raise Refused("--sha wants the whole commit, 40 characters, as `git rev-parse HEAD` gives it where it was read")
+    if sha != head:
         raise Refused(f"you read {sha}, and it is now at {head[:9]}: read what changed since, then record the verdict on that commit")
 
 

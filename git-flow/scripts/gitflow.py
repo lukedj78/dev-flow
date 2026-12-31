@@ -70,7 +70,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 26
+VERSION = 27
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -2355,9 +2355,9 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "try":
             pr = gh(f"repos/{a.repo}/pulls/{a.pr}")
             sha, base = pr["head"]["sha"], pr["base"]["ref"]
-            if not re.fullmatch(r"[0-9a-f]{7,40}", a.sha):
-                raise CannotCheck(f"--sha {a.sha} is not a commit: at least its first 7 characters")
-            if not sha.startswith(a.sha):
+            if not re.fullmatch(r"[0-9a-f]{40}", a.sha):   # a few characters can be made to match by another commit
+                raise CannotCheck("--sha wants the whole commit, 40 characters, as `git rev-parse HEAD` gives it where it was read")
+            if sha != a.sha:
                 raise CannotCheck(f"#{a.pr} is at {sha[:9]}, not at {a.sha[:9]}: judge that one first")
             here = checks_here(a.repo, base, cfg)
             if not here:
