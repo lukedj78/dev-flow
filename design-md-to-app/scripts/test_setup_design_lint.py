@@ -836,6 +836,9 @@ class Oxlint(unittest.TestCase):
                 git("fetch", "-q", "--depth", depth, repo.as_uri(), "develop", cwd=clone)
                 git("checkout", "-q", "--detach", "FETCH_HEAD", cwd=clone)
                 self.assertEqual(named(clone, GITHUB_ACTIONS="true"), want)
+                self.assertEqual(named(clone), (1, set()), "no branch to compare with is a no, not a pass on 0 files")
+            self.assertEqual(named(clone, LINT_BASE="HEAD"), (0, set()))
+            self.assertEqual(named(clone, LINT_BASE="origin/nowhere"), (1, set()))
 
     def test_changed_policy_replaces_the_cap(self) -> None:
         chain = "oxlint --max-warnings 7 && node scripts/check-theme-tokens.mjs"

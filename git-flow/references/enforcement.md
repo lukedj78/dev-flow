@@ -173,9 +173,10 @@ project's checks where it is started, the project's cloud environment or a compu
 | which commit it was | the one GitHub has for the pull request, merged with `develop` as it is now, in a new folder. If either moves meanwhile, it merges nothing |
 | which commands | read on GitHub, from `develop`. A change to them changes the check: the user merges it |
 | the gate | judged again here by the same rules |
+| what a command compares with | the copy has no way back to GitHub, and still has `origin/<branch>` and `<branch>` for the base, `main` and `develop`, as they are now. A command that compares with something else must fail when it does not find it |
 
 - **A check that GitHub did start still counts**, red or running. One that never started, or is not there, does not stop the merge. The security review and the user's yes are asked as always.
-- **`bug-fix` and `feature-build`** ask the same of `gitflow.py try`, which runs only these checks: `fix.py gate` and `merge`, and `build.py ready`, from a clone of the project (`--root`). It is not a yes to a merge.
+- **`bug-fix` and `feature-build`** ask the same of `gitflow.py try`, which asks first what `merge` asks before it runs anything, then runs only these checks: `fix.py gate` and `merge`, and `build.py ready`, from a clone of the project (`--root`). It is not a yes to a merge.
 - After the merge it writes on the pull request the commit, the commands and how long they took. That comment is for people: no program believes it.
 - **It takes minutes.** Run it in the background, or with a long time limit, and read its last line. `ready` runs everything too: to merge, go straight to `merge`.
 - **What it cannot do.** GitHub enforces nothing here, so an agent that merges another way passes, as before (§Which plan). The pull request's code runs as whoever runs `merge`: the
