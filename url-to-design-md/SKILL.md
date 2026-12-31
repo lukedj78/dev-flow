@@ -268,7 +268,7 @@ seen, and what was taken on trust.
 
 ### 6. Hand over
 
-`update_meta.py set-phase` as the contract says, then `wireframe-canvas` → `design-md-to-app`.
+`update_meta.py <root> set-phase design_extracted --skill url-to-design-md`, then `wireframe-canvas` → `design-md-to-app`.
 The DESIGN.md uses the spec's own semantic names (`on-surface`, `surface-container`); turning those
 into shadcn's slots is `design-md-to-app`'s job and is already written there. **Do not write
 Tailwind slot names into the DESIGN.md** — it would break the consumer.

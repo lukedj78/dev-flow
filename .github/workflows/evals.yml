@@ -42,7 +42,8 @@ jobs:
           rm -rf /tmp/phase-smoke && mkdir -p /tmp/phase-smoke
           python3 dev-flow/scripts/init_workflow.py /tmp/phase-smoke --name "Phase"
           # leaving idea_captured needs an inventory on record; this step is about phase handling, not about that
-          python3 dev-flow/scripts/inventory.py record /tmp/phase-smoke --verdict skipped --reason "smoke test of phase handling"
+          python3 dev-flow/scripts/choices.py record /tmp/phase-smoke --choice market-check --answer none --assumed "smoke test of phase handling"
+          python3 dev-flow/scripts/steps.py skip /tmp/phase-smoke --step research --why "smoke test of phase handling" --assumed "nobody there"
           if python3 dev-flow/scripts/update_meta.py /tmp/phase-smoke \
                append-history --skill smoke --phase-after not_a_phase; then
             echo "ERROR: append-history accepted an unknown phase"
@@ -67,7 +68,20 @@ jobs:
           if python3 dev-flow/scripts/inventory.py record /tmp/inv-smoke --verdict skipped; then
             echo "ERROR: a skipped inventory was accepted without a reason"; exit 1
           fi
-          python3 dev-flow/scripts/inventory.py record /tmp/inv-smoke --verdict build --searched skills projects
+          if python3 dev-flow/scripts/inventory.py record /tmp/inv-smoke --verdict skipped --reason "it is simple"; then
+            echo "ERROR: the agent skipped the inventory without the user"; exit 1
+          fi
+          if python3 dev-flow/scripts/inventory.py record /tmp/inv-smoke --verdict build --searched skills projects; then
+            echo "ERROR: words were accepted in place of the report"; exit 1
+          fi
+          python3 dev-flow/scripts/choices.py record /tmp/inv-smoke --choice market-check --answer none --assumed "smoke test"
+          python3 dev-flow/scripts/inventory.py report /tmp/inv-smoke || true   # creates it, empty
+          sed -i 's/^| house | | | |/| house | smoke | nothing | |/' /tmp/inv-smoke/.workflow/inventory.md
+          python3 dev-flow/scripts/inventory.py record /tmp/inv-smoke --verdict build
+          if python3 dev-flow/scripts/update_meta.py /tmp/inv-smoke set-phase prd_drafted; then
+            echo "ERROR: a report that covers one place was enough"; exit 1
+          fi
+          python3 dev-flow/scripts/steps.py skip /tmp/inv-smoke --step gaps --why "smoke test" --assumed "nobody there"
           python3 dev-flow/scripts/update_meta.py /tmp/inv-smoke set-phase prd_drafted
           python3 -c "import json;m=json.load(open('/tmp/inv-smoke/.workflow/meta.json'));assert m['phase']=='prd_drafted',m['phase'];assert m['inventory']['verdict']=='build'"
 

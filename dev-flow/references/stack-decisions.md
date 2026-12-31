@@ -111,12 +111,58 @@ it (`ui_library_gate.py`). There is no opt-out: a web UI has a library, and some
 
 **Where the data lives — asked in the same decision, never deferred.** Once the bundle is agreed, ask the four questions in `references/eu-data-sovereignty.md` §The four questions, with the words written there (§The words to ask with): (a) does the product process data of people in the EU? (b) which sensitive categories — identity documents, tax, health, biometrics, minors, financial? (c) do customers or sectors impose residency (public administration, healthcare, finance)? (d) must exposure to the US CLOUD Act be avoided? Record them with `scripts/data_residency.py decide` — it writes `stack.data_residency` (`"eu"` | `"eu-sovereign"` | `"none"`), `compliance.data_categories` and the answers. Then, when residency is not `"none"`, walk the bundle through the reference's service table and **propose, for each service, its EU region and the European alternative** — the user picks; the defaults stay available. Record each pick with `data_residency.py pick`: it also answers `services` on the list of choices. `set-phase scaffolded` refuses an undecided residency; it never refuses a provider. A service with no EU option is **flagged in the sub-processor register with its transfer basis, and the work goes on**.
 
-### The look — chosen by the user, also when nobody extracts it
+### The look — it starts from something the user gives, and that is asked first
 
-Every road to `DESIGN.md` starts from something the user gave: a Figma file, images, a site, a Refero style. **Written by hand it starts from nothing, so ask first**: which style,
-with two or three directions shown (`url-to-design-md/references/from-style.md` has ready ones) or in their words. Write `DESIGN.md` after the answer, show them the colours, type and a
-sample screen, and wait for the yes. Record both: `choices.py record --choice "other: visual style"`, with the question, the options and their words. On an autonomous run: `--assumed`, and `> Assumed:` in `DESIGN.md`.
+**Never open with styles you drew yourself.** The first question is what to start from, with these options (leave out only those that make no sense here, and recommend one with its reason):
+
+| Answer (`look-from`) | What the user gives | Who does it |
+|---|---|---|
+| `figma` | a Figma file | `figma-to-design-md` |
+| `images` | screenshots, a mood board, a brand guide | `image-to-design-md` |
+| `site` | a site or an app to start from | `url-to-design-md` |
+| `refero` | a style picked on Refero, downloaded by them | `url-to-design-md` (`url-to-design-md/references/from-style.md`) |
+| `own-file` | a `DESIGN.md` or a design system they already have | nobody: it is copied as it is |
+| `preset` | a shadcn preset code | nobody: §shadcn create parameters |
+| `described` | nothing: they describe it, or pick among two or three directions **that you show after this answer** | you, by hand |
+
+```bash
+python3 dev-flow/scripts/choices.py record <root> --choice look-from --answer site --asked "Da che cosa partiamo per lo stile?" \
+  --option site="Un sito che ti piace" --option images="Delle immagini" --option described="Lo descrivi tu" --user-said "<their words>"
+```
+
+Then **use that skill**, and move the phase with `set-phase design_extracted --skill <the skill>`: another one's name, or none, is refused.
+With `described`, write `DESIGN.md` after the answer, show them the colours, type and a sample screen, wait for the yes and record it:
+`choices.py record --choice "other: visual style"`. On an autonomous run: `--assumed` for both, and `> Assumed:` in `DESIGN.md`.
 The approval of the wireframe canvas comes later and does not replace it.
+
+### The steps before the code — done, or skipped by the user (a gate since 2026-12-31)
+
+On a real project a search that had covered two channels was marked done, the full market check was left out without a question, the style was drawn by hand, and the
+sprints were about to start before the design. The user found each one. So `dev-flow/scripts/steps.py` holds them:
+
+| Step | Done when | Checked before |
+|---|---|---|
+| `market` | the user said how much of the market to look at (`market-check`) | the PRD |
+| `research` | `.workflow/inventory.md` covers every place, or the user accepted what is missing (`gaps`) | the PRD |
+| `look` | the starting point was asked, its skill ran, `DESIGN.md` is there | `design_extracted` |
+| `wireframes` | every screen drawn and approved | the sprints, the first code |
+| `tasks` | `tasks.md` is there, and every screen of the inventory is under a task (`Screens: A1, A2`) | the sprints, the first code |
+| `integrations` | with eve: the tour, with the question as the user read it | the sprints, the first code |
+
+```bash
+python3 dev-flow/scripts/steps.py list <root>
+python3 dev-flow/scripts/steps.py ready <root> --for prd|design|sprints|code
+python3 dev-flow/scripts/steps.py skip <root> --step wireframes --why "<why>" --asked "<the question>" \
+  --option do="<as shown>" --option skip="<as shown>" --user-said "<their words>"
+```
+
+- **To leave one out, ask**, saying what is lost, with both options. `skip` is the only way on such a project, and it writes the older records too. `--step order` is for a
+  user who wants the sprints before the design. The recap of the choices shows every step left out.
+- **With nobody there** `--assumed`, refused once the user has answered anything in the project.
+- **What it cannot know**: whether a page was read, whether a comparison is good, whether a skill was followed or only named. It checks what is on disk and what was
+  declared. A false record is still possible: it is no longer an oversight, and the user can open the report and the recap.
+- **A project that began before this**, or an app already built when `.workflow/` was created, is told by `show_state.py` and never stopped. Tell the user what was never done, and let them say.
+- **On Linear and Jira** no script creates the issues, so nothing stops you there: run `ready --for sprints` before Setup. On GitHub `github_sync.py` runs it by itself.
 
 ### How the project uses Git — git-flow or free, asked before the scaffold (a gate since 2026-12-26)
 

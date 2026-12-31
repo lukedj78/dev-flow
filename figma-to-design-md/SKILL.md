@@ -164,7 +164,7 @@ Then write the file with the `Write` tool to the target chosen in Step 1: `<root
 
 ### Step 7 — Update state and report
 
-**Dev-flow mode:** before reporting, update `<root>/.workflow/meta.json`:
+**Dev-flow mode:** before reporting, run `python3 <skills>/dev-flow/scripts/update_meta.py <root> append-history --skill figma-to-design-md --inputs '…' --outputs '…' --phase-after design_extracted`. It checks that the user chose this starting point (`look-from`), and a phase written by hand skips that. Only without dev-flow installed, update `<root>/.workflow/meta.json` yourself:
 - if current `phase` is earlier than `design_extracted` in the enum, set `phase = "design_extracted"` (don't regress)
 - bump `updated_at` to ISO-8601 UTC now
 - append a `history` entry:

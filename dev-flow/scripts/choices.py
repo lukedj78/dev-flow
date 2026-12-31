@@ -40,6 +40,9 @@ import ui_library_gate  # noqa: E402
 KEY, CONFIRMED = "choices", "choices_confirmed"
 # choice: (what it decides, the keys of its answers, may it be skipped with a reason?). Only `access` takes more than one key.
 CHOICES = {
+    # the first two belong to the steps (steps.py): only on a project that started with them
+    "market-check": ("how much of the market to look at before building", ("full", "quick", "none"), False),
+    "look-from": ("what the style starts from", ("figma", "images", "site", "refero", "own-file", "preset", "described"), False),
     "app": ("what is being built", ("web", "mobile", "both", "agent"), False),
     "agent": ("an AI agent inside the product", ("eve", "none"), False),
     "shape": ("where the agent lives", ("single-app", "one-app-monorepo", "separate-apps", "agent-only"), False),
@@ -105,7 +108,14 @@ def applies(meta: dict) -> list:
     web = stack.get("framework") in ("next", "monorepo") or ui_library_gate.web_before_framework(stack)
     accounts = part(records(meta), "access").get("answer") or stack.get("auth") not in (None, "", "none")
     bridge = web and ui_library_gate.web_ui(stack) == "ui-sdk"   # the only library whose interface an agent can operate
-    return [c for c in CHOICES if c != "scaffold" and not (c == "site-access" and not (web and stack.get("deploy") == "vercel")) and not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)
+    founder, got = part(meta, "founder"), records(meta)
+    steps = "steps" in part(meta, "stack_config")
+    off = {c for c in ("market-check", "look-from") if not steps and c not in got}
+    if founder and founder.get("decision") != "bypassed":
+        off.add("market-check")   # the full check is under way: founder_gate.py follows it
+    if stack.get("framework") == "agent" or part(part(meta, "stack_config"), "steps").get("look"):
+        off.add("look-from")
+    return [c for c in CHOICES if c != "scaffold" and c not in off and not (c == "site-access" and not (web and stack.get("deploy") == "vercel")) and not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)
             and not (c == "agent-authority" and not bridge) and not (c == "minimum-age" and not accounts)]
 
 
@@ -220,7 +230,16 @@ def all_records(meta: dict) -> dict:
         if isinstance(r, dict):
             out[f"service: {service}"] = {**r, "answer": f"{r.get('name')} ({r.get('region')})" + "".join(
                 f"; {x['what']}: {x['region']}" for x in r.get("elsewhere") or []) + (f" — together with the others: {r['beside']}" if r.get("beside") else "")}
+    for step, r in part(config, "steps").items():   # a step left out is a choice too: steps.py
+        if isinstance(r, dict):
+            out[f"step {step}"] = {**{k: r[k] for k in ("asked", "user_said", "assumed") if k in r},
+                                   "answer": f"not done, because {r.get('why')}" + "".join(f"; {x}" for x in r.get("about") or [])}
     return out
+
+
+def present(meta: dict) -> bool:
+    """Has the user answered anything in this project? Then they are there, and nothing is assumed for them."""
+    return any(r.get("user_said") for r in all_records(meta).values())
 
 
 def unprompted(meta: dict) -> list:
@@ -425,6 +444,8 @@ def record(a: argparse.Namespace) -> str:
         why = differs(meta, a.choice, row["answer"])
         if why:
             raise ValueError(f"{why}. Write the value first, or correct the answer")
+        if assumed and a.choice in ("market-check", "look-from") and present(meta):
+            raise ValueError(f"the user has answered other questions of this project, so they are there: ask them {a.choice}")
         if a.choice == "scaffold":
             if why := scaffold_config.refusal(meta, " ".join(a.asked.split()) if said else " ".join(map(str, scaffold_config.config(meta).values()))):
                 raise ValueError(why)
@@ -456,7 +477,7 @@ def confirm(a: argparse.Namespace) -> str:
     either(said, assumed)
 
     def edit(meta: dict, now: str) -> None:
-        if assumed and any(r.get("user_said") for r in all_records(meta).values()):
+        if assumed and present(meta):
             raise ValueError("the user has answered other questions of this project, so they are there: show them the recap and record their words")
         if left := problems(meta, a.root):
             raise ValueError("not everything is settled:\n  " + "\n  ".join(left))

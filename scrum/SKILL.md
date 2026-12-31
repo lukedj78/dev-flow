@@ -35,6 +35,8 @@ settled: `dev-flow/references/telling-the-user.md`.
   (Jira), `gh auth status` (GitHub). No account is created by this skill, and **no token goes through the chat**:
   Jira REST reads `JIRA_EMAIL` / `JIRA_API_TOKEN` and Linear's API `LINEAR_API_KEY` from the environment, GitHub uses `gh auth`, the MCPs the user's
   OAuth.
+- **Setup comes after the design and the wireframes**: `python3 <skills>/dev-flow/scripts/steps.py ready <root> --for sprints` first, on every tracker. If it names something, do that
+  and stop here: the drawings still add tasks. On GitHub `github_sync.py` refuses by itself. A user who wants the sprints first is asked (`steps.py skip --step order`).
 - Setup needs `.workflow/tasks.md` (`prd-to-tasks` first). **Coupled format**: `scripts/task_key.py` derives the
   dedup key from the `- [ ] **<Title>** — <body>` line, splitting on the em-dash; a hand-edited separator breaks
   dedup.

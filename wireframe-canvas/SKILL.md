@@ -122,8 +122,16 @@ site is the client's existing one, the only public screen is a sign-in). In an a
 **Opting out** is allowed and visible — a one-screen internal tool, a pure API with a status page:
 
 ```bash
-python3 wireframe-canvas/scripts/wireframes.py skip <root> --reason "<why this project has no screens to draw>"
+python3 dev-flow/scripts/steps.py skip <root> --step wireframes --why "<why>" --asked "<the question>" \
+  --option do="<as shown>" --option skip="<as shown>" --user-said "<their words>"
 ```
+
+It is the user's answer, never yours. `wireframes.py skip --reason` is only for a project that began before `stack_config.steps`.
+
+## Step 3b — The screens go back into the tasks, then the sprints
+
+`prd-to-tasks` §After the wireframes: every screen under the task that builds it (`Screens: A1, A2`), new tasks for the ones nobody had planned. Then `scrum` (Setup), which
+makes the issues that Step 4 comments on. `steps.py ready <root> --for sprints` says what is missing; the first code is refused too.
 
 ## Step 4 — After approval: screenshots on the issues
 

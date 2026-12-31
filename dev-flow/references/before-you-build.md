@@ -16,8 +16,17 @@ remembered writing. Every one of those is the same failure — it existed and no
 
 ## Where to look, in order. Do not skip one.
 
-Keep a note of what you searched and where: it goes into the PRD or the plan, including the channels
+Write what you searched and where as you go, including the channels
 that gave nothing, so that **"I found nothing" is never confused with "I could not look"**.
+On a new project the place is `.workflow/inventory.md`, which `inventory.py report <root>` creates:
+
+- **Where I looked**: a row for each of `house`, `tools`, `claude`, `github`, `reddit`, `hacker-news` and `web`, with what you looked for, what you found and, for the last
+  four, the link of what you read or of the search. Nothing found is an answer. A place you could not reach is `not covered: <why>`.
+- **Competitors** and **Complaints**, when the user chose the `quick` look at the market: at least three competitors, each with what it does, its price, what is missing and
+  its link; at least three complaints of their users, each with its own link. Compare them: a list of names is not a comparison.
+
+`inventory.py report <root>` again says what is missing. **What stays missing is told to the user, who decides whether it is enough** (`steps.py skip --step gaps`):
+the PRD waits for one of the two. The script sees rows and links. It cannot see whether you opened the pages or understood them: that part is yours.
 
 ### 1. In the house
 

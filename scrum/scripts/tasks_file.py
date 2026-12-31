@@ -20,7 +20,7 @@ import task_lines  # noqa: E402
 from task_key import task_key  # noqa: E402
 
 TASKS = ".workflow/tasks.md"
-HINT = re.compile(r"^\s*- (?:Estimated|Priority|Area|Risk):", re.I)
+HINT = re.compile(r"^\s*- (?:Estimated|Priority|Area|Risk|Screens):", re.I)
 CUT = re.compile(r"\s*\bcut\b\s*(.*)$", re.I)
 VERSIONS = 200   # how far back in the history of tasks.md an old text is looked for
 ALIKE = 0.6      # two titles closer than this may be one task renamed

@@ -233,11 +233,12 @@ The orchestrator routes through phases:
 1. dev-flow            → init_workflow .  (creates .workflow/meta.json, phase=empty)
 2. prd-from-idea       → PROJECT.md + PRD.md  (phase=prd_drafted)
 3. prd-to-tasks        → tasks.md  (phase=tasks_split)
-   scrum               → issues + sprint 1 on the tracker chosen in the PRD
 4. image-to-design-md  → DESIGN.md  (asks for reference screenshots)
    OR figma-to-design-md if you have a Figma URL
    OR url-to-design-md    if you are starting from an existing site or app, or a Refero style
 5. wireframe-canvas    → screen inventory + every screen on a Design canvas (desktop 1440 + phone 390), approved
+   prd-to-tasks        → the screens brought back into tasks.md
+   scrum               → issues + sprint 1 on the tracker chosen in the PRD
    design-md-to-app    → full scaffold + /showcase  (phase=scaffolded; refused before the approval)
 6. screenshot-to-page  → /clients, /appointments, …  (phase=page_generated)
 7. module-add db       → Drizzle + Neon
@@ -885,7 +886,8 @@ phase=prd_drafted      → branches by stack.framework:
                          "next"    → prd-to-tasks  OR  figma-to-design-md  OR
                                      image-to-design-md  OR  design-md-to-app
                          "expo-rn" → rn-bootstrap (mobile scaffold)
-phase=tasks_split      → figma-to-design-md  OR  image-to-design-md  OR  design-md-to-app
+phase=tasks_split      → ask what the style starts from  THEN  figma- / image- / url-to-design-md  THEN  wireframe-canvas
+                         THEN  prd-to-tasks (the screens)  THEN  scrum  THEN  the scaffold
 phase=design_extracted → "next"    → design-md-to-app
                          "expo-rn" → rn-bootstrap
                          (entering scaffolded is gated for web: the design lint must be wired)
@@ -913,7 +915,7 @@ phase=deployed         → debt audit first (dev-flow: every audit + the tests, 
 - `scripts/init_workflow.py <project-root> [--name "Project Name"]` — creates `.workflow/` with a fresh `meta.json`.
 - `scripts/waiting.py <project-root>` — the pull requests and questions open on GitHub that may be waiting for you, with link and age; `show_state.py` prints them too.
 - `scripts/show_state.py <project-root>` — prints current phase, files present, proposed next step. On a project already past `scaffolded` without the design lint, it prints what is missing and the command that fixes it.
-- `scripts/update_meta.py <project-root> set-phase <phase>` — moves the phase forward, refuses regression, and holds the **phase gates** (the same list for `append-history --phase-after`): the inventory to leave `idea_captured`, the wireframe canvas to reach `monorepo_initialized` or `scaffolded`, and three more at `scaffolded`. The design-lint gate refuses it until `design-md-to-app/scripts/setup_design_lint.py --check` passes or `stack.design_lint = "none"` is recorded with `stack_config.design_lint_reason` (mobile, agent-only and MUI projects are not affected). The registry-intake gate refuses it, for a Next app on a Tailwind UI or an eve agent, until `registry-intake/scripts/registry_intake.py check` passes or `stack.registry_intake = "none"` is recorded with `stack_config.registry_intake_reason`. A third gate, for the same Next apps on a Tailwind UI, refuses `scaffolded` and every later phase until the design lint carries `design/no-handmade-ui` and the write-time primitives guard is installed (`scripts/primitives_guard_gate.py`, checked through `design-md-to-app/scripts/setup_primitives_guard.py --check`) or `stack.primitives_guard = "none"` is recorded with its reason. Skills move phase through it so the gates run.
+- `scripts/update_meta.py <project-root> set-phase <phase>` — moves the phase forward, refuses regression, and holds the **phase gates** (the same list for `append-history --phase-after`): every step before the code done or skipped by the user, asked (`scripts/steps.py`), the inventory to leave `idea_captured`, the wireframe canvas to reach `monorepo_initialized` or `scaffolded`, and three more at `scaffolded`. The design-lint gate refuses it until `design-md-to-app/scripts/setup_design_lint.py --check` passes or `stack.design_lint = "none"` is recorded with `stack_config.design_lint_reason` (mobile, agent-only and MUI projects are not affected). The registry-intake gate refuses it, for a Next app on a Tailwind UI or an eve agent, until `registry-intake/scripts/registry_intake.py check` passes or `stack.registry_intake = "none"` is recorded with `stack_config.registry_intake_reason`. A third gate, for the same Next apps on a Tailwind UI, refuses `scaffolded` and every later phase until the design lint carries `design/no-handmade-ui` and the write-time primitives guard is installed (`scripts/primitives_guard_gate.py`, checked through `design-md-to-app/scripts/setup_primitives_guard.py --check`) or `stack.primitives_guard = "none"` is recorded with its reason. Skills move phase through it so the gates run.
 - `scripts/debt_audit.py collect <project-root>` — **after deploy**, every audit the project has (app-security, compliance, launch-audit, observability, registry-intake, promote-component, the last shadscan and vercel-doctor runs, the prose recipes) plus a **test check** (code that writes data and no test reaches; coverage when it exists), in one list ordered into *before the next release*, *with the features that touch these files*, *later*. What it could not see is listed as *not checked*, never as clean; scanner signals stay *to confirm* until reviewed. Proposed by `show_state.py` from `deployed` and after every material change. Writes `docs/debt/debt-audit.md` and `meta.json#debt_audit`.
 
 ### `founder-intelligence` — is it worth building? (optional)

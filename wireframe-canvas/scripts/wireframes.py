@@ -392,7 +392,8 @@ def cmd_approve(a: argparse.Namespace) -> int:
               + (f"; not in the inventory any more: {', '.join(amendment['removed'])}" if amendment.get("removed") else "")
               + f". {len(rows)} screens, {artboards} artboards. Next: the new PNGs, then `comments --update --changed`, then `posted`.")
         return 0
-    print(f"wireframes approved: {len(rows)} screens, {artboards} artboards, {wf['canvas_url']}")
+    print(f"wireframes approved: {len(rows)} screens, {artboards} artboards, {wf['canvas_url']}\n"
+          "Next: bring into tasks.md what the drawings found (`Screens:` under each task); dev-flow/scripts/steps.py ready --for sprints says what is missing.")
     return 0
 
 
@@ -401,6 +402,10 @@ def cmd_skip(a: argparse.Namespace) -> int:
         print("Refused: a skip needs a reason.", file=sys.stderr)
         return 1
     path, meta = load(a.root)
+    if "steps" in (meta.get("stack_config") or {}):
+        print("Refused: leaving out the wireframes is the user's answer to a question. Ask, then dev-flow/scripts/steps.py skip --step wireframes.",
+              file=sys.stderr)
+        return 1
     meta["wireframes"] = {"skipped": True, "reason": a.reason.strip(), "recorded_at": now_iso()}
     save(path, meta)
     print(f"wireframes skipped: {a.reason.strip()}")
