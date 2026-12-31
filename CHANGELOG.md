@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the door can look at the pages
+
+- **The project's checks photograph its pages and one more reader of the door looks at them** (`git-flow/scripts/photos.py`, `door.py workflow --look`). It only says what
+  it sees, on the pull request: it stops nothing and lets nothing in. Only when a screen changed.
+- **The door still never runs the pull request's code**: it takes the pictures from the checks as files, by their first bytes, and opens them in memory.
+- **`render_probe.mjs --slice PX`** cuts the picture of a long page in pieces, so that a model can read it.
+- **For a project with a door**: optional, nothing changes without it. To have it: a step in the checks and `door.yml` written again with `--look` (`git-flow/references/door.md` §What it sees).
+
 ### Changed — the door asks by day as soon as the checks end
 
 - **With the door on, what needs the user is asked by day when the checks of the pull request end**, not only on GitHub's schedule, which
