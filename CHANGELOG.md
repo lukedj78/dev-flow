@@ -18,6 +18,13 @@ Reported by fitness game, 2026-12-31: theirs changed the checks, was not green, 
   among the agents' work any more.
 - **For a project**: nothing to install.
 
+### Added — a change is read before it is pushed
+
+- **`before.py`** writes the texts the door's readers would get for the branch one is on, before any push: a defect found there costs no run of the checks. On Mini Shop a push of code costs
+  10 minutes, and one pull request took five (2026-12-31). The door is as it was, and still decides.
+- **`git-flow` §Before the push, somebody else reads it**: the project's checks first, then fresh readers, the same defect looked for everywhere, one push with everything. `bug-fix` and `feature-build` do it too.
+- **For a project**: nothing to install; git 2.38 or later on the author's computer. The door's own file was rearranged without changing what it does: take it with the next update.
+
 ### Fixed — a decision that is for later is not asked at every turn
 
 Reported by Dieta, 2026-12-31, on its first use of the list of what waits for the user.
@@ -31,6 +38,15 @@ Reported by Dieta, 2026-12-31, on its first use of the list of what waits for th
 
 - **git-flow's check runs when the branches or the commits change**, not when only the title or the description does (measured by mini shop, 2026-12-31: a minute each time).
 - **For a project**: run `gitflow.py setup` (version 20). It changes the check, so the user merges it.
+
+### Fixed — `checks_here`: `try` asks what `merge` asks, and a check that finds nothing to compare with is a no
+
+Found by fitness game and Dieta, 2026-12-31.
+
+- **`gitflow.py try` applies the same checks as `merge`** before it runs the project's commands, and `checks_here` is not used in a run with nobody there, as the reference already said.
+- **The clean copy has the branches to compare with** (`develop`, `main` and the base, also as `origin/…`). `lint-changed.mjs` did not find them there and passed having looked at 0 files.
+- **`lint-changed.mjs` fails when it finds no branch to compare with, or when `LINT_BASE` is not a commit.** Outside GitHub it passed. Before a repository's first commit every file counts.
+- **For a project**: run `gitflow.py setup` (version 22): it changes the check, so the user merges it. Then `setup_design_lint.py <root>` for the new `lint-changed.mjs`. A `LINT_BASE` in `checks_here` can go.
 
 ### Added — the user always knows what is being done and what waits for them
 
