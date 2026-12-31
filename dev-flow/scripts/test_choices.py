@@ -271,6 +271,23 @@ class Choices(unittest.TestCase):
         self.record("other: rimborsi", "entro 30 giorni", said="meglio 30")        # changed after the yes: the user sees it again
         self.assertIn("after the user confirmed", choices.verify(self.root, self.meta())[1])
 
+    def test_an_answer_outside_the_options_is_told_apart(self) -> None:
+        go = lambda c, answer, said, out, *options: self.run_("record", "--choice", c, "--answer", answer, "--asked", "Dove?", "--user-said", said, "--outside", out,
+                                                             *(x for o in options for x in ("--option", o))).returncode
+        two = ("linear=Linear", "jira=Jira")
+        self.assertEqual(go("tracker", "github", "ok", "ok", *two), 1)
+        self.assertEqual(go("tracker", "linear", "la linear", "linear", *two), 1)                       # it was shown
+        self.assertEqual(go("services", "neon", "neon", "neon"), 1)                                    # an open question
+        self.assertEqual(go("tracker", "github", "meglio GitHub", "GitHub", *two), 0)
+        self.assertEqual(go("access", "email-code,passkey", "la prima, e anche passkey", "passkey", "email-code=Codice", "social=Google"), 0)
+        self.assertIn("answered outside the options", self.run_("list").stdout)
+        self.assertEqual(self.run_("recap").stdout.count("It was not among the options: «"), 2)
+        pick = ("pick", self.root, "--service", "email", "--name", "scaleway", "--region", "fr-par", "--asked", "Quale?", "--option", "resend=Resend", "--option",
+                "ses=SES", "--user-said", "usiamo Scaleway")
+        self.assertEqual(self.call("data_residency.py", *pick).returncode, 1)
+        self.assertEqual(self.call("data_residency.py", *pick, "--outside", "Scaleway").returncode, 0)
+        self.assertIn("«Scaleway» was read as this answer", self.run_("recap").stdout)
+
     def test_the_moment_of_an_answer_is_not_lost(self) -> None:
         at = lambda: self.meta()["stack_config"]["choices"]["tracker"]["decided_at"]
         self.record("tracker", "github", "github", "linear", said="il primo")

@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — an answer the user writes outside the options is recorded as theirs
+
+Found by a third project, Dieta, 2026-12-31.
+
+- **`--outside "<their words that name it>"`** in `ui_library.py decide`, `choices.py record` and `data_residency.py pick`. Four libraries were shown and the user wrote "ui-agent":
+  it could be recorded only by declaring an option that nobody had shown. The words must be theirs and must name something, and the recap says that the answer was outside the options.
+- **The question about the library ends with an open line**, another one or a registry of their own. A registry was named only when the project's documents did.
+- **A `DESIGN.md` written by hand needs the user's choice of style and their yes** (`stack-decisions.md` §The look). The routing table did not say so.
+
 ### Fixed — a check that GitHub never started is not a red one, and it says why
 
 Found by fitness game, 2026-12-31: a payment had failed, GitHub started nothing, and every pull request looked broken.
