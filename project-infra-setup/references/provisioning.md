@@ -61,6 +61,19 @@ vercel project update <name> --framework nextjs   # a project created from the C
 Function region: `PATCH /v9/projects/<id>` with `{"resourceConfig":{"functionDefaultRegions":["fra1"]}}` via `vercel api … --input file`, then **read it back with `vercel api /v9/projects/<id>`** (`vercel project inspect` keeps showing `iad1`).
 **Do not connect Git yet** (`vercel git connect`): the first push would publish the repo's documents at a public `*.vercel.app` URL. Connect when the app exists, after saying what Hobby may do to branch previews (§Decide before creating) **and after setting the protection below**. Do not assign the custom domain before the first deploy.
 
+**The Vercel Toolbar and the CSP.** Vercel puts its toolbar on **every preview, on by default**, with a script from `https://vercel.live`. A CSP that
+lists its hosts blocks it: an error in the console of every preview, which is not the app's fault (met in fitness game, 2026-12-31). Either:
+
+- **turn it off on previews** (advised when nobody uses its comments): *Settings → General → Vercel Toolbar → Pre-Production Deployments: Off*, or, from the CLI,
+  `printf '{"enablePreviewFeedback":false}' | vercel api /v9/projects/<id> -X PATCH --input -`, then read the field back. It counts for new deployments. When the team's
+  settings forbid the projects to choose, only the team's can change it;
+- **keep it and open the CSP to it on previews only** (`process.env.VERCEL_ENV === "preview"`): `script-src https://vercel.live`; `connect-src https://vercel.live
+  wss://ws-us3.pusher.com`; `img-src https://vercel.live https://vercel.com data: blob:`; `frame-src https://vercel.live`; `style-src https://vercel.live 'unsafe-inline'`;
+  `font-src https://vercel.live https://assets.vercel.com`. Never in production's CSP for this.
+
+A browser test on a preview sends the header `x-vercel-skip-toolbar: 1` instead. Read 2026-12-31 on <https://vercel.com/docs/vercel-toolbar/managing-toolbar>; the API field
+in Vercel's REST reference, *Update an existing project*, not run on a real project.
+
 ### Who can open the site (before Git is connected, before any deploy)
 Vercel's rules, read 2026-12-31 (<https://vercel.com/docs/deployments/environments#first-deployment>, <https://vercel.com/docs/deployment-protection>):
 - **The first deployment of a project is always production**: from a feature branch, without `--prod`, with `--target=preview`, and even if it then fails. It is built with the **Production** variables. Fitness game connected Git and pushed a feature branch first: it went out as production, and anybody could open it.

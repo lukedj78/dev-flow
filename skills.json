@@ -1049,7 +1049,7 @@
         "rollback-runbook.md"
       ],
       "scripts": [],
-      "skill_md_lines": 325,
+      "skill_md_lines": 327,
       "bundle": "dist/vercel-deploy.skill"
     },
     {

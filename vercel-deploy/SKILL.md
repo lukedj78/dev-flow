@@ -186,6 +186,8 @@ If the project has **Deployment Protection** enabled — Standard Protection is 
 
 **"The deployment was blocked because the commit author did not have contributing access"**: on Hobby with a private repository Vercel may refuse commits whose author does not own the account, and it reads the author from the checkout's Git metadata, so a CLI deploy can be refused too. The code is not at fault. Smoke-test the production build locally (`pnpm build`, `pnpm start`), tell the user that this replaced the preview and what it cannot show (the host's environment variables, functions and region), and go on with their yes. Do not propose a paid plan and do not rewrite the commit's author.
 
+**A CSP error for `vercel.live` in the console** is Vercel's own toolbar, on by default on previews, and not the app: `project-infra-setup/references/provisioning.md`, "The Vercel Toolbar and the CSP".
+
 Do not proceed until the user confirms the preview, or the local build in its place, is good.
 
 ### Step 6 — Staged production deployment

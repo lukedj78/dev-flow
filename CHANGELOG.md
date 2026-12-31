@@ -9,6 +9,17 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — the forecast says where the work stops, and Vercel's toolbar under a strict CSP
+
+Reported by fitness game, 2026-12-31.
+
+- **`plan.py forecast` gives no date to work that waits for an answer.** It said that the whole project ended on 8 January, with every sprint after the fourth waiting for the user's trial. Now it says
+  when the work that can go on ends, that it stops there, which answers the rest waits for (a stage, a decision, a blocker outside the plan) and how much work comes after. A version that waits is
+  written *not before* a day. The project's page says the same.
+- **The Vercel Toolbar is on by default on previews, and a strict CSP blocks it** with an error in the console. `project-infra-setup` says how to turn it off or let it in on previews only; the places
+  that set the CSP point there.
+- **For a project**: run `plan.py <root> forecast --write` again. A stop written only in words in `sprints.md` is not seen: make it a stage with `plan.py stage`. With the toolbar already off, nothing to do.
+
 ### Fixed — a decision that is for later is not asked at every turn
 
 Reported by Dieta, 2026-12-31, on its first use of the list of what waits for the user.

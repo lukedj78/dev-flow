@@ -378,6 +378,20 @@ class State(unittest.TestCase):
         self.assertEqual(say(5, cal=[{"name": "S2", "end": None}])["code"], "no_plan")
         self.assertEqual(st.pace([], [], [], "points", date(2026, 6, 15))["code"], "empty")
 
+    def test_work_that_waits_for_an_answer_has_no_date(self):
+        cal = [{"name": "S2", "end": "2026-06-28"}, {"name": "S3", "end": "2026-07-12"}]
+        issue = lambda key, sprint, held=None: {"key": key, "title": f"T {key[1:]}", "state": "open", "sprint": sprint, "points": 3, "bug": False, "held": held}  # noqa: E731
+        items = [issue("#1", "S2"), issue("#2", "S3", "#9"), issue("#3", "S3", "#9"), {**issue("#9", None), "title": "Does it #4 <b>work?"}]
+        waits = st.answers(items, items)
+        got = st.pace(items, cal, [], "points", date(2026, 6, 15), {"ends": "2026-06-20", "hours": 100, "issues": 1, "measured": 6}, waits)
+        self.assertEqual((got["code"], got["expected"], got["planned"], got["held"]), ("waits", "2026-06-20", "2026-06-28", 2))
+        title, say = p.verdict(got, "points", p.WORDS["it"], "it")
+        self.assertEqual(title, "Si ferma in attesa di una risposta")
+        self.assertIn("Le altre 2 non hanno una data: aspettano «Does it 4 b work?» (2 issue).", say)
+        late = st.pace(items, cal, [], "points", date(2026, 6, 15), {"ends": "2026-07-09", "hours": 100}, waits)
+        self.assertEqual(late["code"], "late")
+        self.assertIn("Nothing planned can go on: 2 issues", p.verdict(st.pace(items[1:], cal, [], "points", date(2026, 6, 15), None, waits), "points", p.WORDS["en"], "en")[1])
+
     def test_the_measured_times_win_over_the_sprints(self):
         work, cal = [{"state": "open", "sprint": "S2", "points": 40}], [{"name": "S2", "end": "2026-06-28"}]
         got = st.pace(work, cal, [], "points", date(2026, 6, 15), {"ends": "2026-06-16", "hours": 20})
