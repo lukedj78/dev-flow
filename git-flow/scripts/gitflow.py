@@ -73,7 +73,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 30
+VERSION = 31
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1294,7 +1294,7 @@ def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tup
 
 OWN = "it changes the check that judges it"
 ON_GITHUB = (".github/workflows/", ".github/actions/")
-SKIPS = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true", re.I | re.M)   # GitHub's own words for it
+SKIPS = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^\s*skip-checks\s*:\s*true", re.I | re.M)   # GitHub's own words for it
 UNTESTED = "no check has tested this code: the gate only reads branches."
 NEVER = "never started on"
 UNSTARTED = re.compile(r"The job was not started because\b")
@@ -2069,18 +2069,23 @@ def still(repo: str, number: int, sha: str, base: str, onto: str) -> dict:
     return pr
 
 
+def put(repo: str, number: int, sha: str, pr: dict) -> dict:
+    """The only call that merges, for `merge` and for the door. GitHub can write the title and the text of the pull request in the merge commit: the words
+    that make it skip the checks would then stop those of the branch, or a release. With them there, nothing of the author's goes in: what is left of a text
+    after a cut can be one of those words again."""
+    said = {}
+    if SKIPS.search(f"{pr.get('title') or ''}\n{pr.get('body') or ''}"):
+        said = {"commit_title": f"Merge pull request #{number}", "commit_message": f"#{number}"}
+    return gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"sha": sha, "merge_method": "merge", **said})
+
+
 def merge(repo: str, number: int, sha: str, pr: dict) -> str:
     """GitHub merges the commit that was just checked, or nothing. `ready` has said yes in this same run, on `pr` as it was read once: whatever
     moved since, there and back too, means starting again."""
     now = gh(f"repos/{repo}/pulls/{number}")
     if (now["head"]["sha"], now["base"]["ref"], now.get("updated_at")) != (sha, pr["base"]["ref"], pr.get("updated_at")):
         raise CannotCheck(f"#{number} changed while it was being checked: start again")
-    said, words = {}, now.get("title") or ""
-    if SKIPS.search(f"{words}\n{now.get('body') or ''}"):   # GitHub can put them in the merge commit: there they would stop the checks of the branch, or a release
-        while SKIPS.search(words):
-            words = SKIPS.sub("", words)
-        said = {"commit_title": f"Merge pull request #{number} from {now['head'].get('ref')}", "commit_message": words.strip() or f"#{number}"}
-    return gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"sha": sha, "merge_method": "merge", **said})["sha"]
+    return put(repo, number, sha, now)["sha"]
 
 
 def security_said(repo: str, number: int, sha: str) -> str | None:

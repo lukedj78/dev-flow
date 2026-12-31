@@ -1354,9 +1354,10 @@ class ChecksHere(Repo):
 
     def test_the_title_does_not_stop_the_checks_of_the_branch(self) -> None:
         self.assertNotIn("commit_title", self.go(pull={"title": "Add a page", "body": "x"})[2][0][2])
-        self.assertEqual(self.go(pull={"title": "Add a page", "body": "x\n[no ci]"})[2][0][2]["commit_message"], "Add a page")
-        _, said, writes = self.go(pull={"title": "Add a page [skip[skip ci] ci]"})
-        self.assertEqual((writes[0][2]["commit_title"], writes[0][2]["commit_message"]), ("Merge pull request #3 from feature/a", "Add a page"), said)
+        self.assertEqual(self.go(pull={"title": "Add a page", "body": "x\n[no ci]"})[2][0][2]["commit_message"], "#3")
+        for title in ("Add a page [skip[skip ci] ci]", "[skip ci] skip-checks: true", " skip-checks : true"):   # nothing of the author's is left
+            _, said, writes = self.go(pull={"title": title})
+            self.assertEqual((writes[0][2]["commit_title"], writes[0][2]["commit_message"]), ("Merge pull request #3", "#3"), said)
 
     @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0, "only root can give a folder to another user")
     def test_a_clone_of_another_user_is_read(self) -> None:
@@ -1862,7 +1863,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (30, "b41c889ed9752876"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (31, "d3aa321331a384ae"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

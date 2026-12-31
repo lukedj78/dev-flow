@@ -464,6 +464,23 @@ class Gate(unittest.TestCase):
         self.assertEqual(put, [("PUT", "repos/o/r/pulls/9/merge", {"sha": "abc", "merge_method": "squash"})])
         self.assertNotIn(fix.DOING, tr.names_of(self.hub.issue))
 
+    def test_the_checks_of_the_branch_are_not_stopped_by_words_in_the_merge(self):
+        def sent():
+            fix.merge(self.t, 9)
+            return [w[2] for w in self.hub.writes if w[0] == "PUT"][-1]
+        clean = {"sha": "abc", "merge_method": "squash", "commit_title": "Pull request #9", "commit_message": "#9"}
+        for title in ("Fix the cart [skip[no ci] ci]", "[skip ci] skip-checks: true", " skip-checks : true"):
+            self.hub.pr["title"] = title
+            self.assertEqual(sent(), clean)
+            self.setUp()
+        self.hub.pr["title"], self.hub.commits = "Fix the cart", ["a", "b\n\nskip-checks: true"]
+        self.assertEqual(sent(), clean)
+        self.hub.contents[fix.CONFIG]["method"] = "rebase"
+        with self.assertRaisesRegex(tr.Refused, "not to run the checks"):
+            fix.merge(self.t, 9)
+        self.hub.contents[fix.CONFIG]["method"] = "merge"   # there the commits stay as they are, and only the last one counts: the merge
+        self.assertNotIn("commit_title", sent())
+
     def test_with_a_tester_the_merged_bug_waits_for_its_trial(self):
         self.assertIn("until the tester has tried it", fix.merge(self.t, 9, tester=True))
         self.assertIn(tr.TESTING, tr.names_of(self.hub.issue))
