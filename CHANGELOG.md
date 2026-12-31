@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security — the words that make GitHub skip the checks stay out of every merge
+
+Read by mini shop, 2026-12-31, on version 30.
+
+- **The door and `fix.py merge` leave them out of the merge commit**, as `gitflow.py merge` does since version 29. In a squash the messages of the commits count too, and with `rebase` a commit that has them is refused.
+- **For a project with the door**: move the commit of dev-flow that `door.yml` names. The others have only dev-flow's skills to update: `gitflow.py` (version 31) does what it did.
+
 ### Fixed — a fix refused at the start, for agents nobody had been told to install
 
 Reported by fitness game, 2026-12-31. With the user away `fix.py claim` wants the bug read apart first, whoever wrote it. The rule does not change. The two agents it

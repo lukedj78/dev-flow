@@ -939,7 +939,7 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
             "name": NAME, "head_sha": sha, "status": "completed", "conclusion": "success" if what == "merge" else "action_required",
             "output": {"title": title, "summary": "\n".join(lines)[:60_000]}})
         if what == "merge":   # `sha`: GitHub refuses when a commit landed after the judgement
-            gh(f"repos/{repo}/pulls/{n}/merge", "PUT", {"sha": sha, "merge_method": "merge"})
+            gf.put(repo, n, sha, gh(f"repos/{repo}/pulls/{n}"))
             for name in own.get("after_merge", []):
                 gh(f"repos/{repo}/actions/workflows/{name}/dispatches", "POST", {"ref": cfg["develop"]})
             merged = gh(f"repos/{repo}/pulls/{n}")

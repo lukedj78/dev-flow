@@ -867,6 +867,26 @@ def checks(t: tr.Tracker, sha: str) -> list:
         page += 1
 
 
+MUTES = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true", re.I | re.M)   # what makes GitHub skip the checks
+
+
+def spoken(p: Pull, method: str) -> dict:
+    """What to write in the merge commit when the words GitHub would put there by itself (title and text of the pull request, and its commits' in a squash) would
+    stop the checks of the branch it goes into. Empty: GitHub writes it."""
+    title = p.pr.get("title") or ""
+    texts = [] if method == "merge" else [c["commit"]["message"] for c in p.t.pages(f"pulls/{p.n}/commits")]
+    if not any(MUTES.search(x) for x in (title, p.pr.get("body") or "", *texts)):
+        return {}
+    if method == "rebase":   # its commits go in as they are
+        if any(MUTES.search(x) for x in texts):
+            raise Refused("a commit asks GitHub not to run the checks, and with `rebase` it would stop those of the branch: write its message again, then a new reading")
+        return {}
+    while MUTES.search(title):
+        title = MUTES.sub("", title)
+    title = title.strip() or f"Pull request {p.n}"
+    return {"commit_title": f"{title} (#{p.n})", "commit_message": f"Pull request #{p.n}"}
+
+
 def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | None = None, away: bool = False, words: str | None = None,
           tester: bool = False, root: Path | None = None) -> str:
     """`tester`: the project has one, and it closes the bug once it has tried it."""
@@ -895,7 +915,7 @@ def merge(t: tr.Tracker, n: int, b: tr.Tracker | None = None, private: str | Non
         raise Refused(f"somebody pushed meanwhile ({first.sha[:9]}, now {p.sha[:9]}): nobody has read that. Start again from the gate")
     method = "merge" if p.file(".github/git-flow/config.json") else (p.file(CONFIG) or {}).get("method", "squash")
     # `sha` makes GitHub refuse if anyone pushed after the gate read it
-    got = t.api("PUT", f"repos/{t.repo}/pulls/{n}/merge", {"sha": p.sha, "merge_method": method})
+    got = t.api("PUT", f"repos/{t.repo}/pulls/{n}/merge", {"sha": p.sha, "merge_method": method, **spoken(p, method)})
     bug = p.bugs(b)[0]
     testing = tester and type(b) is tr.Tracker   # GitHub, and not a private one
     left = moved(b, bug, "in_testing" if testing else "done")
