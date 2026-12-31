@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a fix refused at the start, for agents nobody had been told to install
+
+Reported by fitness game, 2026-12-31. With the user away `fix.py claim` wants the bug read apart first, whoever wrote it. The rule does not change. The two agents it
+needs are now written by `fix.py setup`, in the pull request the user already merges; `show_state.py` says when they are missing, and the refusal names the command.
+
+A bug that is only in a test, a slow one for example, has its proof with `--break` on the app: `prove` now says so when a break changes the test.
+
 ### Security — less of a person's folders in the closed environment
 
 Read by fitness game, 2026-12-31, on version 29.

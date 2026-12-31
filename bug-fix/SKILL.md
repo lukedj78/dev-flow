@@ -25,7 +25,9 @@ deploys goes live, agree on the CI jobs that must be green, then
 python3 <skills>/bug-fix/scripts/fix.py setup --checks "<CI job>" --user-said "<their words>"
 ```
 
-and open a pull request with `.github/bug-fix.json`, which **they** merge. Until it is on the base branch the skill
+and open a pull request with `.github/bug-fix.json` and the two agents it writes in `.claude/agents/`, which **they** merge. Those agents read a
+report apart from who acts on it: without them no fix starts while the user is away. A project that has the file and not the agents runs
+`bug-triage/scripts/guard.py setup`. Until it is on the base branch the skill
 does everything except the merge. If the project has no CI, or CI does not run the tests, that comes first
 (`module-add` ci). Fields and cases: `references/gate.md`.
 
@@ -89,7 +91,8 @@ other question asked once (`dev-flow/references/jobs.md`).
    and for a change of looks, or the reason: `triage.py no-picture P --why "…"`. What is seen may be no page: the image of a shared link, a PDF, an email. Never for `kind: security`.
    **No code to take out** (only a test was wrong, or a rule the app already follows gets its line and its test):
    `--break a.patch b.patch`, two changes at least (`git diff` of each) that break the behaviour in different ways. The test must see
-   them all.
+   them all. They break the app, never the test: the proof is that a corrected test still sees a fault. That a slow or unstable one is cured shows in the green runs: a short
+   limit in `--run` (`--testTimeout=1000`) and `--times`, and in the pull request what the old test did with the same command.
 7. **Second agent.** A fresh one, at the **deep** level (`dev-flow/references/levels.md`) and of another coding agent where the project says so, given the pull request, the issue and `references/review.md`, **not your
    explanation**. It writes `fix.py review P --sha <commit it read> --verdict ok|rules|no`. After a `no` and its fix, the same
    agent may read again: `review.md` §A second reading. When `ready` says `kind: security`, the diff also gets the light

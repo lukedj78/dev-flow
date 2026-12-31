@@ -624,6 +624,16 @@ class Bugs(unittest.TestCase):
             self.assertIn("merge without them", linear)
             self.assertIn("LINEAR_API_KEY", linear)
 
+    def test_the_missing_readers_are_named_before_the_first_fix(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root, meta = Path(d), {"phase": "deployed"}
+            self.assertNotIn("guard.py setup", ss.bugs_line(meta, root))   # not a Claude Code project
+            (root / ".claude" / "agents").mkdir(parents=True)
+            (root / ".claude" / "agents" / "issue-reader.md").write_text("x")
+            self.assertIn("guard.py setup", ss.bugs_line(meta, root))
+            (root / ".claude" / "agents" / "issue-analyst.md").write_text("x")
+            self.assertNotIn("guard.py setup", ss.bugs_line(meta, root))
+
 
 class WorkLevels(unittest.TestCase):
     def test_named_until_the_user_answers(self) -> None:

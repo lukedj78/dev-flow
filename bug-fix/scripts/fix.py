@@ -366,7 +366,8 @@ def proved(base: str, tests: list, run: str | list, shows: list, breaks: list, t
     for x in patches:
         judged = [line.split("\t")[-1] for line in git("-C", top, "apply", "--numstat", str(x)).splitlines()]
         if not judged or any(TEST.search(p) for p in judged):
-            raise Refused(f"{x.name} must change the app, and no test")
+            raise Refused(f"{x.name} must change the app, and no test: a break is a fault in the code that the test checks, and shows that the test still "
+                          "sees it. Of a test that was slow or unstable, the green runs show that it no longer is: a short limit in --run, and --times")
         if re.search(r"^ (create|rename|copy) ", git("-C", top, "apply", "--summary", str(x)), re.M):
             raise Refused(f"{x.name} adds or moves a file, which would stay behind: change the ones there are")
     if len({x.read_text(encoding="utf-8") for x in patches}) < len(patches):
@@ -915,7 +916,8 @@ def setup(root: Path, checks_: list, words: str, max_logic: int, delicate: list,
     path.write_text(json.dumps({"auto_merge": True, "user_said": words, "checks": checks_, "max_logic_lines": max_logic,
                                 "delicate": delicate, "method": method, "at_once": at_once}, ensure_ascii=False, indent=2) + "\n",
                     encoding="utf-8")
-    return f"{CONFIG} written. It counts once the user has merged it into the base branch"
+    # the same pull request, so the user merges once: without these agents no fix starts while they are away
+    return f"{CONFIG} written. It counts once the user has merged it into the base branch\n{guard.setup(root)}"
 
 
 def main(argv=None) -> int:

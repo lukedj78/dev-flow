@@ -222,6 +222,12 @@ class Proof(unittest.TestCase):
             self.prove(breaks=[minus])
         with self.assertRaisesRegex(tr.Refused, "the same break twice"):
             self.prove(breaks=[minus, minus])
+        slow = Path(minus).with_name("slow.patch")
+        Path("test_calc.py").write_text("import time\ntime.sleep(9)\n" + Path("test_calc.py").read_text())
+        slow.write_text(fix.git("diff"))
+        fix.git("checkout", "--", "test_calc.py")
+        with self.assertRaisesRegex(tr.Refused, "slow or unstable, the green runs show"):
+            self.prove(breaks=[minus, str(slow)])
         with self.assertRaisesRegex(tr.Refused, "passes with times.patch too"):
             self.prove(breaks=[minus, times])
         got = self.prove(breaks=[minus, zero])
@@ -1133,6 +1139,17 @@ class TheBug(Gate):
         self.assertEqual(tr.names_of(self.hub.issue), {"bug", "severity: s2", tr.CONFIRM})
         self.assertEqual(tr.ready(self.t), [])
         self.assertEqual(self.t.own_comment(1, kind="severity")[1]["decide"], "Is the old API still used?")
+
+
+
+class Setup(unittest.TestCase):
+    def test_the_agents_that_read_come_in_the_same_pull_request(self):
+        with tempfile.TemporaryDirectory() as d:
+            said = fix.setup(Path(d), ["test"], "yes", 120, [], "squash")
+            self.assertIn("issue-reader", said)
+            self.assertTrue((Path(d) / fix.CONFIG).is_file())
+            for who in ("issue-reader", "issue-analyst"):
+                self.assertTrue((Path(d) / ".claude" / "agents" / f"{who}.md").is_file(), who)
 
 
 if __name__ == "__main__":
