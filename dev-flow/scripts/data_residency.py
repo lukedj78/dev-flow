@@ -9,6 +9,8 @@
     data_residency.py pick   <root> --service database --name neon --region aws-eu-central-1 \
                                     --asked "<question>" --option neon="<as shown>" --option scaleway="<as shown>" \
                                     --user-said "<their words>" [--also "<which data>=<region>" … | --also none] [--delegated "<why this one>"] | --assumed "<why>"
+                                    [--beside "<who uses which>"]   a second provider of the same service, together with the first
+                                    [--replace <old name>]          this one in place of that one
     data_residency.py add    <root> --name Neon --service "Postgres database" --data "accounts, bookings" \
                                     --region aws-eu-central-1 --transfer none|dpf|scc|adequacy|... \
                                     [--dpa URL] [--eu-alternative "Scaleway Managed PostgreSQL"] [--by module-add]
@@ -22,8 +24,9 @@ rendered to `docs/compliance/subprocessors.md` — the customer-facing list comp
 Each of the four answers has its question and the user's words: `--asked` and `--user-said` once per question, named as its
 option (`eu-subjects`, `categories`, `residency-obligations`, `avoid-cloud-act`). A "no" to the first needs only that one.
 A provider rarely keeps everything in one region (Resend sends from the EU and keeps accounts and logs in the US): `--also` once for each part
-that lives elsewhere, or for a second provider of the same service; `--also none` when it was checked. `choices.py recap` shows the user all
+that lives elsewhere; `--also none` when it was checked. `choices.py recap` shows the user all
 that leaves the region they chose.
+A service that has a provider already never loses it in silence: another name is refused without `--beside` (both, and who uses which) or `--replace`.
 `pick` keeps the provider the user chose for a service before a module wires it (`stack_config.service_picks`); `add`
 registers it when it is wired.
 
@@ -224,6 +227,34 @@ def residency_record(meta: dict) -> dict | None:
             "user_said": " / ".join(got["user_said"].values())}
 
 
+def place(picks: dict, service: str, name: str, beside: str, replace: str) -> tuple:
+    """(key of this pick, keys it takes the place of, how it lives with the others or ""). The first provider of a service is under its name, another
+    one under "<service>: <provider>". ValueError when it would take the place of one the user chose, and nobody said so."""
+    def called(r: object) -> str:
+        return str(r.get("name") if isinstance(r, dict) else "").strip().lower()
+
+    beside, replace = " ".join(beside.split()), replace.strip()
+    there = {k: r for k, r in picks.items() if k == service or k.startswith(service + ": ")}
+    mine = next((k for k, r in there.items() if called(r) == name.lower()), None)
+    old = None
+    if replace:
+        old = next((k for k, r in there.items() if called(r) == replace.lower()), None)
+        if old is None or old == mine:
+            raise ValueError(f"--replace {replace!r}: {service} has {', '.join(str(r.get('name')) for r in there.values()) or 'no provider yet'}")
+    gone = [k for k in (mine, old) if k]
+    others = [k for k in there if k not in gone]
+    if not others:
+        if beside:
+            raise ValueError(f"--beside is for a second provider, and {service} would have only this one")
+        return service, gone, ""
+    if (mine is None or old) and not beside:
+        names = ", ".join(str(there[k].get("name")) for k in there)
+        raise ValueError(f"{service} already has {names}. Both together: --beside \"<who uses which>\", in the user's terms. "
+                         f"{name} in place of one: --replace {there[others[0]].get('name') if not old else replace}"
+                         + (", and --beside again, because more than one stays" if old else ""))
+    return mine or old or f"{service}: {name.lower()}", gone, beside or str(there[mine].get("beside") or "")
+
+
 def cmd_pick(a) -> int:
     root = a.root.resolve()
     meta = load(root)
@@ -246,14 +277,25 @@ def cmd_pick(a) -> int:
         else:
             row["assumed"] = assumed
         picks = meta.setdefault("stack_config", {}).setdefault("service_picks", {})
-        row["decided_at"] = asked.when(a.decided_at, picks.get(service), {"name": name, "user_said": said}, now())
+        key, gone, beside = place(picks, service, name, a.beside, a.replace)
+        row["decided_at"] = asked.when(a.decided_at, picks.get(key), {"name": name, "user_said": said}, now())
     except ValueError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 1
-    picks[service] = row
+    for k in gone:
+        picks.pop(k)
+    if beside:
+        row["beside"] = beside
+    if a.beside:   # one sentence for each service says who uses which: the last one
+        for k, r in picks.items():
+            if (k == service or k.startswith(service + ": ")) and isinstance(r, dict):
+                r.pop("beside", None)
+    picks[key] = row
+    if service not in picks:   # the first one was dropped: another takes its place
+        picks[service] = picks.pop(next(k for k in picks if k.startswith(service + ": ")))
     save(root, meta)
     rc = region_class(row["region"])
-    print(f"{service}: {name} · {row['region']} ({rc})" + (" — assumed, nobody was asked" if assumed else ""))
+    print(f"{service}: {name} · {row['region']} ({rc})" + (f" — together with the others: {beside}" if beside else "") + (" — assumed, nobody was asked" if assumed else ""))
     for x in outside({**meta, "stack_config": {"service_picks": {service: row}}, "compliance": {}}):
         print(f"  ⚠ {x}")
     if (meta.get("stack") or {}).get("data_residency") in ("eu", "eu-sovereign") and (rc != "eu" or row.get("elsewhere")):
@@ -483,6 +525,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--service", required=True, help="hosting, database, ai (the model's provider), email, payments…")
     s.add_argument("--name", required=True, help="the provider chosen, as in one --option")
     s.add_argument("--region", default="")
+    s.add_argument("--beside", default="", metavar="WHO USES WHICH", help="a second provider of the same service, kept together with the first")
+    s.add_argument("--replace", default="", metavar="NAME", help="the provider that this one takes the place of")
     s.add_argument("--asked", default="", metavar="QUESTION")
     s.add_argument("--option", action="append", default=[], metavar="NAME=LABEL", help="once for each provider shown")
     for flag in ("--user-said", "--delegated", "--assumed"):

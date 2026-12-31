@@ -9,6 +9,20 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — answers the user had already given, two providers for one service, and fields that no script wrote
+
+Reported by a project built with dev-flow, 2026-12-31.
+
+- **A component library that the user had named before the question is recorded without asking again**: `ui_library.py decide --unprompted "<link or file>"`, as `choices.py record` already did. The
+  words must name the library, and it counts after the user's yes on the recap. Refused once there is code, or on a project older than the list of choices: no recap waits for that yes there.
+- **A second provider no longer replaces the first in silence.** `data_residency.py pick` refuses another name for the same service, unless `--beside "<who uses which>"` keeps both or `--replace <name>`
+  says which one goes.
+- **A message with no link**: the error of `--unprompted` says to copy it into `.workflow/_source/`. An id is still refused, because the user could not open it from the recap.
+- **`update_meta.py set field=value`** writes `stack.*`, the topology, `scrum.plan_scope` and `scrum.velocity_target`, checks the value, and names the owner of a field that another script writes.
+  `prd-from-idea` uses it: nothing in the stack is written by hand any more.
+- **The time for success is asked**, not fixed at 6 months.
+- **For a project under way**: nothing to migrate. A second provider lost before this is recorded again with `pick … --beside`.
+
 ### Fixed — the forecast says where the work stops, and Vercel's toolbar under a strict CSP
 
 Reported by fitness game, 2026-12-31.

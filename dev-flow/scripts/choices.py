@@ -67,7 +67,7 @@ AI = re.compile(r"\b(ai|llm|models?)\b", re.I)
 # The choices with no keys of their own: what else the user could have meant, for the recap of a sentence that nobody asked about.
 ALSO = {"minimum-age": "another age · anybody can sign up · still to settle with counsel", "services": "another provider for any of them",
         "scope-rule": "other evidence · nothing new before launch · somebody else decides", "stages": "no stop at all · a stop after another version or story",
-        "velocity": "more work · less work"}
+        "velocity": "more work · less work", "ui": "shadcn/ui · Base UI · MUI · Coss/UI · a registry of your own"}
 OTHER = re.compile(r"other: [^\W_][^,:\n]{2,60}")   # an answer that matters and that this list does not have
 FRAMEWORKS = {"web": ("next", "monorepo"), "mobile": ("expo-rn", "monorepo"), "both": ("monorepo",), "agent": ("agent",)}
 
@@ -177,7 +177,8 @@ def differs(meta: dict, choice: str, answer: str) -> str | None:
         now = part(part(part(meta, "stack"), "monorepo"), "web").get("forms")
     if now in (FRAMEWORKS[answer] if choice == "app" else (answer,)):
         return None
-    return f"{choice}: the user's answer is {answer!r}, the project says {now or 'nothing yet'!r}"
+    field = {"app": "stack.framework", "agent": "stack.agent", "forms": "stack.forms", "plan-scope": "scrum.plan_scope"}.get(choice)
+    return f"{choice}: the user's answer is {answer!r}, the project says {now or 'nothing yet'!r}" + (f" (update_meta.py <root> set {field}=…)" if field else "")
 
 
 def problems(meta: dict, root: Path) -> list:
@@ -213,12 +214,12 @@ def all_records(meta: dict) -> dict:
         out["git"] = {**{k: git[k] for k in ("user_said", "asked", "assumed", "delegated") if k in git},
                       "answer": str(git.get("model")) + (f", protections turned on by the {by['by']}" if by.get("by") else "")}
     if ui := part(config, "ui_decision"):
-        out["ui"] = {**{k: ui[k] for k in ("user_said", "asked", "delegated", "offered") if k in ui},
+        out["ui"] = {**{k: ui[k] for k in ("user_said", "asked", "delegated", "offered", "unprompted") if k in ui},
                      "answer": str(ui.get("ui")) + (f" from {ui['registry']}" if ui.get("registry") else "")}
     for service, r in part(config, "service_picks").items():
         if isinstance(r, dict):
             out[f"service: {service}"] = {**r, "answer": f"{r.get('name')} ({r.get('region')})" + "".join(
-                f"; {x['what']}: {x['region']}" for x in r.get("elsewhere") or [])}
+                f"; {x['what']}: {x['region']}" for x in r.get("elsewhere") or []) + (f" — together with the others: {r['beside']}" if r.get("beside") else "")}
     return out
 
 
@@ -386,16 +387,7 @@ def own_words(a: argparse.Namespace, said: str) -> str:
         raise ValueError("residency is four questions and one sentence does not answer them: data_residency.py decide")
     if a.choice == "scaffold":
         raise ValueError("a sentence written before cannot confirm a configuration that the user had not seen: show it (scaffold_config.py)")
-    if len(said.split()) < 3:
-        raise ValueError(f"{said!r} is a reply, not a sentence that answers by itself. Quote the whole sentence, or ask")
-    if not re.match(r"https?://\S+$", source):
-        root, file = a.root.resolve(), (a.root / source).resolve()
-        mine = root / ".workflow" in file.parents and root / ".workflow" / "_source" not in file.parents   # PROJECT.md, PRD.md: the agent wrote them
-        if not file.is_file() or root not in file.parents or mine:
-            raise ValueError(f"--unprompted {source!r}: the link to the user's message, or a file of the project that holds their text (.workflow/_source/), not one you wrote")
-        if " ".join(said.split()) not in " ".join(file.read_text(encoding="utf-8", errors="replace").split()):
-            raise ValueError(f"{source} does not contain these words. Copy the user's sentence as it is, or ask")
-    return source
+    return asked.own_words(source, said, a.root)
 
 
 def record(a: argparse.Namespace) -> str:
@@ -490,7 +482,8 @@ def main(argv: list[str] | None = None) -> int:
     c["record"].add_argument("--option", action="append", default=[], metavar="KEY=LABEL", help="once for each option shown, as the user read it. For access, one option can hold more: email-code,passkey=\"…\"")
     c["record"].add_argument("--delegated", default="", metavar="WHY", help="the user left the choice to you: why this one")
     c["record"].add_argument("--unprompted", default="", metavar="SOURCE",
-                             help="the user had written the answer before being asked: the link to that message, or the file that holds it")
+                             help="the user had written the answer before being asked: the link to that message, or the file that holds it. "
+                                  "No link: copy the message into .workflow/_source/ and pass that file")
     c["confirm"].add_argument("--unprompted", default="", metavar="CHOICES", help="the choices taken from their sentences that the user confirmed, separated by commas")
     asked.add_when(c["record"])
     asked.add_outside(c["record"])
