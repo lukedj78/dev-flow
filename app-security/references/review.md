@@ -92,7 +92,9 @@ never takes a `userId` argument from the caller. Actions call the DAL and nothin
 
 - **Headers.** A `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` and
   `frame-ancestors` (or `X-Frame-Options`), set in `next.config.ts` `headers()` or in `proxy.ts`. The scan
-  reports `security-headers-missing`; the fix is `vercel-deploy`'s.
+  reports `security-headers-missing`; the fix is `vercel-deploy`'s. An error for `vercel.live` on a Vercel preview is
+  Vercel's own toolbar: it is not a reason to loosen the policy (`project-infra-setup/references/provisioning.md`,
+  "The Vercel Toolbar and the CSP").
 - **better-auth.** `trustedOrigins` lists only the app's own origins; cookies are `secure` in production;
   `BETTER_AUTH_SECRET` is long, random and only on the server.
 - **Errors.** Production errors do not return stack traces or database messages to the client.

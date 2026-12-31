@@ -664,6 +664,42 @@ class Forecast(Case):
         self.assertIn("Le date vengono dai tempi misurati su 6 issue", got["said"])
         self.assertIn("finisce verso il 2026-01-21", plan.forecast_block(got, "it"))
 
+    def test_it_stops_at_the_first_answer_it_needs(self) -> None:
+        """Fitness game, 2026-12-31: everything ended on 8 January, with the sprints after the fourth waiting for the user's trial."""
+        self.hub.labels = ["needs decision"]
+        self.assertEqual(self.run_it("stage", "--after", 1, "--question", "Does the #1 squat <!-- work?", "--lang", "it")[0], 0)
+        got = self.again()
+        self.assertEqual((got["expected_end"], got["free_until"], got["after_the_answer"], [x["holds"] for x in got["waits"]]), (None, "2026-01-10", "3 sprint", [3]))
+        self.assertEqual(got["now"]["after_answer"], ["0.1.0", "0.2.0"])
+        block = plan.forecast_block(got, "it")
+        self.assertIn("finisce verso il 2026-01-10, e lì si ferma. Il resto non ha una data: aspetta «", block)
+        self.assertIn("| Versione 0.2.0 | non prima del 2026-02-21: aspetta una risposta | non prima del 2026-02-21: aspetta una risposta |", block)
+        self.assertNotIn("Il lavoro che resta finisce", block)
+        self.assertNotIn("squat <!--", block)
+        plan.write_forecast(self.root, got, "it")
+        self.assertEqual(plan.written_order(self.root), {})
+        stage = got["waits"][0]["issue"][1:]
+        self.assertEqual(self.run_it("stage-answer", stage, "--user-said", "va bene")[0], 0)
+        got = self.again()
+        self.assertEqual((got["expected_end"], "waits" in got, "after_answer" in got["now"]), ("2026-02-21", False, False))
+
+    def test_a_blocked_issue_waits_for_what_is_outside_the_plan(self) -> None:
+        self.work(66, "needs decision")
+        for n, why in ((4, "#66"), (5, "#3"), (6, "#4")):              # 5 waits for work that goes on, 6 for work that waits
+            self.hub.issues[n]["labels"].append({"name": "blocked"})
+            self.hub.comments[n] = [{"id": n, "body": f"**Waits for:** {why}", "author_association": "OWNER", "user": {"login": "x"}}]
+        board = flow.Board("o/r", self.hub)
+        self.assertEqual(flow.held(board, [3, 4, 5, 6], "blocked"), {4: 66, 6: 66})
+        times = lambda items, names, left, now: {"ends": (date(2026, 1, 5) + timedelta(days=4 * len(left))).isoformat(), "measured": 6, "hours": 96.0 * len(left)}  # noqa: E731
+        with mock.patch.object(plan.issue_times, "forecast", times):
+            got = self.again()
+        self.assertEqual((got["free_until"], got["after_the_answer"], got["now"]["after_answer"]), ("2026-01-13", "8 giorni", ["0.1.0", "0.2.0"]))
+        self.hub.comments[4][0]["body"] = "**Waits for:** the account at the bank"
+        self.assertEqual(flow.held(board, [3, 4, 5, 6], "blocked"), {4: 4, 6: 4})
+        self.hub.comments[4][0]["body"] = "**Waits for:** #66"
+        self.hub.issues[66].update(state="closed", state_reason="completed")
+        self.assertEqual(flow.held(board, [3, 4, 5, 6], "blocked"), {})   # answered: `check` frees it
+
     def test_the_command_writes_it(self) -> None:
         code, out = self.run_it("forecast", "--write", "--lang", "it")
         self.assertEqual((code, json.loads(out[:out.rindex("}") + 1])["now"]["sprints"]), (0, 4))
