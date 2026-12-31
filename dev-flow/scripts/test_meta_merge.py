@@ -165,6 +165,17 @@ class Joined(Repo):
         self.assertEqual(r["head_sha"], "mine")
         self.assertEqual({(f["id"], f["fingerprint"]) for f in r["findings"]}, {("F1", "main"), ("F2", "mine")})
 
+    def test_the_reviews_of_two_changes_stay_two(self) -> None:
+        def review(branch, at, level, earlier=()):
+            return lambda m: m.update(spec_review={"last_run_at": at, "branch": branch, "head_sha": branch, "level": level, "findings": [
+                {"id": "F1", "fingerprint": branch, "summary": branch, "resolution": "open"}], "earlier": [{"branch": x, "head_sha": x, "level": 2} for x in earlier]})
+        self.clash(review("a", "2026-12-02T00:00:00Z", 3, ("x", "y")), review("b", "2026-12-03T00:00:00Z", 1, ("x",)))
+        self.join()
+        r = self.meta()["spec_review"]
+        self.assertEqual((r["branch"], r["level"], [f["id"] for f in r["findings"]]), ("b", 1, ["F1"]))
+        self.assertEqual({e["branch"]: e["level"] for e in r["earlier"]}, {"x": 2, "y": 2, "a": 3})
+        self.assertNotIn("earlier", next(e for e in r["earlier"] if e["branch"] == "a"))
+
     def test_a_skipped_review_that_is_newer_is_not_hidden_by_an_older_one(self) -> None:
         self.clash(lambda m: m.update(spec_review={"last_run_at": None, "closed_at": "2026-12-01T00:00:00Z",
                                                    "skipped": {"at": "2026-12-04T00:00:00Z", "quote": "salta"}}),

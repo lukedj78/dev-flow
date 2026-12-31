@@ -24,7 +24,7 @@ Start each one with `git fetch origin --tags --prune` and a clean tree. **PR** m
    - Corretto: il totale non si aggiornava dopo aver tolto un articolo.
    - Problema noto: su schermi molto piccoli il filtro copre il titolo.
    ```
-5. Test the release's preview: `book.py ready 1.2.0` lists the must-pass cases to run again on this code
+5. Test the release's preview, or its production build run locally when the host makes none (Vercel Hobby with a private repository may refuse an agent's commits): `book.py ready 1.2.0` lists the must-pass cases to run again on this code
    (`qa-testing`). Each problem: `fix/…` cut **from the release**, PR into the release. `develop` keeps
    moving meanwhile.
 6. Ask again for serious bugs, because days may have passed: `bug-triage`'s `triage.py blockers --repo <owner/name>` at exit 0, or at exit 4 when the user said yes knowing that

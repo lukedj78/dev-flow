@@ -479,7 +479,7 @@
         "test_agents_app.py",
         "test_project_infra_setup.py"
       ],
-      "skill_md_lines": 41,
+      "skill_md_lines": 42,
       "bundle": "dist/project-infra-setup.skill"
     },
     {
@@ -636,7 +636,7 @@
         "meta_io.py",
         "test_findings.py"
       ],
-      "skill_md_lines": 317,
+      "skill_md_lines": 318,
       "bundle": "dist/spec-review.skill"
     },
     {
@@ -1044,7 +1044,7 @@
         "rollback-runbook.md"
       ],
       "scripts": [],
-      "skill_md_lines": 321,
+      "skill_md_lines": 325,
       "bundle": "dist/vercel-deploy.skill"
     },
     {

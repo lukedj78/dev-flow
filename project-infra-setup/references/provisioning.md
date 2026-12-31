@@ -12,6 +12,12 @@ The user is logged in; check with `vercel whoami`, `vercel teams ls`, `vercel do
 
 ## Decide before creating
 - **Plan.** Vercel's fair-use terms restrict **Hobby to non-commercial personal use** and define commercial as any deployment serving the financial gain of anyone involved, a paid consultant writing the code included. A company tool is arguably commercial. It is the user's call; record it as a known risk to revisit when the prototype becomes real use. Hobby functions run at most 300 s (Pro 800 s).
+- **Previews on Hobby.** Vercel's documentation says that from a **private** GitHub repository a commit is deployed on Hobby only when its **author owns the account**, matched through the Git login connected to it, and that otherwise "the deployment will be prevented" (<https://vercel.com/docs/git#using-hobby-teams>, read 2026-12-31). A private repository of a GitHub **organization** cannot be deployed from at all. Fitness game saw the opposite on 2026-12-31: a branch with commits signed by Claude was deployed. Nobody knows why, so **promise neither**. Say it before the project is connected, in one or two plain lines, and then:
+  - **Look at the first branch an agent pushes**: is there a deployment of that commit (`vercel ls -m githubCommitSha=<sha>`)? Write the answer in `docs/infrastructure.md`. Look again after the first merge: its author can be somebody else.
+  - **Until one has been seen, no issue, test or review requires a preview address.** A branch is tried on its production build run locally (`next build`, `next start`).
+  - **A blocked deployment is not a red build**: nothing is wrong in the code, so nobody corrects it.
+  - **Never** propose a paid plan for it, and never put the user's name on an agent's commit: it would hide who wrote the code. Making the repository public also lifts the check, and publishes the code: name it only if the user asks for a way out.
+- **Who can open the site before the launch.** The user's choice, asked before the project exists (§Who can open the site).
 - **Regions.** The default is **US (`iad1`)** for functions, Blob and Neon. Choose the EU region first and verify after.
 
 ## GitHub repository
@@ -50,7 +56,29 @@ vercel project create <name>          # `project add` is a deprecated alias
 vercel link --yes --project <name>      # writes .vercel/ and .env.local (OIDC token); adds both to .gitignore
 ```
 Function region: `PATCH /v9/projects/<id>` with `{"resourceConfig":{"functionDefaultRegions":["fra1"]}}` via `vercel api … --input file`, then **read it back with `vercel api /v9/projects/<id>`** (`vercel project inspect` keeps showing `iad1`).
-**Do not connect Git yet** (`vercel git connect`): the first push would publish the repo's documents at a public `*.vercel.app` URL. Connect when the app exists. Do not assign the custom domain before the first deploy.
+**Do not connect Git yet** (`vercel git connect`): the first push would publish the repo's documents at a public `*.vercel.app` URL. Connect when the app exists, after saying what Hobby may do to branch previews (§Decide before creating) **and after setting the protection below**. Do not assign the custom domain before the first deploy.
+
+### Who can open the site (before Git is connected, before any deploy)
+Vercel's rules, read 2026-12-31 (<https://vercel.com/docs/deployments/environments#first-deployment>, <https://vercel.com/docs/deployment-protection>):
+- **The first deployment of a project is always production**: from a feature branch, without `--prod`, with `--target=preview`, and even if it then fails. It is built with the **Production** variables. Fitness game connected Git and pushed a feature branch first: it went out as production, and anybody could open it.
+- **A new project leaves its production addresses public** (Standard Protection covers the rest). Since 2026-09-09 protecting production too is free on every plan.
+
+Ask, with the project's own words, before creating the project:
+
+> Finché il sito non è lanciato, chi può aprirlo? **Solo chi ha accesso al progetto su Vercel** (consigliata: si apre a tutti il giorno del lancio) · **Chiunque abbia l'indirizzo**
+
+`choices.py record --choice site-access --answer members|anyone` (`dev-flow/references/stack-decisions.md` §The list of choices). Say what the first one costs: whoever tries the site needs a Vercel login with access to the project, and calls from outside (a payment provider's webhook, an uptime check, the image of a shared link) are refused too. A password is a paid option: do not offer it. Then:
+
+```bash
+vercel project protection enable <name> --vercel-authentication --deployment-type all        # members
+vercel project protection enable <name> --vercel-authentication --deployment-type standard   # anyone: production open, the rest closed
+vercel project protection status <name> --json                                              # read it back
+```
+**Update the CLI first**: 69.12.0 has these commands; 65.0.0 has neither `status` (there it is `vercel project protection <name> --json`) nor `--deployment-type`. Always write `--deployment-type`: without it the CLI keeps the current setting, or a legacy one. `all` was run on a real Hobby project on 2026-12-31 (fitness game): no error, no bypass secret created, and the production address went from 200 to a 302 towards Vercel's login. `npx vercel@69.12.0 project protection …` does it without touching the installed CLI. `standard` comes from the help, not run.
+
+**After the first deploy, check where it went and who can open it**: its target (`vercel inspect <url>`), and the production address asked for with no login, `curl -sI https://<name>.vercel.app`. A 200 with the app's page means that it is public. A redirect to Vercel's login means that it is closed. **Believe the address, not the setting's name**: on fitness game the setting read `all_except_custom_domains`, nobody had touched it, and `<name>.vercel.app` answered 200 with no login all the same. Only `all` covers the production addresses. If that is not what the user chose, set the protection now, then tell them that it was open and since when.
+
+**`vercel curl` changes the project.** To open a protected address it uses the project's bypass secret and, when there is none, **creates one**: it opens every deployment of the project until it is revoked. Say so and have the user's yes the first time; later calls reuse it. It is a secret: never in a file, an issue or a chat. To see only *whether* an address is protected, plain `curl -sI` is enough.
 
 ## Postgres: Neon through the marketplace
 ```bash

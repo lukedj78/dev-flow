@@ -34,6 +34,7 @@ import re
 import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 LEVELS = ("low", "medium", "high", "critical")
@@ -238,7 +239,25 @@ def size_bands(policy: dict) -> dict[str, int]:
 # be a second opinion from the same evidence; reading what they wrote is free and is the house rule
 # (`meta.json` is the single source of truth).
 
-def meta_signals(meta: dict) -> tuple[list[Signal], list[str]]:
+def released(root: Path, base: str | None, review: dict) -> bool:
+    """Whether this review is about a change that was out already, before this release."""
+    sha = str(review.get("head_sha") or "")
+    if not base or not sha:
+        return False
+    if _git(root, "merge-base", "--is-ancestor", sha, base)[0] == 0:
+        return True
+    if _git(root, "merge-base", "--is-ancestor", sha, "HEAD")[0] == 0:
+        return False
+    # squashed or rebased: the commit it read is nowhere, only its date is left
+    code, out = _git(root, "show", "-s", "--format=%ct", base)
+    try:
+        at = datetime.fromisoformat(str(review.get("closed_at") or review.get("last_run_at")).replace("Z", "+00:00"))
+        return code == 0 and at.timestamp() < int(out.strip())
+    except ValueError:
+        return False
+
+
+def meta_signals(meta: dict, root: Path | None = None, base: str | None = None) -> tuple[list[Signal], list[str]]:
     signals: list[Signal] = []
     unchecked: list[str] = []
 
@@ -267,11 +286,16 @@ def meta_signals(meta: dict) -> tuple[list[Signal], list[str]]:
 
     review = meta.get("spec_review")
     if isinstance(review, dict):
-        level = review.get("level")
-        if isinstance(level, int) and level >= 3:
+        earlier = review.get("earlier") if isinstance(review.get("earlier"), list) else []
+        here = [review, *(e for e in earlier if isinstance(e, dict) and not (root and released(root, base, e)))]
+        settled = [r for r in here if isinstance(r.get("level"), int) and r["level"] >= 3]
+        if settled:
             signals.append(Signal("spec_review_level", "medium",
-                                  f"spec-review closed at intervention level {level}: a person settled something",
-                                  ["meta.json#spec_review.level"]))
+                                  f"spec-review closed at intervention level {max(r['level'] for r in settled)}: a person settled something",
+                                  ["meta.json#spec_review.level"] + [f"{r['branch']}: level {r['level']}" for r in settled if r.get("branch")]))
+        unread = [str(r.get("branch") or "a branch not recorded") for r in here if r is not review and not r.get("level")]
+        if unread:
+            unchecked.append(f"spec-review was skipped or never closed on: {', '.join(unread)} (meta.json#spec_review.earlier)")
 
     ver = meta.get("verification")
     if not isinstance(ver, dict) or not ver.get("proven_at"):
@@ -321,7 +345,7 @@ def assess(root: Path, base: str | None = None, include_working: bool = False,
                                   f"{len(files)} changed files (>= the {level} band of {bands[level]})", []))
             break
 
-    ms, mu = meta_signals(meta)
+    ms, mu = meta_signals(meta, root, base)
     signals += ms
     unchecked += mu
 

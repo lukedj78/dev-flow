@@ -225,6 +225,7 @@ report that is right.
 ```jsonc
 "spec_review": {
   "last_run_at": "<ISO>",
+  "branch": "feature/x",              // the change it is about; `earlier` holds the reviews of the others
   "fixed_point": "main",              // what HEAD was compared against
   "commits": 7,
   "spec_sources": ["tasks.md#T12-T15", "PRD.md#3.2"],

@@ -35,6 +35,10 @@ summary)` landing again after being resolved increments `reopened` and restores 
 single most useful number for judging a review's own quality, which is why `evals/review-quality/`
 reads it.
 
+**One review, one change.** The block is the review of the branch it names. `open` or `skip` on another
+change moves the one that was there, whole, to `earlier`: two pull requests open together used to share one block, and
+the second inherited the findings of the first and hid its level.
+
 Writes `meta.json#spec_review` through the vendored `meta_io` lock. Never bumps `phase`. Stdlib only.
 """
 
@@ -63,6 +67,9 @@ DEFAULT_PROFILE = "standard"
 #: A finding at or above this severity, left open, keeps the review from reading as converged.
 BLOCKING = ("critical", "high")
 
+#: Reviews of other changes kept in the block. A release rarely holds more.
+KEEP = 50
+
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -77,6 +84,40 @@ def head_sha(root: Path) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return r.stdout.strip() or None if r.returncode == 0 else None
+
+
+def git_ok(root: Path, *args: str) -> str | None:
+    try:
+        r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def branch_of(root: Path) -> str | None:
+    """None outside git and on a detached HEAD: then nothing is known, and nothing is told apart."""
+    return git_ok(root, "branch", "--show-current") or None
+
+
+def another_branch(root: Path, b: dict) -> str | None:
+    here = branch_of(root)
+    return b["branch"] if here and b.get("branch") and b["branch"] != here else None
+
+
+def start(root: Path, b: dict, fixed_point: str | None) -> None:
+    """Make room for the review of this change. The one that was there stays when it is about this same change: that is how a finding that
+    comes back is counted. It is another change on another branch, or when what it read is already in the fixed point (a branch name used again)."""
+    merged = bool(b.get("closed_at") and b.get("head_sha") and fixed_point
+                  and git_ok(root, "merge-base", "--is-ancestor", str(b["head_sha"]), fixed_point) is not None)
+    if another_branch(root, b) or merged:
+        before = b.get("earlier") if isinstance(b.get("earlier"), list) else []
+        old = {k: v for k, v in b.items() if k != "earlier"}
+        b.clear()
+        b["earlier"] = [*before, old][-KEEP:]
+    if here := branch_of(root):
+        b["branch"] = here
+    for k in ("level", "closed_at"):   # of the reading before this one
+        b.pop(k, None)
 
 
 def fingerprint(f: dict) -> str:
@@ -157,6 +198,7 @@ def cmd_open(root: Path, a) -> tuple[int, str]:
         return 2, f"--profile must be one of {', '.join(PROFILES)}"
 
     def mutate(b: dict) -> list[str]:
+        start(root, b, a.fixed_point)
         b["last_run_at"] = now()
         b["fixed_point"] = a.fixed_point
         b["profile"] = a.profile
@@ -193,6 +235,8 @@ def cmd_add(root: Path, a) -> tuple[int, str]:
     def mutate(b: dict) -> list[str]:
         if not b:
             return ["no review is open: run `open --fixed-point <ref>` first"]
+        if other := another_branch(root, b):
+            return [f"the review open here is of {other}: run `open --fixed-point <ref>` for this branch, that one is kept"]
         candidate = {"axis": a.axis, "category": a.category, "file": a.file, "line": a.line,
                      "summary": a.summary.strip()}
         fp = fingerprint(candidate)
@@ -286,6 +330,8 @@ def cmd_iterate(root: Path, a) -> tuple[int, str]:
     b = block_of(meta)
     if not b:
         return 2, "no review is open"
+    if other := another_branch(root, b):
+        return 2, f"the review open here is of {other}: run `open --fixed-point <ref>` for this branch"
     pending = needs_human(b)
     if pending:
         lines = ["cannot iterate: these findings need a person, and the loop does not resolve them:"]
@@ -333,6 +379,8 @@ def cmd_close(root: Path, a) -> tuple[int, str]:
     b = block_of(meta)
     if not b:
         return 2, "no review is open"
+    if other := another_branch(root, b):
+        return 2, f"the review open here is of {other}: run `open --fixed-point <ref>` for this branch"
     # `contracts.md` §Intervention levels defines level 1 as "**zero** findings on Spec, Standards and
     # Risk" — zero, not zero serious ones. An earlier draft of this function blocked only critical/high,
     # which let a review with an open `low` finding close at level 1, i.e. the agent merging a diff that
@@ -387,10 +435,10 @@ def cmd_skip(root: Path, a) -> tuple[int, str]:
     sha = head_sha(root)
 
     def mutate(b: dict) -> list[str]:
+        start(root, b, b.get("fixed_point"))
         b["skipped"] = {"at": now(), "head_sha": sha, "quote": a.user_said.strip(),
                         "reason": (a.reason or "").strip() or None}
         b["last_run_at"] = None
-        b.pop("level", None)
         return []
 
     problems = save(root, mutate)
@@ -405,6 +453,14 @@ def render(meta: dict) -> str:
     b = block_of(meta)
     if b is None:
         return "no review recorded on this project"
+    rest = [e for e in b.get("earlier") or [] if isinstance(e, dict)]
+    more = "".join(f"\n  earlier: {e.get('branch') or 'a branch not recorded'} · "
+                   + ("skipped" if isinstance(e.get("skipped"), dict) else f"level {e['level']}" if e.get("level") else "not closed")
+                   + f" · {len(open_findings(e))} open" for e in rest[-5:])
+    return one(b) + (f"\n  {len(rest)} review(s) of other changes, the last {len(rest[-5:])}:" + more if rest else "")
+
+
+def one(b: dict) -> str:
     if isinstance(b.get("skipped"), dict) and not b.get("findings"):
         s = b["skipped"]
         return (f"review SKIPPED on {str(s.get('head_sha') or '')[:7]} — “{s.get('quote')}”"
@@ -413,7 +469,8 @@ def render(meta: dict) -> str:
     fs = findings_of(b)
     by_axis = {ax: [f for f in fs if f.get("axis") == ax] for ax in AXES}
     lines = [f"review: round {b.get('iteration', 1)}/{max_iterations(b)} · profile "
-             f"{b.get('profile', DEFAULT_PROFILE)} · against {b.get('fixed_point')}"
+             f"{b.get('profile', DEFAULT_PROFILE)} · "
+             + (f"{b['branch']} " if b.get("branch") else "") + f"against {b.get('fixed_point')}"
              + (f" · level {b['level']}" if b.get("level") else " · not closed")]
     for ax in AXES:
         got = by_axis[ax]

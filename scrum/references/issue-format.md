@@ -33,7 +33,8 @@ One `AskUserQuestion` with at most these four, the recommended option first. Dro
    makes plausible: the screens, the files likely touched, the texts in every language, who may see the data, how to
    try it by hand.
 3. **Quando una issue è finita?** Several answers allowed: tests green in CI, a second review of the diff, the screen
-   approved before the code, tried on the preview.
+   approved before the code, tried by hand. Say where: on the preview only if the host has been seen
+   to make one for these branches (Vercel Hobby with a private repository may refuse an agent's), otherwise on the production build run locally.
 4. **Che cosa serve sapere di un bug, in questo prodotto?** On top of the fixed fields below: device and browser, the
    app's version and store, the kind of account, the language, the order or request id.
 

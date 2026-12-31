@@ -170,6 +170,8 @@ class Merge:
         first = ran(ours) >= ran(theirs)
         out = json.loads(json.dumps(ours if first else theirs))
         self.notes.append(f"{path}: recorded on both sides; the later one ({'ours' if first else 'theirs'}) stands")
+        if path == "spec_review" and ours.get("branch") and theirs.get("branch") and ours["branch"] != theirs["branch"]:
+            return self.reviews(out, theirs if first else ours)
         for kept, keys in KEPT.items():
             if not kept.startswith(path + "."):
                 continue
@@ -192,6 +194,16 @@ class Merge:
                 place = place[s]
             place[steps[-1]] = rows
         return out
+
+    def reviews(self, last: dict, other: dict) -> dict:
+        """Two changes, each with its own review: the other one goes beside the last, with its findings and its level."""
+        rows: dict = {}
+        for side in (other, last):
+            for e in [*(side.get("earlier") or []), *([{k: v for k, v in other.items() if k != "earlier"}] if side is other else [])]:
+                if isinstance(e, dict):
+                    rows[canon([e.get("branch"), e.get("head_sha")])] = e
+        self.notes.append(f"spec_review: the review of {other['branch']} is kept in `earlier`")
+        return {**last, "earlier": list(rows.values())}
 
     def renumber(self, rows: list, shared: list) -> list:
         """Both branches gave F3 to a different finding: the number the others already read stays."""

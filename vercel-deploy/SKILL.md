@@ -170,7 +170,9 @@ This decides the path, and the difference is documented behaviour, not a prefere
 > *"The first deployment of a new project is always a production deployment, even when you run `vercel` without `--prod`."*
 
 - **No production deployment yet → path A (first deploy).** There is no way to make the first deployment a preview. Tell the user plainly: the first deploy goes to production, so smoke-testing happens *after* it exists and *before* the custom domain points at it. Attach domains in Step 9, after the deployment is verified — a `*.vercel.app` URL nobody knows is a safe place to be wrong.
-- **A production deployment exists → path B (release).** Steps 5–8 in full.
+  **Before it, who can open it**: a new project's production address is public. Read `vercel project protection status --json` against the user's choice (`choices.py list`, `site-access`; not there: ask, `project-infra-setup/references/provisioning.md` §Who can open the site) and set it first.
+- **A production deployment exists → path B (release).** Steps 5–8 in full. Check which branch it came from (`vercel inspect <url>`): on a Git-connected project the first branch ever pushed took the production slot, even a feature branch, and then nobody has smoke-tested what production serves.
+- **The launch opens the site.** While `site-access` is `members`, the custom domain asks for a login too. Opening it (`vercel project protection enable --vercel-authentication --deployment-type standard`) is a step of the launch, with the user's yes, before Step 9's checks.
 
 ### Step 5 — Preview deploy + smoke test (path B only)
 
@@ -180,9 +182,11 @@ pnpm dlx vercel@latest deploy
 
 `stdout` is always the deployment URL — capture it. Then smoke-test the actual flows the release touches (auth, the changed route, one write path), not just "the homepage 200s".
 
-If the project has **Deployment Protection** enabled — Standard Protection is the Hobby default and protects preview URLs — the URL asks for a Vercel login before it renders. That is expected; log in rather than "fixing" it. Note that with Standard Protection the generated production URL is restricted too, so anything reading `VERCEL_URL` / `NEXT_PUBLIC_VERCEL_URL` for a fetch must target the requested domain instead.
+If the project has **Deployment Protection** enabled — Standard Protection is the Hobby default and protects preview URLs — the URL asks for a Vercel login before it renders. That is expected; log in rather than "fixing" it. From a script `vercel curl <url>` gets through, but it creates a bypass secret in the project when there is none, valid on every deployment: that is a change of the project's settings, so ask first. Note that with Standard Protection the generated production URL is restricted too, so anything reading `VERCEL_URL` / `NEXT_PUBLIC_VERCEL_URL` for a fetch must target the requested domain instead.
 
-Do not proceed until the user confirms the preview is good.
+**"The deployment was blocked because the commit author did not have contributing access"**: on Hobby with a private repository Vercel may refuse commits whose author does not own the account, and it reads the author from the checkout's Git metadata, so a CLI deploy can be refused too. The code is not at fault. Smoke-test the production build locally (`pnpm build`, `pnpm start`), tell the user that this replaced the preview and what it cannot show (the host's environment variables, functions and region), and go on with their yes. Do not propose a paid plan and do not rewrite the commit's author.
+
+Do not proceed until the user confirms the preview, or the local build in its place, is good.
 
 ### Step 6 — Staged production deployment
 

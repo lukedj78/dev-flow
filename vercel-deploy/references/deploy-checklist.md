@@ -76,15 +76,17 @@ Useful filters while checking: `vercel ls --status READY`, `vercel ls --environm
 Read the current state instead of guessing:
 
 ```bash
-pnpm dlx vercel@latest project protection --format json
+pnpm dlx vercel@latest project protection status --json
 ```
+
+The name of the setting is not the proof: with `all_except_custom_domains` the production `*.vercel.app` address answered 200 with no login (fitness game, 2026-12-31). Ask for the address itself, logged out: `curl -sI https://<name>.vercel.app`.
 
 Standard Protection (Vercel Authentication) is available on every plan and protects preview and generated deployment URLs while leaving the production domain public. If it is on, a preview URL asks for a Vercel login before rendering — expected, not a bug.
 
 Two consequences worth checking before shipping:
 
 - Anything fetching `VERCEL_URL` / `NEXT_PUBLIC_VERCEL_URL` should target the domain the user actually requested instead; under Standard Protection the generated production URL is restricted. Client-side, a relative `fetch('/some/path')` is the fix and carries the auth cookie automatically.
-- Protecting the **production** domain requires Pro or Enterprise. On Hobby, production is public — do not promise the user a private production deploy.
+- **Production is public unless somebody closed it.** Since 2026-09-09 All Deployments with Vercel Authentication covers the production domain too, free on every plan, Hobby included. Whether to do it before the launch is the user's choice (`site-access`, SKILL.md Step 4); a password is still paid and not available on Hobby.
 
 ## 7. Skew Protection (know its state, don't change it blind)
 

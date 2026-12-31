@@ -56,6 +56,7 @@ CHOICES = {
     "stages": ("the points where the work waits for the user's yes", (), True),
     "velocity": ("how much work fits in the first sprint", (), True),
     "forms": ("the form library", ("tanstack-form", "react-hook-form"), True),
+    "site-access": ("who can open the site before it is launched", ("members", "anyone"), True),   # on Vercel the first deploy is public
     # asked last, right before the app is created: its own door is scaffold_config.py, and the recap does not wait for it
     "scaffold": ("the configuration the app is created with", ("confirmed", "changes"), False),
 }
@@ -104,7 +105,7 @@ def applies(meta: dict) -> list:
     web = stack.get("framework") in ("next", "monorepo") or ui_library_gate.web_before_framework(stack)
     accounts = part(records(meta), "access").get("answer") or stack.get("auth") not in (None, "", "none")
     bridge = web and ui_library_gate.web_ui(stack) == "ui-sdk"   # the only library whose interface an agent can operate
-    return [c for c in CHOICES if c != "scaffold" and not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)
+    return [c for c in CHOICES if c != "scaffold" and not (c == "site-access" and not (web and stack.get("deploy") == "vercel")) and not (c == "shape" and stack.get("agent") != "eve") and not (c == "forms" and not web)
             and not (c == "agent-authority" and not bridge) and not (c == "minimum-age" and not accounts)]
 
 

@@ -136,7 +136,7 @@ user changes what the product promises.
 `references/tester.md`, the book's name and where the app is, and not the diff nor what you think of it. No way to start
 one: say so, and do not run it in its place unless the user accepts that.
 
-1. **The build.** Local or preview, with test accounts and payments in test mode, **never production**. How to start it
+1. **The build.** Local or preview (a host may make none for an agent's branch: then local), with test accounts and payments in test mode, **never production**. How to start it
    and drive it: the project's `verify-<app>` manual (`app-verification`); without one, create it first, or outside
    dev-flow use what the project documents. Know its commit: results belong to it.
 2. **The cases**, `book.py list <name>`, critical paths first. Each ends in `pass`, `fail` or `blocked`.
