@@ -105,6 +105,7 @@ class Steps(unittest.TestCase):
         self.choose("market-check", "quick", "full", "none")
         self.assertEqual(self.verdict("--verdict", "build", "--searched", "web", "github").returncode, 1)   # words are not a report
         self.assertEqual(self.py("inventory.py", "report", self.root).returncode, 1)
+        self.assertIn("covers no place yet", self.verdict().stderr)
         self.write(steps.REPORT, LOOKED.replace("| three threads | https://www.reddit.com/r/x/1 |", "| not covered: blocked here | |"))
         self.assertIn("reddit: not covered (blocked here)", self.verdict().stdout)
         r = self.phase("prd_drafted")

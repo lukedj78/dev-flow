@@ -76,9 +76,10 @@ jobs:
           fi
           python3 dev-flow/scripts/choices.py record /tmp/inv-smoke --choice market-check --answer none --assumed "smoke test"
           python3 dev-flow/scripts/inventory.py report /tmp/inv-smoke || true   # creates it, empty
+          sed -i 's/^| house | | | |/| house | smoke | nothing | |/' /tmp/inv-smoke/.workflow/inventory.md
           python3 dev-flow/scripts/inventory.py record /tmp/inv-smoke --verdict build
           if python3 dev-flow/scripts/update_meta.py /tmp/inv-smoke set-phase prd_drafted; then
-            echo "ERROR: an empty report was enough"; exit 1
+            echo "ERROR: a report that covers one place was enough"; exit 1
           fi
           python3 dev-flow/scripts/steps.py skip /tmp/inv-smoke --step gaps --why "smoke test" --assumed "nobody there"
           python3 dev-flow/scripts/update_meta.py /tmp/inv-smoke set-phase prd_drafted

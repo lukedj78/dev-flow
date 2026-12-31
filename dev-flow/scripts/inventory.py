@@ -164,7 +164,10 @@ def cmd_record(a: argparse.Namespace) -> int:
             sys.stderr.write(f"No {steps.REPORT}: `inventory.py report {a.project_root}` creates it. Fill it with what you looked at and found.\n")
             return 1
         a.not_covered = left
-        a.searched = a.searched or [w for w in (*steps.INSIDE, *steps.OUTSIDE) if not any(x.startswith(f"{w}:") for x in left)]
+        a.searched = [w for w in (*steps.INSIDE, *steps.OUTSIDE) if not any(x.startswith(f"{w}:") for x in left)]   # what the report shows, not what is said
+        if not a.searched:
+            sys.stderr.write(f"{steps.REPORT} covers no place yet. Fill it first; to do without the search, ask the user (steps.py skip --step research).\n")
+            return 1
     if a.verdict == "skipped" and not (a.reason or "").strip():
         sys.stderr.write("--verdict skipped needs --reason: a skipped inventory is allowed, an unexplained one is not.\n")
         return 1
