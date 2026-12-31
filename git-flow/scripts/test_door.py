@@ -289,6 +289,7 @@ class Packets(Door):
         hub = Hub([changed("lib/checkout.ts")])
         self.assertEqual(self.rows(hub), [])
         self.assertEqual(len(self.rows(hub, None, True)), 1)
+        self.assertEqual(len(self.rows(hub, SHA, True)), 1)   # by day the end of its checks is enough
         self.assertEqual(len(self.rows(Hub([changed("lib/checkout.ts")], high="alone"))), 1)
         self.assertEqual(self.rows(Hub([changed("package.json")], high="alone")), [])
 
@@ -384,7 +385,24 @@ class Decide(Door):
         self.assertIn("tocca ciò che si installa", hub.sent[0][2]["body"])
         hub.sent.clear()
         self.decide(hub, {"harm": OK, "request": OK}, day=True)
-        self.assertIn('"asked": true', hub.sent[0][2]["body"])
+        self.assertRegex(hub.sent[0][2]["body"], '"asked": (true|"[0-9]+")')   # which run asked, on GitHub
+
+    def test_two_runs_on_the_same_commit_ask_once(self):
+        (self.out / "12.harm.answer").write_text(json.dumps(OK))
+        (self.out / "12.request.answer").write_text(json.dumps(OK))
+        for state, run, asks in (({"sha": SHA, "asked": "7"}, "8", False), ({"sha": SHA, "asked": True}, "8", False),
+                                 ({"sha": SHA, "asked": "7"}, "7", True), ({"sha": NEW, "asked": "7"}, "8", True)):   # the same run again, a new commit
+            with self.subTest(state=state, run=run):
+                hub = Hub([changed("package.json")])
+                hub.reviewers = [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}]
+                hub.comments = [{"id": 1, "user": {"login": "github-actions[bot]"}, "body": f"<!-- door {json.dumps(state)} -->"}]
+                to = self.out / "output"
+                to.write_text("")
+                a = argparse.Namespace(repo="O/N", out=self.out, day=True, user_ok=False, rows=json.dumps([{"pr": 12, "sha": SHA}]))
+                with self.on(hub), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(to), "GITHUB_RUN_ID": run}), mock.patch("builtins.print"):
+                    door.each(a, CFG)
+                self.assertEqual(json.loads(to.read_text().partition("=")[2]) != [], asks)
+                self.assertEqual(hub.sent != [], asks)
 
     def test_a_closed_one_is_left_alone(self):
         hub = Hub()
@@ -401,7 +419,7 @@ class Decide(Door):
         self.assertEqual(self.decide(self.told(back=[NEW]), {"harm": NO}), "stop")
         hub = self.told(back=[NEW, "c" * 40])
         with self.on(hub):
-            self.assertEqual(door.packets("O/N", self.out, CFG, SHA, False), [])
+            self.assertEqual(door.packets("O/N", self.out, CFG, SHA, True), [])   # no more a round for each push
             self.assertEqual(len(door.packets("O/N", self.out, CFG, None, True)), 1)
         self.assertEqual(self.decide(hub, {"harm": OK}), "merge")   # it was put right after the second refusal
 
@@ -625,6 +643,10 @@ class Workflow(unittest.TestCase):
     def make(self, **over) -> str:
         return door.workflow(**{**dict(install="npm i -g x", quick=self.RUN, deep=self.RUN, secret="KEY", tz="Europe/Rome", day="08:30-20:00", pin=SHA,
                                        after=["ci", "git-flow"]), **over})
+
+    def test_it_looks_every_hour_by_day_and_seldom_at_night(self):
+        for day, hours in (("08:00-20:00", [1, 4, *range(7, 20), 22]), ("08:30-20:30", [1, 4, *range(7, 21), 22]), ("00:00-06:00", [*range(6), 7, 10, 13, 16, 19, 22])):
+            self.assertIn(f"cron: '17 {','.join(map(str, hours))} * * *'", self.make(day=day))
 
     def test_the_readers_have_no_token_and_no_job_takes_the_projects_code(self):
         text = self.make()
