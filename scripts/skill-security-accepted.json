@@ -39,7 +39,8 @@
   },
   "dev-flow": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; text and tests that quote attacks: the scanner's own row in resources.md, the check's tests and its instructions",
-   "2026-12-30": "read 2026-12-30: version_check.py and its test copy the environment for a child git or python, minus three GIT_ variables or one switch; nothing is printed, stored or sent"
+   "2026-12-30": "read 2026-12-30: version_check.py and its test copy the environment for a child git or python, minus three GIT_ variables or one switch; nothing is printed, stored or sent",
+   "2026-12-31": "jobs.py writes a workflow step that removes two named files (fix.json, fix.patch) from the runner's temporary folder when the agent broke off, so that half a fix is never published. Nothing of the project or of the user is touched."
   },
   "eve-agent": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -263,6 +264,7 @@
    "PE3 scripts/test_update_meta.py fe328496e395",
    "SC2 references/resources.md bff0252d9e8c",
    "SC2 references/resources.md fa03f023d090",
+   "TM1 scripts/jobs.py 88c4088db869",
    "TM1 scripts/test_research.py 19424ccb9ded",
    "TT1 scripts/test_git_flow_gate.py e2902330a3ae",
    "YR1 references/contracts.md abfe1531487c"

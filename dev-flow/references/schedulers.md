@@ -47,6 +47,13 @@ Documentation to read the flags from: [Copilot CLI](https://docs.github.com/en/c
 [Claude Code](https://code.claude.com/docs/en/github-actions). It never waits for a person. For `board`, `test` and `security` the agent also needs the
 shell and the network (`gh api`).
 
+- **An agent that goes round in circles is stopped.** Each agent's step has a time limit, shorter than its job's. Claude Code also gets a limit of turns
+  (`--max-turns`, tried on 2.1.358: at the limit it exits with an error, never with half an answer), which `jobs.py` writes into the command: 40 the triage, 60 the
+  board, 100 the security review, 150 the second reading of a feature, 200 a fix, 500 a feature and the night test. A `--max-turns` of yours stays. Codex has none
+  (0.180: a budget of tokens exists, under development and off): there the time alone holds. A sub-agent's turns are not counted: it has a limit of its own.
+- **Those numbers are estimates.** `jobs.py turns --repo O/N` says how many turns the runs really took; after about ten of a job, correct them.
+- **Why it stopped is on the issue** (triage, fix, planned issues): turns, time, spending, an error, a preparation that failed. What it had half done is not published. For
+  the board, the test and the security review it is on the run's page, and the run is red.
 - **An empty queue starts no agent**: a script looks first, on any tracker. For the board (`--job board`, file
   `board-check.yml`) the script makes the plain moves itself and calls the agent only for the rest; for the night test
   (`night-test.yml`) it looks for commits of the last day. That workflow also needs the app's own test variables: add them. It costs a minute of Actions.

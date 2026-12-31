@@ -66,6 +66,13 @@ def stop(app: subprocess.Popen) -> None:
             return
         except subprocess.TimeoutExpired:
             continue
+    # a kill is only sent: the server that the command left behind can still answer for a moment
+    for _ in range(50):
+        try:
+            os.killpg(app.pid, 0)
+        except (ProcessLookupError, PermissionError):
+            return
+        time.sleep(0.1)
 
 
 def name_of(page: str) -> str:

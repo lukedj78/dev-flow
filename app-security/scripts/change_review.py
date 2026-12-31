@@ -2,7 +2,7 @@
 """change_review.py — the security reading of a change: a quick one always, the light review when that has a doubt. Both timed.
 
     change_review.py start  --base origin/develop --out DIR --repo O/N --pr 12   write the first prompt, start the clock (exit 10: nothing to read)
-    change_review.py start  --night --out DIR                            what landed in the last 24 hours, straight to the review
+    change_review.py start  --night [--since C] --out DIR                what landed after C, or in the last 24 hours, straight to the review
     change_review.py start  --files app/a.ts lib/b.ts --out DIR          whole files, changed or not, straight to the review
     change_review.py finish --out DIR                                    judge the reply. Exit 3: a doubt, and the review's prompt is ready
     change_review.py accept --repo O/N --pr 12 --user-said "…"           the user merges without it, or in spite of it
@@ -608,10 +608,17 @@ def without(root: Path, head: str, files: list[str]) -> str:
 
 
 def start(root: Path, base: str | None, head: str, out: Path, night: bool = False, pr: str | None = None,
-          files: list[str] | None = None, because: str | None = None, repo: str | None = None) -> int:
+          files: list[str] | None = None, because: str | None = None, repo: str | None = None, since: str | None = None) -> int:
     chosen = base or head   # whose choice counts: the branch the change goes into, or the code itself
     if files:
         base = without(root, head, files)
+    elif night and since:
+        base = git(root, "rev-parse", "--verify", f"{since}^{{commit}}").strip()
+        if git(root, "merge-base", base, head).strip() != base:
+            raise CannotRun(f"--since {since} is not behind {head}")
+        if base == git(root, "rev-parse", head).strip():
+            print("nothing landed since then")
+            return NOTHING
     elif night:
         base = git(root, "rev-list", "-1", "--first-parent", "--before=24 hours ago", head).strip()
         if not base:   # a project born today: everything after its first commit. A shallow clone looks the same, and is not
@@ -683,7 +690,7 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
     quick = state["stage"] == "quick"
     print(f"start: {'quick read' if quick else 'night security review' if night else 'light security review'} of "
-          f"{'what landed in the last 24 hours' if night else f'{len(files)} file(s), whole' if files else f'pull request {pr}' if pr else 'this change'}")
+          f"{f'what landed after {since[:9]}' if night and since else 'what landed in the last 24 hours' if night else f'{len(files)} file(s), whole' if files else f'pull request {pr}' if pr else 'this change'}")
     say_why(reasons)
     if state["stage"] == "review" and state.get("rule"):
         print("doubts, private: they may describe an open hole")
@@ -920,6 +927,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("start")
     s.add_argument("--base")
     s.add_argument("--night", action="store_true", help="what landed in the last 24 hours, whatever it touches")
+    s.add_argument("--since", help="with --night: the commit that `triage.py unread --job security` printed")
     s.add_argument("--files", nargs="+", help="read these whole, changed or not: paths from the repository's root")
     s.add_argument("--because", help="skip the quick read, review it, and say this as the reason")
     s.add_argument("--pr", help="the pull request's number, for the announcement")
@@ -942,7 +950,7 @@ def main(argv=None) -> int:
         if a.cmd == "finish":
             return finish(a.root, a.out, a.by, a.took)
         if a.cmd == "start":
-            return start(a.root, a.base, a.head, a.out, a.night, a.pr, a.files, a.because, a.repo)
+            return start(a.root, a.base, a.head, a.out, a.night, a.pr, a.files, a.because, a.repo, a.since)
         if a.cmd == "accept":
             sha = gh(f"repos/{a.repo}/pulls/{a.pr}")["head"]["sha"]
             if not mark(a.repo, a.pr, sha, "success", "accepted by the user"):

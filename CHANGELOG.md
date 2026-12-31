@@ -25,6 +25,17 @@ Found by fitness game, 2026-12-31: a payment had failed, GitHub started nothing,
 - **For a project that uses git-flow**: version 14, taken with `setup` as always; with husky, that also writes `.husky/pre-push`. `scripts/lint-changed.mjs` is taken with
   `setup_design_lint.py`. An existing `ci.yml` needs a change only if it still has `version:` under `pnpm/action-setup` next to `packageManager`, or a checkout of one commit.
 
+### Changed — a night that breaks off loses no day, and says why
+
+- **The night test and the nightly security review start from the last night that finished**, not from 24 hours ago: the changes of a night that ran out of time were never looked at.
+  They leave a trace on the last commit they finished with (`triage.py reviewed --job`), and `triage.py unread --job` says where to start.
+- **The issue says why an agent stopped** in the triage, in the fixes and in the planned issues on GitHub Actions: turns, time, spending, an error, a preparation that failed. A report that makes the triage
+  reach its limit twice waits for a person, instead of being tried every night.
+- **A limit of turns for Claude Code on GitHub Actions**, written by `jobs.py workflow`: from 40 for the triage to 500 for a planned issue. They are estimates: `jobs.py turns` reads how many the runs
+  really took. Codex has no such limit: a time limit holds, for every agent.
+- **For a project with these jobs on GitHub Actions**: write its workflows again with `jobs.py workflow`. The night test now needs to write commit statuses. A project whose jobs are Claude's
+  scheduled tasks takes the new prompt from `jobs.py show`; the check of the board does not change.
+
 ### Changed — fewer minutes of GitHub Actions on private repositories
 
 - **The door and git-flow's own checks run on `ubuntu-slim`**, a third of the price. The door starts once for each commit, when the project's checks end green or a draft becomes

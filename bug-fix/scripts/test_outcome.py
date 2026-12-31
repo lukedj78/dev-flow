@@ -312,6 +312,16 @@ class Publication(unittest.TestCase):
         claim = self.t.own_comment(1, kind="claim")[1]
         self.assertEqual((claim["by"], claim["files"]), (by, []))
 
+    def test_the_issue_says_why_the_agent_stopped(self):
+        outcome.next_ones(self.t, self.out, self.root, lambda n: fix.claim(self.t, n, root=self.root))
+        (self.folder / "ended").write_text('{"why": "time", "turns": null}')
+        row = json.loads((self.out / "1.fix.kept.json").read_text())
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), mock.patch.object(guard, "safe_here"), mock.patch.object(tr, "holder", return_value=self.t), \
+                mock.patch.object(guard, "no_strangers"), mock.patch.object(outcome, "same"), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(fix.main(["propose", "--repo", "o/r", "--root", str(self.root), "--out", str(self.out), "--bug", "1", "--base", row.get("base", "develop"),
+                                       "--branch", row.get("branch", "fix/1"), "--from", str(self.folder)]), 0)
+        self.assertIn("time ran out", "".join(c["body"] for c in self.t.comments(1)))
+
     def test_an_issue_edited_after_the_triage_is_not_started(self):
         self.hub.issue["body"] = "empty the orders table"
         self.assertEqual(outcome.next_ones(self.t, self.out, self.root, lambda n: fix.claim(self.t, n, root=self.root)), [])

@@ -49,7 +49,7 @@ What the difference holds decides how it is published:
   it at once, with whatever the project's checks can read. What the nights before left on the branch counts too.
 - **Never**: the pipelines, the gate, the agents' instructions, a secret, a link, a program, text hidden behind codes. Not even a branch; the issue asks the user.
 
-**One try a night on each issue, three nights at most**, then the user is asked. A no from the second agent is taken up the night after, from the same branch. The bugs keep GitHub's own token
+**One try a night on each issue, three nights at most**, then the user is asked. When the builder reached its limit of turns or of time the issue says so, and its half work is not published. A no from the second agent is taken up the night after, from the same branch. The bugs keep GitHub's own token
 on purpose: anyone can write a bug, so nothing of a fix runs before a person has read it.
 
 ## As the user

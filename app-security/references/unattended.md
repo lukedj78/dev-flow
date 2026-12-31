@@ -11,7 +11,9 @@ Actions for a public repository: its log is public. If it starts there, stop and
 
 1. `started=$(date +%s)`. Full history, on the latest commit of the integration branch (`develop`, or `main` without
    git-flow). The pinned copy of Cloudflare's skill as in `full-audit.md` §2.
-2. `change_review.py start --night --out <folder outside the repository>`. Exit 10: nothing to read. Say so and stop.
+2. `since=$(python3 <skills>/bug-triage/scripts/triage.py unread --repo <owner/name> --job security)`: the last commit a night review finished with, so **the day of a
+   night that broke off is read too**. Empty: nothing to read. Then
+   `change_review.py start --night --since $since --out <folder outside the repository>`. Exit 10: nothing in it to read. Leave the trace of step 6 all the same, say so and stop.
    Exit 2: it could not start. That is the report, and it is not a pass.
 3. One agent reads the packet, as in `change-review.md` step 3. Where no sub-agent can be started, read it yourself, from
    the packet alone. Save the reply, then `finish`. **When it says that files were not read**, do them too with
@@ -29,13 +31,13 @@ Actions for a public repository: its log is public. If it starts there, stop and
    file and cause: a report written by a person has no such key, and nothing else would notice the double. A different hole in the same file is
    filed again with `-2` after the key. If `file --security` refuses because the private repository is missing, write no
    detail anywhere public: the report says that one finding waits and why.
-6. Leave the trace, only if something was read:
+6. Leave the trace, only if everything was read: without it the next night starts from the same commit.
 
    ```bash
    python3 <skills>/bug-triage/scripts/triage.py reviewed --repo <owner/name> --commit <last commit read> --commits <how many> --started $started
    ```
 
-   The triage that follows opens its report with it. If the token may not write commit statuses, say so in the report.
+   The triage that follows opens its report with it. If the token may not write commit statuses, say so in the report: the next night reads the same again.
 
 ## The report
 

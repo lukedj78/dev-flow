@@ -41,7 +41,7 @@ question for both, one explicit yes per project, and `dev-flow/scripts/jobs.py` 
   GitHub's is the one nobody walks around.
 - **Security fixes** (`sec:12`): prepared up to the user's yes and left on this machine's branch, so finish them in a session that lasts, or
   write the patch on the private issue. On GitHub Actions of a public repository they are not touched: the log is public.
-- **Bounds**: a number of bugs per run, and a time limit per bug in the scheduler. After **two reverts in a run, stop
+- **Bounds**: a number of bugs per run, and a time limit per bug in the scheduler; on GitHub Actions a limit of turns too, and the issue says which one was reached. After **two reverts in a run, stop
   merging**: finish as pull requests and say so. Something is wrong with the checks, not with the bugs.
 - **Several agents**: one worktree each, as many as `at_once`. Everything they need to know of each other is on the issues, so they can be different
   agents, on different machines, with the bugs on GitHub, Jira or Linear.
