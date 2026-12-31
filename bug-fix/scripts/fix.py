@@ -625,7 +625,7 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
     if away and not allowed:
         if logic + served > outcome.SMALL:
             own.append(f"{logic + served} lines of logic: with the user away the limit is {outcome.SMALL}")
-        near = outcome.touches(changed)
+        near = outcome.touches([f for f in changed if not outcome.only_arranges(f)])   # the names in `delicate` still wait
         for name in delicate:
             near.setdefault("delicate files", []).append(name)
         own += [f"with the user away it waits: it is about {what} ({', '.join(sorted(set(names))[:4])})" for what, names in near.items()]

@@ -17,6 +17,15 @@ What a bump means here:
 - **`render_probe.mjs --slice PX`** cuts the picture of a long page in pieces, so that a model can read it.
 - **For a project with a door**: optional, nothing changes without it. To have it: a step in the checks and `door.yml` written again with `--look` (`git-flow/references/door.md` §What it sees).
 
+### Changed — a fix asks for what it changes, not for a word beside it
+
+Tried on the 60 merged fixes of mini shop.
+
+- **Moving a price on the page no longer counts as touching payments.** With the user away, a file where only classes that arrange the page changed is not judged by the words around it. A class
+  that hides, covers or colours, one more character, or a file named after payments or sign-in: it waits as before.
+- **A browser test that compares the page's address (`toHaveURL(/…/)`, `waitForURL(/…/)`) is no longer taken for a call to a new address**, which stopped a fix with the user there too.
+- Every other fix that waited still waits: they change the cart, the orders or who sees what, and only a reader can tell a harmless one. That is the door's work.
+
 ### Changed — the door asks by day as soon as the checks end
 
 - **With the door on, what needs the user is asked by day when the checks of the pull request end**, not only on GitHub's schedule, which

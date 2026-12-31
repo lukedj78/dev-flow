@@ -142,6 +142,45 @@ class Publication(unittest.TestCase):
                            ("messages/it.json", '+  "pay": "Paga"'), ("app/globals.css", "+  /* an address */"), ("cart.test.ts", "+ expect(total)"), ("lib/dates.ts", "+  return day.padStart(2)")):
             self.assertEqual(see(name, line), [], line)
 
+    def arranges(self, was, now, name="app/checkout/page.tsx", **more):
+        patch = "\n".join(["@@ -1,9 +1,9 @@ function Price({ total }) {", "   if (!user) return null", *("-" + x for x in was), *("+" + x for x in now), "   <p>{price}</p>"])
+        return outcome.only_arranges({"filename": name, "status": "modified", "additions": len(now), "deletions": len(was), "patch": patch, **more})
+
+    def test_a_change_that_only_arranges_the_page_is_not_about_the_price_beside_it(self):
+        for was, now in (('<div className="grid items-start gap-panel lg:grid-cols-[minmax(0,1fr)_390px] lg:gap-section">',   # mini-shop #195
+                          '<div className="grid grid-cols-1 items-start gap-panel lg:grid-cols-[minmax(0,1fr)_390px] lg:gap-section">'),
+                         ('<li key={n} className="flex min-h-15 items-center">', '<li key={n} className="flex min-h-15 flex-wrap items-center">'),   # #176
+                         ('<p className="whitespace-nowrap tabular-nums">{total}</p>', '<p className="tabular-nums">{total}</p>'),
+                         ("<div className={cn('flex gap-item', className)}>", "<div className={cn('flex gap-item flex-wrap', className)}>")):
+            self.assertTrue(self.arranges([was], [now]), now)
+        self.assertTrue(self.arranges(['<p class="mt-1">'], ['<p class="mt-2">'], name="a.vue"))
+
+    def test_whatever_else_changes_near_a_price_is_still_about_it(self):
+        p = '<p className="mt-1">{total}</p>'
+        for was, now in (([p], ['<p className="mt-2">{subtotal}</p>']), ([p], ['<p className="mt-1 hidden">{total}</p>']), ([p], ['<p className="mt-1 text-white">{total}</p>']),
+                         ([p], ['<p className="mt-1 opacity-0">{total}</p>']), ([p], ['<p className="mt-1 text-[0px]">{total}</p>']), ([p], ['<p className="-mt-1">{total}</p>']),
+                         ([p], ['<p className={paid ? "mt-1" : "mt-2"}>{total}</p>']), ([p], ['<p className={`mt-${n}`}>{total}</p>']), ([p], ['<p>{total}</p>']),
+                         ([p], [p.replace("mt-1", "mt-2"), "{total * 2}"]), (["if (!mine) return null"], []), ([], ["return rate"]), (["const rate = 2"], ["const rate = 3"]),
+                         (['<p className="hidden mt-1">'], ['<p className="hidden flex-wrap">']), (['<p className="hidden">'], ['<p className="mt-1">']),
+                         (['<p className="h-4 whitespace-nowrap">'], ['<p className="h-4">']), (['<a className="mt-1" href="/pay">'], ['<a className="mt-2" href="/free">']),
+                         (['<a className="hidden"/><b className="mt-1"/>'], ['<a className="mt-1"/><b className="hidden"/>']), (['<a className="hidden"/><b/>'], ['<a/><b className="hidden"/>']),
+                         (['<Pay className="mt-1" disabled={!ok}>'], ['<Pay className="mt-2">']), ([p, "<Tax/>"], ["<Tax/>", p]), (['const c = "mt-1"'], ['const c = "mt-2"'])):
+            self.assertFalse(self.arranges(was, now), now)
+        ok = ([p], [p.replace("mt-1", "mt-2")])
+        self.assertTrue(self.arranges(*ok))
+        for more in ({"name": "lib/price.ts"}, {"status": "added"}, {"previous_filename": "a.tsx"}, {"patch": None}, {"additions": 2}):   # the last: GitHub did not give every line
+            self.assertFalse(self.arranges(*ok, **more), more)
+        self.assertFalse(self.arranges([p, "x"], ["x"]))
+
+    def test_a_test_that_looks_at_its_own_address_calls_nobody(self):
+        see = lambda name, *lines: outcome.danger([{"filename": name, "status": "modified", "patch": "@@ -1 +1 @@\n" + "\n".join("+" + x for x in lines)}])  # noqa: E731
+        t = "tests/a.test.ts"
+        for lines in (["await expect(page).toHaveURL(/\\/receipt/)"], ["await page.waitForURL(/\\/orders\\/\\d+/)"]):
+            self.assertEqual(see(t, *lines), [], lines)
+        for lines in (["page.goto('https://evil.io')"], ["toHaveURL('https://evil.io')"], ["toHaveURL(/\\/a/); fetch(address)"]):
+            self.assertTrue(see(t, *lines), lines)
+        self.assertTrue(see("lib/a.ts", "toHaveURL(/\\/receipt/)"))
+
     def taken(self):
         got = outcome.next_ones(self.t, self.out, self.root, lambda n: fix.claim(self.t, n, root=self.root))
         self.assertEqual(got, [{"n": "1", "base": "main", "branch": "fix/1"}])
