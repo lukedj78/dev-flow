@@ -1199,7 +1199,7 @@ class ChecksHere(Repo):
         self.run_ = {"run": ["grep -q feature a.txt"]}
 
     def go(self, cmd: str = "merge", *args: str, private: bool = True, base: str = "develop", there: object = ..., runs: tuple = (), files: tuple = ("a.txt",),
-           status: str | None = "success", mergeable: str = "unstable", meanwhile=None) -> tuple[int, str, list]:
+           status: str | None = "success", mergeable: str = "unstable", meanwhile=None, pull: dict | None = None, review: str | None = "success") -> tuple[int, str, list]:
         writes, asked = [], {"n": 0}
         there = {"checks_here": self.run_} if there is ... else there
         checks = [{"id": i, "status": "completed" if c else "in_progress", "conclusion": "failure" if c == "unpaid" else c,
@@ -1218,11 +1218,11 @@ class ChecksHere(Repo):
                 if asked["n"] == 2 and meanwhile:
                     meanwhile()
                 return {"state": "open", "changed_files": len(files), "mergeable_state": mergeable, "base": {"ref": base, "repo": {"full_name": "o/r"}},
-                        "head": {"sha": self.sha, "ref": "feature/a", "repo": {"full_name": "o/r"}}}
+                        "head": {"sha": self.sha, "ref": "feature/a", "repo": {"full_name": "o/r"}}, **(pull or {})}
             if "/files?" in tail:
                 return [{"filename": f} for f in files]
             if "/comments?" in tail:
-                return [Server.reviewed(sha=self.sha)]
+                return [Server.reviewed(review, sha=self.sha)] if review else []
             if tail.startswith(f"/contents/{gf.CONFIG}"):
                 return {"content": base64.b64encode(json.dumps(there).encode()).decode()}
             if tail.startswith("/contents/"):
@@ -1339,6 +1339,35 @@ class ChecksHere(Repo):
         self.run_ = {"run": ["false"]}
         self.assertEqual(self.go("try", "--sha", self.sha)[0], 1)
 
+    def test_try_asks_first_what_merge_asks_first(self) -> None:
+        mark = self.r.parent / "ran"
+        self.run_ = {"run": [f"touch {mark}"]}
+        head = {"sha": self.sha, "ref": "feature/a"}
+        for name, k in {"elsewhere": {"pull": {"head": {**head, "repo": {"full_name": "x/r"}}}}, "gone": {"pull": {"head": {**head, "repo": None}}},
+                        "closed": {"pull": {"state": "closed"}}, "draft": {"pull": {"draft": True}}, "refused": {"review": "failure"},
+                        "running": {"review": "pending"}, "red": {"runs": (("ci", "failure"),)}, "status": {"status": "failure"}}.items():
+            for cmd in (("try", "--sha", self.sha), ("merge",)):
+                with self.subTest(name, cmd=cmd[0]):
+                    code, said, writes = self.go(*cmd, **k)
+                    self.assertEqual((code, writes, mark.exists()), (1, [], False), said)
+        with mock.patch.dict(ENV, {"BUG_TRIAGE_UNATTENDED": "1"}):
+            for cmd in (("try", "--sha", self.sha), ("merge",)):
+                self.assertNotEqual(self.go(*cmd)[0], 0)
+                self.assertFalse(mark.exists())
+        self.assertEqual(self.go("try", "--sha", self.sha)[0], 0)
+        self.assertTrue(mark.exists())
+
+    def test_a_command_finds_the_branches_to_compare_with(self) -> None:
+        self.g("switch", "-q", "--detach", "origin/develop")   # others' work, merged since: not this change
+        self.commit("other.txt", "x")
+        self.g("push", "-q", "origin", "HEAD:refs/heads/develop")
+        self.g("branch", "-f", "develop", "origin/main")       # an old copy in the folder it starts from
+        self.g("switch", "-q", "develop")
+        for ref in ("origin/develop", "develop"):
+            self.run_ = {"run": [f"test \"$(git diff --name-only $(git merge-base HEAD {ref}))\" = a.txt", "git rev-parse origin/main main", "test -z \"$(git remote)\""]}
+            code, said, _ = self.go("try", "--sha", self.sha)
+            self.assertEqual(code, 0, said)
+
     def test_the_machines_own_browsers_are_left_alone(self) -> None:
         self.run_ = {"run": ["test -z \"$PLAYWRIGHT_BROWSERS_PATH\""]}
         with mock.patch.dict(ENV, {"PLAYWRIGHT_BROWSERS_PATH": "/opt/x"}):
@@ -1421,7 +1450,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (21, "4bf3ab5544ef8d41"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (22, "c3ad7e8c9dd82b3a"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

@@ -70,7 +70,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 21
+VERSION = 22
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1500,6 +1500,9 @@ def checks_here(repo: str, base: str, cfg: dict) -> dict | None:
     Read on GitHub from that branch: neither this folder nor the pull request can change what is run."""
     if kind(base, cfg) != "develop" or not cfg.get("checks_here"):
         return None
+    if os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":   # that run holds keys, and nobody is there to see
+        print("checks_here is not used in a run with nobody there: GitHub's checks count", file=sys.stderr)
+        return None
     if gh(f"repos/{repo}").get("private") is not True:   # there Actions are free, and GitHub can hold the rule
         print(f"checks_here is not used: {repo} is public, and GitHub's checks count", file=sys.stderr)
         return None
@@ -1548,6 +1551,11 @@ def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[l
         if r.returncode:
             return [f"it does not merge into {base} as it is now: bring {base} into the branch and solve it there."], onto, ""
         git("remote", "remove", "origin", cwd=copy)   # nothing that runs here finds the way back
+        for b in dict.fromkeys((base, cfg["main"], cfg["develop"])):   # and yet a command that looks only at what changed finds what to compare with,
+            at = git("rev-parse", remote_ref(b, cwd), cwd=cwd)          # by either name: without, it can pass having looked at nothing (Dieta, 2026-12-31)
+            git("fetch", "-q", str((cwd / git("rev-parse", "--git-common-dir", cwd=cwd)).resolve()), at, cwd=copy)
+            for ref in (f"refs/remotes/origin/{b}", f"refs/heads/{b}"):
+                git("update-ref", ref, at, cwd=copy)
         try:
             for line in here["run"]:
                 print(f"… {line}", flush=True)
@@ -2159,7 +2167,13 @@ def main(argv: list[str] | None = None) -> int:
             here = checks_here(a.repo, base, cfg)
             if not here:
                 raise CannotCheck(f"no checks_here for #{a.pr}: GitHub's checks count")
-            no, onto, _ = run_here(a.pr, pr, here, cfg, root)
+            # what `merge` asks before it runs anything. Not who merges a change to the checks: nothing is merged here
+            no = [x for x in ready(a.repo, a.pr, cfg, pr, True)[0] if not x.startswith(OWN)]
+            if ((pr["head"].get("repo") or {}).get("full_name") or "").lower() != a.repo.lower():
+                no.append("it does not come from this repository: the user reads it first.")
+            onto = ""
+            if not no:
+                no, onto, _ = run_here(a.pr, pr, here, cfg, root)
             if not no:
                 still(a.repo, a.pr, sha, base, onto)
             return report(no, f"the project's checks passed on {sha[:7]} merged with {base} {onto[:7]}")

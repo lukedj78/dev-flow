@@ -28,8 +28,15 @@ const tryGit = (...a) => {
 }
 const lines = (s) => s.split("\n").filter(Boolean)
 
+const stop = (why) => {
+  console.error(`lint:changed — ${why}`)
+  process.exit(1)
+}
+
 function base() {
   if (process.env.LINT_BASE) return process.env.LINT_BASE
+  if (tryGit("rev-parse", "--is-inside-work-tree") !== "true") console.error("lint:changed — no git repository here: only errors count")
+  if (!tryGit("rev-parse", "--verify", "--quiet", "HEAD")) return "" // no commit yet: nothing to compare with
   let develop
   try {
     develop = JSON.parse(readFileSync(path.join(tryGit("rev-parse", "--show-toplevel"), ".github/git-flow/config.json"), "utf8")).develop
@@ -40,19 +47,20 @@ function base() {
     .map((b) => tryGit("merge-base", "HEAD", `origin/${b}`) || tryGit("merge-base", "HEAD", b)).filter(Boolean)
     .map((mb) => [Number(tryGit("rev-list", "--count", `${mb}..HEAD`)), mb]).sort((a, b) => a[0] - b[0])
   if (near.length) return near[0][1]
-  if (!process.env.GITHUB_ACTIONS) return "HEAD"
+  // a pass that looked at no file would be read as a yes
+  if (!process.env.GITHUB_ACTIONS)
+    return stop(`no branch to compare with (${[develop, "main", "master"].filter(Boolean).join(", ")}, here or on origin): fetch it, or say it with LINT_BASE=<ref>`)
   // GitHub checks out a pull request as one merge commit and no branch: its first parent is where the change goes
   const parent = tryGit("rev-parse", "--verify", "--quiet", "HEAD^1")
-  if (parent) return parent
-  console.error("lint:changed — this checkout has one commit, so nobody can tell what changed: give actions/checkout `fetch-depth: 2`")
-  process.exit(1)
+  return parent || stop("this checkout has one commit, so nobody can tell what changed: give actions/checkout `fetch-depth: 2`")
 }
 
 // paths from git are relative to the repository; this package may be a folder of it (a monorepo app)
 const prefix = tryGit("rev-parse", "--show-prefix")
 const from = base()
+if (from && !tryGit("rev-parse", "--verify", "--quiet", `${from}^{commit}`)) stop(`${from} is not a commit of this repository, so nobody can tell what changed`)
 const changed = new Set(
-  [...lines(tryGit("diff", "--name-only", "--diff-filter=ACMR", from, "--", ".")),
+  [...lines(from ? tryGit("diff", "--name-only", "--diff-filter=ACMR", from, "--", ".") : tryGit("ls-files", "--full-name", "--", ".")),
    ...lines(tryGit("ls-files", "--others", "--exclude-standard", "--full-name", "--", "."))]
     .filter((f) => f.startsWith(prefix))
     .map((f) => f.slice(prefix.length))
