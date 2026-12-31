@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — an agent may merge an update of git-flow that is identical to dev-flow's
+
+Chosen by Luca, 2026-12-31: identical copies only.
+
+- **`gitflow.py merge` compares the pull request with what `setup` writes at a commit of dev-flow's main branch.** Identical, newer than what is there, and nothing else in it: an agent may merge it into `develop`.
+  Any difference stays the user's, choices in `config.json` included, and `merge` says which. The files are read from dev-flow's repository, never from the pull request (`git-flow/references/enforcement.md`).
+- **`waiting.py` follows the same comparison**, and no longer lists such an update as the user's.
+- **For a project**: run `gitflow.py setup` (version 25). The skill's own copy already makes the comparison, so this update can be merged that way too.
+
 ### Fixed — a change to the checks is the user's whatever branch it goes to
 
 - **`gitflow.py ready` and `merge` leave a pull request that changes the checks to the user** also when it goes to a branch that is not long-lived (reported by Dieta, 2026-12-31).

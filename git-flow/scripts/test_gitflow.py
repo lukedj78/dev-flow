@@ -1430,6 +1430,128 @@ class ChecksHere(Repo):
         self.assertNotIn("checks_here", gf.agents_block(CFG))
 
 
+class Update(Repo):
+    """An update of git-flow that an agent may merge: identical to dev-flow's main branch, and nothing else. Real git, dev-flow as a folder."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        p = mock.patch.dict(os.environ, {"GIT_ALLOW_PROTOCOL": "file"})   # dev-flow is a folder here, and a part of it is fetched when it is read
+        p.start()
+        self.addCleanup(p.stop)
+        self.flow, here = self.r.parent / "dev-flow", Path(gf.__file__).resolve().parents[2]
+        self.g("init", "-q", "-b", "main", str(self.flow), at=self.r.parent)
+        for key in ("allowFilter", "allowAnySHA1InWant"):   # as GitHub has them
+            self.g("config", f"uploadpack.{key}", "true", at=self.flow)
+        text = Path(gf.__file__).read_text()
+        for v in (90, 91, 92):
+            for path in gf.FROM.values():
+                (self.flow / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.flow / path).write_text((here / path).read_text() if path != gf.FROM["script"] else text.replace(
+                    f"VERSION = {gf.VERSION}\n", f"VERSION = {v}\n").replace("# Git: this project uses git-flow", f"# Git: this project uses git-flow, {v}"))
+            self.g("add", "-A", at=self.flow)
+            self.g("commit", "-q", "-m", f"v{v}", at=self.flow)
+            self.g("tag", f"f{v}", at=self.flow)
+        self.g("switch", "-q", "-c", "work", "--no-track", "origin/develop")
+        (self.r / ".github/git-flow").mkdir(parents=True)
+        (self.r / gf.CONFIG).write_text('{"develop": "develop", "checks_here": {"run": ["true"]}}')   # written by hand
+        self.install(91)
+        self.land()
+
+    def install(self, v: int, reader: bool = False) -> None:
+        src = self.r.parent / f"at{v}"
+        if not src.exists():
+            self.g("clone", "-q", "-b", f"f{v}", str(self.flow), str(src), at=self.r.parent)
+        for step in ("setup", "reader")[:1 + reader]:
+            r = subprocess.run([sys.executable, "-I", "-c", gf.WRITE, str(src), str(self.r), step], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+    def land(self) -> None:
+        self.g("add", "-A")
+        self.g("commit", "-q", "--allow-empty", "-m", "x")
+        self.g("push", "-q", "origin", "HEAD:refs/heads/develop")
+        self.g("fetch", "-q")
+
+    def asked(self, change=lambda: None, v: int = 92, repo: str = "o/r", base: str = "develop", reader: bool = False) -> str:
+        self.g("switch", "-q", "-C", "chore/git-flow-update", "--no-track", "origin/develop")
+        self.install(v, reader)
+        change()
+        self.g("add", "-A")
+        self.g("commit", "-q", "-m", "update")
+        self.g("push", "-q", "-f", "origin", "HEAD:refs/pull/3/head")
+        pr = {"base": {"ref": base, "repo": {"full_name": "o/r"}}, "head": {"sha": self.g("rev-parse", "HEAD"), "ref": "chore/git-flow-update", "repo": {"full_name": repo}}}
+        with mock.patch.object(gf, "SOURCE", str(self.flow)), mock.patch.dict(os.environ, ENV):
+            try:
+                return "✓ " + gf.only_an_update("o/r", 3, pr, CFG, self.r)
+            except gf.CannotCheck as e:
+                return str(e)
+
+    def write(self, name: str, text: str, more: bool = False):
+        def change() -> None:
+            p = self.r / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text((p.read_text() if more else "") + text)
+        return change
+
+    def test_an_identical_copy_and_nothing_else(self) -> None:
+        self.assertIn("✓ it only brings git-flow from version 91 to 92", self.asked())
+        self.assertIn("✓", self.asked(reader=True))
+        self.g("switch", "-q", "--detach", "origin/develop")   # develop has moved since: other work, not this change
+        self.write("app.txt", "two\n")()
+        update = self.g("rev-parse", "chore/git-flow-update")
+        self.land()
+        pr = {"base": {"ref": "develop"}, "head": {"sha": update, "ref": "chore/x", "repo": {"full_name": "o/r"}}}
+        with mock.patch.object(gf, "SOURCE", str(self.flow)):
+            self.assertIn("91 to 92", gf.only_an_update("o/r", 3, pr, CFG, self.r))
+
+    def test_any_difference_is_the_users(self) -> None:
+        config = json.loads((self.r / gf.CONFIG).read_text())
+        for name, (k, word) in {
+                "another file": ({"change": self.write("a.ts", "x")}, "something differs"),
+                "a line in AGENTS.md": ({"change": self.write("AGENTS.md", "x", True)}, "something differs"),
+                "the workflow": ({"change": self.write(gf.WORKFLOW, "# x", True)}, "something differs"),
+                "the git hook": ({"change": self.write(".githooks/pre-push", "true", True)}, "something differs"),
+                "a mode": ({"change": lambda: (self.r / gf.SCRIPT).chmod(0o755)}, "something differs"),
+                "the reader": ({"change": self.write(".claude/agents/security-reader.md", "x", True), "reader": True}, "something differs"),
+                "the settings": ({"change": self.write(".claude/settings.json", "{}")}, "something differs"),
+                "the choices": ({"change": self.write(gf.CONFIG, json.dumps({**config, "merges": "agent", "required_checks": ["x"]}))}, "the project's own choice"),
+                "the script": ({"change": self.write(gf.SCRIPT, "# x", True)}, "not one that dev-flow's main branch has had"),
+                "an older version": ({"v": 91, "change": lambda: (self.r / gf.SCRIPT).write_text(self.g("show", f"f90:{gf.FROM['script']}", at=self.flow) + "\n")}, "brings version 90"), "the same version": ({"v": 91, "change": self.write("a", "x")}, "brings version 91"),
+                "elsewhere": ({"repo": "x/r"}, "does not come from this repository"), "a release": ({"base": "main"}, "goes into develop")}.items():
+            with self.subTest(name):
+                said = self.asked(**k)
+                self.assertIn(word, said)
+                self.assertNotIn("✓", said)
+
+    def test_only_what_is_in_main_counts_and_a_copy_changed_by_the_project_is_kept(self) -> None:
+        self.g("switch", "-q", "-c", "side", at=self.flow)
+        p = self.flow / gf.FROM["script"]
+        p.write_text(p.read_text().replace("VERSION = 92\n", "VERSION = 93\n"))
+        self.g("commit", "-qam", "not merged", at=self.flow)
+        self.g("tag", "f93", at=self.flow)
+        self.assertIn("not one that dev-flow's main branch has had", self.asked(v=93))
+        for file in (gf.WORKFLOW, gf.SCRIPT):
+            with self.subTest(file):
+                self.g("switch", "-q", "--detach", "origin/develop")
+                before = self.g("rev-parse", "HEAD")
+                self.write(file, "# ours\n", True)()
+                self.land()
+                self.assertIn("the project changed it", self.asked())
+                self.g("push", "-q", "-f", "origin", f"{before}:refs/heads/develop")
+                self.g("fetch", "-q")
+
+    def test_dev_flow_out_of_reach_leaves_it_to_the_user(self) -> None:
+        self.asked()
+        self.flow.rename(self.flow.with_name("gone"))
+        self.assertIn("nothing to compare with", self.asked())
+
+    def test_merge_asks_the_comparison_and_says_what_it_found(self) -> None:
+        for found, left in (("only brings", []), (gf.CannotCheck("it differs"), [f"{gf.OWN} (x): the user. Not an update that an agent may merge: it differs."])):
+            with self.subTest(left=left), mock.patch.object(gf, "ready", lambda *_: ([f"{gf.OWN} (x): the user."], "a")), mock.patch.object(gf, "users_call", lambda *_: ([], [])), \
+                    mock.patch.object(gf, "gate_here", lambda *_: ([], "")), mock.patch.object(gf, "only_an_update", side_effect=[found]), contextlib.redirect_stdout(io.StringIO()):
+                got = gf.judge(argparse.Namespace(repo="o/r", pr=3, yes="", harmless=""), CFG, {"base": {"ref": "develop"}, "head": {"ref": "chore/x"}}, False, self.r)
+                self.assertEqual(got[0], left)
+
+
 class Setup(Repo):
     def setup_(self, *extra: str) -> tuple[int, str]:
         out = io.StringIO()
@@ -1507,7 +1629,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (24, "f47b8f42e6c71500"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (25, "9dd352432ba14e7c"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
