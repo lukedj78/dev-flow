@@ -395,7 +395,16 @@ def bugs_line(meta: dict, root: Path) -> str | None:
     return ("Bugs: what waits for the user — bug-triage/scripts/triage.py report --repo <owner/name>"
             + (f" (on {provider}: needs {key}, bug-triage/references/other-trackers.md)" if key else "") + ". " +
             ("Proved fixes merge without them (.github/bug-fix.json)" if merges else
-             "Every fix waits for their merge: to let proved ones through, bug-fix §Once per project"))
+             "Every fix waits for their merge: to let proved ones through, bug-fix §Once per project") + unread(root))
+
+
+def unread(root: Path) -> str:
+    """Said here, not when the first `claim` is refused. Only where Claude Code works on the project: the agents are its files."""
+    there = root / ".claude"
+    if not there.is_dir() or all((there / "agents" / f"{x}.md").is_file() for x in ("issue-reader", "issue-analyst")):
+        return ""
+    return (". The two agents that read a report apart are missing: with the user away no fix starts. bug-triage/scripts/guard.py setup, "
+            "in a pull request the user merges")
 
 
 REVIEW_SCRIPT = Path(__file__).resolve().parents[2] / "app-security" / "scripts" / "change_review.py"

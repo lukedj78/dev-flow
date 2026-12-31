@@ -663,7 +663,8 @@ def fresh(t: tr.Tracker, n, strict: bool = False) -> None:
     if state.get("digest"):
         raise Refused(f"{tr.ref(n)} was changed after the triage read it: it goes through the reading again ({STEPS})")
     if strict or os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
-        raise Refused(f"{tr.ref(n)} was triaged without the separate reading: with the user away no fix starts on it. Take the next bug. To have it read: `guard.py pending --out DIR`, "
+        raise Refused(f"{tr.ref(n)} was triaged without the separate reading: with the user away no fix starts on it. Take the next bug. To have it read: the two agents "
+                      "that read (`guard.py setup`, once per project, in a pull request the user merges), then `guard.py pending --out DIR`, "
                       f"then all the steps of {STEPS}; a clear reading has it judged again")
 
 
