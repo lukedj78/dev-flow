@@ -1476,9 +1476,12 @@ def setup(root: Path, move: bool = False) -> int:
             "left elsewhere; the number only goes down, and a pull request says where it stands." +
             (" Every rule here reports as a warning (eslint-plugin-only-warn), so the hand-made UI rule is kept at zero "
              "by name (`--zero`)." if any_warn_only else ""))
+    kept = [root / "AGENTS.md", root / ".workflow" / "meta.json"]
+    before = [p.read_bytes() if p.is_file() else None for p in kept]
     write_agents(root, gate)
     record(root, "oxlint" if any(u["kind"] == "oxlint" for u in units) else None)
-    print("  AGENTS.md updated · meta.json stack.design_lint = shadcn-lint")
+    agents, meta_json = ("updated" if p.is_file() and p.read_bytes() != b else "already up to date" for p, b in zip(kept, before))
+    print(f"  AGENTS.md {agents} · meta.json {meta_json} (stack.design_lint = shadcn-lint)")
     # the same rule at write time: hooks that refuse hand-made UI while the agent writes it
     import setup_primitives_guard
     return setup_primitives_guard.install(root, units)

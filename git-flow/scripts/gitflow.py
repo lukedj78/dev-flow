@@ -1423,7 +1423,7 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None, here: bool 
             no.append(not_green(repo, name, r, sha))
     for s in statuses(gh, repo, number, sha, bool(asleep_here)):
         if s["state"] != "success":
-            no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}.")
+            no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}." + (" It has not ended: look again in a minute." if s["state"] == "pending" else ""))
     # A back-merge carries what was already judged on its own pull request; a release is judged by its own checks.
     if kind(pr["head"].get("ref", ""), cfg) in ("topic", "unknown", "hotfix"):
         said = security_said(repo, number, sha)
