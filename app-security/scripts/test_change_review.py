@@ -853,6 +853,17 @@ class Night(Fixture):
         self.assertEqual((code, "last 24 hours" in text), (0, True), text)
         self.assertEqual(json.loads((self.out / "state.json").read_text())["base"], self.git("rev-parse", "main"))
 
+    def test_it_starts_from_the_last_night_that_finished(self):
+        self.commit({"lib/x.ts": "export const a = 1"})
+        old = self.git("rev-parse", "HEAD")
+        self.commit({"lib/y.ts": "export const b = 1"})
+        with self.answers(0):
+            code, text = self.run_it("start", "--night", "--since", old, "--out", str(self.out))
+        self.assertEqual((code, f"after {old[:9]}" in text), (0, True), text)
+        self.assertEqual(json.loads((self.out / "state.json").read_text())["base"], old)
+        self.assertEqual(self.run_it("start", "--night", "--since", "HEAD", "--out", str(self.out))[0], cr.NOTHING)
+        self.assertEqual(self.run_it("start", "--night", "--since", "nope", "--out", str(self.out))[0], 2)
+
     def test_a_project_born_today_and_a_shallow_clone(self):
         self.git("checkout", "-q", "--orphan", "born")
         self.commit({"a.ts": "1"})

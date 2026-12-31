@@ -972,7 +972,8 @@ def main(argv=None) -> int:
             if not (a.folder / "fix.json").is_file():   # the agent died: the bug goes back, with its place
                 b = bugs()
                 again = AGAIN in tr.names_of(b.issue(kept["n"]))
-                print(drop(b, kept["n"], "✗ `.fix.json`", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
+                why = guard.why_ended(a.folder / "ended")
+                print(drop(b, kept["n"], f"✗ {guard.lang(meta)['ended'][why]}" if why else "✗ `.fix.json`", outcome.STUCK["it" if guard.lang(meta) is guard.WORDS["it"] else "en"] if again else None))
                 return 0
             try:
                 print(outcome.propose(t, bugs(), kept, a.folder, a.root, lambda x: hit(x, GUARDS), meta))

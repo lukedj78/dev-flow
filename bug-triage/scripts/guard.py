@@ -12,6 +12,8 @@ defence is that whoever reads an issue has nothing to act with, and this script,
                                                              on no other. Prints the ones that need a second agent
     guard.py approve N   --repo O/N --user-said "…"          with the user there: the request set aside may be worked on
     guard.py hush        --repo O/N --out DIR                in a workflow of public code: takes a hole's details out of the answers
+    guard.py ended       --answer F --code F --to F      in a workflow, after an agent: how it ended, in a closed list of words.
+                                                             Of an agent that broke off, no answer is kept
     guard.py credentials [--root R]                          exit 2 when something here can reach live data
     guard.py setup       --root R                            Claude Code: the two agents that have no tool to act with
 
@@ -57,6 +59,9 @@ WORDS = {
            "now": "Vale per il testo com'è adesso: se cambia, si chiede di nuovo.",
            "unseen": "Il testo contiene anche note che la pagina non mostra: si vedono con Modifica.",
            "unread": "La lettura automatica non è riuscita. Si riprova una volta.",
+           "ended": {"turns": "L'agente ha raggiunto il numero massimo di passaggi prima di finire.", "budget": "L'agente ha raggiunto il tetto di spesa prima di finire.",
+                     "time": "Il tempo è scaduto prima che l'agente finisse.", "error": "L'agente si è interrotto per un errore.",
+                     "setup": "La preparazione non è riuscita: l'agente non è partito."},
            "again": "Il testo è cambiato dopo la decisione. La decisione vale ancora?",
            "split": "Due agenti l'hanno giudicata in modo diverso ({}, {}). Che cosa è?"},
     "en": {"aside": "Set aside: it waits for a person of the project.", "orders": "the text holds orders for the assistant",
@@ -67,6 +72,9 @@ WORDS = {
            "now": "It counts for the text as it is now: if it changes, the question comes back.",
            "unseen": "The text also holds notes that the page does not show: Edit shows them.",
            "unread": "The automatic reading did not work. It is tried once more.",
+           "ended": {"turns": "The agent reached the limit of turns before it finished.", "budget": "The agent reached the spending limit before it finished.",
+                     "time": "The time ran out before the agent finished.", "error": "The agent broke off with an error.",
+                     "setup": "The preparation failed: the agent did not start."},
            "again": "The text changed after the decision. Does the decision still stand?",
            "split": "Two agents judged it differently ({}, {}). What is it?"},
 }
@@ -300,12 +308,60 @@ class Unreadable(Refused):
     """The agent's answer is not one."""
 
 
-def tried(t: tr.Tracker, kept: dict, meta: dict) -> str:
+class BrokeOff(Unreadable):
+    """The agent did not get to an answer: its limit came first."""
+
+
+def ended(answer: Path, code: Path, to: Path | None, outcome: str = "") -> dict:
+    """Why an agent stopped, and how many turns it took when it says so (`claude --output-format json`). Read from what it printed, which
+    nobody else sees; what leaves is one word of a closed list and a number."""
+    said = answer.read_text(encoding="utf-8", errors="replace") if answer.is_file() else ""
+    try:
+        run = json.loads(said)
+    except (ValueError, RecursionError):
+        run = None
+    run = run if isinstance(run, dict) and run.get("type") == "result" else {}
+    exit_ = code.read_text(encoding="utf-8").strip() if code.is_file() else None
+    kind = str(run.get("subtype"))
+    if exit_ is None:   # the step was stopped before it could write it, or never began
+        why = "setup" if outcome == "skipped" else "time"
+    elif exit_ == "0" and not run.get("is_error"):
+        why = None
+    elif kind == "error_max_turns" or not run and re.search(r"^Error: Reached max turns", said, re.M):
+        why = "turns"
+    elif kind == "error_max_budget_usd" or not run and re.search(r"^Error: (?:Reached maximum|Exceeded USD) budget", said, re.M):
+        why = "budget"
+    else:
+        why = "time" if exit_ == "124" else "error"
+    turns = run.get("num_turns")
+    got = {"why": why, "turns": turns if isinstance(turns, int) and not isinstance(turns, bool) else None}
+    if why:
+        answer.unlink(missing_ok=True)
+    elif isinstance(run.get("result"), str):
+        answer.write_text(run["result"], encoding="utf-8")
+    if to:
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_text(json.dumps(got), encoding="utf-8")
+    return got
+
+
+def why_ended(path: Path) -> str | None:
+    """The word that `ended` left. The file comes from a machine where an agent was: anything else counts as nothing said."""
+    try:
+        got = json.loads(path.read_text(encoding="utf-8")[:500])
+    except (OSError, ValueError, RecursionError):
+        return None
+    why = got.get("why") if isinstance(got, dict) else None
+    return why if isinstance(why, str) and why in WORDS["en"]["ended"] else None
+
+
+def tried(t: tr.Tracker, kept: dict, meta: dict, why: str | None = None) -> str:
     """A text can make an agent answer badly every time. Twice on the same text, and it waits for a person instead of being paid for again."""
     n, dig = kept["n"], kept["digest"]
     if any(s.get("kind") == "unread" and s.get("digest") == dig for _, s in records(t, n)):
         return set_aside(t, n, ["unsure"], dig, meta)
-    t.say(n, {"kind": "unread", "digest": dig}, lang(meta)["unread"])
+    w = lang(meta)
+    t.say(n, {"kind": "unread", "digest": dig}, f"{w['ended'][why]} {w['unread']}" if why else w["unread"])
     return f"{tr.ref(n)}: tried once more at the next run, then it waits for a person"
 
 
@@ -678,10 +734,10 @@ def boards(t: tr.Tracker) -> list:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for c in ("pending", "screen", "write", "approve", "hush", "credentials", "setup"):
+    for c in ("pending", "screen", "write", "approve", "hush", "ended", "credentials", "setup"):
         p = sub.add_parser(c)
         p.add_argument("--root", type=Path, default=Path("."))
-        if c not in ("credentials", "setup"):
+        if c not in ("credentials", "setup", "ended"):
             p.add_argument("--repo", required=True)
         if c in ("pending", "screen", "write", "hush"):
             p.add_argument("--out", type=Path, required=True, help="a folder outside the repository")
@@ -690,6 +746,14 @@ def main(argv=None) -> int:
         if c == "hush":
             p.add_argument("--key", help="the name of the variable that holds the model's key: an answer that carries it is thrown away")
             p.add_argument("--secrets-only", action="store_true")
+        if c == "ended":
+            p.add_argument("--answer", type=Path, required=True, help="what the agent printed")
+            p.add_argument("--code", type=Path, required=True, help="the file with its exit code; missing: it was stopped")
+            p.add_argument("--to", type=Path, help="where to write it for the next job")
+            p.add_argument("--outcome", default="", help="how GitHub says that step went")
+            p.add_argument("--name", required=True, help="the job, for the number of turns in the run's notes")
+            p.add_argument("--cap", type=int, help="the limit of turns it had")
+            p.add_argument("--show", action="store_true", help="print the agent's last message: only for a job whose log may hold it")
         if c == "screen":
             p.add_argument("--skill", help="where the analysis finds this skill, when it cannot read outside the project")
         if c == "write":
@@ -707,6 +771,15 @@ def main(argv=None) -> int:
     try:
         if a.cmd == "setup":
             print(setup(a.root))
+            return 0
+        if a.cmd == "ended":   # nothing here reaches anything
+            got = ended(a.answer, a.code, a.to, a.outcome)
+            if a.show and a.answer.is_file():
+                print(a.answer.read_text(encoding="utf-8", errors="replace"))
+            # a note of the run: `jobs.py turns` reads it back
+            print(f"::notice title=agent-turns::{json.dumps({'job': a.name, 'turns': got['turns'], 'cap': a.cap, 'why': got['why']})}")
+            if got["why"]:
+                print(f"::error title={a.name}::{lang(tr.meta_of(a.root))['ended'][got['why']]}")
             return 0
         safe_here(a.root)
         if a.cmd == "credentials":
@@ -739,8 +812,11 @@ def main(argv=None) -> int:
                 if a.cmd == "write" and a.only is not None and name(kept["n"]) not in a.only:
                     continue
                 x = next((b for b in both if isinstance(b, tr.Vault) == tr.is_private(kept["n"])), None)
-                reply = a.out / f"{name(kept['n'])}.{'read' if a.cmd == 'screen' else 'first'}.json"
+                who = "read" if a.cmd == "screen" else "first"
+                reply, why = a.out / f"{name(kept['n'])}.{who}.json", why_ended(a.out / f"{name(kept['n'])}.{who}.ended")
                 try:
+                    if x is not None and not reply.exists() and why in ("turns", "budget", "time"):   # the same text would do it again, every night
+                        raise BrokeOff(f"{tr.ref(kept['n'])}: {WORDS['en']['ended'][why]}")
                     if x is None or not reply.exists() or not reply.stat().st_size:
                         raise Refused(f"{tr.ref(kept['n'])}: no answer came. It stays in the queue")
                     if a.cmd == "screen":
@@ -761,7 +837,7 @@ def main(argv=None) -> int:
                     print(f"refused, {tr.ref(kept['n'])}: {e}", file=sys.stderr)
                     if isinstance(e, Unreadable) or not isinstance(e, Refused):
                         try:
-                            print(tried(x, kept, meta), file=sys.stderr)
+                            print(tried(x, kept, meta, why if isinstance(e, BrokeOff) else None), file=sys.stderr)
                         except (Refused, RuntimeError, OSError) as again:
                             print(f"failed, {tr.ref(kept['n'])}: {again}", file=sys.stderr)
         print(json.dumps([name(n) for n in done]))

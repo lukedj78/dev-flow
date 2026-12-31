@@ -187,10 +187,11 @@ class Jobs(unittest.TestCase):
             self.assertIn("persist-credentials: false", text)
             self.assertNotIn("types: [opened]", text)
             self.assertIn("LINEAR_API_KEY", text)
-            self.assertNotIn("triage.py", text)
+        self.assertNotIn("triage.py", board)
         self.assertIn("  pull-requests: read\n", board)
         self.assertIn("needs_an_agent", board)
-        self.assertIn("git log -1 --since='24 hours ago'", test)
+        self.assertIn('triage.py" unread --repo "$GITHUB_REPOSITORY" --job test', test)   # from the last night that finished
+        self.assertIn("  statuses: write\n", test)
         self.assertIn("fetch-depth: 0", test)
 
     def test_the_features_at_night_only_where_they_are_on_and_the_job_acts_as_the_user(self):
@@ -267,7 +268,7 @@ class Jobs(unittest.TestCase):
         self.assertIn("app-security/SKILL.md", got["prompt"])
         text = jobs.workflow(self.root, "security", "i", 'a "$PROMPT"', "KEY")
         self.assertIn("  contents: read\n  issues: write\n  statuses: write\n", text)
-        self.assertLess(text.index("exit 1"), text.index("git log -1 --since"))
+        self.assertLess(text.index("exit 1"), text.index("unread --repo"))
         self.assertIn("--jq .private", text)
         self.assertIn("fetch-depth: 0", text)
         self.assertIn("persist-credentials: false", text)
@@ -386,6 +387,82 @@ class Jobs(unittest.TestCase):
         self.assertIn("cron: '7 3 * * *'\n      timezone: \"Europe/Rome\"", fix)
         decide(self.root, "yes", "sì, solo di notte", jobs=BOTH, urgent=False, **{**YES, "where": "github-actions"})
         self.assertNotIn("workflow_run", jobs.workflow(self.root, "fix", "i", "a", "KEY"))
+
+    def test_a_limit_of_turns_only_where_the_agent_has_one(self):
+        self.assertEqual(jobs.capped("claude -p --model m", "fix"), ("claude -p --max-turns 200 --output-format json --model m", 200))
+        self.assertEqual(jobs.capped('claude --model m -p "$PROMPT"', "test")[0], 'claude --model m -p --max-turns 500 --output-format json "$PROMPT"')
+        self.assertEqual(jobs.capped("claude -p --max-turns 7 --output-format text", "fix"), ("claude -p --max-turns 7 --output-format text", 7))
+        for other in ("codex exec --sandbox read-only -", "claude-like -p", "agent -p"):
+            self.assertEqual(jobs.capped(other, "fix"), (other, None))
+        self.assertEqual(jobs.capped("claude -p", "read"), ("claude -p", None))      # no tools: one turn
+        decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
+        text = jobs.workflow(self.root, "triage", "i", "claude -p --tools Read", "KEY", 'claude -p --tools ""')
+        self.assertEqual((text.count("--max-turns 40"), text.count("--cap 40")), (2, 2))
+        self.assertIn('claude -p --tools "" <', text)
+
+    def ran(self, job: dict, agent: str, before: str = "") -> tuple:
+        """The steps of the workflow from the agent on, run for real, with a made-up agent."""
+        import subprocess
+        tmp = self.root / "tmp"
+        (tmp / "out").mkdir(parents=True)
+        for x in ("dev-flow", "dev-flow-after"):
+            (tmp / x).symlink_to(Path(jobs.__file__).resolve().parents[2])
+        (tmp / "out" / "7.fix.md").write_text("packet")
+        (tmp / "claude").write_text(f"#!/bin/bash\n{agent}\n")
+        (tmp / "claude").chmod(0o755)
+        env = {**os.environ, "RUNNER_TEMP": str(tmp), "PATH": f"{tmp}:{os.environ['PATH']}", "KEY": "k", "GITHUB_REPOSITORY": "o/n"}
+        steps, went, said = job["steps"], "", ""
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        for s in steps[next(k for k, s in enumerate(steps) if s.get("id") == "agent"):]:
+            if "run" not in s or "git clone" in s["run"] or went == "failure" and "always()" not in s.get("if", ""):
+                continue
+            run = s["run"].replace("${{ matrix.bug.n }}", "7").replace("${{ steps.agent.outcome }}", went)
+            r = subprocess.run(["bash", "-e", "-c", run], cwd=self.root, env=env, capture_output=True, text=True)
+            said += r.stdout + r.stderr
+            if s.get("id") == "agent":
+                went = "failure" if r.returncode else "success"
+            else:
+                self.assertEqual(r.returncode, 0, r.stderr)
+        return went, sorted(x.name for x in (tmp / "out" / "7").iterdir()), said, tmp / "out" / "7" / "ended"
+
+    def test_an_agent_at_its_limit_leaves_why_and_never_half_a_fix(self):
+        decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("no yaml")
+        job = yaml.safe_load(jobs.workflow(self.root, "fix", "i", "claude -p --x", "KEY"))["jobs"]["fix"]
+        self.assertLess(next(s for s in job["steps"] if s.get("id") == "agent")["timeout-minutes"], job["timeout-minutes"])
+        went, files, said, ended = self.ran(job, """echo half > code.ts; echo '{}' > .fix.json
+echo '{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":201}'; exit 1""")
+        self.assertEqual((went, files), ("failure", ["ended"]))
+        self.assertEqual(json.loads(ended.read_text()), {"why": "turns", "turns": 201})
+        self.assertIn('"turns": 201, "cap": 200, "why": "turns"', said)
+
+    def test_an_agent_that_finishes_leaves_its_fix_and_its_turns(self):
+        decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("no yaml")
+        job = yaml.safe_load(jobs.workflow(self.root, "fix", "i", "claude -p --x", "KEY"))["jobs"]["fix"]
+        went, files, said, ended = self.ran(job, """echo whole > code.ts; echo '{"a": 1}' > .fix.json
+echo '{"type":"result","subtype":"success","is_error":false,"num_turns":12,"result":"done"}'""")
+        self.assertEqual((went, files), ("success", ["ended", "fix.json", "fix.patch"]))
+        self.assertEqual(json.loads(ended.read_text()), {"why": None, "turns": 12})
+
+    def test_the_turns_of_the_runs_are_read_back(self):
+        note = lambda n, why=None: [{"title": "agent-turns", "message": json.dumps({"job": "fix", "turns": n, "cap": 200, "why": why})}, {"title": "x", "message": "y"}]  # noqa: E731
+        notes = {1: note(30), 2: note(201, "turns"), 3: note(50)}
+
+        def api(method, path):
+            if "/annotations" in path:
+                return notes[int(path.split("/")[4])]
+            if "/jobs" in path:
+                return {"jobs": [{"id": int(path.split("/")[5]), "conclusion": "success"}, {"id": 99, "conclusion": "skipped"}]}
+            return {"workflow_runs": [{"id": k, "name": "bug-fix"} for k in notes] + [{"id": 9, "name": "ci"}]}
+        self.assertIn("fix\t3\t50\t201\t200\t1 turns", jobs.turns("o/n", api))
+        self.assertIn("no agent", jobs.turns("o/n", lambda m, p: {"workflow_runs": []}))
 
     def test_an_agent_with_its_limits_taken_away_is_refused(self):
         decide(self.root, "yes", "sì", jobs=BOTH, **{**YES, "where": "github-actions"})
