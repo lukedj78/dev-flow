@@ -11,6 +11,8 @@ on:
       timezone: @TZ@
   workflow_dispatch:
 permissions: {}
+env:
+  DOOR_LOOKS: '@LOOKS@'   # one more reader, of the pictures that the project's checks took. It only says what it sees
 concurrency:
   group: door-${{ github.event.workflow_run.head_sha || github.run_id }}   # one that waits for the user must not hold the next
   cancel-in-progress: false
@@ -25,6 +27,7 @@ jobs:
       issues: read
       checks: read
       statuses: read
+      actions: read   # the pictures
     outputs:
       rows: ${{ steps.do.outputs.rows }}
       reads: ${{ steps.do.outputs.reads }}
@@ -66,6 +69,7 @@ jobs:
       PR: ${{ matrix.row.pr }}
       ROLE: ${{ matrix.row.role }}
       LEVEL: ${{ matrix.row.level }}
+      LOOKS: ${{ matrix.row.looks }}   # the pictures are read here too: a job of its own is one more minute to pay
       # no answer counts as public. There the log is public too: what a reader writes is not shown in it
       EVERYONE: ${{ github.event.repository.private != true }}
     steps:
@@ -85,13 +89,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
           out="$RUNNER_TEMP/out"
           if [ "$EVERYONE" = false ]; then exec 3>&2; else exec 3>/dev/null; fi
-          read_it() { in="$out/$PR.$1.md"; to="$out/$PR.$1.answer"; if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to" 2>&3; else @QUICK@ < "$in" > "$to" 2>&3; fi; }
+          read_it() { in="$out/$PR.$1.md"; to="$out/$PR.$1.answer"; if [ "$LEVEL" = deep ]; then @DEEP@ < "$in" > "$to" 2>&3; elif [ "$LEVEL" = look ]; then @LOOK@ < "$in" > "$to" 2>&3; else @QUICK@ < "$in" > "$to" 2>&3; fi; }
           # the agent writes why it stopped where its answer goes: without this the log says only "exit code 1"
           why() { jq -r 'select(.is_error == true) | .result // empty' "$to" 2>/dev/null || { if [ "$EVERYONE" = false ]; then head -c 300 "$to"; else echo "what it wrote is not shown in a public log"; fi; }; }
           read_or_say() { read_it "$1" || { echo "::error::the reader stopped: $(why | tr '\n' ' ' | head -c 300)"; : > "$to"; return 1; }; }
           read_or_say "$ROLE"
           python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" doubt --out "$out" --pr "$PR" --role "$ROLE"
           if [ -f "$out/$PR.$ROLE.second.md" ]; then read_or_say "$ROLE.second" || true; fi   # with no second answer the refusal stands
+          if [ "$LOOKS" = true ]; then LEVEL=look; read_or_say looks || true; fi   # it only says what it sees: without an answer the rest goes on
       # after the reader has ended, and with a token that opens only the private repository. The next job's files can be downloaded by anyone on public code
       - env:
           GH_TOKEN: ${{ secrets.@REPORTS@ }}
@@ -100,6 +105,7 @@ jobs:
           QUIET: ${{ toJSON(matrix.row.quiet) != 'false' && '--quiet' || '' }}
         run: |
           python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" keep --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --to "$RUNNER_TEMP/answer" --pr "$PR" --role "$ROLE" --sha "$SHA" $QUIET
+          if [ "$LOOKS" = true ]; then python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/door.py" keep --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/out" --to "$RUNNER_TEMP/answer" --pr "$PR" --role looks --sha "$SHA" $QUIET; fi
       - uses: actions/upload-artifact@v4
         with:
           name: answer-${{ matrix.row.pr }}-${{ matrix.row.role }}

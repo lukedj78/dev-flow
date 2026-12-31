@@ -119,6 +119,19 @@ class Measure(unittest.TestCase):
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertNotRegex(r.stderr, r"(?m)^\s+at \S")
 
+    def test_a_long_page_is_cut_in_pieces_and_a_silly_height_is_refused(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "long.html"
+            page.write_text('<body style="margin:0"><div style="height:2500px">x</div></body>')
+            r = probe(page.as_uri(), "--widths", "390", "--slice", "1000", "--out", f"{tmp}/out")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            heights = [int.from_bytes((Path(tmp) / "out" / f"probe-390-{n}.png").read_bytes()[20:24], "big") for n in (1, 2, 3)]
+            self.assertEqual(heights, [1000, 1000, 500])
+            probe(page.as_uri(), "--widths", "390", "--slice", "1200", "--photos", "--out", f"{tmp}/two")
+            self.assertEqual(len(list((Path(tmp) / "two").glob("*.png"))), 2)   # 100 px are not a piece
+        self.assertEqual(probe("file:///x.html", "--slice", "1").returncode, 2)
+
     def test_the_throwaway_profile_is_removed(self) -> None:
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:

@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the door can look at the pages
+
+- **The project's checks photograph its pages and one more reader of the door looks at them** (`git-flow/scripts/photos.py`, `door.py workflow --look`). It only says what
+  it sees, on the pull request: it stops nothing and lets nothing in. Only when a screen changed.
+- **The door still never runs the pull request's code**: it takes the pictures from the checks as files, by their first bytes, and opens them in memory.
+- **`render_probe.mjs --slice PX`** cuts the picture of a long page in pieces, so that a model can read it.
+- **For a project with a door**: optional, nothing changes without it. To have it: a step in the checks and `door.yml` written again with `--look` (`git-flow/references/door.md` §What it sees).
+
 ### Changed — a fix asks for what it changes, not for a word beside it
 
 Tried on the 60 merged fixes of mini shop.

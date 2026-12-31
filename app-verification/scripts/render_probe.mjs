@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // render_probe.mjs — measure a running page in headless Chrome, the things no source scan can see.
 //
-//   node render_probe.mjs <url> [--widths 1440,768,390] [--text PX] [--json] [--strict] [--out DIR] [--timeout SECONDS]
+//   node render_probe.mjs <url> [--widths 1440,768,390] [--text PX] [--json] [--strict] [--out DIR] [--slice PX] [--photos] [--timeout SECONDS]
 //                             [--text PX]   the size of the text the person chose in the browser (16 is the usual one, 32 is
 //                             twice that). A page made in rem follows it, and that is where menus and buttons stop fitting.
+//                             [--slice PX]   with --out, cut a longer page into pictures of that height, six at most: a picture
+//                             much taller than wide is made small before a model looks at it.
+//                             [--photos]   only the pictures, in half the time: nothing is measured, so the report has no findings.
 //                             [--delay <url-substring>=<ms> ...]   hold matching requests (a client fetch, an RSC
 //                             request), so the skeleton waiting for them stays on screen long enough to be measured.
 //                             It delays the data, not the network: network throttling delays the first byte, and
@@ -37,10 +40,11 @@ import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const USAGE = "usage: node render_probe.mjs <http(s):// or file:// url> [--widths 1440,768,390] [--text PX] [--json] [--strict] [--out DIR] [--timeout SECONDS] [--delay <url-substring>=<ms>]";
+const USAGE = "usage: node render_probe.mjs <http(s):// or file:// url> [--widths 1440,768,390] [--text PX] [--json] [--strict] [--out DIR] [--slice PX] [--photos] [--timeout SECONDS] [--delay <url-substring>=<ms>]";
 // web-vitals: CLS <= 0.1 is "good". dev-flow's target for a measured skeleton is 0.05.
 const CLS_WARN = 0.05, CLS_FAIL = 0.1;
 const SETTLE_MS = 500;
+const MAX_SLICES = 6;
 // A cold `next dev` compile of a first route can take well over 30 s; the default leaves room for it.
 const DEFAULT_TIMEOUT_S = 60;
 
@@ -53,7 +57,7 @@ function fail(code, message) {
 
 function parseArgs(argv) {
   const opts = { widths: [1440, 768, 390], json: false, strict: false, out: null, url: null, findBrowser: false,
-    timeoutMs: DEFAULT_TIMEOUT_S * 1000, delays: [], text: null };
+    timeoutMs: DEFAULT_TIMEOUT_S * 1000, delays: [], text: null, slice: null, photos: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--json") opts.json = true;
@@ -64,6 +68,11 @@ function parseArgs(argv) {
     else if (a === "--text") {
       opts.text = Number(argv[++i]);
       if (!(opts.text >= 9 && opts.text <= 72)) fail(2, "--text is the browser's text size in pixels, 9 to 72: 16 is the usual one, 32 twice that");
+    }
+    else if (a === "--photos") opts.photos = true;
+    else if (a === "--slice") {
+      opts.slice = Number(argv[++i]);
+      if (!(Number.isInteger(opts.slice) && opts.slice >= 200)) fail(2, "--slice is a height in pixels, 200 or more");
     }
     else if (a === "--delay") {
       const m = String(argv[++i] || "").match(/^(.+)=(\d+)$/);
@@ -539,9 +548,22 @@ async function main() {
       skeletons[width] = normal.skeletons;
       if (normal.quietCapped) capped.add(width);
       if (opts.out) {
-        const shot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true }, sessionId);
-        writeFileSync(join(opts.out, `probe-${width}${opts.text ? `-text${opts.text}` : ""}.png`), Buffer.from(shot.data, "base64"));
+        const save = async (part, clip) => {
+          const shot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, ...clip }, sessionId);
+          writeFileSync(join(opts.out, `probe-${width}${opts.text ? `-text${opts.text}` : ""}${part}.png`), Buffer.from(shot.data, "base64"));
+        };
+        if (!opts.slice) await save("", {});
+        else {
+          const { cssContentSize: page } = await cdp.send("Page.getLayoutMetrics", {}, sessionId);
+          const parts = Math.min(MAX_SLICES, Math.max(1, Math.ceil(page.height / opts.slice - 0.15)));
+          for (let i = 0; i < parts; i++) {
+            const y = i * opts.slice;
+            const rest = page.height - y;   // a few pixels left over stay with the last piece
+            await save(`-${i + 1}`, { clip: { x: 0, y, width: page.width, height: rest < opts.slice * 1.15 ? rest : opts.slice, scale: 1 } });
+          }
+        }
       }
+      if (opts.photos) continue;
       const reduced = await probePage(cdp, sessionId, opts.url, width, true, opts.timeoutMs, opts.delays, opts.text);
       findings.push(...findingsFor(width, normal, reduced));
     }
