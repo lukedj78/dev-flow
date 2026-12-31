@@ -35,8 +35,8 @@ Right after the pull request is opened or gets new commits, **while the CI runs,
 one and then for the other. Not on a draft that is still changing every few minutes.
 
 **Run `start` on every pull request, also on the ones that look harmless.** Only documents, tests and pictures need no
-reader, and it says so on the pull request by itself; a text that gives orders to an agent is not a document. Not on a release or a
-back-merge: they carry what was judged already.
+reader, and it says so on the pull request by itself; a text that gives orders to an agent is not a document. A release or a
+back-merge of git-flow carries what was judged already: `start` says so and leaves the pull request alone, unless `--because` asks for it.
 
 **Straight to the review, without a quick read**: a change to the checks themselves (workflows, the merge gate and its settings,
 hooks, Claude Code's settings and agents, `CODEOWNERS`), what the project listed in `also` (a document or a test
