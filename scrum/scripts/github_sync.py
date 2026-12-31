@@ -245,7 +245,7 @@ def named(pairs, headings, english):
 STEPS = Path(__file__).resolve().parents[2] / "dev-flow" / "scripts" / "steps.py"
 
 
-def too_early(root: Path) -> str | None:
+def too_early(root):
     """dev-flow's steps.py, in a process of its own: it has a meta_io.py too. None when it is not installed beside this skill."""
     if not STEPS.is_file():
         return None
