@@ -16,6 +16,13 @@ What a bump means here:
   start again, `develop` comes first.
 - **For a project**: nothing to install.
 
+### Fixed — a release is checked whole
+
+- **`ci_scope.py` skips the checks of documents only for ordinary work into `develop`**, on a project with git-flow. What goes into `main` or a release, or comes
+  from one, runs everything (reported by mini shop, 2026-12-31).
+- **`gitflow.py ready` wants checks that ran for the branch the pull request goes into**, into `main`, a release or a support line. No check runs once more for it.
+- **For a project**: take `.github/ci_scope.py` again from `module-add/scripts/`; the step in the workflow stays as it is. Run `gitflow.py setup` (version 18).
+
 ### Fixed — a Vercel deployment that is "Ready" may not have the app in it
 
 Found by fitness game, 2026-12-31, and checked on Vercel's documentation.

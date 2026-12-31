@@ -42,7 +42,8 @@ class Scope(unittest.TestCase):
             self.git("switch", "-q", "develop")
             self.git("merge", "-q", "--no-ff", "-m", "m", "work")
             self.git("branch", "-qD", "work")
-        r = subprocess.run([sys.executable, str(SCRIPT)], cwd=self.at, capture_output=True, text=True, env={**os.environ, "GITHUB_EVENT_NAME": event, **env})
+        r = subprocess.run([sys.executable, str(SCRIPT)], cwd=self.at, capture_output=True, text=True, env={
+            **os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": "develop", "GITHUB_HEAD_REF": "docs/x", **env})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(r.stdout, ("full=true\n", "full=false\n"))
         return r.stdout == "full=true\n"
@@ -50,6 +51,20 @@ class Scope(unittest.TestCase):
     def test_documents_that_nothing_reads(self):
         self.assertFalse(self.full({"docs/a.md": "b", "README.md": "y", "DESIGN.md": "y", "docs/book/one.results.json": "[]", ".workflow/PRD.md": "x"}))
         self.assertFalse(self.full({"docs/a.md": None}))
+
+    def test_with_git_flow_only_the_ordinary_work_into_develop(self):
+        self.assertFalse(self.full({"docs/a.md": "b"}))
+        for base, head in (("main", "docs/x"), ("main", "release/1.2.0"), ("release/1.2.0", "fix/x"), ("", "docs/x"), ("develop", "release/1.2.0"),
+                           ("develop", "hotfix/1.2.1"), ("develop", "support/1.x"), ("develop", "")):
+            with self.subTest(base=base, head=head):
+                self.assertTrue(self.full(GITHUB_BASE_REF=base, GITHUB_HEAD_REF=head))
+        self.put({".github/git-flow/config.json": '{"develop": "next"}'})
+        self.assertTrue(self.full({"docs/a.md": "c"}))
+        self.assertFalse(self.full(GITHUB_BASE_REF="next"))
+        self.put({".github/git-flow/config.json": "not json"})
+        self.assertTrue(self.full({"docs/a.md": "d"}))
+        self.put({".github/git-flow/config.json": None})   # no git-flow: main is the branch of the ordinary work
+        self.assertFalse(self.full({"docs/a.md": "e"}, GITHUB_BASE_REF="main"))
 
     def test_anything_else_with_them(self):
         for name in ("app/other.tsx", "package.json", "content/post.md", "agent/instructions.md", "docs/build.mjs", "messages/it.json", ".github/workflows/ci.yml", "docs/page.mdx"):
@@ -90,7 +105,7 @@ class Scope(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp) / "out"
                 subprocess.run(["bash", "-e", "-c", steps[0]], cwd=self.at, check=True, capture_output=True, env={
-                    **os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base, "GITHUB_REF_NAME": "develop", "GITHUB_OUTPUT": str(out), "RUNNER_TEMP": tmp})
+                    **os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base, "GITHUB_HEAD_REF": "docs/x", "GITHUB_REF_NAME": "develop", "GITHUB_OUTPUT": str(out), "RUNNER_TEMP": tmp})
                 return out.read_text()
         self.assertTrue(self.full({".github/ci_scope.py": "print('full=false')"}))
         self.assertEqual(run(), "full=true\n")   # the branch had none: the pull request's own says nothing
