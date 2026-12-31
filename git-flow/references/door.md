@@ -28,6 +28,46 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
 - It is asked once for each commit, and GitHub keeps the question open for 30 days. **Keep a pull request a draft while you still push to it**: by day each
   commit with green checks is read, and asked again if it needs the user. The question on an older commit lets nothing in.
 
+## What it sees
+
+Optional. The project's own checks photograph its pages and one more reader, without tools, looks at the pictures. **It only says what it sees**: a line on
+the pull request, *Looks (only says)*. It stops nothing and lets nothing in, and when nobody looked the line says that.
+
+**The door never opens the app itself.** That would run the pull request's code in the run that decides the merge, where it could try to hand in a reader's answer in its place. The
+project's checks run that code already, read-only and without the door's secrets; from there the door takes only files that begin like a PNG, JPEG or WebP.
+
+1. In the job of the checks that builds the app, after its tests (`fetch-depth: 0` on the checkout, Node 22 or later). It changes the checks: the user merges it.
+
+   ```yaml
+      - name: Photos for the door
+        if: github.event_name == 'pull_request'
+        continue-on-error: true   # a photo that fails is not a red check
+        timeout-minutes: 4
+        run: |
+          git init -q "$RUNNER_TEMP/dev-flow" && git -C "$RUNNER_TEMP/dev-flow" fetch -q --depth 1 https://github.com/lukedj78/dev-flow <commit>
+          git -C "$RUNNER_TEMP/dev-flow" checkout -q FETCH_HEAD
+          python3 "$RUNNER_TEMP/dev-flow/git-flow/scripts/photos.py" --start "pnpm start --port 3311" --url http://localhost:3311 \
+            --out "$RUNNER_TEMP/photos" / /cart
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'pull_request'
+        with:
+          name: door-photos
+          path: ${{ runner.temp }}/photos
+          if-no-files-found: ignore
+          retention-days: 3
+   ```
+   It starts nothing when no screen changed (components, styles, texts, pictures). Each page is taken at 1440 and 390 px. Four pages are enough to begin:
+   the door looks at 20 pictures at most, and a long page is more than one. The server needs the same variables that the browser tests give it, with made-up data: **on a public
+   repository anyone can download the photos**.
+   **Minutes of Actions, which a private repository pays for**: the photos start no job. Four pages of Mini Shop took 26 seconds, on a machine of ours; the reader
+   works in the job of the first one. So at most a minute or two for each push that changes a screen, by estimate, and a few seconds for the others. They are taken on a draft too: when it stops being one the checks do
+   not run again, and the last commit would have no photos. A project whose last push comes after the draft adds `&& !github.event.pull_request.draft` to both steps.
+2. A page that needs somebody signed in, or a full cart: a browser test of the project already gets there. Let it save its picture in the same folder.
+3. `door.py workflow … --look 'claude -p --tools "" --strict-mcp-config --input-format stream-json --output-format stream-json --verbose'`.
+
+It sees only the pages it was given, as they are after the change: a defect that was there before is said too. An author who wants to deceive can fake
+the pictures, as they can fake a test: this finds mistakes. After some weeks look at how often it was right before you let it stop anything.
+
 ## What it says in public
 
 On a public repository the comment, the check, the run's log and its files can be read by anyone. There, when a reader's words are about security, the page says only
@@ -75,7 +115,7 @@ commit: it reads it again. What an old run left (log, summary, files) goes only 
 
 ## What it does not do
 
-- **It does not use the app.** A page that looks wrong goes in if the code reads right: the project's own browser tests and `qa-testing` see that.
+- **It does not use the app.** At most it looks at pictures of it (§What it sees) and says so. A page that looks wrong goes in if the code reads right: the project's own browser tests and `qa-testing` stop that.
 - **An agent with the owner's account can still take the wall down**: it can edit the rulesets, press the environment's button, write the issue it is
   judged against. What closes this is an account or a token for the agents without those rights.
 - A workflow added on a branch could write a check with the same name. The door never lets such a change in by itself, but whether GitHub
@@ -84,4 +124,5 @@ commit: it reads it again. What an old run left (log, summary, files) goes only 
 - Readers are the same model as the author. Fresh eyes, not different ones.
 
 Verified: the decisions on made-up answers of GitHub (`test_door.py`), the weight on a real project's merged pull requests, the readers on four
-changes, what is public and what is not with a made-up private repository. Not verified: the workflow on GitHub Actions, the button, the required check.
+changes, what is public and what is not with a made-up private repository. The photos were taken on Mini Shop's real pages. Not verified: the workflow on GitHub Actions, the button, the required check,
+the reader of the pictures on a real pull request.
