@@ -118,6 +118,42 @@ class Decide(unittest.TestCase):
             self.assertFalse(any(x.startswith("services") for x in choices.problems(meta, root)))
             self.assertIn("### Service: database: neon (iad1)", choices.recap(meta, root))
 
+    def test_a_second_provider_never_takes_the_first_ones_place_in_silence(self) -> None:
+        """2026-12-31: two providers, meant to live together. The second pick replaced the first, and nothing said so."""
+        with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()) as err:
+            root = Path(d)
+            project(root, data_residency="eu")
+            ask = ("--asked", "Quale?", "--option", "openai=OpenAI", "--option", "mistral=Mistral", "--option", "google=Google", "--user-said", "tutti e due")
+            def pick(name: str, *more: str) -> int:
+                return run("pick", str(root), "--service", "ai", "--name", name, "--region", "eu-west-1", "--also", "none", *ask, *more)[0]
+            def picks() -> dict:
+                return json.loads((root / ".workflow/meta.json").read_text())["stack_config"]["service_picks"]
+            def names() -> dict:
+                return {k: r["name"] for k, r in picks().items()}
+            self.assertEqual(pick("openai", "--beside", "x"), 1)                    # nothing to be beside
+            self.assertEqual(pick("openai"), 0)
+            self.assertEqual(pick("mistral"), 1)
+            self.assertIn("ai already has openai", err.getvalue())
+            self.assertEqual(pick("mistral", "--replace", "google"), 1)
+            self.assertEqual(names(), {"ai": "openai"})
+            self.assertEqual(pick("mistral", "--beside", "mistral for the free plan"), 0)
+            self.assertEqual(names(), {"ai": "openai", "ai: mistral": "mistral"})
+            import choices
+            meta = json.loads((root / ".workflow/meta.json").read_text())
+            self.assertIn("Service: ai: mistral: mistral (eu-west-1) — together with the others: mistral for the free plan", choices.recap(meta, root))
+            self.assertEqual(pick("openai"), 0)                                     # again, with nothing new: the split stays
+            self.assertEqual(pick("mistral"), 0)
+            self.assertEqual(picks()["ai: mistral"]["beside"], "mistral for the free plan")
+            self.assertEqual(pick("google", "--replace", "openai"), 1)              # two stay: who uses which must be said again
+            self.assertEqual(pick("google", "--replace", "openai", "--beside", "google for the free plan"), 0)
+            self.assertEqual(names(), {"ai": "google", "ai: mistral": "mistral"})
+            self.assertEqual([k for k, r in picks().items() if r.get("beside")], ["ai"])
+            self.assertEqual(pick("mistral", "--replace", "google"), 0)             # back to one
+            self.assertEqual(names(), {"ai": "mistral"})
+            self.assertNotIn("beside", picks()["ai"])
+            self.assertEqual(pick("openai", "--replace", "Mistral"), 0)
+            self.assertEqual(names(), {"ai": "openai"})
+
     def test_no_category_is_lost(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

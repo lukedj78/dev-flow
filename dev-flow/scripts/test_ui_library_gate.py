@@ -138,6 +138,40 @@ class Decide(unittest.TestCase):
         self.assertEqual((got["offered"], got["asked"]["outside"]), (["shadcn", "base-ui", "mui", "coss"], "ui-agent"))
         self.assertTrue(gate.verify(self.root, self.meta())[0])
 
+    def test_a_library_named_before_the_question_waits_for_the_recap(self) -> None:
+        """2026-12-31: the user had chosen the library, and had to choose it again among options, only to have it recorded."""
+        said = "Le schermate le voglio con MUI, che conosco"
+        def go(*extra: str) -> int:
+            return quiet(ui_library.main, ["decide", str(self.root), *extra])
+        ok = ("--ui", "mui", "--user-said", said, "--unprompted", ".workflow/_source/chat.md")
+        source = self.root / ".workflow/_source"
+        source.mkdir()
+        (source / "chat.md").write_text(f"Ciao.\n{said}.")
+        self.assertEqual(go(*ok), 1)                                                # older than the list: no recap waits for it
+        self.write({"phase": "prd_drafted", "stack": {"framework": "next"}, "stack_config": {"choices": {}}})
+        for bad in (("--ui", "shadcn", *ok[2:]), (*ok[:3], "sì, va bene, mui", *ok[4:]), (*ok, "--offered", "shadcn,mui"), (*ok, "--asked", "Quale?"),
+                    (*ok[:5], "cmsg_123"), (*ok[:3], "MUI ok", *ok[4:])):
+            self.assertEqual(go(*bad), 1, bad)
+        self.assertNotIn("ui_decision", self.meta()["stack_config"])
+        self.assertEqual(go(*ok), 0)
+        meta = self.meta()
+        self.assertEqual((meta["stack"]["ui"], meta["stack_config"]["ui_decision"]["unprompted"]), ("mui", ".workflow/_source/chat.md"))
+        self.assertTrue(gate.verify(self.root, meta)[0])
+        import choices
+        self.assertEqual(choices.waiting(meta), ["ui"])                             # `confirm` wants its name
+        out = choices.recap(meta, self.root)
+        self.assertLess(out.index("without asking you"), out.index(said))
+        self.assertIn("It could also be: shadcn/ui", out)
+        self.write({**meta, "phase": "scaffolded"})
+        self.assertEqual(go(*ok), 1)                                                # the recap is behind: nothing would wait for the yes
+
+    def test_a_registry_is_named_by_its_own_name(self) -> None:
+        self.write({"phase": "prd_drafted", "stack": {"framework": "next"}, "stack_config": {"choices": {}}})
+        go = lambda said: quiet(ui_library.main, ["decide", str(self.root), "--ui", "ui-sdk", "--unprompted", "https://x.y/z", "--user-said", said,  # noqa: E731
+                                                  "--registry-namespace", "@ui-agent", "--registry-url", REGISTRY["url"], "--ui-sdk-version", "x"])
+        self.assertEqual(go("usiamo il ui sdk di Vercel"), 1)
+        self.assertEqual(go("usiamo i componenti di ui-agent"), 0)
+
     def test_refusals(self) -> None:
         self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn", "--user-said", "ok"), 1)
         self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn,mui", "--user-said", " "), 1)

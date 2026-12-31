@@ -90,9 +90,12 @@ python3 dev-flow/scripts/data_residency.py pick <root> --service database --name
 ```
 
 **A service rarely keeps everything in one region.** Read its row in §4 before asking: Resend sends from `eu-west-1` and keeps accounts, metadata
-and logs in the US. Give `--also "accounts, addresses and logs=us-east-1"` once for each part that lives elsewhere, or for a second provider of the
-same service, and `--also none` when you checked and there is none. The recap of the choices opens with everything that leaves the EU and with what
+and logs in the US. Give `--also "accounts, addresses and logs=us-east-1"` once for each part that lives elsewhere,
+and `--also none` when you checked and there is none. The recap of the choices opens with everything that leaves the EU and with what
 nobody checked: the user confirms that too.
+
+**Two providers for one service** (two email senders, one for each kind of message): `pick` the first, then the second with `--beside "<who uses which>"`. Each keeps its own region and `--also`, and the recap
+shows both. `--replace <name>` puts the new one in place of the old. Without either, a second name is refused: the first one is never lost in silence.
 
 It writes `stack.data_residency`, `compliance.data_categories` and `stack_config.data_residency_answers`,
 and renders `docs/compliance/subprocessors.md`. Suggestion: (a) no → `none`; (c) or (d) yes →

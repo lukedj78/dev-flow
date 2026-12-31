@@ -373,8 +373,8 @@ an artifact — is **`references/scripts.md`**.
 - `scripts/version_check.py <root>` — is this dev-flow the latest on `main`, and are the project's copies of its files current. First, in every job.
 - `scripts/waiting.py <root>` — the pull requests and questions open on GitHub that may be waiting for the user, with link and age (`references/telling-the-user.md`).
 - `scripts/show_state.py <root>` — current phase, files present, the proposed next step and any missing gate.
-- `scripts/update_meta.py <root> record-artifact | set-phase | append-history` — the only way to change
-  `meta.json`; `set-phase` and `append-history --phase-after` hold the phase gates.
+- `scripts/update_meta.py <root> set | record-artifact | set-phase | append-history` — `meta.json` is changed only by scripts, never by hand: this one, or the one that owns the
+  field (`set` names it). `set stack.framework=next scrum.plan_scope=full` writes an answer; `set-phase` and `append-history --phase-after` hold the phase gates.
 - `scripts/data_residency.py <decide|pick|add|check|render> <root>` — the residency decision and the sub-processor register.
 - `scripts/choices.py <list|record|skip|recap|confirm> <root>` — every choice that is the user's before there is code: asked, skipped with a reason, or missing, and the recap they confirm. The first phase with code is refused without it (`references/stack-decisions.md` §The list of choices).
 - `scripts/scaffold_config.py <root>` — the configuration a web app is created with: shown to the user, confirmed by them, right before the app exists.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mutate `.workflow/meta.json` from the command line.
 
-Three operations:
+Four operations:
 
   1. record-artifact — hash a file on disk and store it in meta.json#artifacts.
      Skills call this after writing/updating any file that's part of the
@@ -16,6 +16,10 @@ Three operations:
   3. append-history — record a skill run with inputs, outputs, phase delta. A
      `--phase-after` behind the current phase is not applied, and the entry records
      the phase the project actually has (`phase_requested` keeps what was asked).
+
+  4. set — write the fields that hold an answer of the user and have no script of their own:
+     `stack.*` and `scrum.plan_scope` / `scrum.velocity_target`. All the pairs are written, or none.
+     A field that another script owns is refused, with the name of that script.
 
 Usage:
     # Record an artifact
@@ -36,12 +40,17 @@ Usage:
         --inputs '{"design_md": ".workflow/DESIGN.md"}' \
         --outputs '["registry.json", "app/showcase/page.tsx"]' \
         --phase-after scaffolded
+
+    # Write what the user chose
+    python3 update_meta.py <project-root> set stack.framework=monorepo stack.agent=eve \
+        stack.monorepo.topology=web-agent-inapp stack.monorepo.web.framework=next scrum.plan_scope=full
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -513,6 +522,103 @@ def cmd_append_history(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Operation: set
+# ---------------------------------------------------------------------------
+
+# field: the values it takes (a tuple: one of them; a set: a list of some of them), or the type of a free one. The values are those of
+# references/contracts.md §`stack` field that dev-flow's skills can act on.
+TEXT, NUMBER, FLAG, WORDS = "a word", "a whole number above zero", "true or false", "a list of words"
+FORMS = ("tanstack-form", "react-hook-form")
+FIELDS: dict[str, Any] = {
+    "stack.framework": ("next", "expo-rn", "monorepo", "agent"),
+    "stack.agent": ("eve",),
+    "stack.ui": ("nativewind",),
+    "stack.monorepo.topology": ("web-mobile", "web-agent", "web-agent-inapp", "web-only"),
+    "stack.monorepo.web.framework": ("next",),
+    "stack.monorepo.web.forms": FORMS,
+    "stack.monorepo.mobile.framework": ("expo-rn",),
+    "stack.monorepo.mobile.ui": ("nativewind",),
+    "stack.forms": FORMS,
+    "stack.route_groups": {"(marketing)", "(auth)", "(app)", "(tabs)"},
+    "stack.analytics": {"traffic", "product", "advanced"},
+    "stack.ui_base": ("base", "radix", "aria"),
+    "stack.locales": WORDS,
+    **{f"stack.{k}": FLAG for k in ("rtl", "css_variables", "instant_navigation", "multi_tenant")},
+    **{f"stack.{k}": TEXT for k in ("auth", "db", "payments", "deploy", "storage", "cms", "i18n", "nextjs_version", "icon_library",
+                                    "shadcn_preset", "base_color", "ui_theme")},
+    "scrum.plan_scope": ("first_version", "full"),
+    "scrum.velocity_target": NUMBER,
+}
+# What another script writes, because it keeps the user's words or checks something with it.
+OWNED = {"phase": "update_meta.py set-phase", "history": "update_meta.py append-history", "artifacts": "update_meta.py record-artifact",
+         "stack.ui": "ui_library.py decide", "stack.monorepo.web.ui": "ui_library.py decide", "stack.ui_registry": "ui_library.py decide",
+         "stack.data_residency": "data_residency.py decide", "tracker": "scrum/scripts/meta_tracker.py choose",
+         "stack_config.git_flow": "git_flow.py decide", "stack_config.choices": "choices.py record", "stack_config.steps": "steps.py skip",
+         "stack_config.service_picks": "data_residency.py pick"}
+
+
+def field_value(field: str, text: str) -> Any:
+    """`text` as the field keeps it. ValueError when the field is not written here, or does not take it."""
+    takes = FIELDS.get(field)
+    owner = next((s for k, s in OWNED.items() if field == k or field.startswith(k + ".")), None)
+    if takes is None:
+        raise ValueError(f"{field}: " + (f"written by {owner}" if owner else f"not a field this writes. It writes: {', '.join(FIELDS)}"))
+    text = text.strip()
+    if text == "null":
+        return None
+    if isinstance(takes, tuple):
+        if text not in takes:
+            raise ValueError(f"{field}={text}: one of {', '.join(takes)}, or null" + (f". Any other value is written by {owner}" if owner else ""))
+        return text
+    if isinstance(takes, set) or takes == WORDS:
+        words = [w.strip() for w in text.split(",") if w.strip()]
+        if isinstance(takes, set) and (odd := [w for w in words if w not in takes]):
+            raise ValueError(f"{field}: {', '.join(odd)} is not one of {', '.join(sorted(takes))} (more than one: separated by commas)")
+        if takes == WORDS and not words:
+            raise ValueError(f"{field} is empty")
+        return words
+    if takes == FLAG and text in ("true", "false"):
+        return text == "true"
+    if takes == NUMBER and re.fullmatch(r"[1-9]\d*", text):
+        return int(text)
+    if takes == TEXT and re.fullmatch(r"\w[\w.+-]*", text):
+        return text
+    raise ValueError(f"{field}={text}: {takes}, or null")
+
+
+def cmd_set(args: argparse.Namespace) -> int:
+    root = args.project_root.resolve()
+    meta_path, meta = load_meta(root)
+    done = []
+    try:
+        for pair in args.pairs:
+            field, eq, text = pair.partition("=")
+            field = field.strip()
+            if not eq:
+                raise ValueError(f"{pair!r}: write field=value")
+            new = field_value(field, text)
+            *path, last = field.split(".")
+            block = meta
+            for key in path:
+                if not isinstance(block.get(key), dict):
+                    block[key] = {}
+                block = block[key]
+            done.append(f"{field}: {json.dumps(block.get(last))} → {json.dumps(new)}")
+            block[last] = new
+        stack = meta.get("stack") or {}
+        if any(p.startswith("stack.monorepo.") for p in args.pairs) and stack.get("framework") != "monorepo":
+            raise ValueError(f"stack.monorepo.* is for a monorepo, and stack.framework is {stack.get('framework')!r}: set both together")
+        if stack.get("framework") == "agent" and stack.get("agent") != "eve":
+            raise ValueError("stack.framework=agent goes with stack.agent=eve: set both together")
+    except ValueError as e:
+        sys.stderr.write(f"refused, nothing written: {e}\n")
+        return 1
+    save_meta(meta_path, meta)
+    print("\n".join(done))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("project_root", type=Path)
@@ -541,6 +647,10 @@ def main() -> int:
     p_h.add_argument("--outputs", default="[]", help="JSON array string")
     p_h.add_argument("--phase-after", default=None)
     p_h.set_defaults(func=cmd_append_history)
+
+    p_set = sub.add_parser("set", help="Write what the user chose in stack.* or scrum.*")
+    p_set.add_argument("pairs", nargs="+", metavar="FIELD=VALUE", help=f"null empties it; a list is separated by commas. Fields: {', '.join(FIELDS)}")
+    p_set.set_defaults(func=cmd_set)
 
     args = ap.parse_args()
     # One lock around the whole read-modify-write: every operation loads meta.json, changes it and

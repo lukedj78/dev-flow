@@ -108,6 +108,7 @@ class Choices(unittest.TestCase):
                     ("app", "agent", said, link, "--asked", "Che cosa?"), ("app", "agent", said, ".workflow/meta.json")):
             self.assertEqual(own(*bad).returncode, 1, bad)
         self.assertEqual(self.meta()["stack_config"]["choices"], before)
+        self.assertIn("copy it whole", own("app", "agent", said, "cmsg_123").stderr)          # a chat with no link: the refusal says what to do
         text = "Ciao.\nVoglio creare un agente\nper il fitness."
         source = self.root / ".workflow/_source"
         source.mkdir(exist_ok=True)
@@ -281,7 +282,7 @@ class Choices(unittest.TestCase):
                 self.assertIn(c, choices.ALSO)
                 self.run_("record", "--choice", c, "--answer", "18", "--user-said", "una frase intera di prova", "--unprompted", "https://x.y/z")
         out = self.run_("recap").stdout
-        self.assertEqual(out.count("It could also be: "), len(choices.ALSO))
+        self.assertEqual(out.count("It could also be: "), len(set(choices.ALSO) & set(choices.CHOICES)))
         self.assertIn("no stop at all", out)
 
     def test_an_answer_outside_the_list_has_a_place(self) -> None:

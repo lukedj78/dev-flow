@@ -53,6 +53,29 @@ class Fixture(unittest.TestCase):
         self.assertEqual(self.meta_path.read_text(), before)
 
 
+class Set(Fixture):
+    def test_writes_what_the_user_chose(self) -> None:
+        r = self.update("set", "stack.framework=monorepo", "stack.agent=eve", "stack.monorepo.topology=web-agent-inapp", "stack.monorepo.web.framework=next",
+                        "stack.route_groups=(auth),(app)", "stack.rtl=false", "scrum.plan_scope=full", "scrum.velocity_target=8", "stack.cms=null")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('scrum.velocity_target: null → 8', r.stdout)
+        got = self.meta()
+        self.assertEqual(got["stack"], {"framework": "monorepo", "agent": "eve", "route_groups": ["(auth)", "(app)"], "rtl": False, "cms": None,
+                                        "monorepo": {"topology": "web-agent-inapp", "web": {"framework": "next"}}})
+        self.assertEqual((got["scrum"], got["custom"]), ({"plan_scope": "full", "velocity_target": 8}, {"kept": True}))
+
+    def test_all_or_nothing(self) -> None:
+        before = self.meta_path.read_text()
+        for bad, why in (("stack.framework=nextjs", "one of next"), ("stack.ui=shadcn", "ui_library.py decide"), ("stack.data_residency=eu", "data_residency.py decide"),
+                         ("phase=deployed", "set-phase"), ("tracker.provider=jira", "meta_tracker.py"), ("stack.boh=1", "not a field"), ("scrum.velocity_target=0", "whole number"),
+                         ("stack.framework", "field=value"), ("stack.monorepo.topology=web-only", "for a monorepo"), ("stack.framework=agent", "stack.agent=eve"),
+                         ("stack.analytics=product,vibes", "vibes")):
+            with self.subTest(bad):
+                r = self.update("set", "scrum.plan_scope=full", bad)
+                self.assert_refused_cleanly(r, before)
+                self.assertIn(why, r.stderr)
+
+
 class RecordArtifact(Fixture):
     def test_records_hash_producer_and_time(self) -> None:
         (self.root / "DESIGN.md").write_text("v1")

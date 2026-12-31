@@ -55,7 +55,8 @@ def verify(root: Path, meta: dict) -> tuple[bool, str]:
     if not str(decision.get("user_said") or "").strip():
         problems.append("stack_config.ui_decision has no user_said: only the user's own words record a choice.")
     offered = decision.get("offered") or []
-    if not isinstance(offered, list) or len(offered) < 2:
+    # a sentence that named it before the question: choices.py holds the first code until the user confirms it in the recap
+    if not decision.get("unprompted") and (not isinstance(offered, list) or len(offered) < 2):
         problems.append("stack_config.ui_decision.offered lists fewer than two options: the user was not asked to choose.")
     if decision.get("ui") != ui:
         problems.append(f"the user chose {decision.get('ui')!r} but the stack says {ui!r}: "
@@ -79,4 +80,5 @@ def remedy(root: Path) -> str:
             f"       python3 {script} decide {root} --ui <choice> --offered <every option shown> "
             "--asked \"<the question>\" --user-said \"<their words>\"\n"
             "       [--registry-namespace @name --registry-url https://<origin>/r/{name}.json --ui-sdk-version <x>]\n"
+            "       or, when they had already named it in a message: --unprompted \"<link, or the file>\" in place of --offered and --asked\n"
             "  There is no opt-out: a project with a web UI has a component library, and someone chose it.")

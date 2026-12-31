@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 
 # Words that pick from what was shown, or agree with it: they name nothing by themselves.
 REPLY = set("si sì ok okay va bene yes yep no sure fine the la il lo le un una prima seconda terza quarta primo secondo terzo quarto ultima ultimo first second third "
@@ -48,6 +49,24 @@ def outside(words: str, said: str, offered: bool) -> str:
     if not set(re.findall(r"\w+", words.lower())) - REPLY:
         raise ValueError(f"--outside {words!r} agrees with something, it does not name it. {ASK}")
     return words
+
+
+def own_words(source: str, said: str, root: Path) -> str:
+    """Where the user wrote `said` before being asked: a link they can open, or a file that this reads. ValueError when it cannot
+    stand in for the question."""
+    source = source.strip()
+    if len(said.split()) < 3:
+        raise ValueError(f"{said!r} is a reply, not a sentence that answers by itself. Quote the whole sentence, or ask")
+    if not re.match(r"https?://\S+$", source):
+        root, file = root.resolve(), (root / source).resolve()
+        mine = root / ".workflow" in file.parents and root / ".workflow" / "_source" not in file.parents   # PROJECT.md, PRD.md: the agent wrote them
+        if not file.is_file() or root not in file.parents or mine:
+            raise ValueError(f"--unprompted {source!r}: the link to the user's message, or a file of the project that holds their text, not one you wrote. "
+                             "A message in a chat that has no link: copy it whole, as it is, into .workflow/_source/<date>-chat.md and pass that file. "
+                             "An id alone is not enough: the user could not open it from the recap")
+        if " ".join(said.split()) not in " ".join(file.read_text(encoding="utf-8", errors="replace").split()):
+            raise ValueError(f"{source} does not contain these words. Copy the user's sentence as it is, or ask")
+    return source
 
 
 def shown(asked: str, options: list, chosen: str, keys: tuple, about: str | None = None, out: str = "", said: str = "") -> dict:
