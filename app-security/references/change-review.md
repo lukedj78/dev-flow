@@ -59,7 +59,7 @@ review: otherwise one hole would call the next without end.
 1. **Know who will read it, before saying that it starts.** In order: a sub-agent; a command line that is signed in and passes
    `run-agents.cjs --self-test`; another session or thread that has one of the two, given the pull request's number. With none,
    announce nothing: tell the user once that the review could not be done here and what is needed. The merge waits.
-2. **Start**, on the last commit:
+2. **Start**, on the last commit, already pushed:
 
    ```bash
    python3 <skills>/app-security/scripts/change_review.py start --base origin/develop --repo <owner/name> --pr <N> --out <folder outside the repository>

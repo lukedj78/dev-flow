@@ -111,7 +111,16 @@ another way. Where that matters, choose `user` and give the agents an identity w
 ## Who merges a change to the checks
 
 The user, by pressing Merge: not an agent, not with a yes in chat, not when a second agent has read it. Whoever can change the check
-can pass it, and `ready` and `merge` have no `--yes` for these files. It is also true when the change only brings the project's copy up to date, and whatever branch the pull request goes to.
+can pass it, and `ready` and `merge` have no `--yes` for these files. It is true whatever branch the pull request goes to.
+
+**One exception, an update of git-flow that is identical to dev-flow's** (Luca, 2026-12-31). `merge` lets an agent merge it into `develop` when the whole project, with the pull request merged in, is
+exactly the project plus what `setup` writes at a commit of dev-flow's main branch, with a higher version than the one there. It makes the comparison itself, with dev-flow's files read from its repository
+and nothing taken from the pull request. Everything else stays the user's: another file in it, a choice in `config.json` (new keys that `setup` adds too), a copy the project had changed, a release that
+carries the update, dev-flow out of reach. When it refuses, it says which. The checks, the security review and the other questions are asked as always.
+
+- **Run it with dev-flow's own copy, from the project on `develop`**: `python3 <skills>/git-flow/scripts/gitflow.py merge --repo <owner/name> --pr <n>`, never with the one in the pull request's branch.
+- Nothing else in that pull request: what `setup_design_lint.py` or another skill writes goes in one of its own.
+- Afterwards tell the user in one line what will be stopped, or allowed, that was not before.
 
 What an agent does: a pull request with nothing else in it; one comment that says in plain words what will be stopped, or allowed, that was
 not before; the tests of the new copy. Then one message with the link, and other work meanwhile. Nothing else waits for it: work that

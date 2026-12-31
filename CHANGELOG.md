@@ -24,6 +24,21 @@ eve's integrations were listed and never asked, and the sprints were about to co
 - **What it cannot know**: whether a page was read, whether a comparison is good, whether a skill was followed. On Linear and Jira no script creates the issues: the check is run by hand.
 - **For a project**: nothing to do. One that began before is told by `show_state.py` what was never done, and never stopped.
 
+### Changed — an agent may merge an update of git-flow that is identical to dev-flow's
+
+Chosen by Luca, 2026-12-31: identical copies only.
+
+- **`gitflow.py merge` compares the pull request with what `setup` writes at a commit of dev-flow's main branch.** Identical, newer than what is there, and nothing else in it: an agent may merge it into `develop`.
+  Any difference stays the user's, choices in `config.json` included, and `merge` says which. The files are read from dev-flow's repository, never from the pull request (`git-flow/references/enforcement.md`).
+- **`waiting.py` follows the same comparison**, and no longer lists such an update as the user's.
+- **For a project**: run `gitflow.py setup` (version 25). The skill's own copy already makes the comparison, so this update can be merged that way too.
+
+### Fixed — three things fitness game saw on its first day with version 23
+
+- **`change_review.py start` with a pull request refuses a commit that is not on GitHub yet**: it wrote its state on the pull request, over the one of the commit that was there.
+- **`setup_design_lint.py` says whether `AGENTS.md` and `meta.json` changed**: it said "updated" also when they did not.
+- **`ready`, `merge` and `try` say that a pending status has not ended**, and to look again in a minute: bots take a moment after a push.
+
 ### Fixed — a change to the checks is the user's whatever branch it goes to
 
 - **`gitflow.py ready` and `merge` leave a pull request that changes the checks to the user** also when it goes to a branch that is not long-lived (reported by Dieta, 2026-12-31).
