@@ -1170,7 +1170,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (14, "a8fd7ca2e3764e5d"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (14, "49732628146bc4a1"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
@@ -1253,6 +1253,7 @@ class Setup(Repo):
 
     def test_with_husky_both_files_count(self) -> None:
         (self.r / ".husky").mkdir()
+        (self.r / "package.json").write_text('{"devDependencies": {"husky": "9"}}')
         self.run_setup()
         self.assertIn("installing its dependencies", self.session())
         self.g("config", "core.hooksPath", ".husky/_")
@@ -1263,6 +1264,20 @@ class Setup(Repo):
         self.assertEqual(self.session(), "")
         (self.r / ".husky/pre-push").write_text("pnpm test\n")
         self.assertIn("no longer has the line", self.session())
+
+    def test_what_husky_left_from_another_branch_is_not_husky(self) -> None:
+        left = self.r / ".husky/_/pre-push"
+        left.parent.mkdir(parents=True)
+        left.write_text("#!/usr/bin/env sh\n")
+        left.chmod(0o755)
+        (self.r / "package.json").write_text('{"name": "x"}')
+        self.g("config", "core.hooksPath", ".husky/_")
+        self.run_setup()
+        self.assertTrue((self.r / ".githooks/pre-push").is_file())
+        self.assertFalse((self.r / ".husky/pre-push").exists())
+        self.assertTrue(self.session().endswith("To turn it on: git config core.hooksPath .githooks"))
+        self.g("config", "core.hooksPath", ".githooks")
+        self.assertEqual(self.session(), "")
 
     def test_husky_added_after_us_needs_the_setup_again(self) -> None:
         """`husky init` moves core.hooksPath and says nothing; the old advice, to move it back, would have switched husky off."""

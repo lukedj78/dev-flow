@@ -17,7 +17,7 @@ Found by fitness game, 2026-12-31: a payment had failed, GitHub started nothing,
   anybody is asked to merge, on the free plan too, and `verify` no longer takes such a run as proof that the gate works. The door waits instead of sending the change back; `bug-fix` and
   `feature-build` say that there is nothing to correct in the code.
 - **husky added after git-flow switched the `pre-push` hook off.** `module-add ci` now runs git-flow's setup again, and the session notice says that; before, it advised a command that
-  would have switched husky off.
+  would have switched husky off. A `.husky/_` left by another branch is no longer taken for husky: setup wrote the hook where git does not look.
 - **`lint-changed.mjs` compares with the branch the work was cut from**, `develop` with git-flow. On GitHub, with a short checkout, it found no branch and passed without looking at any file:
   now it takes the pull request's base, and stops when it cannot tell.
 - **`module-add ci`**: current actions, pnpm's version only from `packageManager`, no `next lint`, Oxlint where the project has it. **`module-add test`** no longer says "installed" when

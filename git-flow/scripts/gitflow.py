@@ -322,6 +322,18 @@ def pre_push(lines: list[str], cfg: dict) -> list[str]:
     return no
 
 
+def has_husky(root: Path) -> bool:
+    """Whether the project uses husky on this branch. `.husky/_` alone proves nothing: git ignores it, so it stays after a branch that had husky."""
+    folder = root / ".husky"
+    if folder.is_dir() and any(p.name != "_" for p in folder.iterdir()):
+        return True
+    try:
+        pkg = json.loads((root / "package.json").read_text(encoding="utf-8"))
+        return any("husky" in (pkg.get(k) or {}) for k in ("devDependencies", "dependencies"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def hook_off(root: Path) -> str | None:
     """None when git runs our `pre-push` in this clone, else what to say. It reads the files and starts none of them: a project's own
     hook can run its whole test suite."""
@@ -339,7 +351,7 @@ def hook_off(root: Path) -> str | None:
     husky = (root / ".husky/pre-push").is_file()
     name = ".husky/pre-push" if husky else ".githooks/pre-push"
     file = root / name
-    if where.name == "_" and not husky:   # husky came after us: git's folder is its own now, and pointing it back would switch husky off
+    if where.name == "_" and not husky and has_husky(root):   # husky came after us: git's folder is its own now, and pointing it back would switch husky off
         return say + ("This project uses husky now, and git no longer reads .githooks: run git-flow's setup again, the skill's copy, which writes "
                       ".husky/pre-push. Do not change core.hooksPath.")
     if not file.is_file():
@@ -352,7 +364,8 @@ def hook_off(root: Path) -> str | None:
     others: list[str] = []
     if where.resolve() != file.parent.resolve():
         steps.append("git config core.hooksPath .githooks")
-        others = sorted(p.name for p in where.glob("*") if p.suffix != ".sample" and runs(p))
+        # husky's own files, left by another branch, only start what is not there
+        others = [] if where.name == "_" else sorted(p.name for p in where.glob("*") if p.suffix != ".sample" and runs(p))
     return say + "To turn it on: " + " && ".join(steps) + (
         f". First look at the hooks that would stop running: {', '.join(others)}" if others else "")
 
@@ -1790,7 +1803,7 @@ def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
     if added:
         settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-    husky = (root / ".husky").is_dir()
+    husky = has_husky(root)
     hook = confined(root, ".husky/pre-push" if husky else ".githooks/pre-push")
     line = f"python3 -I {SCRIPT} pre-push || exit 1"
     text = hook.read_text(encoding="utf-8") if hook.exists() else "#!/usr/bin/env sh\n"
