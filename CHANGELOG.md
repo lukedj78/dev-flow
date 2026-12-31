@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security — the closed environment has no way to the kernel's own keys
+
+Read by mini shop, 2026-12-31, on version 30.
+
+- **What runs with `checks_here` can no longer ask the kernel for the keys it keeps for a person.** Nothing in a project's checks needs them.
+- **For a project with `checks_here`**: dev-flow's skills up to date, then `gitflow.py setup` (version 32), when convenient. The others have nothing to do.
+
 ### Changed — the door on a new version of dev-flow, and on a doubt nobody can answer
 
 Reported by mini shop, 2026-12-31, from the door's own comments on trial.

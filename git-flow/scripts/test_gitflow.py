@@ -1589,6 +1589,11 @@ class Room(unittest.TestCase):
                 self.yes(f"! test -e {home}", "! test -e " + str(Path(__file__).resolve()), 'test -z "$A_TOKEN$SSH_AUTH_SOCK$DOCKER_HOST"', 'test -z "$(ls -A ~)"',
                          "! grep -qs A_TOKEN /proc/[0-9]*/environ", "test $(ls -d /proc/[0-9]* | wc -l) -lt 8")
 
+    def test_the_kernels_own_keys_cannot_be_asked_for(self) -> None:
+        first = {"x86_64": 248, "aarch64": 217}[os.uname().machine]
+        ask = f"import ctypes; c = ctypes.CDLL(None, use_errno=True); print([(c.syscall(n, 0, 0, 0, 0, 0), ctypes.get_errno()) for n in range({first}, {first + 3})])"
+        self.yes(f"test \"$(python3 -c '{ask}')\" = '{[(-1, 38)] * 3}'")
+
     def test_of_the_machines_settings_only_the_harmless_ones(self) -> None:
         self.yes("! ls -d /etc/shadow /etc/sudoers /etc/ssh /etc/gitconfig /etc/ssl/private 2>/dev/null | grep .", "test -s /etc/passwd", "test -d /etc/ssl/certs",
                  "git --version && python3 -V")
@@ -1863,7 +1868,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (31, "d3aa321331a384ae"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (32, "89f280db1d21fa4f"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
