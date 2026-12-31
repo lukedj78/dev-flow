@@ -73,7 +73,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 29
+VERSION = 30
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1729,32 +1729,40 @@ def doorman(c: socket.socket, hosts: set[str], refused: set[str]) -> None:
 
 
 def tools() -> list[str]:
-    """The folders of the programs that are not among the system's: each program's own, and nothing beside them."""
-    home, out = Path(os.path.expanduser("~")).resolve(), set()
+    """The programs that are not among the system's. Of one in `/opt` its own folder; of one among a person's files only the program, or the folder that holds
+    programs and nothing else: what is beside it can be theirs."""
+    home, opt, out = Path(os.path.expanduser("~")).resolve(), Path("/opt"), set()
 
     def add(p: Path) -> None:
         """At the place it is asked for, which can be a link, and at its own: programs look for their files from either."""
         real = p.resolve()
-        if real.is_dir() and not {Path("/opt"), home, home / ".local", *home.parents} & {p, real} and not {".claude", ".ssh", ".aws", ".config"} & {*p.parts, *real.parts}:
+        if real.exists() and not {opt, home, home / ".local", *home.parents} & {p, real} and not PRIVATE & {*p.parts, *real.parts}:
             out.update(x for x in (p, real) if not any(x == Path(y) or Path(y) in x.parents for y in SYSTEM))
     for d in os.environ.get("PATH", "").split(os.pathsep):
         if os.path.isabs(d) and Path(d).name == "bin":
             p = Path(os.path.normpath(d))
-            add(p.parent if Path("/opt") in p.parents and p.parent != Path("/opt") else p)
+            add(p.parent if opt in p.parents and p.parent != opt else p)
     for t in ("node", "npm", "pnpm", "yarn", "bun", "corepack", "google-chrome", "chromium"):
-        if at := shutil.which(t):
-            real = Path(at).resolve()
-            if "node_modules" in real.parts:   # a program made of packages: all of them
-                add(Path(*real.parts[:real.parts.index("node_modules") + 1]))
-            else:
-                add(real.parent.parent if t == "node" and real.parent.name == "bin" else real.parent)
-                if t == "node" and Path(at).parent.name == "bin":   # a manager's link to the version in use
-                    add(Path(at).parent.parent)
+        if not (at := shutil.which(t)):
+            continue
+        real = Path(at).resolve()
+        if "node_modules" in real.parts:   # a program made of packages: all of them
+            add(Path(*real.parts[:real.parts.index("node_modules") + 1]))
+        elif opt in real.parents:
+            add(real.parent.parent if t == "node" and real.parent.name == "bin" else real.parent)
+        else:
+            add(Path(at))
+        if t == "node" and Path(at).parent.name == "bin":   # with its packages, also by a manager's link to the version in use
+            for top in (Path(at).parent.parent, real.parent.parent):
+                add(top if opt in top.parents else top / "lib/node_modules")
     if os.path.isabs(own := os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")):   # for a project whose tests name the browser that is there
-        add(Path(own).resolve())
+        for d in Path(own).glob("*-*"):
+            if re.fullmatch(r"(chromium|firefox|webkit|ffmpeg)\w*-\d+", d.name):
+                add(d)
     return sorted(str(p) for p in out if not out & set(p.parents))
 
 
+PRIVATE = {".claude", ".ssh", ".aws", ".config", ".gnupg", ".kube", ".docker", ".netrc"}
 SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/nix/store")
 # of the machine's settings, what programs need to start and to trust a certificate: the others can hold keys and passwords
 OF_ETC = ("alternatives", "ca-certificates", "ca-certificates.conf", "debian_version", "fonts", "group", "hosts", "java-*", "ld.so.*", "locale.alias", "localtime",
@@ -1829,7 +1837,7 @@ def walled(here: dict, room: Path, tmp: Path) -> tuple[str, list[str]]:
                     if log.exists():
                         print(tail(log))
                     if refused:
-                        print(f"The closed environment did not let it reach: {', '.join(sorted(refused)[:10])}. A place that packages come from is added by the user, "
+                        print(f"The closed environment did not let it reach: {', '.join(sorted(re.sub(r'[^!-~ ]', '?', x)[:100] for x in refused)[:10])}. A place that packages come from is added by the user, "
                               f"in \"hosts\" of checks_here ({CONFIG})")
                     late = time.monotonic() >= until
                     return (f"`{line}` " + (f"did not end within the {here['minutes']} minutes of checks_here" if late else

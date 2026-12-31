@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security — less of a person's folders in the closed environment
+
+Read by fitness game, 2026-12-31, on version 29.
+
+- **Of a program installed among a person's own files the closed environment holds only the program**, not the folder it is in.
+- **The names it refused are printed clean**, as the output of the commands already was (Dieta).
+- **For a project with `checks_here`**: dev-flow's skills up to date, then `gitflow.py setup` (version 30), when convenient. The others have nothing to do.
+
 ### Security — a smaller closed environment
 
 Read by mini shop and tried by Dieta, 2026-12-31, on version 28.
