@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -323,6 +324,30 @@ class Quick(Fixture):
         with self.answers(0):
             self.run_it("start", "--files", "lib/a.generated.ts", "--out", str(self.out))
         self.assertEqual(self.unopened(), ["lib/a.generated.ts"])
+
+    def test_a_program_is_shown_whatever_folder_it_is_in(self):
+        self.commit({"scripts/fixtures/seed.sh": "x", "testing/run": "x", "testing/data.json": "{}", "docs/a.md": "x", "lib/a.test.ts": "x", "docs/x.ts": "x"})
+        (self.root / "testing/run").chmod(0o755)
+        self.commit({"b.ts": "x"})
+        with self.answers(0):
+            self.run_it("start", "--base", "main", "--because", "x", "--out", str(self.out))
+            self.assertEqual(json.loads((self.out / "shown.json").read_text()), ["b.ts", "docs/x.ts", "scripts/fixtures/seed.sh", "testing/run"])
+            self.run_it("start", "--files", "testing/data.json", "docs/a.md", "--out", str(self.out))
+        self.assertEqual(json.loads((self.out / "shown.json").read_text()), ["docs/a.md", "testing/data.json"])   # asked for by name
+
+    @unittest.skipUnless(shutil.which("node"), "needs Node")
+    def test_the_rule_is_added_to_their_script_and_an_unknown_one_is_refused(self):
+        theirs, shown = self.out.with_name("theirs.cjs"), self.out.with_name("shown.json")
+        rule = "  if (TEST_DIR.test(p) || TEST_FILE.test(p)) return 'low';"
+        text = "#!/usr/bin/env node\nconst TEST_DIR = /fixtures/, TEST_FILE = /_test/;\nfunction classify(p) {\n%s\n  return 'review';\n}\n" \
+               "if (require.main === module) console.log(process.argv.slice(2).map((p) => { const r = classify(p); return r.role || r; }).join());\n"
+        name = "a/fixtures/$&'\".sh"
+        shown.write_text(json.dumps([name]))
+        ours = Path(cr.__file__).with_name("build-packet.cjs")
+        for body, want in ((text % rule, (0, "review,low,review\n")), (text % "", (2, "")), (text % f"{rule}\n{rule}", (2, ""))):
+            theirs.write_text(body)
+            got = subprocess.run(["node", str(ours), str(theirs), str(shown), name, "b/fixtures/x.sh", "c.ts"], capture_output=True, text=True)
+            self.assertEqual((got.returncode, got.stdout), want, got.stderr)
 
     def test_a_result_that_github_did_not_take_is_written_again(self):
         self.begin({"lib/x.ts": "x"})

@@ -218,7 +218,7 @@ request of Mini Shop took five (2026-12-31).
    a clean copy: here the quick ones and the tests of what changed are enough. The reading is needed there too, those checks do not replace it.
 2. From the branch: `python3 <skills>/git-flow/scripts/before.py --repo <owner/name> --closes <issue> --out <folder outside the project>`. It
    writes the texts the door's readers would get, on today's `develop`, and says how to have them read: a fresh agent for each (where `claude -p` is
-   not signed in, a subagent that can only read), that gets that text and nothing from you. It works without a door too, and without git-flow.
+   not signed in, a subagent that can only read), that gets that text and nothing from you. The comments of who can write to the project are in it: write the user's choices on the issue. It works without a door too, and without git-flow.
    `--asked <file>` with the request when it is not a GitHub issue (Jira, Linear, `sec:N`); `--base release/X.Y.Z` or `--base main` for a fix that
    goes there.
 3. Look on the code whether each thing they say is so; in doubt, a test tells. For what is true: look for **the same defect in the rest of the change
