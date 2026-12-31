@@ -30,7 +30,7 @@ permissions:
 jobs:
   gate:
     # an edit of the title or of the text changes nothing that is judged here: no machine starts. GitHub takes a skipped check for a green one, so that job
-    # has a name that nobody requires, and the last real answer stays
+    # has a name that nobody requires, and the last real answer stays. GitHub shows the name of a skipped job as it is written here: long, and harmless
     if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base)
     name: git-flow (${{ github.event.action == 'edited' && !github.event.changes.base && 'only its text' || startsWith(github.base_ref, 'release/') && 'release' || startsWith(github.base_ref, 'support/') && 'support' || github.base_ref }})
     runs-on: ubuntu-slim   # it reads and compares: a third of the price of the usual machine
