@@ -2,13 +2,15 @@
 """The inventory step as a command: look before you build, and write down that you looked.
 
     inventory.py scan   <keyword> [<keyword> ...]     step 1 of references/before-you-build.md, mechanically
+    inventory.py report <project-root>                creates .workflow/inventory.md, the table to fill while you look
     inventory.py record <project-root> --verdict V --searched S [S ...] [--not-covered N ...] [--summary T]
 
 `scan` searches the places a person forgets: installed skills, plugins, **the other projects on this
 machine** (name, PROJECT.md, PRD.md, README, package.json) and `references/resources.md`. It always
 prints what it searched, and which root it could not read, so "found nothing" is never confused with
 "could not look". `record` writes the verdict to `meta.json#inventory`, which `set-phase` checks before
-a project leaves `idea_captured` (see inventory_gate.py).
+a project leaves `idea_captured` (see inventory_gate.py). On a project that started with the steps (steps.py), `record` reads
+the report: what it does not cover goes to the user, who says whether it is enough, and only they skip the search.
 
 Exit codes, same as research.py: 0 answered with hits, 3 answered and empty, 4 a root could not be read.
 Stdlib only. `scan` reads and prints; it writes nothing.
@@ -25,6 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import meta_io
+import steps
 
 ANSWERED, EMPTY, UNREACHABLE = 0, 3, 4
 
@@ -151,6 +154,17 @@ def cmd_record(a: argparse.Namespace) -> int:
     if not meta_path.exists():
         sys.stderr.write(f"No {meta_path}. Run init_workflow.py first.\n")
         return 1
+    meta = meta_io.load_or_exit(meta_path)
+    if steps.strict(meta) and not steps.founder(meta):
+        if a.verdict == "skipped":
+            sys.stderr.write("Skipping the search is the user's answer to a question: steps.py skip --step research.\n")
+            return 1
+        left = steps.report_gaps(a.project_root.resolve(), meta)
+        if left is None:
+            sys.stderr.write(f"No {steps.REPORT}: `inventory.py report {a.project_root}` creates it. Fill it with what you looked at and found.\n")
+            return 1
+        a.not_covered = left
+        a.searched = a.searched or [w for w in (*steps.INSIDE, *steps.OUTSIDE) if not any(x.startswith(f"{w}:") for x in left)]
     if a.verdict == "skipped" and not (a.reason or "").strip():
         sys.stderr.write("--verdict skipped needs --reason: a skipped inventory is allowed, an unexplained one is not.\n")
         return 1
@@ -183,7 +197,25 @@ def _record(a: argparse.Namespace, meta_path: Path) -> int:
     meta["updated_at"] = now
     meta_io.write_json(meta_path, meta)
     print(f"inventory recorded: {a.verdict}")
+    if steps.strict(meta) and a.not_covered and not steps.skipped(meta, "gaps", a.not_covered):
+        print("Not covered:\n" + "\n".join(f"  - {x}" for x in a.not_covered)
+              + "\nLook there now, or tell the user and ask whether it is enough: steps.py skip --step gaps. The PRD waits for one of the two.")
     return 0
+
+
+def cmd_report(a: argparse.Namespace) -> int:
+    root = a.project_root.resolve()
+    if not (root / ".workflow" / "meta.json").is_file():
+        sys.stderr.write(f"No .workflow/meta.json at {root}. Run init_workflow.py first.\n")
+        return 1
+    path, meta = root / steps.REPORT, meta_io.load_or_exit(root / ".workflow" / "meta.json")
+    market = steps.answer(meta, "market-check") == "quick"
+    if not path.exists():
+        path.write_text(steps.TEMPLATE + (steps.MARKET if market else ""), encoding="utf-8")
+        print(f"created {steps.REPORT}")
+    left = steps.report_gaps(root, meta) or []
+    print("\n".join(f"  ✗ {x}" for x in left) or "  ✓ every place looked at, with its links")
+    return 1 if left else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -197,6 +229,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--projects", type=Path, default=HOME / "projects")
     s.add_argument("--resources", type=Path, default=HERE.parent / "references" / "resources.md")
 
+    t = sub.add_parser("report", help="create the report to fill, or say what is still missing in it")
+    t.add_argument("project_root", type=Path)
+
     r = sub.add_parser("record", help="write the verdict into meta.json#inventory")
     r.add_argument("project_root", type=Path)
     r.add_argument("--verdict", required=True, choices=VERDICTS)
@@ -206,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--reason", help="required with --verdict skipped")
 
     a = p.parse_args(argv)
-    return {"scan": cmd_scan, "record": cmd_record}[a.cmd](a)
+    return {"scan": cmd_scan, "report": cmd_report, "record": cmd_record}[a.cmd](a)
 
 
 if __name__ == "__main__":

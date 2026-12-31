@@ -9,6 +9,21 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — no step before the code is skipped, or done halfway, without the user
+
+On a real project, 2026-12-31: a search that covered two channels was marked done, the full market check was left out without a question, the style was drawn by hand with no starting point,
+eve's integrations were listed and never asked, and the sprints were about to come before the design. Nothing stopped any of it.
+
+- **`dev-flow/scripts/steps.py`** (`list`, `ready`, `skip`): each step is done, with its result on disk, or skipped by the user, asked with both options. `set-phase` and `append-history --phase-after`
+  refuse `prd_drafted`, `design_extracted` and the first phase with code otherwise. An agent's own reason does not skip anything any more.
+- **The search for what exists is a report**, `.workflow/inventory.md` (`inventory.py report`): seven places, links for the four outside, and with the quick look at the market three competitors
+  compared and three complaints. What is missing is told to the user, who says if it is enough.
+- **Two new questions**: how much of the market to look at (`market-check`), and what the style starts from (`look-from`), which decides the skill.
+- **The order is design, wireframes, the screens back into `tasks.md`, then the sprints.** Every screen is under a task (`Screens: A1, A2`), and `github_sync.py` creates no issue before that.
+- **The tour of eve's integrations keeps the question** and needs the official catalogue in its list.
+- **What it cannot know**: whether a page was read, whether a comparison is good, whether a skill was followed. On Linear and Jira no script creates the issues: the check is run by hand.
+- **For a project**: nothing to do. One that began before is told by `show_state.py` what was never done, and never stopped.
+
 ### Fixed — the forecast says where the work stops, and Vercel's toolbar under a strict CSP
 
 Reported by fitness game, 2026-12-31.

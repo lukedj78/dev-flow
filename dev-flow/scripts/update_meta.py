@@ -247,7 +247,7 @@ def release_refusal(root: Path, meta: dict, cur_idx: int, new_idx: int, current:
     )
 
 
-def gate_refusal(root: Path, meta: dict, cur_idx: int, new_idx: int, current: str, requested: str) -> str | None:
+def gate_refusal(root: Path, meta: dict, cur_idx: int, new_idx: int, current: str, requested: str, skill: str = "") -> str | None:
     """Every phase gate, in order. The first refusal is returned; None means the move may happen.
 
     The one list both doors use: `set-phase` and `append-history --phase-after`. append-history used to
@@ -255,8 +255,19 @@ def gate_refusal(root: Path, meta: dict, cur_idx: int, new_idx: int, current: st
     registry-intake and primitives-guard gates with exit 0 (AUDIT.md §6.2). The bootstrap templates for
     Codex, Gemini and generic runtimes move phase through append-history, so there it was the normal path.
     """
-    refusal = (founder_refusal(root, meta, cur_idx, new_idx, current, requested)
-               or inventory_refusal(root, meta, cur_idx, new_idx, current, requested))
+    refusal = founder_refusal(root, meta, cur_idx, new_idx, current, requested)
+    if refusal:
+        return refusal
+
+    # The steps before the code: done with their skill and their result on disk, or skipped by the user, who was asked.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import steps
+
+    if left := steps.refusal(root, meta, cur_idx, new_idx, skill):
+        return (f"Phase change refused: {current!r} → {requested!r} needs every step before it done, or skipped by the user.\n"
+                + "".join(f"  {line}\n" for line in left.splitlines()) + steps.remedy(root) + "\n")
+
+    refusal = inventory_refusal(root, meta, cur_idx, new_idx, current, requested)
     if refusal:
         return refusal
 
@@ -404,7 +415,7 @@ def cmd_set_phase(args: argparse.Namespace) -> int:
         )
         return 1
 
-    refusal = gate_refusal(root, meta, gate_baseline(meta, cur_idx), new_idx, current, requested)
+    refusal = gate_refusal(root, meta, gate_baseline(meta, cur_idx), new_idx, current, requested, args.skill or "")
     if refusal:
         sys.stderr.write(refusal)
         return 1
@@ -468,7 +479,7 @@ def cmd_append_history(args: argparse.Namespace) -> int:
         # rn-write-tests) crosses nothing, and one below it is not applied.
         new_idx = PHASES.index(phase_after)
         gate_idx = gate_baseline(meta, cur_idx)
-        refusal = gate_refusal(root, meta, gate_idx, new_idx, cur, phase_after) if new_idx > gate_idx else None
+        refusal = gate_refusal(root, meta, gate_idx, new_idx, cur, phase_after, args.skill) if new_idx > gate_idx else None
         if refusal:
             sys.stderr.write(refusal)
             return 1

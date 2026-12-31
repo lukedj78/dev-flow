@@ -82,6 +82,7 @@ Use this exact format:
   - Priority: <P1|P2|P3> — <why, in a few words>
   - Area: <one of meta.json#scrum.areas, or none>
   - Risk: <low|medium|high> — <the worst it can do if built wrong>
+  - Screens: <the IDs of the screens it builds, A1, A2: added after the wireframes>
 - [ ] **<Imperative title>** — …
 
 ### US-2: ...
@@ -128,9 +129,20 @@ Update `.workflow/meta.json`:
 Tell the user:
 - Number of epics + tasks generated.
 - Any open questions still flagged.
-- Next-step proposal: usually `figma-to-design-md` (if not yet run and Figma exists) or `design-md-to-app` (if DESIGN.md is in place), or `scrum` (Setup) to run the project as agile scrum on the tracker chosen in the PRD (Linear, Jira or GitHub).
+- Next-step proposal: the design. Ask what the style starts from (`dev-flow/references/stack-decisions.md` §The look), then `wireframe-canvas`, then this skill again (below). `scrum` (Setup) comes after that, not now; on an agent-only project it is next, after the tour of eve's integrations.
 
 If the user wants to move tasks into beads/GitHub Issues/Linear, point at the file — it's already in the right shape. They can use `gh issue create` per task, `ralph-tui-create-beads` / `ralph-tui-create-json` skills if installed, or invoke `scrum` (Setup mode) to push `tasks.md` to the chosen tracker (Linear, Jira or GitHub) — not a CSV import.
+
+## After the wireframes — bring back what the drawings found
+
+As soon as the canvas is approved, before any sprint. Drawing every screen finds work that the PRD did not name: a reset, an empty state, a settings page.
+
+1. Read `docs/wireframes/screen-inventory.md` beside `tasks.md`. Under each task that builds a screen add `  - Screens: A1, A2`.
+2. A screen that no task builds needs one: a new task under its story, or a wider one (estimate it again). One that serves no story is a scope change (`prd-from-idea/references/scope-check.md`).
+3. `python3 dev-flow/scripts/steps.py ready <root> --for sprints` must name no screen. `scrum` and the first code are refused until then.
+4. Tell the user which tasks the drawings added, then `scrum` (Setup).
+
+The script sees that each screen has a task, not that the task describes it well.
 
 ## Important constraints
 

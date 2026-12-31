@@ -59,6 +59,8 @@ document is worth more than the same sentence with no source.
 
 ## Workflow
 
+**Before the PRD**, `dev-flow/scripts/steps.py ready <root> --for prd`: how much of the market to look at was asked, and the search for what exists is done or the user accepted what it lacks. If it names something, that comes first (`dev-flow` §Step 0). Nothing it names is yours to skip.
+
 ### Step 1 — Locate the project root + read state
 
 If invoked by the orchestrator, the project root is given. Otherwise ask the user.

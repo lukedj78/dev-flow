@@ -242,6 +242,17 @@ def named(pairs, headings, english):
     return out
 
 
+STEPS = Path(__file__).resolve().parents[2] / "dev-flow" / "scripts" / "steps.py"
+
+
+def too_early(root: Path) -> str | None:
+    """dev-flow's steps.py, in a process of its own: it has a meta_io.py too. None when it is not installed beside this skill."""
+    if not STEPS.is_file():
+        return None
+    r = subprocess.run([sys.executable, str(STEPS), "ready", str(root), "--for", "sprints"], capture_output=True, text=True, encoding="utf-8")
+    return (r.stdout.strip() or r.stderr.strip()) if r.returncode else None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("root", type=Path)
@@ -285,6 +296,9 @@ def main(argv=None):
         print(f"refused: meta.json#tracker.project.repo is {repo}, not {a.repo}", file=sys.stderr)
         return 2
     issue_map = t.get("issue_map") or {}
+    if not (a.dry_run or a.rename_labels or a.fill_labels) and (left := too_early(a.root)):
+        print(f"refused: the sprints come after the design and the wireframes, which can still add tasks.\n{left}", file=sys.stderr)
+        return 2
     every, unread = parse_all(tasks_path.read_text(encoding="utf-8"))
     headings = list(dict.fromkeys(x["epic"] for x in every))
     try:

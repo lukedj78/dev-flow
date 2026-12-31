@@ -52,4 +52,6 @@ def remedy(root: Path) -> str:
     return ("  Fix:  do the tour (eve-agent/references/integrations-tour.md), show the user the list, then\n"
             f"        python3 {script} record {root} --list docs/eve-integrations.md "
             "--chosen <kind/name,…|none> --user-said \"<their words>\"\n"
-            f"  Skip: python3 {script} skip {root} --reason \"<why>\"")
+            "        --asked \"<the question>\" --option <kind/name>=\"<as shown>\" … --option none=\"<as shown>\"\n"
+            f"  Skip: ask the user, then python3 {script.with_name('steps.py')} skip {root} --step integrations …\n"
+            f"        (a project that began before the steps: python3 {script} skip {root} --reason \"<why>\")")

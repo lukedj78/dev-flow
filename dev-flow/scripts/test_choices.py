@@ -27,6 +27,7 @@ class Choices(unittest.TestCase):
         self.path = self.root / ".workflow/meta.json"
         self.change(lambda m: m.update(phase="design_extracted", wireframes={"skipped": True, "reason": "t"}, inventory={"verdict": "skipped", "reason": "t"}, tracker={"provider": "github"}))
         self.change(lambda m: m["stack"].update(framework="agent", agent="eve", data_residency="eu", registry_intake="none"))
+        self.change(lambda m: m["stack_config"].pop("steps"))   # the steps have their own tests: test_steps.py
         self.change(lambda m: m["stack_config"].update(git_flow=GIT, registry_intake_reason="t", eve_integrations={"skipped": "t"}))
 
     def call(self, script: str, *a) -> subprocess.CompletedProcess:

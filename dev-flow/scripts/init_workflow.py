@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import meta_io
+import show_state
 
 
 def slugify(name: str) -> str:
@@ -65,7 +66,9 @@ def _init(root: Path, meta_path: Path, name: str | None) -> int:
             "framework": None, "ui": None, "auth": None, "db": None,
             "payments": None, "deploy": None,
         },
-        "stack_config": {"choices": {}},  # every choice of the user goes in here before there is code: choices.py
+        # every choice of the user goes in here before there is code (choices.py), and every step they agreed to skip (steps.py).
+        # An app that is already built did its design long ago: its steps are not asked back.
+        "stack_config": {"choices": {}, **({} if any(show_state.app_code(root)) else {"steps": {}})},
         "history": [],
     }
     meta_io.write_json(meta_path, meta)

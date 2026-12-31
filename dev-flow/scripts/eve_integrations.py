@@ -2,7 +2,8 @@
 """The tour of ready-made eve integrations: what was proposed, what the user picked, or why it was skipped.
 
     eve_integrations.py record <root> --list docs/eve-integrations.md --chosen connection/stripe,memory/file|none
-                                      --user-said "<the user's own words>"
+                                      --user-said "<the user's own words>" --asked "<the question>"
+                                      --option connection/stripe="<as shown>" --option none="<as shown>"
     eve_integrations.py record <root> --list … --chosen none --assumed "<why>"   # autonomous run: nobody to ask
     eve_integrations.py skip   <root> --reason "<why this project does not need the tour>"
     eve_integrations.py check  <root>                                           # exit 1 when the gate would refuse
@@ -22,8 +23,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asked  # noqa: E402
 import eve_integrations_gate as gate  # noqa: E402
 import meta_io  # noqa: E402
+import steps  # noqa: E402
 
 
 def fail(message: str) -> int:
@@ -72,7 +75,18 @@ def cmd_record(a: argparse.Namespace) -> int:
     if absent:
         return fail(f"{', '.join(absent)}: not in {a.list}, so the user was not shown it. Correct --chosen, or, if they asked for it "
                     "themselves, add it to the list first")
-    code = save(root, {"list": listed.relative_to(root).as_posix(), "chosen": chosen,
+    path, shown = root / ".workflow" / "meta.json", None
+    keys = tuple(o.partition("=")[0].strip() for o in a.option)
+    strict = path.is_file() and steps.strict(meta_io.load_or_exit(path))
+    if strict and "eve.dev/integrations" not in listed.read_text(encoding="utf-8"):
+        return fail(f"{a.list} has no link to eve.dev/integrations: the official catalogue was not looked at (eve-agent/references/integrations-tour.md)")
+    if said and (strict or a.asked or a.option):
+        try:
+            for name in chosen or ["none"]:
+                shown = asked.shown(a.asked, a.option, name, keys)
+        except ValueError as e:
+            return fail(str(e))
+    code = save(root, {**({"asked": shown} if shown else {}), "list": listed.relative_to(root).as_posix(), "chosen": chosen,
                        **({"user_said": said} if said else {"assumed": assumed})})
     if code == 0:
         print(f"eve integrations: {', '.join(chosen) or 'none'}"
@@ -83,6 +97,9 @@ def cmd_record(a: argparse.Namespace) -> int:
 def cmd_skip(a: argparse.Namespace) -> int:
     if not a.reason.strip():
         return fail("--reason is empty: a skip says why")
+    path = a.root.resolve() / ".workflow" / "meta.json"
+    if path.is_file() and steps.strict(meta_io.load_or_exit(path)):
+        return fail("skipping the tour is the user's answer to a question: steps.py skip --step integrations")
     code = save(a.root.resolve(), {"skipped": a.reason.strip()})
     if code == 0:
         print(f"eve integrations: tour skipped — {a.reason.strip()}")
@@ -111,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--chosen", required=True)
     r.add_argument("--user-said")
     r.add_argument("--assumed")
+    r.add_argument("--asked", default="", metavar="QUESTION", help="the question, as the user read it")
+    r.add_argument("--option", action="append", default=[], metavar="NAME=LABEL", help="once for each integration shown, plus none=\"…\"")
     r.set_defaults(fn=cmd_record)
     s = sub.add_parser("skip")
     s.add_argument("root", type=Path)

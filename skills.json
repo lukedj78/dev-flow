@@ -295,6 +295,7 @@
         "research.py",
         "scaffold_config.py",
         "show_state.py",
+        "steps.py",
         "surfaces.py",
         "test_board_check.py",
         "test_boundaries_gate.py",
@@ -320,6 +321,7 @@
         "test_release_gate.py",
         "test_research.py",
         "test_show_state.py",
+        "test_steps.py",
         "test_surfaces.py",
         "test_ui_library_gate.py",
         "test_update_meta.py",
@@ -333,7 +335,7 @@
         "waiting.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 380,
+      "skill_md_lines": 388,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -435,7 +437,7 @@
         "test_scope.py",
         "test_story_lines.py"
       ],
-      "skill_md_lines": 514,
+      "skill_md_lines": 516,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -448,7 +450,7 @@
         "contracts.md"
       ],
       "scripts": [],
-      "skill_md_lines": 148,
+      "skill_md_lines": 160,
       "bundle": "dist/prd-to-tasks.skill"
     },
     {
@@ -619,7 +621,7 @@
         "test_project_page.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 160,
+      "skill_md_lines": 162,
       "bundle": "dist/scrum.skill"
     },
     {
@@ -659,7 +661,7 @@
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 201,
+      "skill_md_lines": 209,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {

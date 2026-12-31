@@ -89,7 +89,7 @@ The `phase` field tracks the project's progress through the pipeline. **Monotoni
 | `empty` | `init_workflow.py` | `prd-from-idea` |
 | `idea_captured` | `prd-from-idea` (PROJECT.md only) | `prd-from-idea` (to expand) or `design-md-to-app` (skip if simple) |
 | `prd_drafted` | `prd-from-idea` (PRD.md written) | `prd-to-tasks`, `figma-to-design-md`, `image-to-design-md`, or `design-md-to-app` |
-| `tasks_split` | `prd-to-tasks` | `figma-to-design-md` / `image-to-design-md` / `design-md-to-app` |
+| `tasks_split` | `prd-to-tasks` | the design, `wireframe-canvas`, the screens back into `tasks.md`, then `scrum` |
 | `design_extracted` | `figma-to-design-md` / `image-to-design-md` / manual import | `design-md-to-app` |
 | `scaffolded` | `design-md-to-app` | `screenshot-to-page`, `module-add` |
 | `page_generated` | `screenshot-to-page` | `module-add`, more `screenshot-to-page` |
