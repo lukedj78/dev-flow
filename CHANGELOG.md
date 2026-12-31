@@ -24,6 +24,11 @@ Reported by a project built with dev-flow, 2026-12-31.
 - **`adopt_style.py` lets a free font stay when the source names its variable file**: with `Inter Variable` in the style, Inter was refused as a brand term.
 - **For a project under way**: nothing to migrate. A second provider lost before this is recorded again with `pick … --beside`.
 
+### Fixed — a change to the checks is the user's whatever branch it goes to
+
+- **`gitflow.py ready` and `merge` leave a pull request that changes the checks to the user** also when it goes to a branch that is not long-lived (reported by Dieta, 2026-12-31).
+- **For a project**: run `gitflow.py setup` (version 24). It changes the check, so the user merges it.
+
 ### Fixed — the forecast says where the work stops, and Vercel's toolbar under a strict CSP
 
 Reported by fitness game, 2026-12-31.

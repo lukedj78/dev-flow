@@ -111,7 +111,7 @@ another way. Where that matters, choose `user` and give the agents an identity w
 ## Who merges a change to the checks
 
 The user, by pressing Merge: not an agent, not with a yes in chat, not when a second agent has read it. Whoever can change the check
-can pass it, and `ready` and `merge` have no `--yes` for these files. It is also true when the change only brings the project's copy up to date.
+can pass it, and `ready` and `merge` have no `--yes` for these files. It is also true when the change only brings the project's copy up to date, and whatever branch the pull request goes to.
 
 What an agent does: a pull request with nothing else in it; one comment that says in plain words what will be stopped, or allowed, that was
 not before; the tests of the new copy. Then one message with the link, and other work meanwhile. Nothing else waits for it: work that
