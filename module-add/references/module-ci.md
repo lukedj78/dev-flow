@@ -269,7 +269,7 @@ If `tsc` isn't installed yet (e.g., a JS-only scaffold — rare), skip the typec
 Look at the checks of the pull request once they end. Red with no step run and the words *"The job was not started because…"* means that GitHub started nothing, for a
 payment or a spending limit: nothing was tested, and nothing in the code is wrong. Tell the user first, before anything else:
 the owner of the account settles it on `https://github.com/settings/billing`, then the checks are run again. With git-flow `gitflow.py ready` says it; without, read
-`gh api repos/<owner/name>/check-runs/<id>/annotations`.
+`gh api repos/<owner/name>/check-runs/<id>/annotations`. What to do until then, with git-flow or without: `git-flow/references/enforcement.md` §GitHub starts no check at all.
 
 ## Update meta.json
 

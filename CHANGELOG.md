@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — what to do while GitHub starts no check
+
+- **`git-flow/references/enforcement.md` §GitHub starts no check at all** (asked by Dieta, 2026-12-31; on a free plan it can come back every month). The agent runs the job's commands on the last commit and
+  writes in the pull request that it is its own trial, not the check. No agent merges, not even with the user's yes; the user can, by pressing Merge, knowing that GitHub checked nothing. When the checks
+  start again, `develop` comes first.
+- **For a project**: nothing to install.
+
 ### Fixed — a Vercel deployment that is "Ready" may not have the app in it
 
 Found by fitness game, 2026-12-31, and checked on Vercel's documentation.
