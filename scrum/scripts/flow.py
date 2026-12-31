@@ -76,9 +76,10 @@ def gh_api(method: str, path: str, body: dict | None = None):
     return json.loads(r.stdout) if r.stdout.strip() else None
 
 
-def statuses(get, repo: str, number: int, sha: str) -> list[dict]:
+def statuses(get, repo: str, number: int, sha: str, unstable: bool = False) -> list[dict]:
     """The commit statuses, which older services write beside the checks. An agent's cloud session on a private repository may not read them: there GitHub's
-    own verdict on the pull request counts, which includes them, and what was not read is said. Anything but a clean one is a no."""
+    own verdict on the pull request counts, which includes them, and what was not read is said. Anything but a clean one is a no.
+    `unstable`: the caller knows of a check that GitHub never started, which alone makes GitHub say so. A red status could then hide behind it: it is said."""
     try:
         return get(f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"]
     except RuntimeError as e:
@@ -86,9 +87,10 @@ def statuses(get, repo: str, number: int, sha: str) -> list[dict]:
             raise
     pr = get(f"repos/{repo}/pulls/{number}")
     state = pr.get("mergeable_state") or "unknown"
-    if pr["head"]["sha"] == sha and (pr.get("draft") or state in ("clean", "has_hooks")):   # nobody merges a draft: it is asked again when it is ready
+    if pr["head"]["sha"] == sha and (pr.get("draft") or state in ("clean", "has_hooks", *(["unstable"] if unstable else []))):   # nobody merges a draft: it is asked again when it is ready
         print(f"NOT READ: the commit statuses of {sha[:7]}, this access may not (HTTP 403). GitHub's own verdict on #{number}, which counts them: "
-              f"{'a draft, not judged yet' if pr.get('draft') else state}.", file=sys.stderr)
+              f"{'a draft, not judged yet' if pr.get('draft') else state}."
+              + (" The checks that never started explain it, and a red status would look the same: look at the page." if state == "unstable" else ""), file=sys.stderr)
         return []
     return [{"context": f"what this access may not read (commit statuses, HTTP 403; GitHub calls #{number} {state!r}, not clean: look at its page)", "state": "pending"}]
 

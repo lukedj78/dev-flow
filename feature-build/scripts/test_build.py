@@ -25,7 +25,7 @@ class Hub:
         self.issues, self.said, self.pulls, self.files, self.runs, self.statuses, self.steps = {}, {}, {}, {}, [], [], []
         self.sprints = [{"number": 1, "title": "Sprint 1 — Shop", "state": "open", "due_on": "2999-01-10T00:00:00Z"},
                         {"number": 2, "title": "Sprint 2 — More", "state": "open", "due_on": "2999-01-24T00:00:00Z"}]
-        self.clock, self.before_comment = 100, None
+        self.clock, self.before_comment, self.private = 100, None, True
         self.late = 0   # how many times more the list by label leaves out what was just labelled
 
     def issue(self, n, title=None, labels=("priority: P2",), body=BODY % "nessuna", sprint=1, who="OWNER", **more):
@@ -54,7 +54,7 @@ class Hub:
             return {"check_runs": []} if "check-runs" in path else []
         url = path.split("?")[0]
         if url == "":
-            return {"default_branch": "develop"}
+            return {"default_branch": "develop", "private": self.private}
         if url.startswith("/contents/"):
             if url[10:] not in self.files:
                 raise RuntimeError("HTTP 404")
@@ -461,6 +461,34 @@ class Finished(Case):
             change()
             code, out = self.run_it("ready", 40)
             self.assertEqual((code, word in out), (3, True), out)
+
+    def test_where_the_project_runs_its_own_checks_github_may_be_asleep(self):
+        self.read(40, "ok")
+        self.hub.pull(40, 2)
+        self.hub.file(".github/git-flow/config.json", {"develop": "develop", "checks_here": {"run": ["x"]}})
+        never = {"id": 1, "name": "ci", "status": "completed", "conclusion": "failure", "output": {"annotations_count": 1}}
+        with mock.patch.object(build, "tried", return_value=None) as tried:
+            for runs in ([], [never]):
+                self.hub.runs = runs
+                code, out = self.run_it("ready", 40)
+                self.assertEqual((code, "gitflow.py merge" in out, "Merge button" in out), (0, True, True), out)
+            self.assertEqual(tried.call_args.args[1:], ("o/r", 40, "a" * 40))
+            tried.reset_mock()
+            self.hub.steps = [{"name": "x"}]   # it did start
+            self.assertIn("red: ci", self.run_it("ready", 40)[1])
+            self.hub.runs, self.hub.steps = [], []
+            self.hub.private = False
+            self.assertIn("no check", self.run_it("ready", 40)[1])
+            self.hub.private = True
+            with mock.patch.dict(build.os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}):
+                self.assertIn("no check", self.run_it("ready", 40)[1])
+            tried.assert_not_called()
+            tried.return_value = "the test says why"
+            code, out = self.run_it("ready", 40)
+            self.assertEqual((code, "the test says why" in out), (3, True), out)
+
+    def test_a_project_without_git_flows_copy_is_never_a_yes(self):
+        self.assertIn("is not there", build.tried(self.root, "o/r", 40, "a" * 40))
 
     def test_the_issue_says_where_it_stands(self):
         def status():

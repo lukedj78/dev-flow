@@ -175,14 +175,18 @@ project's checks where it is started, the project's cloud environment or a compu
 | the gate | judged again here by the same rules |
 
 - **A check that GitHub did start still counts**, red or running. One that never started, or is not there, does not stop the merge. The security review and the user's yes are asked as always.
+- **`bug-fix` and `feature-build`** ask the same of `gitflow.py try`, which runs only these checks: `fix.py gate` and `merge`, and `build.py ready`, from a clone of the project (`--root`). It is not a yes to a merge.
 - After the merge it writes on the pull request the commit, the commands and how long they took. That comment is for people: no program believes it.
 - **It takes minutes.** Run it in the background, or with a long time limit, and read its last line. `ready` runs everything too: to merge, go straight to `merge`.
 - **What it cannot do.** GitHub enforces nothing here, so an agent that merges another way passes, as before (§Which plan). The pull request's code runs as whoever runs `merge`: the
   keys in the variables are taken away, the home folder is not. A pull request can weaken a script that a command calls, as it can with GitHub's checks: that is for who reads the diff.
 - **Where an agent may not read the commit statuses** (HTTP 403), a check that never started makes GitHub call the pull request `unstable`, and a red status of another service would look the same. `merge` goes on
   and says NOT READ: look at the page.
-- **Not covered**: a pull request into `main`, a release or a support line, and the publish job, wait for GitHub (`references/runbooks.md` §Publish by hand). `bug-fix` and `feature-build` still
-  want GitHub's checks in their own `ready` and `merge`; the door does too. A public repository ignores the key: Actions are free there.
+- **Not covered**: a pull request into `main`, a release or a support line, and the publish job, wait for GitHub (`references/runbooks.md` §Publish by hand). The door wants GitHub's checks too, and so
+  does every run with nobody there: it holds keys, and the pull request's code must not run beside them. A public repository ignores the key: Actions are free there.
+
+**Tried on a real project**, fitness game, 2026-12-31: five green pull requests merged in 39 to 45 seconds each, browser tests included; one made red on purpose refused in 10. There the commit statuses
+could never be read (HTTP 403).
 
 **Turn it on**, with the user's yes, in one pull request that they merge, after the setup's. The one that brings the CI job is the right one. A branch born before it needs nothing: it is tried merged
 with `develop`, so the scripts are there.
@@ -191,7 +195,7 @@ with `develop`, so the scripts are there.
    Docker there: if there is none, say which checks are left out before asking.
 2. Try them all where agents work, in a clean clone. What passes only on one machine is not ready.
 3. **The browser** has to be the one of the project's Playwright, not the one the machine happens to have: put `pnpm exec playwright install chromium` before the tests (`--with-deps` wants administrator
-   rights). It downloads from `cdn.playwright.dev`, which a cloud environment may refuse (seen on 2026-12-31, HTTP 403): the user adds that host to the environment's allowed ones. Until then, either leave the
+   rights). It does not write among the machine's own browsers: `merge` drops `PLAYWRIGHT_BROWSERS_PATH`, and a project that wants a place of its own says it in `env`. It downloads from `cdn.playwright.dev`, which a cloud environment may refuse (seen on 2026-12-31, HTTP 403): the user adds that host to the environment's allowed ones. Until then, either leave the
    browser tests out and say so, or point `launchOptions.executablePath` in `playwright.config.ts` at the browser that is there, by a variable set in that one command: another version than GitHub's, and that is said too.
 4. In `ci.yml`, so that ordinary work asks GitHub for nothing: `pull_request: branches: [main, 'release/**', 'support/**']`, and no `schedule`. Keep `push` on `main` and `workflow_dispatch`.
 5. Write `checks_here`, run `gitflow.py setup` again (it tells the agents in `AGENTS.md`), open the pull request.

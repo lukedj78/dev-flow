@@ -25,6 +25,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import uuid
@@ -399,9 +400,29 @@ def unstarted(board: flow.Board, run: dict) -> str | None:
     return "a payment of the account failed, or its spending limit is reached." if any(x.startswith("The job was not started because") for x in said) else None
 
 
-def checks(board: flow.Board, p: int, sha: str) -> tuple[list, list, int]:
-    """(red, still running, how many passed). The door's own check is not counted: it comes after."""
-    red, running, green = [], [], 0
+def runs_here(flow_cfg: dict | None, base: str, private: bool) -> bool:
+    """git-flow's `checks_here`: a private project whose checks `gitflow.py` runs, because GitHub may start none. Never with nobody there: that run holds
+    keys, and the code of a pull request must not run beside them."""
+    return bool(flow_cfg and flow_cfg.get("checks_here") and private and base == flow_cfg.get("develop", "develop") and not unattended())
+
+
+def tried(root: Path, repo: str, n: int, sha: str) -> str | None:
+    """Why the project's checks, run now on this commit merged with its base, are not a yes. None: they passed."""
+    script = root / ".github" / "git-flow" / "gitflow.py"
+    if not script.is_file():
+        return f"{script} is not there: run this in a clone of the project, up to date"
+    r = subprocess.run([sys.executable, str(script), "try", "--repo", repo, "--pr", str(n), "--sha", sha], cwd=root, capture_output=True, text=True)
+    if r.returncode == 0:
+        return None
+    said = (r.stdout + r.stderr).strip()
+    return ("git-flow's copy in the project is older than version 21: `gitflow.py setup`, then the user merges it" if "invalid choice: 'try'" in said else
+            "the project's checks, run here, gave no yes:\n" + "\n".join(said.splitlines()[-40:]))
+
+
+def checks(board: flow.Board, p: int, sha: str, here: bool = False) -> tuple[list, list, int]:
+    """(red, still running, how many passed). The door's own check is not counted: it comes after.
+    `here`: the caller runs the project's checks itself, so one that GitHub never started is not red."""
+    red, running, green, never = [], [], 0, False
     page = 1
     while True:
         got = board.call("GET", f"/commits/{sha}/check-runs?per_page=100&page={page}")["check_runs"]
@@ -412,13 +433,16 @@ def checks(board: flow.Board, p: int, sha: str) -> tuple[list, list, int]:
                 running.append(r["name"])
             elif r["conclusion"] in BAD:
                 why = unstarted(board, r)
+                if why and here:
+                    never = True
+                    continue
                 red.append(r["name"] + (f" (GitHub never started it: {why} Nothing to correct in the code: tell the user, then re-run it)" if why else ""))
             elif r["conclusion"] == "success":
                 green += 1
         if len(got) < 100:
             break
         page += 1
-    for s in flow.statuses(lambda path: board.api("GET", path), board.repo, p, sha):
+    for s in flow.statuses(lambda path: board.api("GET", path), board.repo, p, sha, never):
         if s["context"] == "door":
             continue
         if s["state"] == "success":
@@ -428,7 +452,7 @@ def checks(board: flow.Board, p: int, sha: str) -> tuple[list, list, int]:
     return red, running, green
 
 
-def ready(board: flow.Board, p: int) -> str:
+def ready(board: flow.Board, p: int, root: Path | None = None) -> str:
     pr = board.call("GET", f"/pulls/{p}")
     if pr["state"] != "open":
         raise Refused(f"pull request {p} is not open")
@@ -438,18 +462,20 @@ def ready(board: flow.Board, p: int) -> str:
     # The door merges only into the branch the work goes to: elsewhere a draft is just unfinished.
     door = (flow.at_default(board, DOOR).get("mode") == "on"
             and pr["base"]["ref"] == flow.at_default(board, ".github/git-flow/config.json").get("develop", "develop"))
+    git_flow = flow.at_default(board, ".github/git-flow/config.json") if root and not door else {}
+    here = bool(git_flow.get("checks_here")) and runs_here(git_flow, pr["base"]["ref"], board.call("GET", "").get("private") is True)
     if pr["base"]["ref"] not in {board.call("GET", "")["default_branch"], "develop"}:
         left.append(f"it goes into {pr['base']['ref']}, not where the work goes")
     if pr.get("draft") and not door:
         left.append("it is a draft")
     if pr.get("mergeable") is False:
         left.append("it conflicts with its base")
-    red, running, green = checks(board, p, sha)
+    red, running, green = checks(board, p, sha, here)
     if red:
         left.append("red: " + ", ".join(red))
     if running:
         left.append("still running: " + ", ".join(running))
-    if not green and not running:
+    if not green and not running and not here:
         left.append("no check has tested this commit")
     checked = len(left)   # up to here what the door sees and waits for by itself
     said = [s for s in readings(board, p, since) if s.get("sha") == sha]
@@ -459,6 +485,8 @@ def ready(board: flow.Board, p: int) -> str:
         left.append(f"the second agent said `{said[-1]['verdict']}`")
     if not mine["files"]:
         left.append(f"nobody said which files it changes, and the next issue has to keep off them: `files {n} --files …`")
+    if here and not left and (why := tried(root, board.repo, p, sha)):   # last, because it takes minutes
+        left.append(why)
     if left:
         if mine["finished"] == p:
             say(board, n, {"kind": "again", "pr": p}, f"#{p} is not finished any more: " + "; ".join(left))
@@ -475,6 +503,10 @@ def ready(board: flow.Board, p: int) -> str:
                 "Do not merge it, take the next issue")
     if door:
         return f"finished. The door judges and merges pull request {p}: do not merge it, take the next issue"
+    if here:
+        return (f"finished: its checks passed here, and GitHub ran none. The user decides on pull request {p}: give them the link and one line on what it does. After their yes to "
+                f"this one: `python3 .github/git-flow/gitflow.py merge --repo {board.repo} --pr {p} --yes \"<their words>\"`, which runs the checks again on what is there then. "
+                "The Merge button on the page checks nothing: say so. Do not wait: take the next issue")
     return (f"finished. The user merges pull request {p}: give them the link and one line on what it does. Do not merge it, "
             "and do not wait: take the next issue")
 
@@ -538,7 +570,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         elif a.op == "review":
             out = review(board, meta, a.number, a.sha, a.verdict, a.text_file.read_text(encoding="utf-8"), a.by)
         elif a.op == "ready":
-            out = ready(board, a.number)
+            out = ready(board, a.number, a.root)
         elif a.op == "setup":
             out = setup(a.root, a.on, a.at_once, a.user_said, a.a_night, a.night_total)
         else:

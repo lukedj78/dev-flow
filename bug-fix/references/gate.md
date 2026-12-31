@@ -21,7 +21,7 @@ comes after too: a missing review is named even while something is still to fix.
 | A picture on the pull request, or why there is none (`triage.py no-picture P --why "…"`), when the bug is `kind: interface` or the change is in how a page looks. Not for security, nor when the second agent wrote `--screens "not visible: …"` | `fix` |
 | Second agent's verdict on this commit | `review`; `rules` → `user`; `no` → `fix` |
 | Door on trial (`"mode": "watch"`): its readers refused this commit, or could not tell, and no second agent has answered (`fix.py review … --door "why it does not hold"`). A door that has not spoken yet is not waited for | `review` |
-| Every check finished and green; the `checks` you named must have run and passed | `fix` |
+| Every check finished and green; the `checks` you named must have run and passed. Where git-flow has `checks_here`, they are run here instead, last, and it takes minutes; one that GitHub did start and is red still counts | `fix` |
 | No conflict, not a draft | `fix` |
 
 *Logic* is everything except tests, styles, images, fonts, Markdown and translation files. Markdown that the app reads as instructions
