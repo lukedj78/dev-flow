@@ -117,7 +117,7 @@ What it does with each field, and what is left to you:
 - `stack`, `stack_config`, `tracker` and the rest — what one side changed is kept, key by key; a decision with its date
   and the user's words is one piece, never two halves.
 - `security`, `debt_audit`, `verification`, `spec_review` — the later run, with the accepted risks and the review findings
-  of both. A finding of this branch whose number was taken gets a new one, and it says which.
+  of both. The reviews of two branches stay two: the other goes to `spec_review.earlier`. A finding of this branch whose number was taken gets a new one, and it says which.
 - **The same field changed to two values** — nothing is written and it exits 1, with both values. When it is a choice (two
   `db`, two `ui`), show the user the two sides and ask (§1), then `--take <field>=ours|theirs`. Say in the merge commit
   what was dropped.

@@ -188,6 +188,14 @@ class Choices(unittest.TestCase):
         self.change(lambda m: m["stack_config"]["choices"].pop("agent-authority"))
         self.assertEqual(self.left(), "")                                  # no other library has the bridge
 
+    def test_a_site_on_vercel_asks_who_can_open_it(self) -> None:
+        self.web(ui="shadcn")
+        self.assertNotIn("site-access", self.left())       # no host chosen yet, or another one
+        self.web(ui="shadcn", deploy="vercel")
+        self.assertIn("site-access: who can open the site before it is launched — never asked", self.left())
+        self.assertEqual(0, self.record("site-access", "members", "members", "anyone"))
+        self.assertNotIn("site-access", self.left())
+
     def test_a_library_chosen_before_the_app_already_opens_its_questions(self) -> None:
         """2026-12-31: ui-sdk was recorded while stack.framework was still null, and the question about the agent was not on the list."""
         self.change(lambda m: m["stack"].update(framework=None, agent=None))

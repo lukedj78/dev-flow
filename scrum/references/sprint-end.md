@@ -19,7 +19,7 @@ At most ten lines, in the project's language, for somebody who uses the product 
 
 1. **The goal**, and whether it was reached.
 2. **What can be done now that could not before**: one line for each story, not for each issue, with where to see it (the
-   preview, the page, the build). Work with no screen is one line all together.
+   preview if one exists, the page, the build). Work with no screen is one line all together.
 3. **What the test book says**, if it was run: how many cases passed, what failed, with the bugs' links. Not run: say so.
 4. **What did not make it**, and where it went.
 5. **One question**: is this right, or is there something to change? Say that the planning below takes their answer in.

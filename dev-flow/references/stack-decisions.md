@@ -25,7 +25,7 @@ Ask the user the project type, propose the bundle, let them override individual 
 
 A question that a skill forgets leaves a default behind, and the user finds out when the product is built. So the choices that are theirs are
 a list, `dev-flow/scripts/choices.py`: what is being built, the agent and its shape, what an agent may do in the interface (only with `ui-sdk`), where the data lives, the tracker, how people sign in
-and from what age, the services, the CMS, measurement, the form library, what lets a new feature in, whether the whole project is planned, the stages, how much fits in the first sprint, and Git and the component library, which keep
+and from what age, the services, the CMS, measurement, the form library, what lets a new feature in, whether the whole project is planned, the stages, how much fits in the first sprint, who can open the site before the launch (only on Vercel: `project-infra-setup` has the question), and Git and the component library, which keep
 their own scripts. Each is **answered**, **skipped with a reason**, or **missing**: never silent.
 
 ```bash

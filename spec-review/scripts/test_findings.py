@@ -8,6 +8,7 @@ a refusal in code here, and each gets its own test.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -289,6 +290,59 @@ class Status(Review):
         out = fd.render(fd.load(self.root))
         for ax in fd.AXES:
             self.assertIn(ax, out)
+
+
+class TwoChanges(Review):
+    """Two pull requests open together shared one review: the second took the findings of the first and hid its level (fitness game, 2026-12-31)."""
+
+    def git(self, *a: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *a], cwd=self.root, check=True, capture_output=True)
+
+    def on(self, branch: str) -> None:
+        self.git("switch", "-qc", branch)
+        (self.root / branch).write_text("x")
+        self.git("add", "-A")
+        self.git("commit", "-qm", branch)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "start")
+        self.on("a")
+        self.open_review()
+        self.add(summary="of a", needs_human=True)
+        self.cli("close", "--level", "3")
+
+    def test_a_branch_on_top_gets_its_own_and_the_first_stays_whole(self) -> None:
+        self.on("b")
+        self.assertEqual(self.add(summary="of b"), 2)   # nobody opened a review here
+        self.assertEqual(self.cli("close", "--level", "3"), 2)
+        self.open_review()
+        b = self.block()
+        self.assertEqual((b["branch"], b["findings"], b.get("level"), b.get("closed_at")), ("b", [], None, None))
+        [a] = b["earlier"]
+        self.assertEqual((a["branch"], a["level"], a["findings"][0]["summary"]), ("a", 3, "of a"))
+        self.assertEqual(self.cli("close", "--level", "1"), 0)   # the open finding is of the other change
+        self.assertIn("earlier: a · level 3 · 1 open", fd.render(fd.load(self.root)))
+
+    def test_the_same_change_read_again_is_one_review(self) -> None:
+        self.cli("resolve", "F1", "--as", "fixed")
+        self.open_review()
+        self.add(summary="of a")
+        b = self.block()
+        self.assertEqual((b["reopened"], b.get("level"), "earlier" in b), (1, None, False))
+
+    def test_a_branch_name_used_again_after_the_merge_is_another_change(self) -> None:
+        self.git("branch", "-f", "main", "a")
+        self.open_review()
+        self.assertEqual((self.block()["findings"], len(self.block()["earlier"])), ([], 1))
+
+    def test_a_skip_does_not_hide_behind_the_review_of_another_change(self) -> None:
+        self.on("b")
+        self.assertEqual(self.cli("skip", "--user-said", "salta"), 0)
+        self.assertIn("SKIPPED", fd.render(fd.load(self.root)))
+        self.assertEqual(self.block()["earlier"][0]["level"], 3)
 
 
 class ProfilesNeverSubtractAChecK(unittest.TestCase):

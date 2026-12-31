@@ -9,6 +9,24 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — each pull request keeps its own review
+
+- **`meta.json#spec_review` is about one branch, and the reviews of the others stay beside it in `earlier`.** With two pull requests open together the second took the findings of the first and
+  hid its level (found by fitness game, 2026-12-31). `meta_merge.py` keeps both when the branches meet.
+- **A release counts the level of every review it holds**, not only of the last one (`release-intelligence/scripts/risk.py`), and names the changes whose review was skipped or never closed.
+- **For a project**: nothing to do. The review recorded now names no branch: until it is closed and merged, a new one on another branch still adds to it, as before.
+
+### Fixed — who can open the site is asked before its first deploy
+
+Found by fitness game, 2026-12-31: its first deploy came from a feature branch, went out as production, and anybody could open it. Checked on Vercel's documentation.
+
+- **`site-access` is one of the user's choices** (`choices.py`), for a web app on Vercel: only who has access to the project, or anybody with the address. `project-infra-setup` sets it before Git is connected,
+  then checks where the first deploy went and who can open it; `vercel-deploy` opens the site at the launch. The checklist said that Hobby cannot protect production: it can, free, since 2026-09-09.
+- **`vercel curl` creates a bypass secret in the project when there is none**: said where it is used, and asked first.
+- **No step counts on a branch preview.** Vercel's documentation says that Hobby, with a private repository, deploys only the owner's commits; fitness game saw a branch signed by Claude deployed. So the first
+  branch is looked at, and until then a branch is tried on its production build run locally (the issue format, the sprint review, the release runbook, `qa-testing`, `vercel-deploy`).
+- **For a project** already on Vercel: update the CLI (65.0.0 cannot set the scope), open the production address logged out (the setting's name can mislead), ask the user who can open the site and record it. One with no code yet is asked by the list of choices.
+
 ### Fixed — the plan of a project no longer asks for a paid GitHub plan
 
 - **`prd-to-tasks` and `scrum`'s issues say what the free plan can keep**: on a private repository the checks show red and agents do not merge, but GitHub refuses nothing. Fitness game had a

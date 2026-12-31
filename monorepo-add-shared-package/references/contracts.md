@@ -368,6 +368,8 @@ skill itself (the axes' results), through `meta_io`'s lock:
   },
   "level": 3,                         // §Intervention levels — who can check, not how clean
   "axes_not_run": [],                 // e.g. ["spec"] with no PRD — say so, never infer it
+  "branch": "feature/x",              // the change this block is about; absent on a detached HEAD
+  "earlier": [{ "branch": "feature/a", "level": 3, "…": "…" }],   // the reviews of other changes, whole
 
   // The cycle. Absent on a single-pass review, which is the default and the common case.
   "head_sha": "abc1234…",             // the commit the review actually looked at — what `show_state.py`
@@ -407,6 +409,10 @@ reappears is **restored and counted** in `reopened` rather than filed again, whi
 re-reporting what the implementer argued away becomes visible instead of infinite. `close --level 1|2`
 refuses while a `critical` or `high` finding is open — levels 1 and 2 mean the agent merges. `accepted`
 requires the user's own words; `rejected` requires a reason.
+
+**One review, one change.** `open` and `skip` on another branch, or once the change that was read is already in the fixed point, move the block that was there to
+`earlier` (the last 50) and start a clean one: its findings and its level are not the new change's. `add`, `iterate` and `close` refuse on a branch the block is not about.
+`meta_merge.py` keeps both sides' reviews; `risk.py` counts the level of every one that is not released yet.
 
 **A skipped review is recorded, never inferred.** `findings.py skip --user-said` writes `skipped` with the user's own words and the sha that was not read, and clears `level`. Relying on the agent to remember to write that down is what left archistudio with 200 unreviewed PRs and a healthy-looking state report. `show_state.py` reports, from `page_generated` on: a project where no review ever ran, a last review that was skipped, and more than `stack_config.review_staleness_commits` commits since `head_sha`. It reports and never blocks.
 

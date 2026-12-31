@@ -200,6 +200,22 @@ class MetaEvidence(Repo):
         self.assertEqual(self.assess().level, "medium")
 
 
+    def test_a_level_three_behind_a_later_review_still_counts_until_it_is_out(self) -> None:
+        def sha() -> str:
+            return subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+        out = sha()   # on main already
+        self.write("app/page.tsx", "x\n")
+        self.commit("copy")
+        here = sha()
+        for head, closed, want in ((here, "2020-01-01T00:00:00Z", "medium"), (out, "2099-01-01T00:00:00Z", "low"),
+                                   ("0" * 40, "2020-01-01T00:00:00Z", "low"), ("0" * 40, "2099-01-01T00:00:00Z", "medium"), (None, None, "medium")):
+            with self.subTest(head=head, closed=closed):
+                self.meta({"spec_review": {"level": 1, "earlier": [{"branch": "a", "level": 3, "head_sha": head, "closed_at": closed}]}})
+                self.assertEqual(self.assess().level, want)
+        self.meta({"spec_review": {"level": 1, "earlier": [{"branch": "a", "head_sha": here, "skipped": {"quote": "salta"}}]}})
+        self.assertTrue(any("never closed on: a" in u for u in self.assess().not_checked))
+
+
 class Blindness(Repo):
     def test_an_unresolvable_base_is_reported_not_silently_low(self) -> None:
         """A release classified `low` because nothing could be read is the failure this guards."""

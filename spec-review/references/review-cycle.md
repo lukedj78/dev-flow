@@ -5,7 +5,8 @@ default and it is not enough for a branch an agent wrote, because the implemente
 are never reviewed by anyone. This file is the loop, and the three refusals that keep it from becoming
 a way to spend tokens until the agent agrees with itself.
 
-The state lives in `meta.json#spec_review`, written only through `scripts/findings.py`.
+The state lives in `meta.json#spec_review`, written only through `scripts/findings.py`. One review is about one branch: `open` on
+another branch keeps the one that was there in `earlier`, so two pull requests open together, one on top of the other or side by side, each have their own.
 
 ## The two roles, and why they must not be one agent
 
