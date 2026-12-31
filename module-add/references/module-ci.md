@@ -249,6 +249,9 @@ A private repository pays for them, and GitHub rounds each job up to a whole one
   A red run by the clock is a bug that comes before the others. GitHub writes to whoever last changed the clock's line, so say to the user who that is. It turns the clock off
   after 60 days without commits on a public repository.
 
+- **None at all for ordinary work**, on a private project with git-flow: `gitflow.py merge` runs these same commands itself (`checks_here`). It needs the user's yes:
+  `git-flow/references/enforcement.md` §The project's checks, run by `merge` itself.
+
 ### `package.json` script additions
 
 Make sure these exist (some may already be there from prior modules):

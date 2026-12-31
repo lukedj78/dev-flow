@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — a private project can run its checks without GitHub's minutes
+
+- **`checks_here` in git-flow's `config.json`** (chosen by Luca, 2026-12-31: everything on the free plan). `gitflow.py merge` runs the project's commands itself, on a clean copy of the pull request's commit merged
+  with `develop` as it is now, and merges in the same run only if they pass. The commands are read from `develop`; an outcome that somebody wrote down counts for nothing.
+- Only private repositories, only into `develop`. Without the key nothing changes. Releases, the publish job, the door, `bug-fix` and `feature-build` still want GitHub's checks.
+- **For a project**: run `gitflow.py setup` (version 19). To turn it on: `git-flow/references/enforcement.md` §The project's checks, run by `merge` itself.
+
 ### Fixed — a release is checked whole
 
 - **`ci_scope.py` skips the checks of documents only for ordinary work into `develop`**, on a project with git-flow. What goes into `main` or a release, or comes

@@ -129,10 +129,50 @@ threw the exit code away, and the user had said yes in chat. What holds now, and
 
 So with one shared account this is protection against mistakes, not against an agent that sets out to get past it. Only the last row is a wall.
 
+## The project's checks, run by `merge` itself
+
+For a **private** repository that pays nothing: GitHub's minutes end, or a payment fails, and no check starts. With `checks_here` in `config.json`, `gitflow.py merge` runs the
+project's checks where it is started, the project's cloud environment or a computer, and merges **into `develop`** only what passed. Without that key nothing changes. Luca chose it on 2026-12-31.
+
+```json
+"checks_here": {
+  "run": ["pnpm install --frozen-lockfile", "pnpm typecheck", "pnpm lint", "pnpm test:run", "pnpm build"],
+  "env": {"DATABASE_URL": "postgresql://placeholder:placeholder@localhost/db"},
+  "minutes": 30
+}
+```
+
+`run`: the commands of the CI job, in its order, each in its own `bash`. `env`: made-up values only, the file is in the repository. `minutes`: for all of them together (30 if not said).
+
+| What it does not have to believe | Why |
+|---|---|
+| that an agent ran them, and what it says of them | nothing written before counts: `ready` and `merge` run them again each time, `merge` in the same run that merges |
+| which commit it was | the one GitHub has for the pull request, merged with `develop` as it is now, in a new folder. If either moves meanwhile, it merges nothing |
+| which commands | read on GitHub, from `develop`. A change to them changes the check: the user merges it |
+| the gate | judged again here by the same rules |
+
+- **A check that GitHub did start still counts**, red or running. One that never started, or is not there, does not stop the merge. The security review and the user's yes are asked as always.
+- After the merge it writes on the pull request the commit, the commands and how long they took. That comment is for people: no program believes it.
+- **It takes minutes.** Run it in the background, or with a long time limit, and read its last line. `ready` runs everything too: to merge, go straight to `merge`.
+- **What it cannot do.** GitHub enforces nothing here, so an agent that merges another way passes, as before (§Which plan). The pull request's code runs as whoever runs `merge`: the
+  keys in the variables are taken away, the home folder is not. A pull request can weaken a script that a command calls, as it can with GitHub's checks: that is for who reads the diff.
+- **Where an agent may not read the commit statuses** (HTTP 403), a check that never started makes GitHub call the pull request `unstable`, and a red status of another service would look the same. `merge` goes on
+  and says NOT READ: look at the page.
+- **Not covered**: a pull request into `main`, a release or a support line, and the publish job, wait for GitHub (`references/runbooks.md` §Publish by hand). `bug-fix` and `feature-build` still
+  want GitHub's checks in their own `ready` and `merge`; the door does too. A public repository ignores the key: Actions are free there.
+
+**Turn it on**, with the user's yes, in one pull request that they merge:
+
+1. Take the commands from the CI job, steps for the browser included (`pnpm exec playwright install chromium`; `--with-deps` wants administrator rights). A service container becomes a command that starts it, and needs
+   Docker there: if there is none, say which checks are left out before asking.
+2. Try them all where agents work, in a clean clone. What passes only on one machine is not ready.
+3. In `ci.yml`, so that ordinary work asks GitHub for nothing: `pull_request: branches: [main, 'release/**', 'support/**']`, and no `schedule`. Keep `push` on `main` and `workflow_dispatch`.
+4. Write `checks_here`, run `gitflow.py setup` again (it tells the agents in `AGENTS.md`), open the pull request.
+
 ## Fields worth knowing
 
 - `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,
-  `required_checks`, `stale_days`, `protections`, `publish`, `merges`. The gate reads it from the default branch. A second `setup` keeps it as it is and adds only the keys it lacks:
+  `required_checks`, `stale_days`, `protections`, `publish`, `merges`, `checks_here` (only by hand). The gate reads it from the default branch. A second `setup` keeps it as it is and adds only the keys it lacks:
   change it in a pull request, then `protect --apply` runs again (by the user when it loosens something). Only `protections` follows the
   latest recorded answer.
 - `main`, `release/*` and `support/*` need the branch up to date with its base; `develop` does not, or every merge

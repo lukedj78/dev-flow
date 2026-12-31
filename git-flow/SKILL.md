@@ -123,6 +123,8 @@ applies the settings, which are free, and exits 3 because there are no rulesets 
    each session there (`gitflow.py session`), and other tools do not.
 5. Prove the gate runs: the throwaway pull request of step 7, on its own branch and commit, turns red. Close it.
 6. If the plan changes, run `enforceable` again and finish step 6.
+7. **GitHub's free minutes end, or a payment fails**: with the user's yes, `merge` can run the project's checks itself, for work into `develop`.
+   `references/enforcement.md` §The project's checks, run by `merge` itself.
 
 ### The repository's settings
 
