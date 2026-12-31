@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — who creates an eve agent is told about the telemetry of its command line
+
+From a remark of mini shop, 2026-12-31.
+
+- **`eve-agent` says it in the summary of the scaffold**: eve's command line reports its own use to Vercel by default, and there are two ways to turn it off. It was written only in a reference.
+- **The reference was read again on eve 1.32.0**: the setup steps, and what the project's identifier comes from without a Git remote, are new.
+- **`data_residency.py check` does not name it**: it concerns who develops, not the data of the product's users.
+- **For a project**: nothing to run. With an eve agent already there, `EVE_TELEMETRY_DEBUG=1 eve info` shows what would be sent.
+
 ### Fixed — an eve agent that runs on the user's machine is not a transfer to Vercel
 
 Reported by mini shop, 2026-12-31.
