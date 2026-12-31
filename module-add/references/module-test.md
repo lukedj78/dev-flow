@@ -11,10 +11,12 @@ The scaffold is opinionated: one config per tier, one smoke test per tier, runna
 
 Before doing anything:
 
-1. `<project-root>/package.json` contains `"vitest"` in devDependencies.
-2. `<project-root>/vitest.config.ts` exists.
+1. **Vitest**: `"vitest"` in devDependencies, and `vitest.config.ts`.
+2. **Playwright**: `"@playwright/test"` in devDependencies, and `playwright.config.ts`.
+3. **The record**: `stack.test` in `.workflow/meta.json` is `"vitest+playwright"`. `module-add ci` reads it to decide whether to write `e2e.yml`.
 
-If both: tell the user it's installed, offer to add a new smoke test for a different domain. Don't double-install.
+All three: tell the user it's installed, offer to add a new smoke test for a different domain. Don't double-install. Otherwise add only what is missing and leave
+the rest as it is: a scaffold often brings Vitest alone, and that is not "installed". A project that wants no browser tests records `"vitest"`.
 
 ## Prerequisites
 

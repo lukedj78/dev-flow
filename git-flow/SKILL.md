@@ -66,7 +66,11 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
    Without `.workflow/meta.json`, add `--user-said "<their words>"` and `--protections agent|user`. `--prefix` once per prefix the project's agents and bots use; `--check` once per required CI job, spelled as
    the pull request shows it.
 4. Point the project's CI at the new branches: `pull_request` with no `branches` filter, `push` on `main`, and `develop` twice a day by the clock (`module-add/references/module-ci.md` §Minutes).
-5. Open the pull request to `develop` and let the user merge it.
+5. Open the pull request to `develop`. Before you ask the user to merge it, run `gitflow.py ready` on it, from its branch: that it changes
+   the checks is expected, anything else comes first. **"never started" means that GitHub ran nothing**, for a payment or a spending limit: say that first, with the line it prints. Red like that is not a
+   mistake in the code, and it is never a yes. `enforceable` and `verify` say it too.
+   **Until the user has merged it, no pull request with code goes in**: `merge` refuses it. Tell them once, with the link, that this one holds up the rest, and go
+   on: open the others towards `develop` and leave them open. After the merge bring `develop` into each one, or the gate does not start on it.
 6. **Turn the protections on.** Who does it was decided with git-flow: `meta.json#stack_config.git_flow.protections`,
    copied into `config.json`. Never ask it again. Missing on an older project: ask once and record it
    (`dev-flow/scripts/git_flow.py protections`), then run `setup` again and merge that pull request.
@@ -114,7 +118,7 @@ applies the settings, which are free, and exits 3 because there are no rulesets 
 3. **An agent merges only with `gitflow.py merge --repo <owner/name> --pr <n>`.** It asks GitHub whether the gate
    and every required check are green on the last commit. Missing, running or skipped is a no, for the user's hurry too. The
    agent hook refuses every other way to merge.
-4. Enable the `pre-push` hook in every clone (`git config core.hooksPath .githooks`; husky does it by itself), the
+4. Enable the `pre-push` hook in every clone (`git config core.hooksPath .githooks`; husky does it by itself, once `setup` has run after `husky init`), the
    user's included: give them the line. A new copy does not have it, and git says nothing: Claude Code says it at the start of
    each session there (`gitflow.py session`), and other tools do not.
 5. Prove the gate runs: the throwaway pull request of step 7, on its own branch and commit, turns red. Close it.
