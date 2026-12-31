@@ -66,7 +66,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 13
+VERSION = 14
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -339,6 +339,9 @@ def hook_off(root: Path) -> str | None:
     husky = (root / ".husky/pre-push").is_file()
     name = ".husky/pre-push" if husky else ".githooks/pre-push"
     file = root / name
+    if where.name == "_" and not husky:   # husky came after us: git's folder is its own now, and pointing it back would switch husky off
+        return say + ("This project uses husky now, and git no longer reads .githooks: run git-flow's setup again, the skill's copy, which writes "
+                      ".husky/pre-push. Do not change core.hooksPath.")
     if not file.is_file():
         return say + f"Its file, {name}, is missing: bring it back from git, or run git-flow's setup again."
     if not ours.search(file.read_text(encoding="utf-8", errors="replace")):   # turning the folder on would not help
@@ -1167,6 +1170,8 @@ def verify(repo: str, cfg: dict) -> list[str]:
     if info.get("default_branch") != cfg["develop"]:
         out.append(f"with {info.get('default_branch')} as default branch, new pull requests point at the wrong base and "
                    f"'Closes #n' does nothing on {cfg['develop']}")
+    if why := asleep(repo):   # on every plan: where GitHub enforces nothing, the checks are all there is
+        out.append(pay(why))
     try:
         have = [gh(f"repos/{repo}/rulesets/{r['id']}") for r in gh(f"repos/{repo}/rulesets?per_page=100")]
     except NotOnThisPlan:
@@ -1175,7 +1180,7 @@ def verify(repo: str, cfg: dict) -> list[str]:
         raise
     out += compare(rulesets(cfg), have)
     state = gate_state(repo)
-    if state != "ran":
+    if state != "ran" and not why:
         out.append("the gate has not run on a pull request yet: open the throwaway one, then verify again"
                    if state == "never" else "GitHub does not start the gate, so its required check never reports and "
                    "every pull request is stuck: fix the workflow")
@@ -1240,11 +1245,51 @@ def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tup
     runs = gh(f"repos/{repo}/commits/{head['sha']}/check-runs?per_page=100")["check_runs"]
     if not any(r.get("conclusion") == "success" and (r.get("app") or {}).get("id") == ACTIONS_APP_ID
                and not r["name"].startswith("git-flow") for r in runs):
-        must.append("no check has tested this code: the gate only reads branches.")
+        must.append(UNTESTED)
     return must, look
 
 
 OWN = "it changes the check that judges it"
+UNTESTED = "no check has tested this code: the gate only reads branches."
+NEVER = "never started on"
+UNSTARTED = re.compile(r"The job was not started because\b.*", re.S)
+
+
+def unstarted(repo: str, run: dict) -> str | None:
+    """GitHub's own words when it never started this job: a payment that failed, a spending limit reached. The check is then red like one that failed, and
+    nothing was tested. A job can write these words itself: whoever reads them only changes what is said, never a no into a yes."""
+    if run.get("conclusion") != "failure" or (run.get("app") or {}).get("id") != ACTIONS_APP_ID or not (run.get("output") or {}).get("annotations_count"):
+        return None
+    try:
+        notes = gh(f"repos/{repo}/check-runs/{run['id']}/annotations")
+    except CannotCheck:
+        return None   # it stays red
+    return next((" ".join(m.group(0).split()) for a in notes if (m := UNSTARTED.match(a.get("message") or ""))), None)
+
+
+def not_green(repo: str, name: str, run: dict | None, sha: str) -> str:
+    """Why this check is not a yes."""
+    if run and (why := unstarted(repo, run)):
+        return f"'{name}' {NEVER} {sha[:7]}. GitHub says: \"{why}\""
+    return f"'{name}' is {'missing' if run is None else run.get('conclusion') or run.get('status')} on {sha[:7]}."
+
+
+def asleep(repo: str) -> str | None:
+    """The same words, when the last run of any workflow that ended here is one that GitHub never started."""
+    try:
+        ended = [r for r in gh(f"repos/{repo}/actions/runs?per_page=30")["workflow_runs"] if r.get("conclusion") in ("success", "failure")]
+        if not ended or ended[0]["conclusion"] == "success":
+            return None
+        jobs = gh(f"repos/{repo}/actions/runs/{ended[0]['id']}/jobs?per_page=100")["jobs"]
+        return next((why for j in jobs if j.get("conclusion") == "failure" and not j.get("steps")
+                     and (why := unstarted(repo, gh(f"repos/{repo}/check-runs/{j['id']}")))), None)
+    except CannotCheck:
+        return None   # Actions are off, or not visible to this token: nothing is known
+
+
+def pay(why: str) -> str:
+    return (f"GitHub starts no check on this repository: \"{why}\" Until the owner of the account settles it (for a personal account, "
+            "https://github.com/settings/billing) every pull request is refused, right ones too. Tell the user now, then re-run the checks")
 
 
 def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[list[str], str]:
@@ -1273,9 +1318,8 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[li
     must = [f"git-flow ({base if k in ('main', 'develop') else k})", *cfg.get("required_checks", [])]
     for name in must:
         got = last.get(name)
-        state = "missing" if got is None else got.get("conclusion") or got.get("status")
-        if state != "success":
-            no.append(f"'{name}' is {state} on {sha[:7]}.")
+        if got is None or got.get("conclusion") != "success":
+            no.append(not_green(repo, name, got, sha))
     v = version(pr["head"].get("ref", "").rpartition("/")[2]) if k in ("main", "support") else None
     if v:
         try:
@@ -1289,7 +1333,7 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[li
     for (app, name), r in others.items():
         state = r.get("conclusion") or r.get("status")
         if state not in ("success", "neutral", "skipped") and not (app == ACTIONS_APP_ID and name in must):
-            no.append(f"'{name}' is {state} on {sha[:7]}.")
+            no.append(not_green(repo, name, r, sha))
     for s in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", []):
         if s["state"] != "success":
             no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}.")
@@ -1335,9 +1379,9 @@ def before_setup(repo: str, number: int, pr: dict | None = None) -> tuple[list[s
     if runs["total_count"] > len(runs["check_runs"]):
         raise CannotCheck(f"{runs['total_count']} checks on {sha[:7]}: more than one page")
     last = {((r.get("app") or {}).get("id"), r["name"]): r for r in sorted(runs["check_runs"], key=lambda r: r["id"])}
-    states = [(name, r.get("conclusion") or r.get("status")) for (_, name), r in last.items()]
-    states += [(x["context"], x["state"]) for x in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", [])]
-    no += [f"'{name}' is {state} on {sha[:7]}." for name, state in states if state not in ("success", "neutral", "skipped")]
+    no += [not_green(repo, name, r, sha) for (_, name), r in last.items() if (r.get("conclusion") or r.get("status")) not in ("success", "neutral", "skipped")]
+    no += [f"'{x['context']}' is {x['state']} on {sha[:7]}." for x in gh(f"repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", [])
+           if x["state"] != "success"]
     said = security_said(repo, number, sha)
     if said not in (None, "success"):
         no.append(f"'{SECURITY}' is {said} on {sha[:7]}: `app-security`, change-review.md.")
@@ -1346,7 +1390,9 @@ def before_setup(repo: str, number: int, pr: dict | None = None) -> tuple[list[s
 
 def refusal(repo: str, number: int, no: list[str]) -> str:
     """The last line of a refusal. It stands alone: who runs this through `| tail -1` loses the exit code and the lines above."""
-    who = (f"it changes the check itself, so no agent merges it, not even with the user's yes: the user presses Merge on "
+    who = ("GitHub never started its checks, so nothing was tested and there is nothing to correct in the code. The owner of the account settles it "
+           "(for a personal account, https://github.com/settings/billing), then the checks are run again" if any(NEVER in x for x in no) else
+           f"it changes the check itself, so no agent merges it, not even with the user's yes: the user presses Merge on "
            f"https://github.com/{repo}/pull/{number}" if any(x.startswith(OWN) for x in no) else
            f"{len(no)} reason{'s' if len(no) > 1 else ''} above" if no else "the check could not run, and that is not a yes")
     return f"✗ NO, #{number} is not to be merged: {who}"
@@ -1400,6 +1446,11 @@ def wants_security(repo: str, base: str, files: list[dict]) -> bool:
     return not (isinstance(there, dict) and there.get("review") == "off")
 
 
+def idle(repo: str, run: dict) -> bool:
+    """A red run in which no job did anything: GitHub never started it."""
+    return not any(j.get("steps") for j in gh(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"])
+
+
 def gate_state(repo: str) -> str:
     """What the gate last did on a pull request: "ran", "never", or "blocked" (GitHub refused to start it)."""
     try:
@@ -1410,7 +1461,7 @@ def gate_state(repo: str) -> str:
         if str(r.get("event", "")).startswith("pull_request") and r.get("conclusion"):
             if r["conclusion"] == "startup_failure":
                 return "blocked"
-            if r["conclusion"] in ("success", "failure"):
+            if r["conclusion"] == "success" or (r["conclusion"] == "failure" and not idle(repo, r)):
                 return "ran"
     return "never"
 
@@ -1843,11 +1894,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if a.cmd == "enforceable":
             try:
-                print(f"✓ {enforceable(a.repo)}")
-                return 0
+                code, said = 0, f"✓ {enforceable(a.repo)}"
             except NotOnThisPlan as e:
-                print(f"✗ {e}")
-                return 1
+                code, said = 1, f"✗ {e}"
+            print(said)
+            if why := asleep(a.repo):
+                print(f"✗ {pay(why)}")
+            return code
         root = Path(__file__).resolve().parents[2]
         if not (root / CONFIG).is_file():
             root = Path(git("rev-parse", "--show-toplevel"))
@@ -1895,6 +1948,8 @@ def main(argv: list[str] | None = None) -> int:
             base = pr["base"]["ref"]
             no, sha = ready(a.repo, a.pr, cfg, pr)
             must, look = users_call(a.repo, a.pr, cfg, pr)
+            if any(NEVER in x for x in no):   # the user's yes would not help
+                must = [m for m in must if m != UNTESTED]
             if (must or look) and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
                 # nobody is there to have said it, nor to be told what an agent called harmless
                 no += [f"{m} It waits for the user: this run has nobody there." for m in must + look]

@@ -33,6 +33,12 @@ pnpm exec husky init
 
 `husky init` creates `.husky/pre-commit` with a default `pnpm test` line — we'll overwrite it.
 
+**On a project with git-flow (`.github/git-flow/` exists), run its setup again now**: `python3 <skills>/git-flow/scripts/gitflow.py setup <project-root>`. `husky init` moves
+`core.hooksPath` to `.husky/_`, so git stops reading `.githooks/pre-push` and says nothing; setup writes the same line in `.husky/pre-push`. Check: `gitflow.py session`
+prints nothing. The pull request then changes the checks, so the user merges it.
+
+**`packageManager` must be in `package.json`**, since the workflow takes pnpm's version from there. Missing: `npm pkg set packageManager="pnpm@$(pnpm --version)"`.
+
 ## Files to write
 
 ### `.husky/pre-commit`
@@ -45,7 +51,7 @@ Keep it minimal. The pre-commit hook is for **fast** checks only — formatting 
 
 ### `package.json` additions
 
-Append:
+Append, with the linter the project has: `oxlint --fix` in place of `eslint --fix` where there is `.oxlintrc.json` and no `eslint.config.*`:
 
 ```json
 {
@@ -61,7 +67,7 @@ Append:
 }
 ```
 
-If the project doesn't use Prettier yet, drop the `prettier --write` lines or run `pnpm add -D prettier` first. ESLint is assumed (Next ships it by default).
+If the project doesn't use Prettier yet, drop the `prettier --write` lines or run `pnpm add -D prettier` first.
 
 ### `.github/workflows/ci.yml`
 
@@ -83,7 +89,7 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2   # the change is told from the commit before it
 
@@ -93,12 +99,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/ci_scope.py >> "$GITHUB_OUTPUT"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6   # the version is `packageManager` in package.json: one here too stops the action
         if: steps.scope.outputs.full == 'true'
-        with:
-          version: 9
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.scope.outputs.full == 'true'
         with:
           node-version: 22   # Vitest 5 requires ^22.12 || ^24 || >=26 — on 20 it fails at test time, not install
@@ -155,7 +159,7 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Is there something to check?
@@ -163,11 +167,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/ci_scope.py >> "$GITHUB_OUTPUT"
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6   # the version is `packageManager` in package.json: one here too stops the action
         if: steps.scope.outputs.full == 'true'
-        with:
-          version: 9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.scope.outputs.full == 'true'
         with:
           node-version: 22
@@ -196,7 +198,7 @@ jobs:
           BETTER_AUTH_URL: http://localhost:3000
           NEXT_PUBLIC_APP_URL: http://localhost:3000
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && steps.scope.outputs.full == 'true'
         with:
           name: playwright-report
@@ -238,12 +240,21 @@ Make sure these exist (some may already be there from prior modules):
 ```json
 {
   "typecheck": "tsc --noEmit",
-  "lint": "next lint",
   "format": "prettier --write ."
 }
 ```
 
+`lint` is there already, from the scaffold: `node scripts/lint-changed.mjs …` where the design lint is installed, else `eslint .`. Leave it. Never `next lint`:
+[Next 16 removed it](https://nextjs.org/docs/app/guides/upgrading/version-16), and `next build` lints no more, so the *Lint* step is the only one that does.
+
 If `tsc` isn't installed yet (e.g., a JS-only scaffold — rare), skip the typecheck script and remove the matching CI step.
+
+## Before asking for the merge
+
+Look at the checks of the pull request once they end. Red with no step run and the words *"The job was not started because…"* means that GitHub started nothing, for a
+payment or a spending limit: nothing was tested, and nothing in the code is wrong. Tell the user first, before anything else:
+the owner of the account settles it on `https://github.com/settings/billing`, then the checks are run again. With git-flow `gitflow.py ready` says it; without, read
+`gh api repos/<owner/name>/check-runs/<id>/annotations`.
 
 ## Update meta.json
 

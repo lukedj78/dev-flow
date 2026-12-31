@@ -4,13 +4,14 @@
 //   - an error anywhere fails;
 //   - a finding of a --zero rule anywhere fails (the hand-made UI rule: on ESLint with eslint-plugin-only-warn every
 //     rule reports as a warning, so this is what keeps it at zero across the tree);
-//   - any warning in a file this branch changes against main (committed, staged, unstaged or new) fails.
+//   - any warning in a file this branch changes against the branch it was cut from (committed, staged, unstaged or new) fails.
 // The rest of the warnings are debt, counted by lint-debt.mjs, that only goes down; no cap makes them look normal.
 //
 //   node scripts/lint-changed.mjs oxlint|eslint [--zero rule,rule]
-//   LINT_BASE=<ref> node scripts/lint-changed.mjs …   # against another ref than the merge base with origin/main
+//   LINT_BASE=<ref> node scripts/lint-changed.mjs …   # against a ref of your own
+// It was cut from `main`, or from the integration branch that git-flow's config names: the nearest of the two.
 import { execFileSync } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 
 const args = process.argv.slice(2)
@@ -29,11 +30,22 @@ const lines = (s) => s.split("\n").filter(Boolean)
 
 function base() {
   if (process.env.LINT_BASE) return process.env.LINT_BASE
-  for (const ref of ["origin/main", "main", "origin/master", "master"]) {
-    const mb = tryGit("merge-base", "HEAD", ref)
-    if (mb) return mb
+  let develop
+  try {
+    develop = JSON.parse(readFileSync(path.join(tryGit("rev-parse", "--show-toplevel"), ".github/git-flow/config.json"), "utf8")).develop
+  } catch {
+    // no git-flow here
   }
-  return "HEAD"
+  const near = [develop, "main", "master"].filter(Boolean)
+    .map((b) => tryGit("merge-base", "HEAD", `origin/${b}`) || tryGit("merge-base", "HEAD", b)).filter(Boolean)
+    .map((mb) => [Number(tryGit("rev-list", "--count", `${mb}..HEAD`)), mb]).sort((a, b) => a[0] - b[0])
+  if (near.length) return near[0][1]
+  if (!process.env.GITHUB_ACTIONS) return "HEAD"
+  // GitHub checks out a pull request as one merge commit and no branch: its first parent is where the change goes
+  const parent = tryGit("rev-parse", "--verify", "--quiet", "HEAD^1")
+  if (parent) return parent
+  console.error("lint:changed — this checkout has one commit, so nobody can tell what changed: give actions/checkout `fetch-depth: 2`")
+  process.exit(1)
 }
 
 // paths from git are relative to the repository; this package may be a folder of it (a monorepo app)

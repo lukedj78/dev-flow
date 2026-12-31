@@ -16,6 +16,8 @@ import contextlib
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -783,6 +785,57 @@ class Oxlint(unittest.TestCase):
             root = Path(d); oxlint_app(root)
             write(root, "package.json", {"name": "kit", "scripts": {"lint": "oxlint"}})
             self.assertEqual(sdl.detect(root), [])
+
+    def test_a_change_is_told_from_the_branch_it_was_cut_from(self) -> None:
+        """With git-flow it is `develop`; and on GitHub, where no branch is checked out, nothing found used to mean nothing changed."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not found")
+        with tempfile.TemporaryDirectory() as tmp:
+            top = Path(tmp)
+            repo, bin_ = top / "r", top / "bin"
+            (repo / ".github/git-flow").mkdir(parents=True)
+            bin_.mkdir()
+            # a linter with one warning in each file
+            report = {"diagnostics": [{"filename": f, "code": "x(y)", "severity": "warning", "message": "m"} for f in ("old.ts", "dev.ts", "mine.ts", "hot.ts")]}
+            (bin_ / "npx").write_text(f"#!/bin/sh\ncat <<'E'\n{json.dumps(report)}\nE\n")
+            (bin_ / "npx").chmod(0o755)
+            env = {"PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}"}   # nothing else: on GitHub the suite itself has GITHUB_ACTIONS
+            gate = sdl.LINT_ASSETS / "lint-changed.mjs"
+
+            def git(*a: str, cwd: Path = repo) -> None:
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+                                "-c", "protocol.file.allow=always", *a], cwd=cwd, check=True, capture_output=True)
+
+            def add(name: str) -> None:
+                (repo / name).write_text("x")
+                git("add", "-A")
+                git("commit", "-qm", name)
+
+            def named(cwd: Path = repo, **more: str) -> tuple[int, set]:
+                r = subprocess.run([node, str(gate), "oxlint"], cwd=cwd, env={**env, **more}, capture_output=True, text=True)
+                return r.returncode, set(re.findall(r"^(\w+\.ts):", r.stderr, re.M))
+            git("init", "-q", "-b", "main")
+            add("old.ts")
+            git("switch", "-qc", "develop")
+            (repo / ".github/git-flow/config.json").write_text('{"develop": "develop"}')
+            add("dev.ts")
+            git("switch", "-qc", "feature/a")
+            add("mine.ts")
+            self.assertEqual(named(), (1, {"mine.ts"}))
+            git("switch", "-q", "main")
+            git("switch", "-qc", "hotfix/1.0.1")
+            add("hot.ts")
+            self.assertEqual(named(), (1, {"hot.ts"}))
+            git("switch", "-q", "develop")
+            git("merge", "-q", "--no-ff", "-m", "m", "feature/a")   # what GitHub checks out for a pull request
+            for depth, want in (("2", (1, {"mine.ts"})), ("1", (1, set()))):
+                clone = top / f"c{depth}"
+                clone.mkdir()
+                git("init", "-q", cwd=clone)
+                git("fetch", "-q", "--depth", depth, repo.as_uri(), "develop", cwd=clone)
+                git("checkout", "-q", "--detach", "FETCH_HEAD", cwd=clone)
+                self.assertEqual(named(clone, GITHUB_ACTIONS="true"), want)
 
     def test_changed_policy_replaces_the_cap(self) -> None:
         chain = "oxlint --max-warnings 7 && node scripts/check-theme-tokens.mjs"

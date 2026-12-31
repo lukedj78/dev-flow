@@ -716,7 +716,11 @@ class Server(unittest.TestCase):
             if tail == "":
                 return repo
             if "/actions/workflows/" in tail:
-                return {"workflow_runs": [{"event": "pull_request", "conclusion": ran}] if ran else []}
+                return {"workflow_runs": [{"id": 1, "event": "pull_request", "conclusion": ran}] if ran else []}
+            if tail.startswith("/actions/runs?"):
+                return {"workflow_runs": []}
+            if tail.startswith("/actions/runs/1/jobs"):
+                return {"jobs": [{"id": 2, "conclusion": ran, "steps": [{"name": "gate"}]}]}
             if tail.startswith("/contents/"):
                 if merged is None:
                     raise gf.CannotCheck("404")
@@ -783,7 +787,7 @@ class Server(unittest.TestCase):
             def gh(path: str, *_: object):
                 if "rulesets" in path and not plan:
                     raise gf.NotOnThisPlan("CONVENTION")
-                return [] if "rulesets" in path else {"private": private}
+                return [] if "rulesets" in path else {"private": private, "workflow_runs": []}
             with mock.patch.object(gf, "gh", gh), contextlib.redirect_stdout(io.StringIO()):
                 return gf.main(["enforceable", "--repo", "o/r"])
         self.assertEqual((ask(False, False), ask(True, True), ask(True, False)), (0, 0, 1))
@@ -819,6 +823,62 @@ class Server(unittest.TestCase):
                           "edits the rules": ask(gate, ci, files=(gf.CONFIG,))}.items():
             with self.subTest(name):
                 self.assertTrue(got)
+
+    # as GitHub answered on Fitness game, 2026-12-31
+    UNPAID = "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the settings"
+
+    def unpaid(self, cmd: str, *, words: str = UNPAID, plan: bool = False, config: bool = True, files: tuple = ("docs/a.md",), latest: str = "failure") -> tuple[int, str]:
+        """GitHub where the checks of the last pull request ended red and no job had a step."""
+        def gh(path: str, method: str = "GET", body: dict | None = None):
+            self.assertEqual(method, "GET", path)
+            tail = path[len("repos/o/r"):]
+            check = {"id": 9, "name": "git-flow (develop)", "conclusion": "failure", "app": {"id": gf.ACTIONS_APP_ID}, "output": {"annotations_count": 1}}
+            if tail.startswith("/rulesets") and not plan:
+                raise gf.NotOnThisPlan("CONVENTION")
+            if tail.startswith("/contents/"):
+                raise gf.CannotCheck("HTTP 404")
+            for start, value in (("/check-runs/9/annotations", [{"message": words}]), ("/check-runs/9", check), ("/actions/runs/5/jobs", {"jobs": [
+                    {"id": 9, "conclusion": "failure", "steps": []}]}), ("/actions/", {"workflow_runs": [
+                        {"id": 6, "event": "pull_request", "conclusion": None}, {"id": 5, "event": "pull_request", "conclusion": latest}]}),
+                    ("/rulesets", []), ("/pulls/3/files", [{"filename": f} for f in files]), ("/issues/3/comments", []),
+                    ("/pulls/3", {"state": "open", "base": {"ref": "develop"}, "head": {"sha": "a" * 40, "ref": "docs/a", "repo": {"full_name": "o/r"}}}),
+                    (f"/commits/{'a' * 40}/check-runs", {"total_count": 1, "check_runs": [check]}), ("/commits/", {"statuses": []})):
+                if tail.startswith(start):
+                    return value
+            self.assertEqual(tail, "")
+            return {"private": True, "default_branch": "develop", **gf.SETTINGS}
+
+        def cfg(_: Path) -> dict:
+            if not config:
+                raise gf.NotInstalled("none")
+            return CFG
+        out = io.StringIO()
+        with mock.patch.object(gf, "gh", gh), mock.patch.object(gf, "load_config", cfg), mock.patch.object(gf, "git", lambda *a, **k: tempfile.gettempdir()), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = gf.main([cmd, "--repo", "o/r", *(["--pr", "3"] if cmd in ("ready", "merge") else [])])
+        return code, out.getvalue()
+
+    def test_a_check_that_github_never_started_is_a_no_with_its_real_reason(self) -> None:
+        for name, how in {"ready": {}, "merge": {}, "merge before the setup": {"config": False}, "the setup itself": {"files": (gf.CONFIG,)}}.items():
+            with self.subTest(name):
+                code, out = self.unpaid(name.split()[0] if name != "the setup itself" else "ready", **how)
+                self.assertEqual(code, 1)
+                self.assertIn("never started on aaaaaaa", out)
+                self.assertIn("recent account payments have failed", out)
+                self.assertIn("settings/billing", out.splitlines()[-1])
+                self.assertNotIn("Ask the user in chat", out)   # their yes would not help
+        code, out = self.unpaid("ready", words="Process completed with exit code 1.")
+        self.assertEqual((code, "is failure on" in out, "billing" in out), (1, True, False))
+
+    def test_enforceable_and_verify_say_that_github_starts_nothing(self) -> None:
+        for cmd, plan, code in (("enforceable", False, 1), ("enforceable", True, 0), ("verify", False, 1), ("verify", True, 1)):
+            with self.subTest(cmd, plan=plan):
+                got, out = self.unpaid(cmd, plan=plan)
+                self.assertEqual((got, "GitHub starts no check on this repository" in out), (code, True), out)
+        self.assertNotIn("starts no check", self.unpaid("enforceable", latest="success")[1])
+        with mock.patch.object(gf, "gh", lambda path: {"workflow_runs": [{"id": 5, "event": "pull_request", "conclusion": "failure"}]} if "/workflows/" in path
+                               else {"jobs": [{"steps": []}]}):
+            self.assertEqual(gf.gate_state("o/r"), "never")   # red, and it did not run
 
     def test_before_the_setup_only_documents_go_in(self) -> None:
         """Fitness game, 2026-12-30: with no config every pull request was refused, and agents merged by other means."""
@@ -1110,7 +1170,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (13, "6e33646cdfc9c2da"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (14, "a8fd7ca2e3764e5d"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
@@ -1203,6 +1263,21 @@ class Setup(Repo):
         self.assertEqual(self.session(), "")
         (self.r / ".husky/pre-push").write_text("pnpm test\n")
         self.assertIn("no longer has the line", self.session())
+
+    def test_husky_added_after_us_needs_the_setup_again(self) -> None:
+        """`husky init` moves core.hooksPath and says nothing; the old advice, to move it back, would have switched husky off."""
+        self.run_setup()
+        for name in ("pre-commit", "_/pre-push"):
+            file = self.r / ".husky" / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("#!/usr/bin/env sh\n")
+            file.chmod(0o755)
+        self.g("config", "core.hooksPath", ".husky/_")
+        said = self.session()
+        self.assertIn("run git-flow's setup again", said)
+        self.assertNotIn("git config", said)
+        self.run_setup()
+        self.assertEqual(self.session(), "")
 
     def test_an_update_widens_our_own_matcher_and_no_other(self) -> None:
         self.run_setup()

@@ -385,6 +385,14 @@ def review(board: flow.Board, meta: dict, p: int, sha: str, verdict: str, text: 
             f"corrected {ROUNDS} times and still refused: `stop {n}`, and tell the user what does not come together")
 
 
+def unstarted(board: flow.Board, run: dict) -> str | None:
+    """GitHub's own words when a payment or a spending limit kept it from starting this check: red, and nothing was tested."""
+    if run["conclusion"] != "failure" or not (run.get("output") or {}).get("annotations_count"):
+        return None
+    said = [" ".join((a.get("message") or "").split()) for a in board.call("GET", f"/check-runs/{run['id']}/annotations")]
+    return next((x for x in said if x.startswith("The job was not started because")), None)
+
+
 def checks(board: flow.Board, sha: str) -> tuple[list, list, int]:
     """(red, still running, how many passed). The door's own check is not counted: it comes after."""
     red, running, green = [], [], 0
@@ -397,7 +405,8 @@ def checks(board: flow.Board, sha: str) -> tuple[list, list, int]:
             if r["status"] != "completed":
                 running.append(r["name"])
             elif r["conclusion"] in BAD:
-                red.append(r["name"])
+                why = unstarted(board, r)
+                red.append(r["name"] + (f" (GitHub never started it: \"{why}\" Nothing to correct in the code: tell the user, then re-run it)" if why else ""))
             elif r["conclusion"] == "success":
                 green += 1
         if len(got) < 100:

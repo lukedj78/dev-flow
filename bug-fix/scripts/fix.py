@@ -677,7 +677,9 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
         elif r["conclusion"] not in ("success", "neutral", "skipped") or (
                 name in cfg.get("checks", []) and r["conclusion"] != "success"):
             # no runner, a timeout: it says nothing about the code, and changing the code would not help
-            again = ", it gave no answer: re-run it, once" if r["conclusion"] in NO_ANSWER else ""
+            why = unstarted(t, r)
+            again = (f", but GitHub never started it: \"{why}\" Nothing to correct in the code: tell the user, then re-run it" if why else
+                     ", it gave no answer: re-run it, once" if r["conclusion"] in NO_ANSWER else "")
             fix.append(f"{name}: {r['conclusion']}{again}")
     state = t.api("GET", f"repos/{t.repo}/commits/{p.sha}/status")
     if state["statuses"] and state["state"] != "success":
@@ -813,6 +815,14 @@ def needs_security(p: Pull, b: tr.Tracker, bugs: list, delicate: object) -> bool
     if chosen is not None:
         return not (isinstance(chosen, dict) and chosen.get("review") == "off")
     return bool(delicate) or (len(bugs) == 1 and "kind: security" in tr.names_of(b.issue(bugs[0])))
+
+
+def unstarted(t: tr.Tracker, run: dict) -> str | None:
+    """GitHub's own words when a payment or a spending limit kept it from starting this check: red, and nothing was tested."""
+    if run["conclusion"] != "failure" or not (run.get("output") or {}).get("annotations_count"):
+        return None
+    said = [" ".join((a.get("message") or "").split()) for a in t.api("GET", f"repos/{t.repo}/check-runs/{run['id']}/annotations")]
+    return next((x for x in said if x.startswith("The job was not started because")), None)
 
 
 def checks(t: tr.Tracker, sha: str) -> list:
