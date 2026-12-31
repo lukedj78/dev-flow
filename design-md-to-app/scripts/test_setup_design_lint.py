@@ -121,7 +121,7 @@ def single_app(root: Path) -> None:
     write(root, "components.json", COMPONENTS_APP)
     write(root, "eslint.config.mjs", NEXT16_CONFIG)
     write(root, "app/globals.css", '@import "tailwindcss";\n@theme inline {\n  --shadow-float: 0 1px 2px red;\n}\n')
-    (root / "components" / "ui").mkdir(parents=True)
+    (root / "components" / "ui").mkdir(parents=True, exist_ok=True)
 
 
 def shadcn_monorepo(root: Path, only_warn: bool = True) -> None:
@@ -730,10 +730,6 @@ class PhaseGate(unittest.TestCase):
             self.assertIn("setup_design_lint.py", out)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # ---------------------------------------------------------------------------------------
 # Oxlint — the topology for a project ESLint cannot parse (TypeScript 7 has no JS API)
 # ---------------------------------------------------------------------------------------
@@ -847,13 +843,28 @@ class Oxlint(unittest.TestCase):
             self.assertEqual(cfg["rules"]["shadcn/no-restyle"], "error", "a severity the project chose is kept")
             self.assertEqual(cfg["rules"]["design/no-handmade-ui"], "error", "except R90's")
 
+    def test_an_override_on_the_same_files_is_completed(self) -> None:
+        # fitness game, 2026-12-30: its own components/ui/** override made ours be skipped whole, 684 findings instead of 94
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); oxlint_app(root)
+            write(root, ".oxlintrc.json", {**OXLINTRC, "overrides": [
+                {"files": ["components/ui/**"], "rules": {"react/purity": "off", "shadcn/no-restyle": "warn"}}]})
+            [unit] = sdl.detect(root)
+            sdl.wire_oxlint(unit, "error", True)
+            text = (root / ".oxlintrc.json").read_text()
+            [comp] = [o for o in json.loads(text)["overrides"] if o["files"] == ["components/ui/**"]]
+            self.assertEqual(comp["rules"]["react/purity"], "off", "the project's rule stays")
+            self.assertEqual(comp["rules"]["shadcn/no-restyle"], "warn", "and so does the severity it chose")
+            self.assertEqual(comp["rules"]["design/no-handmade-ui"], "off", "ours are added beside them")
+            self.assertFalse(sdl.wire_oxlint(unit, "error", True), "a second run changes nothing")
+
     def test_rules_module_and_enforcement(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             root = Path(d); oxlint_app(root)
             [unit] = sdl.detect(root)
             src = sdl.oxlint_preset_source(unit)
             self.assertIn("export const designPlugin", src)
-            self.assertIn('export default { meta: { name: "design" }, ...designPlugin }', src)
+            self.assertIn('const plugin = { meta: { name: "design" }, ...designPlugin }\nexport default plugin\n', src)
             self.assertNotIn("@shadcn/lint\"", src.split("BEGIN:design-rules")[0], "the module does not load the plugin")
             unit["preset"].write_text(sdl.stamp(src))
             self.assertFalse(sdl.handmade_enforced(unit), "not wired into .oxlintrc.json yet")
@@ -920,3 +931,102 @@ class Oxlint(unittest.TestCase):
                                env={**os.environ, "CLAUDE_PROJECT_DIR": str(root)}, check=False)
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertIn("p-[13px]", r.stderr)
+
+
+# ---------------------------------------------------------------------------------------
+# TypeScript 7 and versions — the way in to the Oxlint topology, and the plugin's upgrade
+# ---------------------------------------------------------------------------------------
+
+def next_app(root: Path, typescript: str, config: str = NEXT16_CONFIG) -> None:
+    """A create-next-app on ESLint. oxlint is already in package.json, so the move installs nothing."""
+    single_app(root)
+    write(root, "eslint.config.mjs", config)
+    write(root, "package.json", {"name": "app", "scripts": {"lint": "eslint"},
+                                 "devDependencies": {"typescript": typescript, "oxlint": "1.100.0", "@shadcn/lint": "0.2.5"}})
+
+
+class TypeScript7(unittest.TestCase):
+    def test_eslint_on_typescript_7_is_refused_with_the_way_out(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); next_app(root, "^7.1.2")
+            meta(root, "design_extracted", framework="next", ui="shadcn")
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(sdl.setup(root), 2)
+            self.assertIn("--to-oxlint", err.getvalue())
+            self.assertFalse((root / "eslint.design-system.mjs").exists(), "nothing is written before it stops")
+            self.assertTrue(any("TypeScript ^7.1.2" in p for p in sdl.check(root)[1]))
+
+    def test_the_limit_is_what_typescript_eslint_says(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for asked, blocked in (("^5", False), ("~6.0.3", False), ("^7.1.2", True), ("latest", False)):
+                next_app(root, asked)
+                self.assertEqual(bool(sdl.typescript_too_new(root, root)), blocked, asked)
+            next_app(root, "^7.1.2")
+            peer = "node_modules/.pnpm/typescript-eslint@9.0.0_x/node_modules/typescript-eslint/package.json"
+            write(root, peer, {"peerDependencies": {"typescript": ">=4.8.4 <6.1.0"}})
+            self.assertTrue(sdl.typescript_too_new(root, root))
+            write(root, peer, {"peerDependencies": {"typescript": ">=5 <8.0.0"}})
+            self.assertIsNone(sdl.typescript_too_new(root, root), "the day it supports 7, nothing is refused")
+
+    def test_the_move_to_oxlint(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); next_app(root, "^7.1.2")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sdl.to_oxlint(root), 0)
+            self.assertIsNone(sdl.eslint_config_of(root))
+            self.assertEqual([u["kind"] for u in sdl.detect(root)], ["oxlint"])
+            cfg = json.loads((root / ".oxlintrc.json").read_text())
+            self.assertEqual(cfg["rules"]["nextjs/no-html-link-for-pages"], "error", "Next's own rules come along")
+            self.assertEqual(json.loads((root / "package.json").read_text())["scripts"]["lint"], sdl.gate_command("oxlint"))
+            self.assertIsNone(sdl.eslint_blocked(root, sdl.detect(root)))
+
+    def test_a_config_with_rules_of_its_own_is_not_thrown_away(self) -> None:
+        own = NEXT16_CONFIG.replace("globalIgnores([", '{ rules: { "no-console": "error" } },\n  globalIgnores([', 1)
+        for config in (own, 'import mine from "./mine.mjs"\n' + NEXT16_CONFIG):
+            with tempfile.TemporaryDirectory() as d:
+                root = Path(d); next_app(root, "^7.1.2", config)
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(sdl.to_oxlint(root), 2)
+                self.assertIn("eslint.config.mjs", err.getvalue())
+                self.assertEqual((root / "eslint.config.mjs").read_text(), config)
+                self.assertFalse((root / ".oxlintrc.json").exists())
+
+    def test_a_monorepo_is_told_to_keep_typescript_6(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); next_app(root, "^7.1.2"); (root / "packages" / "ui").mkdir(parents=True)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(sdl.to_oxlint(root), 2)
+            self.assertIn("TypeScript 6", err.getvalue())
+
+    def test_the_recorded_linter_follows_the_move(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); meta(root, "scaffolded", framework="next", ui="shadcn", lint="eslint")
+            sdl.record(root, "oxlint")
+            self.assertEqual(json.loads((root / ".workflow/meta.json").read_text())["stack"]["lint"], "oxlint")
+
+    def test_an_old_plugin_is_upgraded(self) -> None:
+        self.assertGreaterEqual(sdl.numbers(sdl.VERSION), (0, 2, 5), "0.1.0 reported the project's own type scale as colours")
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for installed, runs in (("0.1.0", True), (sdl.VERSION, False), ("99.0.0", False)):
+                next_app(root, "^5")
+                write(root, "node_modules/@shadcn/lint/package.json", {"version": installed})
+                [unit] = sdl.detect(root)
+                calls: list[list[str]] = []
+
+                def fake(cmd, **_):
+                    calls.append(cmd)
+                    return subprocess.CompletedProcess(cmd, 1, "", "stop here")
+                real, sdl.subprocess.run = sdl.subprocess.run, fake
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                        with contextlib.suppress(SystemExit):
+                            sdl.setup_unit(root, unit, True)
+                finally:
+                    sdl.subprocess.run = real
+                self.assertEqual(any(f"@shadcn/lint@{sdl.VERSION}" in c for c in calls), runs, installed)
+
+
+if __name__ == "__main__":
+    unittest.main()

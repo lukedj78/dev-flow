@@ -130,7 +130,7 @@ State the suggestion with a one-line rationale ("Suggerisco Base UI perché vuoi
 
 ### Step 3 — Pick the project target, framework, and scope
 
-Ask the user **two** things in this step:
+Two things are settled in this step:
 
 **3a. Project target**
 
@@ -142,9 +142,11 @@ Ask the user **two** things in this step:
 
 The mapping references describe the framework-specific glue (font loading, root layout/provider wiring, where to put `theme.ts` / `globals.css`).
 
-**3b. Scope: full scaffold vs. theme-only**
+**3b. Scope: full scaffold vs. theme-only — a question only when there is code**
 
-Ask: **"Vuoi lo scaffold completo (showcase + STYLE_NOTES + provider wiring) o solo le patch al tema?"** Two modes:
+**No app yet** (no `package.json` at the root or in `apps/*`): it is the full scaffold. Do not ask; say so in one line. A theme patch
+with nothing to patch is not an app. **There is an app already** → ask: **"Vuoi lo scaffold completo (showcase + STYLE_NOTES + provider
+wiring) o solo le patch al tema?"** Two modes:
 
 - **Full scaffold** (default for new projects): everything described in §What you produce — theme files + component overrides + `/showcase` route + `STYLE_NOTES.md` + `_design-md-mapping.json` + provider wiring. **Golden rule 2 — wire i18n now** (follow the doc-grounded how-to in `references/i18n-next-intl.md`, don't improvise the setup): install **next-intl** (`stack.i18n`), scaffold `messages/en.json` + `messages/it.json` (minimum `stack.locales = ["en","it"]`, default `en`), the `[locale]` routing (`routing.ts`/`navigation.ts`/`proxy.ts`/`request.ts`) with `setRequestLocale` + `generateStaticParams`, and `<NextIntlClientProvider>` in the root layout. All scaffolded copy uses `useTranslations` keys — never hardcoded strings (the `forms` skill already assumes this). Adding i18n later touches every page, so it's part of the initial scaffold, not deferred.
 - **Theme-only patch** (recommended for mature existing projects): write *only* the design-token files as a reviewable diff:
@@ -154,37 +156,32 @@ Ask: **"Vuoi lo scaffold completo (showcase + STYLE_NOTES + provider wiring) o s
 
   In theme-only mode, **don't** create `/showcase`, **don't** install new dependencies, **don't** touch the root layout/provider unless the user explicitly asks. The goal is a diff a senior reviewer can read in five minutes.
 
-Default the choice based on context: existing project with extensive code → suggest theme-only; new project or empty repo → full scaffold. State the suggestion in one line, accept whatever the user picks.
+With extensive code, suggest theme-only. State the suggestion in one line, accept whatever the user picks.
 
 If overwriting any existing theme/config (`globals.css`, `tailwind.config.*`, `theme.ts`), show a diff of what will change and confirm before writing.
 
 ### Step 4 — Apply the chosen mapping
 
-**Confirmation gate (BLOCKING — do this before scaffolding).** Before running any
-`shadcn create` / install command, print a recap of the **full resolved configuration** and
-**wait for the user to confirm or adjust**. Do not scaffold until they say go. Show every
-value that will be passed to the CLI, including the ones derived from DESIGN.md (so the user
-sees them even though they weren't prompted):
-
-```
-Sto per scaffoldare con shadcn create. Configurazione:
-  • framework      : next (App Router)        ← stack.framework
-  • base (primitivi): base  (Base UI)          ← stack.ui_base
-  • base color      : neutral                  ← stack.base_color (poi sovrascritto dai token DESIGN.md)
-  • theme           : (dai token DESIGN.md)    ← stack.ui_theme
-  • icone           : lucide                   ← stack.icon_library
-  • css variables   : on                       ← stack.css_variables
-  • rtl             : no                        ← stack.rtl
-  • monorepo        : no                        ← stack.framework
-Confermi, o vuoi cambiare qualcosa?
+**Confirmation gate (BLOCKING — do this before scaffolding).** Before running `create-next-app`,
+`shadcn create` or any install command, show the user the **full resolved configuration** and
+**wait for them to confirm or adjust**. An agent never confirms it in their place, a coordinator included.
+```bash
+python3 <dev-flow>/scripts/scaffold_config.py <root>    # every value; exit 1 until the user confirmed exactly these
 ```
 
-Resolve each value from `meta.json#stack` (with the documented defaults). On "cambia X",
-update `meta.json#stack` and re-print the recap. Only after explicit confirmation, proceed.
-For MUI / standalone Base UI, print the equivalent lighter recap (library, framework, base
-color source) and confirm the same way. **Never scaffold on assumed config.** When
-`stack.shadcn_preset` is set, run `pnpm dlx shadcn@latest preset decode <code>` and show the
-decoded config in the recap (so the user confirms what the preset carries).
+Show every value it prints, in their language, including the ones derived from DESIGN.md:
+```
+Sto per creare l'app così: next (App Router) · shadcn su Base UI · colore base neutral (poi i token del DESIGN.md) ·
+tema dal DESIGN.md · icone lucide · css variables accese · rtl no · monorepo no · navigazione istantanea accesa
+(create-next-app la accende già). Confermi, o vuoi cambiare qualcosa?
+```
+
+On "cambia X", update `meta.json#stack` and show it again. **Then record their yes, and only then create the app**:
+`choices.py record <root> --choice scaffold --answer confirmed --asked "<the configuration as shown, and the question>" --option
+confirmed="…" --option changes="…" --user-said "<their words>"`. It refuses a question that leaves a value out, a value changed later
+opens it again, and `set-phase scaffolded` refuses without it. Nobody there to answer, on an autonomous run: `--assumed "<why>"` in place
+of the question and the words. Outside dev-flow, show and wait all the same.
+With `stack.shadcn_preset` set, run `pnpm dlx shadcn@latest preset decode <code>` and show what the preset carries too.
 
 **Before writing any token**, read `references/dark-and-light.md` (one mode or two: look for a single-mode declaration
 first) and `references/fonts.md`.
@@ -318,7 +315,8 @@ Write each from its template in `references/`; what each one is for, and how to 
 - `lib/env.ts`, imported instead of `process.env` · `lib/queries/<domain>.ts` · `next.config.ts` security headers,
   **merged** into the existing config
 
-Scaffold on `next@latest`. On a new project ask once about Instant Navigations; never switch an existing app silently.
+Scaffold on `next@latest`. **Instant navigation is on in what `create-next-app` writes** (16.5.3: `cacheComponents` and `partialPrefetching`
+in `next.config.ts`): leave both when the confirmed configuration says on, remove both when it says off. Never switch an existing app silently.
 
 ### Step 4.9 — Mobile-first responsive (mandatory)
 
@@ -335,7 +333,10 @@ every FAIL fixed, and a look at 375px. No browser → say **"Mobile verification
 ```bash
 python3 scripts/setup_design_lint.py <project-root>          # install, wire, measure, record
 python3 scripts/setup_design_lint.py <project-root> --check  # verify only
+python3 scripts/setup_design_lint.py <project-root> --to-oxlint  # an app on TypeScript 7: ESLint → Oxlint, then the same
 ```
+
+`create-next-app` installs TypeScript 5 with ESLint: leave them, unless the project asks for TypeScript 7, which ESLint cannot read (§Oxlint).
 
 What it detects, installs and records, on ESLint and on Oxlint: `references/design-system-lint.md` §What
 `setup_design_lint.py` does. It also installs the write-time guard: a write that adds hand-made UI is refused with the

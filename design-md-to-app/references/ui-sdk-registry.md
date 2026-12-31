@@ -46,7 +46,7 @@ It follows every `registryDependencies` and reports, per item:
 | U4 | warn | a dependency with no version, or a range | the registry |
 | U5 | stop, **monorepo only** | a `registry:file` importing `@/components/ui/…` or `@/lib/…`: shadcn copies `registry:file` **as is**, so in a monorepo the import points nowhere. In a single app those paths exist and the file resolves | type block files `registry:component` |
 | U6 | stop | `registryDependencies` on `localhost`: the registry was built for a local origin | rebuild with the public origin |
-| U7 | warn | a `.tsx` with handlers or hooks and no `'use client'`: it breaks a server page's prerender | the registry |
+| U7 | warn | a `.tsx` with no `'use client'` that a server page cannot render: it has handlers or hooks, it hands a function to a component of `@ui-sdk/react`, or it calls a function that a `'use client'` file exports (`buttonClass()`). Measured 2026-12-30 on ui-agent: 9 components of 149, `toast`, `alert-dialog` and `tooltip` among them, each a failed render on Next 16.5.3 | the registry |
 | U8 | stop | an item the index lists, or another item requires, answers 404. Measured 2026-12-02: 86 of 1160, `shop-01` and `agent-approval-01` among them | look at the item's page first: some registries answer 404, not 402, for an item that is paid for or needs a key (`headers` in `components.json`). Not that: its owner publishes it. Or pick another item |
 | U9 | warn | an item that answers 401, 402 or 403: it needs an account or a licence | use the project's key (`headers` in `components.json`), or pick a free item. Paying is the user's choice. A stop when not one item could be read: nothing was checked |
 
@@ -193,6 +193,7 @@ otherwise a single app; `--shape` forces it):
 | P6 | both | no second behaviour library in any `package.json` — `--allow <package>` only for an exception the user recorded |
 | P7 | both | each `tsconfig.json`, after its `extends`: `moduleResolution` not `Node16`/`NodeNext`, `lib` ES2023 or later |
 | P8 | both | no `html`/`body` rule or `prefers-color-scheme` block outside any `@layer` in the stylesheet |
+| P9 | both | no component in the kit's folder needs `'use client'` and lacks it (U7, on what is installed; a warning). Until the registry adds the line, render it from a `'use client'` component of the app |
 
 ### 4. Prove it
 

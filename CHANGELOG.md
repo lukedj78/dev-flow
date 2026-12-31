@@ -9,6 +9,26 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a new app starts clean, and its configuration has the user's own yes
+
+Found by fitness game while it created its app, 2026-12-30. Each one was reproduced on a new app before it was fixed.
+
+- **The configuration the app is created with is recorded.** An agent had confirmed it in the user's place, and nothing said so. `scaffold_config.py <root>` prints every value and exits 1
+  until the user confirmed exactly these; the yes goes in `choices.py record --choice scaffold`, which refuses a question that leaves a value out. `set-phase scaffolded` refuses without it.
+- **Instant navigation is a line of that configuration** (`stack.instant_navigation`), not a second question that assumed "off": `create-next-app` 16.5.3 writes it on.
+- **"Full scaffold or only the theme?" is asked only when there is an app.**
+- **TypeScript 7**: ESLint cannot read it and `pnpm lint` stopped. `setup_design_lint.py` says so before it writes anything, and `--to-oxlint` moves create-next-app's ESLint to Oxlint, with the
+  rules of `eslint-config-next`. A config with rules of its own is never thrown away.
+- **`@shadcn/lint` 0.2.5** instead of 0.1.0, which took the project's own type scale for undeclared colours. An older one is upgraded on the next run.
+- **An override that the project already has on the same files is completed**, not a reason to skip ours.
+- **What the scaffold copies passes the lint it installs**, and a test proves it on ESLint and on Oxlint. The shell, `error` and theme-toggle templates used colours that no shadcn theme has (`on-surface`…); on Oxlint
+  the state matrix and the colour pairs were refused in the showcase; `global-error` is exempt, with its reason; so are shadcn's own `code-block.tsx` and `lib/highlighter.tsx`.
+- **The footer template no longer stops `next build`**: it read the year while rendering, which Cache Components refuses.
+- **`check_ui_registry.py` finds the components that need `'use client'`** also when they have no handler and no hook: a function handed to a client component, or a call to a function of a client file. 9 of the 149
+  components of ui-agent, among them `toast`, `alert-dialog` and `tooltip`. The same check on what is installed is P9. Warnings; the fix is the registry's.
+- **For a project that uses dev-flow**: run `setup_design_lint.py <root>` once and commit what it changes (the plugin's version, `.oxlintrc.json` or the preset, `scripts/lint-changed.mjs`). On TypeScript 7 with ESLint, add
+  `--to-oxlint`. A project whose app does not exist yet needs the yes on its configuration; one that is past `scaffolded` is not stopped.
+
 ### Fixed — a release is not sent to the security review again
 
 - **`change_review.py start` accepted the pull request of a release or of a back-merge**, against its own instructions, and left

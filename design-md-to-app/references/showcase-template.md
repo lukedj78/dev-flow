@@ -16,17 +16,17 @@ So it must read as a magazine, not as a Storybook gallery. Every section starts 
 ## The skeleton
 
 ```tsx
-<main className="bg-surface text-on-surface min-h-screen">
+<main className="bg-background text-foreground min-h-screen">
 
   {/* 1. Header — slightly taller, h1 at 72px */}
-  <section className="border-b border-outline">
+  <section className="border-b border-border">
     <div className="mx-auto max-w-[1280px] px-6 lg:px-12 py-20">
       <div className="space-y-5">
         <Eyebrow>{ project } design system</Eyebrow>
         <h1 style={{ fontSize: "72px", lineHeight: "80px", letterSpacing: "-0.02em", fontWeight: 600 }}>
           { brand-voice tagline ending in period }
         </h1>
-        <p className="text-on-surface-variant max-w-2xl" style={{ fontSize: "18px", lineHeight: "28px" }}>
+        <p className="text-muted-foreground max-w-2xl" style={{ fontSize: "18px", lineHeight: "28px" }}>
           Generated from <code>.workflow/DESIGN.md</code> by <code>design-md-to-app</code>…
         </p>
         <Link href="/">← Torna alla dashboard</Link>
@@ -35,14 +35,14 @@ So it must read as a magazine, not as a Storybook gallery. Every section starts 
   </section>
 
   {/* 2–9. Each section uses this exact wrapper */}
-  <section className="border-b border-outline">
+  <section className="border-b border-border">
     <div className="mx-auto max-w-[1280px] px-6 lg:px-12 py-20 space-y-10">
       <div className="space-y-3">
         <Eyebrow>{ section }</Eyebrow>
         <h2 style={{ fontSize: "48px", lineHeight: "56px", letterSpacing: "-0.02em", fontWeight: 600 }}>
           { brand-voice tagline ending in period }
         </h2>
-        <p className="text-on-surface-variant" style={{ fontSize: "16px" }}>
+        <p className="text-muted-foreground" style={{ fontSize: "16px" }}>
           { 1–2 sentence description with <code> token references }
         </p>
       </div>
@@ -51,8 +51,8 @@ So it must read as a magazine, not as a Storybook gallery. Every section starts 
   </section>
 
   {/* Footer */}
-  <footer className="border-t border-outline">
-    <div className="mx-auto max-w-[1280px] px-6 lg:px-12 py-10 text-center font-mono text-[12px] tracking-wide uppercase text-on-surface-variant">
+  <footer className="border-t border-border">
+    <div className="mx-auto max-w-[1280px] px-6 lg:px-12 py-10 text-center font-mono text-[12px] tracking-wide uppercase text-muted-foreground">
       Generated from .workflow/DESIGN.md · See registry.json + .workflow/screenshots
     </div>
   </footer>

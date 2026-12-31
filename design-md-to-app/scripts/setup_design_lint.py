@@ -3,6 +3,8 @@
 
     setup_design_lint.py <project-root>            install + wire + measure + record (idempotent)
     setup_design_lint.py <project-root> --check    verify only, change nothing (exit 1 if not)
+    setup_design_lint.py <project-root> --to-oxlint    the same, after moving create-next-app's ESLint to Oxlint:
+                                                   what an app on TypeScript 7 needs, and what the script asks for
 
 Three topologies, detected from disk:
 
@@ -25,7 +27,7 @@ references/design-system-lint.md for the evidence behind each rule:
     config loads; "shadow-*" was verified to let shadow-pink-500 through
   - the vendored component directory is exempt from restyle / arbitrary values / static
     classes / unknown classes; no-raw-colors and no-inline-styles stay on inside it
-  - chart.tsx (runtime CSS variables) and the showcase specimen (literal values on purpose)
+  - chart.tsx, code-block.tsx and lib/highlighter.tsx (values known at runtime) and the showcase specimen (literal values on purpose)
     are exempt from the rules they legitimately break
   - carousel.tsx and hooks/use-mobile.ts fail react-hooks/set-state-in-effect as shadcn
     delivers them; they get a per-file override, never a rewrite
@@ -52,7 +54,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.1.0"
+# npm `latest` of both on 2026-12-30. 0.1.0 took every `text-<name>` of the project's own type scale for an undeclared
+# colour: 62 false errors on fitness game, none with 0.2.5. An older one is upgraded on the next run.
+VERSION = "0.2.5"
+OXLINT_VERSION = "1.100.0"
 PLUGIN = "@shadcn/lint"
 OXLINT_CONFIG = ".oxlintrc.json"
 OXLINT_PRESET = "oxlint.design-system.mjs"
@@ -197,6 +202,46 @@ def oxlint_version(pkg: Path) -> tuple[int, int] | None:
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+def numbers(text: str) -> tuple[int, ...]:
+    """The first dotted version in a string: "^0.2.5" → (0, 2, 5); () when there is none ("latest")."""
+    m = re.search(r"\d+(?:\.\d+)*", text)
+    return tuple(int(n) for n in m.group(0).split(".")) if m else ()
+
+
+def dep_version(pkg: Path, name: str, root: Path | None = None) -> str:
+    """What is installed, else what package.json asks for; "" when neither names it."""
+    for where in [pkg, *([root] if root else [])]:
+        try:
+            return json.loads((where / "node_modules" / name / "package.json").read_text())["version"]
+        except (OSError, KeyError, json.JSONDecodeError):
+            pass
+    for where in [pkg, *([root] if root else [])]:
+        try:
+            d = json.loads((where / "package.json").read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        if spec := {**d.get("dependencies", {}), **d.get("devDependencies", {})}.get(name):
+            return spec
+    return ""
+
+
+def typescript_too_new(pkg: Path, root: Path) -> str | None:
+    """The TypeScript version when typescript-eslint cannot read it: ESLint then stops before it lints one file.
+    The limit is the peer range of the typescript-eslint that is installed, so this ends by itself the day it supports 7."""
+    ts = dep_version(pkg, "typescript", root)
+    limit: tuple[int, ...] = (6, 1)
+    for base in {pkg, root}:
+        for f in [*base.glob("node_modules/typescript-eslint/package.json"),
+                  *base.glob("node_modules/.pnpm/typescript-eslint@*/node_modules/typescript-eslint/package.json")]:
+            try:
+                peer = json.loads(f.read_text()).get("peerDependencies", {}).get("typescript", "")
+            except (OSError, json.JSONDecodeError):
+                continue
+            upper = re.search(r"<\s*([\d.]+)", peer)
+            limit = max(limit, numbers(upper.group(1)) if upper else (999,))
+    return ts if numbers(ts) >= limit else None
+
+
 def tailwind_stylesheet(pkg: Path) -> Path | None:
     """The stylesheet that imports Tailwind — what @shadcn/lint reads as the theme without components.json."""
     known = ["app/globals.css", "src/app/globals.css", "styles/globals.css", "src/styles/globals.css"]
@@ -284,6 +329,13 @@ def component_dir(pkg: Path) -> str:
     except (OSError, KeyError, json.JSONDecodeError, IndexError):
         pass
     return "components/ui"
+
+
+def runtime_styles(pkg: Path) -> list[str]:
+    """Files that shadcn delivers with an inline style, for a value known only at runtime: a chart's series, and since the
+    `code-block` component (shadcn 4.24, 2026-12-30) the first line number and the colours of its highlighter."""
+    comp = component_dir(pkg)
+    return [f"{comp}/chart.tsx", f"{comp}/code-block.tsx", "**/lib/highlighter.tsx"]
 
 
 def only_warn(root: Path, topo: dict) -> bool:
@@ -641,7 +693,7 @@ function callsVariants(node) {
   const visit = (n) => {
     if (!n || found) return
     if (n.type === "CallExpression") {
-      if (n.callee.type === "Identifier" && /Variants$/.test(n.callee.name)) found = true
+      if (n.callee.type === "Identifier" && n.callee.name.endsWith("Variants")) found = true
       else n.arguments.forEach(visit)
     } else if (n.type === "JSXExpressionContainer") visit(n.expression)
     else if (n.type === "ConditionalExpression") { visit(n.consequent); visit(n.alternate) }
@@ -703,7 +755,9 @@ export const designExceptions = [
 # the DESIGN.md specimen (app/showcase) renders swatches and state matrices on purpose, with helpers vendored
 # from shadcn's own skill (assets/showcase/, kept diffable against upstream): a specimen, not product UI
 HANDMADE_IGNORES = ["**/*.test.{tsx,jsx}", "**/*.spec.{tsx,jsx}", "**/*.stories.{tsx,jsx}", "**/emails/**",
-                    "app/**/showcase/**", "src/app/**/showcase/**"]
+                    "app/**/showcase/**", "src/app/**/showcase/**",
+                    # the last boundary replaces the root layout: the stylesheet and the components may be what failed
+                    "**/app/global-error.tsx"]
 CARD_IN_CARD_OPT_OUT = re.compile(
     r"cards?\s+(may|can)\s+nest|nested\s+cards?\s+(are\s+)?allowed|design-lint:\s*allow\s+card-in-card", re.I)
 
@@ -770,7 +824,7 @@ def preset_source(topo: dict, severity: str, *, base: str = "base", card_in_card
     theme = topo["theme"]
     theme_rel = Path(os_relpath(theme, topo["preset"].parent)).as_posix() if theme else ""
     comp_globs = sorted({f"{component_dir(t)}/**" for t in topo["targets"]})
-    chart_globs = sorted({f"{component_dir(t)}/chart.tsx" for t in topo["targets"]})
+    style_globs = sorted({g for t in topo["targets"] for g in runtime_styles(t)})
     s = severity
     return f'''// Written by design-md-to-app/scripts/setup_design_lint.py — edit the policy here,
 // re-run the script to re-wire. See design-md-to-app/references/design-system-lint.md.
@@ -817,13 +871,15 @@ export const designSystemConfig = [
       "shadcn/no-unknown-classes": "off",
     }},
   }},
-  // shadcn's chart injects per-series CSS variables at runtime
-  {{ files: {json.dumps(chart_globs)}, rules: {{ "shadcn/no-inline-styles": "off" }} }},
+  // values known only at runtime, as shadcn delivers them: a chart's series, a code block's first line and token colours
+  {{ files: {json.dumps(style_globs)}, rules: {{ "shadcn/no-inline-styles": "off" }} }},
   // the DESIGN.md type specimen renders literal values on purpose
   {{
     files: ["app/**/showcase/**", "src/app/**/showcase/**"],
     rules: {{ "shadcn/no-inline-styles": "off", "shadcn/no-arbitrary-values": "off" }},
   }},
+  // the last error boundary replaces the root layout: the stylesheet may be what failed
+  {{ files: ["**/app/global-error.tsx"], rules: {{ "shadcn/no-inline-styles": "off" }} }},
   // shadcn delivers these failing react-hooks/set-state-in-effect: an override, never a
   // rewrite, so re-adding them from the registry cannot bring the failure back
   {{
@@ -887,7 +943,8 @@ def oxlint_preset_source(topo: dict, *, base: str = "base", exceptions: str | No
 // Oxlint names a JS plugin by its meta.name: the rules are design/no-handmade-ui and design/no-card-in-card.
 // designExceptions above is ESLint's shape and is not read by Oxlint: on Oxlint an exception is an override
 // in {OXLINT_CONFIG} that turns a design rule off for its files, with the reason beside it.
-export default {{ meta: {{ name: "design" }}, ...designPlugin }}
+const plugin = {{ meta: {{ name: "design" }}, ...designPlugin }}
+export default plugin
 '''
 
 
@@ -902,7 +959,7 @@ def declared_shadows(theme: Path | None) -> list[str]:
     return sorted({f"shadow-{n}" for n in re.findall(r"--shadow-([a-z0-9-]+)\s*:", body.group(1) if body else "")})
 
 
-def oxlint_overrides(topo: dict, card_in_card: bool) -> list[dict]:
+def oxlint_overrides(topo: dict, card_in_card: bool, react: bool = False) -> list[dict]:
     comp = f"{component_dir(topo['config_pkg'])}/**"
     design_off = {"design/no-handmade-ui": "off", **({"design/no-card-in-card": "off"} if card_in_card else {})}
     return [
@@ -910,14 +967,33 @@ def oxlint_overrides(topo: dict, card_in_card: bool) -> list[dict]:
         {"files": [comp], "rules": {"shadcn/no-restyle": "off", "shadcn/no-arbitrary-values": "off",
                                     "shadcn/require-static-classes": "off", "shadcn/no-unknown-classes": "off",
                                     **design_off}},
-        # shadcn's chart injects per-series CSS variables at runtime
-        {"files": [f"{component_dir(topo['config_pkg'])}/chart.tsx"], "rules": {"shadcn/no-inline-styles": "off"}},
-        # the DESIGN.md type specimen renders literal values on purpose
+        # values known only at runtime, as shadcn delivers them
+        {"files": runtime_styles(topo["config_pkg"]), "rules": {"shadcn/no-inline-styles": "off"}},
+        # the DESIGN.md type specimen renders literal values, state matrices and swatches on purpose (HANDMADE_IGNORES)
         {"files": ["app/**/showcase/**", "src/app/**/showcase/**"],
-         "rules": {"shadcn/no-inline-styles": "off", "shadcn/no-arbitrary-values": "off"}},
+         "rules": {"shadcn/no-inline-styles": "off", "shadcn/no-arbitrary-values": "off", **design_off}},
+        # the last error boundary replaces the root layout: the stylesheet may be what failed
+        {"files": ["**/app/global-error.tsx"], "rules": {"shadcn/no-inline-styles": "off", **design_off}},
         # where a raw element is not UI: tests, stories, emails (HANDMADE_IGNORES)
-        {"files": [g for g in HANDMADE_IGNORES if "showcase" not in g], "rules": design_off},
+        {"files": [g for g in HANDMADE_IGNORES if "showcase" not in g and "global-error" not in g], "rules": design_off},
+        # shadcn delivers these two failing the rule: an override, never a rewrite (the ESLint preset has the same)
+        *([{"files": [f"{component_dir(topo['config_pkg'])}/carousel.tsx", "**/hooks/use-mobile.ts"],
+            "rules": {"react/set-state-in-effect": "off"}}] if react else []),
     ]
+
+
+def merge_overrides(overrides: list[dict], ours: list[dict]) -> None:
+    """Add our overrides to the project's. Where one already covers the same files, each rule that none of them sets goes
+    into it: leaving ours out whole kept the design rules on inside components/ui (684 findings instead of 94, fitness
+    game). A severity the project chose stays."""
+    for o in ours:
+        same = [x for x in overrides if sorted(x.get("files") or []) == sorted(o["files"])]
+        if not same:
+            overrides.append(o)
+            continue
+        for rule, level in o["rules"].items():
+            if not any(rule in (x.get("rules") or {}) for x in same):
+                same[-1].setdefault("rules", {})[rule] = level
 
 
 def wire_oxlint(topo: dict, severity: str, card_in_card: bool) -> bool:
@@ -957,11 +1033,7 @@ def wire_oxlint(topo: dict, severity: str, card_in_card: bool) -> bool:
     rules["design/no-handmade-ui"] = "error"
     if card_in_card:
         rules.setdefault("design/no-card-in-card", severity)
-    overrides = data.setdefault("overrides", [])
-    have = [json.dumps(o.get("files"), sort_keys=True) for o in overrides]
-    for o in oxlint_overrides(topo, card_in_card):
-        if json.dumps(o["files"], sort_keys=True) not in have:
-            overrides.append(o)
+    merge_overrides(data.setdefault("overrides", []), oxlint_overrides(topo, card_in_card, "react" in data.get("plugins", [])))
     if json.dumps(data, sort_keys=True) == before:
         return False
     cfg.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
@@ -1163,12 +1235,13 @@ def record(root: Path, linter: str | None = None) -> None:
     with meta_io.locked(p.parent):
         m = json.loads(p.read_text())
         stack = m.setdefault("stack", {})
-        lint_unset = linter is not None and not stack.get("lint")
+        # a cache of the repository (contract §stack.lint). An Oxlint unit has no eslint.config.* beside it: "eslint" is what it used before
+        lint_unset = linter is not None and stack.get("lint") in (None, "", "eslint")
         if stack.get("design_lint") == "shadcn-lint" and not lint_unset:
             return
         stack["design_lint"] = "shadcn-lint"
         if lint_unset:
-            stack["lint"] = linter  # a cache of the repository (contract §stack.lint): set only when empty
+            stack["lint"] = linter
         meta_io.write_json(p, m)
         prettier = root / "node_modules" / ".bin" / "prettier"
         if prettier.exists():  # keep the project's own JSON formatting
@@ -1264,6 +1337,8 @@ def check(root: Path) -> tuple[bool, list[str]]:
     if not units:
         problems.append(why_undetected(root))
         return False, problems
+    if blocked := eslint_blocked(root, units):
+        problems.append(blocked)
     for topo in units:
         pkg = json.loads((topo["config_pkg"] / "package.json").read_text())
         where = topo["config_pkg"].relative_to(root).as_posix() or "."
@@ -1308,13 +1383,80 @@ def check(root: Path) -> tuple[bool, list[str]]:
 # Setup
 # ---------------------------------------------------------------------------------------
 
-def setup(root: Path) -> int:
+def add_command(pm: str, *packages: str) -> list[str]:
+    return {"pnpm": ["pnpm", "add", "-D"], "bun": ["bun", "add", "-d"], "yarn": ["yarn", "add", "-D"],
+            "npm": ["npm", "install", "-D"]}[pm] + list(packages)
+
+
+def stock_eslint(cfg: Path) -> bool:
+    """create-next-app's own config, with or without our preset: nothing in it that a move to Oxlint would lose."""
+    text = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", cfg.read_text(), flags=re.S)
+    sources = re.findall(r"""\bfrom\s*["']([^"']+)["']""", text)
+    known = re.compile(r"eslint/config|eslint-config-next(/[\w.-]+)?|\./eslint\.design-system\.mjs")
+    return bool(sources) and all(known.fullmatch(x) for x in sources) and not re.search(r"\brules\b|\brequire\(|\bimport\(", text)
+
+
+def to_oxlint(root: Path) -> int:
+    """Move a single app from create-next-app's ESLint to Oxlint, with Next's own rules (assets/lint/oxlintrc.next.json)."""
+    cfg, rc = eslint_config_of(root), root / OXLINT_CONFIG
+    if not (root / "package.json").exists() or (root / "packages" / "ui").is_dir():
+        print("--to-oxlint is for a single app at the root. In a monorepo keep TypeScript 6, which ESLint can read", file=sys.stderr)
+        return 2
+    preset = root / "eslint.design-system.mjs"
+    own = [f.name for f, mine in ((cfg, cfg and not stock_eslint(cfg)), (preset, preset.exists() and not untouched(preset.read_text()))) if f and mine]
+    if own:
+        print(f"{' and '.join(own)}: the project has rules of its own there, and moving them is a decision. With TypeScript 6 installed, "
+              "`npx @oxlint/migrate eslint.config.mjs` writes them as .oxlintrc.json; then delete the ESLint config and run this again", file=sys.stderr)
+        return 2
+    deps = json.loads((root / "package.json").read_text())
+    have = {**deps.get("dependencies", {}), **deps.get("devDependencies", {})}
+    pm = package_manager(root)
+    # new packages first: a failed download leaves the project as it was
+    cmds = [] if "oxlint" in have else [add_command(pm, f"oxlint@{OXLINT_VERSION}")]
+    if old := [p for p in ("eslint", "eslint-config-next") if p in have]:
+        cmds.append([pm, "uninstall" if pm == "npm" else "remove", *old])
+    for cmd in cmds:
+        print("  run:", " ".join(cmd))
+        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
+        if r.returncode:
+            print(r.stdout[-1500:], r.stderr[-1500:], file=sys.stderr)
+            return 1
+    if not rc.exists():
+        rc.write_text((LINT_ASSETS / "oxlintrc.next.json").read_text())
+    for f in (cfg, preset):
+        if f and f.exists():
+            f.unlink()
+    set_changed_policy(root, "oxlint")
+    print(f"  ESLint → Oxlint: {OXLINT_CONFIG} has the rules of eslint-config-next")
+    return 0
+
+
+def eslint_blocked(root: Path, units: list[dict]) -> str | None:
+    """Why ESLint cannot run here, with what to do. None on Oxlint, and on a TypeScript that typescript-eslint reads."""
+    for topo in units:
+        if topo["kind"] == "oxlint":
+            continue
+        for t in topo["targets"]:
+            if ts := typescript_too_new(t, root):
+                where = t.relative_to(root).as_posix() or "."
+                fix = ("run this script with --to-oxlint: it moves the app to Oxlint, with the rules of eslint-config-next"
+                       if t == root else "keep TypeScript 6 in this workspace: Oxlint is wired only for a single app")
+                return f"{where}: TypeScript {ts} — typescript-eslint cannot read it, so ESLint stops before it lints a file. {fix}"
+    return None
+
+
+def setup(root: Path, move: bool = False) -> int:
     meta = load_meta(root)
     ok, why = applicability(meta, root)
     if not ok:
         print(f"skipped — {why}")
         return 0
+    if move and (rc := to_oxlint(root)):
+        return rc
     units = detect(root)
+    if blocked := eslint_blocked(root, units):
+        print(f"cannot wire the design lint: {blocked}", file=sys.stderr)
+        return 2
     if not units:
         print(f"cannot wire the design lint: {why_undetected(root)}", file=sys.stderr)
         return 2
@@ -1395,14 +1537,15 @@ def setup_unit(root: Path, topo: dict, fresh: bool) -> tuple[int, bool]:
     # 1. install, in the package that owns the lint config
     pm = package_manager(root)
     pkg_json = json.loads((topo["config_pkg"] / "package.json").read_text())
-    if PLUGIN not in {**pkg_json.get("dependencies", {}), **pkg_json.get("devDependencies", {})}:
+    installed = numbers(dep_version(topo["config_pkg"], PLUGIN))
+    absent = PLUGIN not in {**pkg_json.get("dependencies", {}), **pkg_json.get("devDependencies", {})}
+    if absent or installed and installed < numbers(VERSION):
         in_workspace = topo["config_pkg"] != root
         if in_workspace and pm == "pnpm":
             cmd = ["pnpm", "--filter", pkg_json["name"], "add", "-D", f"{PLUGIN}@{VERSION}"]
         else:
-            cmd = {"pnpm": ["pnpm", "add", "-D"], "bun": ["bun", "add", "-d"], "yarn": ["yarn", "add", "-D"],
-                   "npm": ["npm", "install", "-D"]}[pm] + [f"{PLUGIN}@{VERSION}"]
-        print("  install:", " ".join(cmd))
+            cmd = add_command(pm, f"{PLUGIN}@{VERSION}")
+        print("  install:" if absent else f"  upgrade from {'.'.join(map(str, installed))}:", " ".join(cmd))
         r = subprocess.run(cmd, cwd=root if in_workspace and pm == "pnpm" else topo["config_pkg"],
                            capture_output=True, text=True, check=False)
         if r.returncode:
@@ -1520,6 +1663,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("project_root", type=Path)
     ap.add_argument("--check", action="store_true", help="verify only; exit 1 if not wired")
+    ap.add_argument("--to-oxlint", action="store_true", help="move create-next-app's ESLint to Oxlint first (TypeScript 7)")
     args = ap.parse_args()
     root = args.project_root.resolve()
     if args.check:
@@ -1527,7 +1671,7 @@ def main() -> int:
         for line in lines:
             print(("✓ " if ok else "✗ ") + line)
         return 0 if ok else 1
-    return setup(root)
+    return setup(root, args.to_oxlint)
 
 
 if __name__ == "__main__":
