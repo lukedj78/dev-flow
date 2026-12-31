@@ -9,6 +9,11 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — an edit of a pull request's text starts no machine
+
+- **git-flow's check runs when the branches or the commits change**, not when only the title or the description does (measured by mini shop, 2026-12-31: a minute each time).
+- **For a project**: run `gitflow.py setup` (version 20). It changes the check, so the user merges it.
+
 ### Added — a private project can run its checks without GitHub's minutes
 
 - **`checks_here` in git-flow's `config.json`** (chosen by Luca, 2026-12-31: everything on the free plan). `gitflow.py merge` runs the project's commands itself, on a clean copy of the pull request's commit merged
