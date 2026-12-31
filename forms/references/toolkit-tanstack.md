@@ -1,17 +1,22 @@
 # Toolkit reference — TanStack Form + Zod backend
 
-The 7 files of `lib/forms/` when `meta.json#stack.forms = "tanstack-form"`.
+The files of `lib/forms/` when `meta.json#stack.forms = "tanstack-form"`. `messages.ts` and
+`focusFirstInvalid.ts` are shared with the other backend: `toolkit-shared.md`.
 
 Dependencies:
 - `@tanstack/react-form` ^1
 - `zod` ^4
 - shadcn `Field` component installed
-- a toast primitive mounted at the root layout — shadcn's **Base UI `Toast`**
-  (`components/ui/toast.tsx`, default for `--base base` since 2026-07) or **`sonner`**
-  (Radix / React Aria projects). `scaffold_lib_forms.py` detects which one is installed
+- a toast primitive mounted at the root layout — a `components/ui/toast.tsx` with `toast.add`
+  (shadcn's **Base UI `Toast`**, the default for `--base base` since 2026-07, or a UI SDK registry's
+  such as ui-agent's) or **`sonner`** (Radix / React Aria projects). A `toast.tsx` without
+  `"use client"` is mounted from a client component (`design-md-to-app/references/theme-and-announcer.md`). `scaffold_lib_forms.py` detects which one is installed
   and rewrites the two `// forms:toast-*` lines of `mapFormError.ts` to match.
 
-Types verified against `@tanstack/react-form` 1.33.5 + `zod` 4.6 (FITROOM, 2026-09-22).
+Verified on 2026-12-31 with `@tanstack/react-form` 1.33.6, `zod` 4.6.7 and Next 16.5.3, on two apps, one
+with shadcn's Base UI components and one with ui-agent's (UI SDK): `tsc`, `next build` and the forms used in
+a browser.
+⚠️ A form has no `useStore` method: read its state with `useSelector(form.store, selector)`.
 ⚠️ Do **not** type the context as `AnyFormApi`: that is form-core's `FormApi<any…>` and has no
 `Field` / `Subscribe` — those live on `ReactFormApi`, which `useForm` returns intersected with
 `FormApi` as `ReactFormExtendedApi`. The toolkit exports `AnyReactFormApi` for this.
@@ -28,6 +33,7 @@ export { FormField } from "./FormField";
 export { FormActions } from "./FormActions";
 export { focusFirstInvalid } from "./focusFirstInvalid";
 export { mapFormError, type FormErrorContext } from "./mapFormError";
+export { useFormMessages, type FormMessages } from "./messages";
 ```
 
 ---
@@ -81,8 +87,9 @@ import { useRef } from "react";
 import { useForm } from "@tanstack/react-form";
 import type { z } from "zod";
 import type { AnyReactFormApi } from "./FormProvider";
-import { focusFirstInvalid } from "./focusFirstInvalid";
+import { useFocusFirstInvalid } from "./focusFirstInvalid";
 import { mapFormError } from "./mapFormError";
+import { useFormMessages } from "./messages";
 
 export interface UseEditFormOptions<T> {
   // Input = the form values (what TanStack validates); output is free, so
@@ -95,13 +102,16 @@ export interface UseEditFormOptions<T> {
 export function useEditForm<T>(opts: UseEditFormOptions<T>): AnyReactFormApi {
   // A ref, not a local: the controller must survive the re-renders between submits.
   const inFlight = useRef<AbortController | null>(null);
+  const messages = useFormMessages();
+  const focusInvalid = useFocusFirstInvalid(messages);
 
   return useForm({
     defaultValues: opts.defaultValues,
-    validators: {
-      onChange: opts.schema,
-      onBlur: opts.schema,
-    },
+    // `onChange` alone. With `onBlur` too, each keeps its own error: the one written on blur outlives
+    // the correction until the next blur, so Enter does not submit, and pressing Save makes the
+    // message vanish and the button move from under the pointer before the click lands.
+    // `<FormField>` already waits for the blur before it shows anything.
+    validators: { onChange: opts.schema },
     onSubmit: async ({ value, formApi }) => {
       inFlight.current?.abort();
       const controller = new AbortController();
@@ -112,50 +122,17 @@ export function useEditForm<T>(opts: UseEditFormOptions<T>): AnyReactFormApi {
         // value leaves the form clean.
         formApi.reset(saved);
       } catch (err) {
-        mapFormError(err, { form: formApi });
+        mapFormError(err, { form: formApi, messages });
         throw err; // re-throw so TanStack marks submit as failed
       } finally {
         if (inFlight.current === controller) inFlight.current = null;
       }
     },
     // The Save button is enabled on an invalid form on purpose; this is what pressing it buys.
-    onSubmitInvalid: () => focusFirstInvalid(),
+    onSubmitInvalid: focusInvalid,
   });
 }
 ```
-
----
-
-## `lib/forms/focusFirstInvalid.ts`
-
-The other half of the submit gate. Our Save button no longer blocks on validity, so a failed submit
-actually happens — and a failed submit is the moment the platform reserves for telling the user what
-is wrong.
-
-```ts
-"use client";
-import { announce } from "@/lib/a11y/announcer";
-
-export function focusFirstInvalid(): void {
-  // The submit came from a control inside the form — the Save button, or the field the user
-  // pressed Enter in — so the active element locates the right form without any plumbing.
-  // A programmatic submit with focus elsewhere falls through to announcing only.
-  const formEl = (document.activeElement as HTMLElement | null)?.closest("form") ?? null;
-  const invalid = formEl?.querySelectorAll<HTMLElement>('[aria-invalid="true"]') ?? [];
-
-  // Focus announces that field's own message through `aria-describedby`.
-  invalid[0]?.focus();
-
-  // The count is the thing focus cannot say, so it is the only thing the region says.
-  // One field: focus already read it out, and repeating it talks over the screen reader.
-  if (invalid.length > 1) announce(`${invalid.length} fields need attention`);
-}
-```
-
-⚠️ **On a long form, focusing the first invalid field is the wrong affordance** — the user is thrown
-to the top with no sense of how much is wrong. Past roughly eight fields, render an error summary
-(a heading, then a link per invalid field), focus the heading, and have the links move focus to the
-controls. Same function, different target.
 
 ---
 
@@ -169,8 +146,9 @@ import { useRef } from "react";
 import { useForm } from "@tanstack/react-form";
 import type { z } from "zod";
 import type { AnyReactFormApi } from "./FormProvider";
-import { focusFirstInvalid } from "./focusFirstInvalid";
+import { useFocusFirstInvalid } from "./focusFirstInvalid";
 import { mapFormError } from "./mapFormError";
+import { useFormMessages } from "./messages";
 
 export interface UseCreateFormOptions<TInput, TResult> {
   schema: z.ZodType<unknown, TInput>;
@@ -183,13 +161,16 @@ export function useCreateForm<TInput, TResult>(
   opts: UseCreateFormOptions<TInput, TResult>,
 ): AnyReactFormApi {
   const inFlight = useRef<AbortController | null>(null);
+  const messages = useFormMessages();
+  const focusInvalid = useFocusFirstInvalid(messages);
 
   return useForm({
     defaultValues: opts.defaultValues,
-    validators: {
-      onChange: opts.schema,
-      onBlur: opts.schema,
-    },
+    // `onChange` alone. With `onBlur` too, each keeps its own error: the one written on blur outlives
+    // the correction until the next blur, so Enter does not submit, and pressing Save makes the
+    // message vanish and the button move from under the pointer before the click lands.
+    // `<FormField>` already waits for the blur before it shows anything.
+    validators: { onChange: opts.schema },
     onSubmit: async ({ value, formApi }) => {
       inFlight.current?.abort();
       const controller = new AbortController();
@@ -198,14 +179,14 @@ export function useCreateForm<TInput, TResult>(
         const result = await opts.submit(value, { signal: controller.signal });
         opts.onSuccess?.(result);
       } catch (err) {
-        mapFormError(err, { form: formApi });
+        mapFormError(err, { form: formApi, messages });
         throw err;
       } finally {
         if (inFlight.current === controller) inFlight.current = null;
       }
     },
     // On an empty create form, pressing Create is how the user learns what is required.
-    onSubmitInvalid: () => focusFirstInvalid(),
+    onSubmitInvalid: focusInvalid,
   });
 }
 ```
@@ -219,6 +200,7 @@ Thin render-prop over `<form.Field name>` + shadcn `Field`/`FieldLabel`/`FieldEr
 ```tsx
 "use client";
 import { type ReactNode } from "react";
+import { useSelector } from "@tanstack/react-form";
 import {
   Field,
   FieldDescription,
@@ -245,7 +227,7 @@ export interface FormFieldRenderProps {
 }
 
 // Standard Schema validators (Zod) report issues as `{ message }`; function
-// validators and `onServer` (mapFormError) report plain strings.
+// validators and `mapFormError` report plain strings.
 function toMessage(error: unknown): string {
   if (typeof error === "string") return error;
   if (error && typeof error === "object" && "message" in error) {
@@ -268,7 +250,7 @@ export function FormField({
   const form = useFormContext();
   // Reactive: `form.state` read directly does not re-render. One submit attempt flips every
   // field to invalid at once, which is what the failed-submit announcement needs.
-  const submitAttempted = form.useStore((s) => s.submissionAttempts > 0);
+  const submitAttempted = useSelector(form.store, (s) => s.submissionAttempts > 0);
   return (
     <form.Field name={name}>
       {(field) => {
@@ -297,7 +279,9 @@ export function FormField({
               describedBy: shown ? errorId : undefined,
             })}
             {description && <FieldDescription>{description}</FieldDescription>}
-            {shown && <FieldError id={errorId}>{errors[0]}</FieldError>}
+            {/* `errors`, not children: a UI SDK `FieldError` shows children only when the browser's
+                own validity fails, and the message stays invisible. `errors` shows in both kits. */}
+            {shown && <FieldError id={errorId} errors={[{ message: errors[0] }]} />}
           </Field>
         );
       }}
@@ -376,11 +360,13 @@ variant; `scaffold_lib_forms.py` swaps them for `import { toast } from "sonner"`
 ```ts
 "use client";
 import type { AnyFormApi } from "@tanstack/react-form";
+import type { FormMessages } from "./messages";
 import { toast } from "@/components/ui/toast"; // forms:toast-import
 
 export interface FormErrorContext {
   // form-core's FormApi is enough here (setFieldMeta); the hooks pass `formApi`.
   form: AnyFormApi;
+  messages: FormMessages;
 }
 
 function notifyError(message: string): void {
@@ -405,7 +391,7 @@ class ServerProblem extends Error {
   }
 }
 
-export function mapFormError(err: unknown, ctx: FormErrorContext): void {
+export function mapFormError(err: unknown, { form, messages }: FormErrorContext): void {
   if (err instanceof SessionExpiredError) {
     // Redirect to your auth-refresh route — project-specific.
     // A full reload on purpose: it drops client state tied to the dead session.
@@ -414,18 +400,26 @@ export function mapFormError(err: unknown, ctx: FormErrorContext): void {
     return;
   }
   if (err instanceof ForbiddenError) {
-    notifyError("You don't have permission to perform this action.");
+    notifyError(messages.forbidden);
     return;
   }
   if (err instanceof ValidationProblem) {
-    // Per-field errors — surfaced through the `onServer` slot of the error map.
-    for (const [field, msgs] of Object.entries(err.errors)) {
-      ctx.form.setFieldMeta(field, (meta) => ({
+    let unseen: string | undefined;
+    for (const [field, [message]] of Object.entries(err.errors)) {
+      if (!message) continue;
+      if (!form.fieldInfo[field]?.instance) {
+        // Not on the page: an error set here would block every later submit with nothing to see.
+        unseen ??= message;
+        continue;
+      }
+      // The `onSubmit` slot, which TanStack clears as soon as the user types a valid value.
+      // It never clears a field's `onServer`: the form would stay blocked after the correction.
+      form.setFieldMeta(field, (meta) => ({
         ...meta,
-        errorMap: { ...meta.errorMap, onServer: msgs[0] },
+        errorMap: { ...meta.errorMap, onSubmit: message },
       }));
     }
-    notifyError("Some fields need attention.");
+    notifyError(unseen ?? messages.fields);
     return;
   }
   if (err instanceof ServerProblem) {
@@ -434,10 +428,10 @@ export function mapFormError(err: unknown, ctx: FormErrorContext): void {
   }
   if (err instanceof TypeError) {
     // Network failure
-    notifyError("Network error. Please retry.");
+    notifyError(messages.network);
     return;
   }
-  notifyError("Something went wrong.");
+  notifyError(messages.generic);
 }
 ```
 
@@ -449,4 +443,4 @@ export function mapFormError(err: unknown, ctx: FormErrorContext): void {
 - **The form state stays dirty on error** so the user can fix and retry without losing edits.
 - **`requireDirty` defaults to true** on `<FormActions>` for edit forms; pass `requireDirty={false}` for create forms (or split the component if your team prefers).
 - **AbortController** is wired inside the hooks so re-submitting cancels the in-flight request. The button being disabled during submit is the primary defense; AbortController is the backstop for out-of-order resolution after reset.
-- **i18n**: replace inline strings (`"Network error. Please retry."` etc.) with your i18n keys. The skill ships them inline; project should swap to `t("forms.errors.network")` etc.
+- **i18n**: the toolkit's own sentences are in `lib/forms/messages.ts` (`toolkit-shared.md`). `FormActions` takes its labels as props: pass `resetLabel` too, its default is English.
