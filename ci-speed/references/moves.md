@@ -70,3 +70,5 @@ the difference is accepted in one formatting PR of its own).
   files. A hook, because a line in `AGENTS.md` is a step an agent can skip.
 - **Every job has its budget as `timeout-minutes`**, so a stage that slows down goes red instead of
   quietly costing a minute more.
+- **Fewer runs before faster ones**, where the minutes are paid: documents only, and the integration branch twice a day
+  (`module-add/references/module-ci.md` §Minutes).

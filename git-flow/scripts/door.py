@@ -45,6 +45,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -72,6 +73,7 @@ MARK = re.compile(r"\A<!-- door (\{.*?\}) -->")
 TRIES = 2          # then it stops, and only a daytime run goes on
 BIG, HUGE = 40, 400   # lines of logic: over the first it is at least medium, over the second high
 AROUND = 120_000   # characters of the files that use what changed
+WAITS, PAUSE = 8, 15   # times and seconds: how long it waits for a check that ends just after the one that started it
 PACKET = 400_000   # characters. A change nobody can read whole is not read
 WIPES = "deletes or empties data"
 ALWAYS_USER = (WIPES, "changes the database itself", "touches what is installed, built or run",
@@ -324,7 +326,7 @@ def judge(repo: str, n: int, cfg: dict, replay: bool = False, watch: bool = Fals
     if red:
         return {**out, "next": "fix", "why": red}
     if running:
-        return {**out, "next": "wait", "why": running}
+        return {**out, "next": "wait", "why": running, "soon": True}
     if not replay and not watch and (broken := down(repo, cfg)):
         return {**out, "next": "wait", "why": broken}
     out["screens"] = bool(photos.screens([f["filename"] for f in files]))
@@ -644,6 +646,12 @@ def packets(repo: str, out: Path, cfg: dict, sha: str | None, day: bool) -> list
         if sha and pr["head"]["sha"] != sha:
             continue
         j = judge(repo, pr["number"], cfg, watch=watch)
+        # started by the end of one check, once: another that ends a moment later starts nothing
+        for _ in range(WAITS if sha else 0):
+            if not j.get("soon"):
+                break
+            time.sleep(PAUSE)
+            j = judge(repo, pr["number"], cfg, watch=watch)
         kept = tried(repo, pr["number"])[1]
         back = set(kept.get("back", []))
         if j["next"] in ("skip", "wait") or j["sha"] in back | set(kept.get("open", [])):
@@ -920,8 +928,13 @@ def workflow(install: str, quick: str, deep: str, secret: str, tz: str, day: str
     start, end = day.replace(":", "").split("-")
     if start >= end:
         raise jobs.Refused("--day begins before it ends")
-    # from the hour before, because they start late. At night only what goes in without the user
-    hours = [h for h in range(24) if int(start[:2]) - 1 <= h and h * 100 + 17 < int(end) or h % 3 == 1]
+    # three by day, one at night, when only what goes in without the user can go on. The end of the checks starts all the others
+    light = [h for h in range(24) if int(start) <= h * 100 + 17 < int(end)]
+    if not light:
+        raise jobs.Refused("--day is too short: no run would fall inside it")
+    dark = [h % 24 for h in range(light[-1] + 1, light[0] + 24)]
+    hours = sorted({light[0], light[len(light) // 3], light[len(light) * 2 // 3], *dark[len(dark) // 2:][:1]})
+    after = [*dict.fromkeys([*after, "git-flow"])]   # git-flow's only for a draft that became ready: the file says when
     text = (HERE.parent.parent / "assets" / "door.yml").read_text(encoding="utf-8")
     for key, value in {"AFTER": json.dumps(after), "FROM": start, "TO": end, "HOURS": ",".join(map(str, hours)), "TZ": json.dumps(tz), "SOURCE": jobs.SOURCE, "PIN": pin,
                        "INSTALL": json.dumps(install), "SECRET": secret, "REPORTS": reports, "QUICK": quick, "DEEP": deep, "LOOK": look or "false", "LOOKS": "1" if look else "0"}.items():
@@ -957,11 +970,11 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--reports-secret", default="DOOR_REPORTS_TOKEN", help="public code only: a token that writes issues in the private repository, and nothing else")
     w.add_argument("--look", default="", help="the reader of the pictures that the project's checks leave (photos.py). Without it nobody looks")
     w.add_argument("--day", default="08:00-20:00", help="when it may ask the user")
-    w.add_argument("--after", action="append", help="the workflows whose end starts it: the project's checks and git-flow's")
+    w.add_argument("--after", action="append", help="the workflow of the project's checks whose green end starts it: with more than one, the slowest")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "workflow":
-            print(workflow(a.install, a.quick, a.deep, a.secret, a.tz, a.day, a.pin, a.after or ["ci", "git-flow"], a.reports_secret, a.look), end="")
+            print(workflow(a.install, a.quick, a.deep, a.secret, a.tz, a.day, a.pin, a.after or ["ci"], a.reports_secret, a.look), end="")
             return 0
         if a.cmd == "doubt":
             doubt(a.out, a.pr, a.role)
@@ -981,8 +994,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise gf.CannotCheck("this workflow is from an older dev-flow: write it again with `door.py workflow` (git-flow/references/door.md)")
             rows = packets(a.repo, a.out, cfg, a.sha, a.day)
             print("rows=" + json.dumps([{"pr": r["pr"], "sha": r["sha"]} for r in rows]))
-            print("reads=" + json.dumps([{"pr": r["pr"], "role": x, "level": r["level"], "sha": r["sha"], "quiet": r["quiet"],
-                                          "looks": r["looks"] and x == r["readers"][0]} for r in rows for x in r["readers"]]))
+            print("reads=" + json.dumps([{"pr": r["pr"], "roles": " ".join(r["readers"]), "level": r["level"], "sha": r["sha"], "quiet": r["quiet"],
+                                          "looks": r["looks"]} for r in rows if r["readers"]]))
         else:
             return each(a, cfg)
     except (gf.CannotCheck, jobs.Refused, guard.Unreadable) as e:

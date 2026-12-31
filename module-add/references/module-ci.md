@@ -6,7 +6,7 @@ The aim is to fail fast locally (so CI doesn't waste minutes catching what husky
 
 This scaffold gets CI running. Making it fast — the audit of where the minutes go, a budget per stage, faster tools measured side by side, test selection proven red — is `ci-speed` (`ci-speed/SKILL.md`).
 
-The `push` filter below names `main` only. On a project that chose git-flow (`meta.json#stack_config.git_flow`) add `develop`, and pass this job's name to its setup as a required check (`git-flow/SKILL.md`).
+On a project that chose git-flow (`meta.json#stack_config.git_flow`) write the triggers of §Minutes instead, and pass this job's name to its setup as a required check (`git-flow/SKILL.md`).
 
 ## Idempotency check
 
@@ -73,6 +73,10 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+  checks: read   # `ci_scope.py`: did this commit pass already?
+
 jobs:
   ci:
     runs-on: ubuntu-latest
@@ -80,31 +84,46 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # the change is told from the commit before it
+
+      - name: Is there something to check?
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/ci_scope.py >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.full == 'true'
         with:
           version: 9
 
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.full == 'true'
         with:
           node-version: 22   # Vitest 5 requires ^22.12 || ^24 || >=26 — on 20 it fails at test time, not install
           cache: pnpm
 
       - name: Install dependencies
+        if: steps.scope.outputs.full == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck
+        if: steps.scope.outputs.full == 'true'
         run: pnpm typecheck
 
       - name: Lint
+        if: steps.scope.outputs.full == 'true'
         run: pnpm lint
 
       - name: Unit tests
+        if: steps.scope.outputs.full == 'true'
         run: pnpm test:run
         # Only runs if module-add test has wired Vitest. Safe to leave —
         # if the script is missing, the step fails fast with a clear error.
 
       - name: Build
+        if: steps.scope.outputs.full == 'true'
         run: pnpm build
         env:
           # Placeholders so `next build` doesn't fail at module-eval time.
@@ -127,6 +146,9 @@ name: E2E
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   e2e:
     runs-on: ubuntu-latest
@@ -134,18 +156,30 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Is there something to check?
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/ci_scope.py >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.full == 'true'
         with:
           version: 9
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.full == 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+        if: steps.scope.outputs.full == 'true'
       - run: pnpm exec playwright install --with-deps chromium
+        if: steps.scope.outputs.full == 'true'
 
       - name: Build
+        if: steps.scope.outputs.full == 'true'
         run: pnpm build
         env:
           DATABASE_URL: postgresql://placeholder:placeholder@placeholder.neon.tech/db
@@ -154,6 +188,7 @@ jobs:
           NEXT_PUBLIC_APP_URL: http://localhost:3000
 
       - name: Run Playwright tests
+        if: steps.scope.outputs.full == 'true'
         run: pnpm test:e2e
         env:
           DATABASE_URL: postgresql://placeholder:placeholder@placeholder.neon.tech/db
@@ -162,7 +197,7 @@ jobs:
           NEXT_PUBLIC_APP_URL: http://localhost:3000
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.scope.outputs.full == 'true'
         with:
           name: playwright-report
           path: playwright-report/
@@ -170,6 +205,31 @@ jobs:
 ```
 
 Note: the e2e workflow uses `pnpm build && pnpm start` implicitly via Playwright's `webServer` config — but the config currently runs `pnpm dev`. For CI speed, edit `playwright.config.ts` so `webServer.command` becomes `pnpm start` and add a separate build step (already done above). Leave a comment in the playwright config so the user can flip it if they prefer dev mode locally.
+
+### Minutes
+
+A private repository pays for them, and GitHub rounds each job up to a whole one. On Mini Shop, 63 pull requests in two days, the checks took more than half of all the minutes:
+20 runs on changes of documents only, 58 on `develop` after a merge.
+
+- **Documents only.** Copy `module-add/scripts/ci_scope.py` to `.github/ci_scope.py`. The job still runs and still answers, so a required check never waits; the steps that cost
+  are skipped. A document that the code, a test, a script or a workflow names is part of the app, and there everything runs. The same when it cannot tell. Do not use `paths-ignore`: a required check
+  that never starts [blocks the merge](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+  A step added later needs the same `if`. A check of the documents themselves (links, spelling) goes before `scope`, or without the `if`.
+- **`develop` twice a day**, on a project with git-flow, and only if something was merged since the last green run. Each pull request was checked already, on its merge with `develop`; what this
+  finds is two that are right alone and wrong together, some hours later. The clock runs on the default branch, which git-flow makes `develop`:
+
+  ```yaml
+  on:
+    pull_request:
+    push:
+      branches: [main]
+    schedule:
+      - cron: '23 7,14 * * *'
+        timezone: 'Europe/Rome'   # the project's
+    workflow_dispatch:   # to check `develop` now: before a release, or after putting it right
+  ```
+  A red run by the clock is a bug that comes before the others. GitHub writes to whoever last changed the clock's line, so say to the user who that is. It turns the clock off
+  after 60 days without commits on a public repository.
 
 ### `package.json` script additions
 
