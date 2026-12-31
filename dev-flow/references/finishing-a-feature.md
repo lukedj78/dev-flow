@@ -45,6 +45,9 @@ Ask it plainly, once, naming the branch and the target. This is the hinge of the
 review hangs off the *intention to merge*, which is a moment that exists, rather than off a phase in
 `meta.json`, which is a value nobody looks at.
 
+A question about the merge is asked in the chat the moment the pull request is ready, with its link, and again until it is answered
+(`telling-the-user.md`): a pull request that nobody mentioned is not a question.
+
 If the answer is no — the work continues, or waits — stop here. Nothing below runs.
 
 ## 3. The review — who starts it depends on who merges

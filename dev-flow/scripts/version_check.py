@@ -16,7 +16,7 @@ the start of every job. It only reads: it updates nothing, and what it asks git 
   and the user a yes. Any other is behind as soon as main moved, because an agent there reads whole skills.
 
 Exit 0: all current. 1: something is behind. 3: nothing found behind, but something could not be checked.
-DEV_FLOW_VERSION_CHECK=off skips it (the test suites, which must not depend on the network).
+DEV_FLOW_VERSION_CHECK=off skips it, and `waiting.py` inside show_state.py (the test suites, which must not depend on the network).
 """
 from __future__ import annotations
 

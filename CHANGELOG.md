@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the user always knows what is being done and what waits for them
+
+Luca's rule, 2026-12-31, after a pull request of fitness game was ready for 41 minutes and nobody told them.
+
+- **`dev-flow/references/telling-the-user.md`**, the one place: say what a long job is about to do; tell at once, with the link and the one action, what becomes ready, stops or changes direction; end no
+  turn with something hanging unnamed, nor waiting for something that will not wake the agent; repeat what waits until it is settled. And what not to say: not every step.
+- **`waiting.py`**, printed by `show_state.py` too: the open pull requests whose checks have ended, those stopped, and the questions (`needs decision`), with link and age. Reads GitHub only, at most
+  about twenty free requests, no model.
+- **For a project**: `scrum/scripts/flow.py <root> install`, in a small pull request, brings the rule into `AGENTS.md`; `show_state.py` proposes it.
+
 ### Fixed — the form toolkit works with today's packages, on shadcn and on ui-agent
 
 Found by Dieta, 2026-12-31. Reproduced, then checked in a browser on two built apps (Next 16.5.3, TanStack Form 1.33.6, react-hook-form 7.94.0), one with each kit.

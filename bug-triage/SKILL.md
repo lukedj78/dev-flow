@@ -24,7 +24,8 @@ GitHub, Jira and Linear, whichever `meta.json#tracker.provider` names; what the 
 `references/other-trackers.md`. Outside dev-flow the tracker is GitHub, with the labels the repository already has.
 
 **First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
-(`dev-flow/SKILL.md` §First, at the start of every job).
+(`dev-flow/SKILL.md` §First, at the start of every job). What waits for the user is told at once, and again until it is
+settled: `dev-flow/references/telling-the-user.md`.
 
 ## Pick the mode
 

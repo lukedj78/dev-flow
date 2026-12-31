@@ -25,7 +25,8 @@ Issue bodies follow the project's own format, `.workflow/issue-format.md`, decid
 The `.workflow/` contract is `references/contracts.md`.
 
 **First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
-(`dev-flow/SKILL.md` §First, at the start of every job).
+(`dev-flow/SKILL.md` §First, at the start of every job). What waits for the user is told at once, and again until it is
+settled: `dev-flow/references/telling-the-user.md`.
 
 ## Preconditions
 
