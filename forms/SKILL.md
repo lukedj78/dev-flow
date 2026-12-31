@@ -531,7 +531,7 @@ lib/forms/
 ├── mapFormError.ts           # discriminated-union error → toast / per-field meta
 ├── messages.ts               # the toolkit's own sentences: next-intl keys, or one language
 ├── focusFirstInvalid.ts      # focus + announcement after a failed submit
-└── useToolkitForm.ts         # react-hook-form only: what the two hooks share
+└── useSharedForm.ts          # react-hook-form only: what the two hooks share
 ```
 
 For the canonical wiring of each file under both library backends (TanStack Form and react-hook-form), see `references/toolkit-tanstack.md` and `references/toolkit-rhf.md`; the two files they share are in `references/toolkit-shared.md`.

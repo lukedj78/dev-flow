@@ -69,7 +69,7 @@ export function useFormContext(): ToolkitForm {
 
 ---
 
-## `lib/forms/useToolkitForm.ts`
+## `lib/forms/useSharedForm.ts`
 
 What the two hooks share: validation, the submit, the abort of an earlier one, the error routing, the
 focus after a failed submit. Not exported from `index.ts`.
@@ -90,7 +90,7 @@ import { useFocusFirstInvalid } from "./focusFirstInvalid";
 import { mapFormError } from "./mapFormError";
 import { useFormMessages } from "./messages";
 
-export function useToolkitForm<T extends FieldValues>(opts: {
+export function useSharedForm<T extends FieldValues>(opts: {
   schema: z.ZodType<unknown, T>;
   defaultValues: T;
   onValid: (value: T, ctx: { signal: AbortSignal; form: AnyRHFForm }) => Promise<void>;
@@ -147,7 +147,7 @@ Manual save, dirty tracking (`formState.isDirty`), and the saved value as the ne
 import type { FieldValues } from "react-hook-form";
 import type { z } from "zod";
 import type { ToolkitForm } from "./FormProvider";
-import { useToolkitForm } from "./useToolkitForm";
+import { useSharedForm } from "./useSharedForm";
 
 export interface UseEditFormOptions<T extends FieldValues> {
   // Input = the form values; output is free, so transforms and coercions stay allowed.
@@ -157,7 +157,7 @@ export interface UseEditFormOptions<T extends FieldValues> {
 }
 
 export function useEditForm<T extends FieldValues>(opts: UseEditFormOptions<T>): ToolkitForm {
-  return useToolkitForm<T>({
+  return useSharedForm<T>({
     schema: opts.schema,
     defaultValues: opts.defaultValues,
     onValid: async (value, { signal, form }) => {
@@ -178,7 +178,7 @@ Same shape, no baseline reset; on success calls `onSuccess(result)`.
 import type { FieldValues } from "react-hook-form";
 import type { z } from "zod";
 import type { ToolkitForm } from "./FormProvider";
-import { useToolkitForm } from "./useToolkitForm";
+import { useSharedForm } from "./useSharedForm";
 
 export interface UseCreateFormOptions<TInput extends FieldValues, TResult> {
   schema: z.ZodType<unknown, TInput>;
@@ -190,7 +190,7 @@ export interface UseCreateFormOptions<TInput extends FieldValues, TResult> {
 export function useCreateForm<TInput extends FieldValues, TResult>(
   opts: UseCreateFormOptions<TInput, TResult>,
 ): ToolkitForm {
-  return useToolkitForm<TInput>({
+  return useSharedForm<TInput>({
     schema: opts.schema,
     defaultValues: opts.defaultValues,
     onValid: async (value, { signal }) => {

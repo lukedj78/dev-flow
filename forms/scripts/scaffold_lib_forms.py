@@ -69,7 +69,7 @@ EXPECTED_FILES = [
     "mapFormError.ts",
 ]
 SHARED_FILES = ["messages.ts", "focusFirstInvalid.ts"]
-EXTRA_FILES = {"tanstack-form": [], "react-hook-form": ["useToolkitForm.ts"]}
+EXTRA_FILES = {"tanstack-form": [], "react-hook-form": ["useSharedForm.ts"]}
 
 # Both toolkits' invalid-submit paths announce through this. `design-md-to-app` §Step 4.6b owns it
 # and mounts it in the root layout; scaffolding forms into an app that never ran that step leaves a
