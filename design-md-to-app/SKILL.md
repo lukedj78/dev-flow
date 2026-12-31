@@ -449,7 +449,7 @@ If the user is going to keep building, point them at the showcase as their livin
 
 ## Dark + light
 Generate **both** modes, **unless the DESIGN.md declares one** ("no dark mode", "light-mode only"…): then only that one,
-recorded with its quote under `modes_skipped`. When deriving the other mode, surfaces and text invert their lightness and
+recorded with its quote under `modes_skipped`. A `colors-dark` / `colors-light` block is the second theme, declared: use it, derive nothing. When deriving the other mode, surfaces and text invert their lightness and
 **brand colours stay unchanged**. How: `references/dark-and-light.md`.
 
 ## Font loading

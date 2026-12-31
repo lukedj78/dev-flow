@@ -24,6 +24,15 @@ eve's integrations were listed and never asked, and the sprints were about to co
 - **What it cannot know**: whether a page was read, whether a comparison is good, whether a skill was followed. On Linear and Jira no script creates the issues: the check is run by hand.
 - **For a project**: nothing to do. One that began before is told by `show_state.py` what was never done, and never stopped.
 
+### Added — a published style can become two themes
+
+Reported by a project built with dev-flow, 2026-12-31: a style for a product with a light and a dark theme gave tokens and a preview for one.
+
+- **`adopt_style.py build` takes a `second_theme`**, with the same roles. Its contrast is corrected apart, DESIGN.md declares it as `colors-light` or `colors-dark`, the preview shows both, and a colour
+  used only there is no longer listed as left out.
+- **`design-md-to-app` uses a declared second theme as it is** and derives only a missing one. `build_registry.py` reads it.
+- **For a project**: nothing to do. A DESIGN.md with one theme gives what it gave before.
+
 ### Fixed — answers the user had already given, two providers for one service, and fields that no script wrote
 
 Reported by a project built with dev-flow, 2026-12-31.
