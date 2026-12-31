@@ -14,6 +14,15 @@ What a bump means here:
 - **git-flow's check runs when the branches or the commits change**, not when only the title or the description does (measured by mini shop, 2026-12-31: a minute each time).
 - **For a project**: run `gitflow.py setup` (version 20). It changes the check, so the user merges it.
 
+### Fixed — `checks_here`: `try` asks what `merge` asks, and a check that finds nothing to compare with is a no
+
+Found by fitness game and Dieta, 2026-12-31.
+
+- **`gitflow.py try` applies the same checks as `merge`** before it runs the project's commands, and `checks_here` is not used in a run with nobody there, as the reference already said.
+- **The clean copy has the branches to compare with** (`develop`, `main` and the base, also as `origin/…`). `lint-changed.mjs` did not find them there and passed having looked at 0 files.
+- **`lint-changed.mjs` fails when it finds no branch to compare with, or when `LINT_BASE` is not a commit.** Outside GitHub it passed. Before a repository's first commit every file counts.
+- **For a project**: run `gitflow.py setup` (version 22): it changes the check, so the user merges it. Then `setup_design_lint.py <root>` for the new `lint-changed.mjs`. A `LINT_BASE` in `checks_here` can go.
+
 ### Added — the user always knows what is being done and what waits for them
 
 Luca's rule, 2026-12-31, after a pull request of fitness game was ready for 41 minutes and nobody told them.
