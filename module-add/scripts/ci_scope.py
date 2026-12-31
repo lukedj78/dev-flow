@@ -8,7 +8,8 @@ on the workflow (`paths-ignore`) would leave a required check waiting for ever.
 
 Take it from the branch the pull request goes into, never from the pull request (module-add/references/module-ci.md has the step).
 
-- A pull request that changes only documents: no. A document that the code, a test or a script names is part of the app: yes.
+- A pull request that changes only documents: no. A document that the code, a test or a script names is part of the app: yes. On a project with git-flow
+  only the ordinary work that goes into `develop` is judged so: what goes into a release, or comes from one, is checked whole.
 - A run by the clock, on a commit where the same check passed already: no.
 - Anything else, and whenever it cannot tell: yes.
 """
@@ -28,6 +29,7 @@ SILENT = (":(exclude)docs", ":(exclude).workflow", ":(exclude).claude", ":(exclu
           ":(exclude,glob)**/*.md", ":(exclude,glob)**/*eslint*", ":(exclude,glob)**/.prettier*", ":(exclude,glob)**/*-lock.*", ":(exclude,glob)**/*.lock")
 WORKFLOWS = (":(glob).github/workflows/*.yml", ":(glob).github/workflows/*.yaml", ":(exclude,glob).github/workflows/door.yml",
              ":(exclude,glob).github/workflows/git-flow.yml")
+CONFIG = ".github/git-flow/config.json"
 SHELL = (":(glob)**/*.sh", ":(glob)**/Makefile", ":(glob)**/Dockerfile*")
 
 
@@ -53,10 +55,22 @@ def named(path: str) -> str | None:
     return None
 
 
+def of_a_release() -> str | None:
+    """With git-flow: this is not ordinary work on its way to develop. The rules are those of the branch it goes into."""
+    if not git("ls-tree", "--name-only", "HEAD^1", "--", CONFIG).strip():
+        return None
+    base, head = os.environ.get("GITHUB_BASE_REF", ""), os.environ.get("GITHUB_HEAD_REF", "")
+    if base != json.loads(git("show", f"HEAD^1:{CONFIG}")).get("develop", "develop"):
+        return f"it goes into {base or 'a branch that is not said'}"
+    return f"it comes from {head or 'a branch that is not said'}" if not head or head.startswith(("release/", "hotfix/", "support/")) else None
+
+
 def scope(event: str) -> tuple[bool, str]:
     if event == "pull_request":
         if len(git("rev-list", "--parents", "-n", "1", "HEAD").split()) != 3:
             return True, "this is not the merge that GitHub prepares: cannot tell what changed"
+        if why := of_a_release():
+            return True, why
         files = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD").splitlines()
         code = [f for f in files if not DOCUMENT.fullmatch(f)]
         if code or not files:

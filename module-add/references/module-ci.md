@@ -231,6 +231,7 @@ A private repository pays for them, and GitHub rounds each job up to a whole one
   are skipped. A document that the code, a test, a script or a workflow names is part of the app, and there everything runs. The same when it cannot tell,
   when the pull request goes to another branch (write there the project's own names), and when that branch has no `ci_scope.py` yet. Do not use `paths-ignore`: a required check
   that never starts [blocks the merge](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+  With git-flow only ordinary work into `develop` is judged so: what goes into `main` or a release, or comes from one, is checked whole.
   A step added later needs the same `if`. A check of the documents themselves (links, spelling) goes before `scope`, or without the `if`.
 - **`develop` twice a day**, on a project with git-flow, and only if something was merged since the last green run. Each pull request was checked already, on its merge with `develop`; what this
   finds is two that are right alone and wrong together, some hours later. The clock runs on the default branch, which git-flow makes `develop`:

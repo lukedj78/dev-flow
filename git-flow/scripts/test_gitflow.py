@@ -804,6 +804,8 @@ class Server(unittest.TestCase):
 
         def ask(*runs: dict, base: str = "develop", files: tuple = ("a.ts",), **pr: object) -> list[str]:
             def gh(path: str):
+                if "/events?" in path:
+                    return []
                 if "/comments?" in path:
                     return []
                 if "security-review.json" in path:
@@ -955,6 +957,36 @@ class Server(unittest.TestCase):
         with self.assertRaises(gf.CannotCheck):
             ask("HTTP 502", mergeable_state="clean")
 
+    def test_ready_into_a_release_wants_checks_that_ran_for_it(self) -> None:
+        def ask(*events: tuple, base: str = "release/1.2.0", created: str = "2026-01-02", first_page: int = 0) -> list[str]:
+            def gh(path: str):
+                if "/events?" in path:
+                    rows = [{"event": "labeled", "created_at": "2026-01-01"}] * first_page + [{"event": e, "created_at": at} for e, at in events]
+                    page = int(path.rpartition("=")[2])
+                    return rows[(page - 1) * 100:page * 100]
+                if "/actions/runs?" in path:
+                    return {"total_count": 1, "workflow_runs": [{"check_suite_id": 5, "created_at": created}]}
+                if "/files?" in path or "/comments?" in path:
+                    return []
+                if "security-review.json" in path:
+                    raise gf.CannotCheck("HTTP 404")
+                if "/pulls/" in path:
+                    return {"state": "open", "base": {"ref": base}, "head": {"sha": "a" * 40, "ref": "fix/x"}}
+                if "/status" in path:
+                    return {"statuses": []}
+                rows = [(f"git-flow ({'develop' if base == 'develop' else 'release'})", 5), ("ci", 5), ("door", 6)]
+                return {"total_count": 3, "check_runs": [{"id": i, "name": n, "conclusion": "success", "app": {"id": gf.ACTIONS_APP_ID}, "check_suite": {"id": s}}
+                                                         for i, (n, s) in enumerate(rows)]}
+            with mock.patch.object(gf, "gh", gh):
+                return gf.ready("o/r", 3, CFG)[0]
+        moved = ("base_ref_changed", "2026-01-03")
+        self.assertEqual(ask(), [])
+        self.assertEqual(ask(moved, created="2026-01-04"), [])
+        self.assertEqual(ask(moved, base="develop"), [])
+        for got in (ask(moved), ask(moved, first_page=100), ask(("automatic_base_change_succeeded", "2026-01-03"))):
+            self.assertEqual(len(got), 1)
+            self.assertTrue(got[0].startswith("'ci' ran before"), got)
+
     def test_ready_stops_on_any_red_or_running_check(self) -> None:
         def ask(*runs: tuple, statuses: tuple = (), unread: str = "") -> list[str]:
             def gh(path: str):
@@ -1003,6 +1035,8 @@ class Server(unittest.TestCase):
                     return [{"filename": file}]
                 if "/pulls/" in path:
                     return {"state": "open", "base": {"ref": base}, "head": {"sha": "a" * 40, "ref": head}}
+                if "/events?" in path:
+                    return []
                 if "/comments?" in path:
                     return said
                 if path.endswith("/permission"):
@@ -1034,6 +1068,8 @@ class Server(unittest.TestCase):
         def ask(*args: str, files: tuple = ("src/search.ts",), base: str = "develop", head: str = "feature/a",
                 fork: str = "o/r", tested: bool = True, changelog: str = "## 1.2.0\n- a\n", **cfg: object) -> tuple[int, str]:
             def gh(path: str):
+                if "/events?" in path:
+                    return []
                 if "/comments?" in path:
                     return [self.reviewed()]
                 if "security-review.json" in path:
@@ -1199,7 +1235,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (17, "7b535581b7543c84"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (18, "cd2c3b00b407da82"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
