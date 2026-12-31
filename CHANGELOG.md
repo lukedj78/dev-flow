@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — an eve agent that runs on the user's machine is not a transfer to Vercel
+
+Reported by mini shop, 2026-12-31.
+
+- **`data_residency.py check` no longer deduces Vercel from `stack.agent = "eve"` alone**: it asked for a row in the register that would have been false.
+- **It still asks for the row when something says that data goes there**, and says what: `stack.deploy`, a service chosen from Vercel, a `vercel.json` or a linked project, a project that is deployed without saying where, or a model called through Vercel's AI Gateway. The last one counts on a local machine too: a model written as `"provider/model"` goes through the Gateway, an AI SDK provider with its own key does not.
+- **For a project**: dev-flow's skills up to date, then `data_residency.py check` again.
+
 ### Fixed — `show_state.py` reported the `oxlint` that dev-flow had written
 
 Reported by fitness game, 2026-12-31.

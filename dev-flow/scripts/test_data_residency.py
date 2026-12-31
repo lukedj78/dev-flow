@@ -254,6 +254,43 @@ class Check(unittest.TestCase):
             self.assertNotIn("PostHog", text)
             self.assertNotIn("OpenPanel", text)
 
+    def eve_warnings(self, files: dict[str, str], phase: str = "scaffolded", picks: dict | None = None, **stack) -> str:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            project(root, phase=phase, data_residency="eu", agent="eve", **stack)
+            if picks:
+                meta = json.loads((root / ".workflow/meta.json").read_text())
+                meta["stack_config"]["service_picks"] = picks
+                write(root, ".workflow/meta.json", meta)
+            for name, text in files.items():
+                write(root, name, text)
+            return "\n".join(w for w in dr.check(root)["warnings"] if "Vercel" in w)
+
+    def test_an_eve_agent_that_nothing_sends_to_vercel(self) -> None:
+        direct = 'import { anthropic } from "@ai-sdk/anthropic";\n// model: "openai/gpt" would go through the Gateway\n'\
+                 'export default defineAgent({ model: anthropic("claude-sonnet-5.5") });\n'
+        for files, stack in (({}, {}), ({"agent/agent.ts": direct}, {}), ({"apps/web/agent/agent.ts": direct}, {}),
+                             ({"agent/agent.ts": direct}, {"deploy": "fly", "phase": "deployed"})):
+            with self.subTest(files=list(files), stack=stack):
+                self.assertEqual(self.eve_warnings(files, **stack), "")
+
+    def test_an_eve_agent_that_reaches_vercel_says_why(self) -> None:
+        gateway = 'export default defineAgent({ model: "anthropic/claude-sonnet-5.5" });\n'
+        for files, more, why in (
+                ({}, {"deploy": "vercel"}, "stack.deploy = 'vercel'"),
+                ({}, {"picks": {"hosting": {"name": "Vercel"}}}, "the choice for hosting"),
+                ({"apps/web/vercel.json": "{}"}, {}, "apps/web/vercel.json"),
+                ({".vercel/project.json": "{}"}, {}, ".vercel/project.json"),
+                ({}, {"phase": "deployed"}, "does not say where"),
+                ({"agent/agent.ts": gateway}, {}, "anthropic/claude-sonnet-5.5"),
+                ({"apps/agent/agent/agent.ts": 'const MODEL = "openai/gpt-6";\nexport default defineAgent({ model: MODEL });'},
+                 {"deploy": "fly"}, "openai/gpt-6"),
+                ({"agent/agent.ts": "export default defineAgent({});"}, {}, "names no model")):
+            with self.subTest(why=why):
+                text = self.eve_warnings(files, **more)
+                self.assertIn(why, text)
+                self.assertEqual(text.count("implies Vercel"), 1)
+
     def test_undecided_fails(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             root = Path(d); project(root)
