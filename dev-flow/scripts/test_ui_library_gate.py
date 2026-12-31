@@ -159,6 +159,12 @@ class Door(unittest.TestCase):
         return subprocess.run([sys.executable, str(HERE / "update_meta.py"), str(root), "set-phase", phase],
                               capture_output=True, text=True, check=False)
 
+    def test_a_design_written_by_hand_is_proposed_with_its_question(self) -> None:
+        import show_state
+        rows = json.dumps([v for k, v in vars(show_state).items() if k.isupper() and isinstance(v, dict)], default=str)
+        self.assertIn("a hand-written DESIGN.md (ask the user which style first", rows)
+        self.assertNotIn("a hand-written DESIGN.md  THEN", rows)
+
     def test_scaffolded_and_later_are_refused_without_it(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
