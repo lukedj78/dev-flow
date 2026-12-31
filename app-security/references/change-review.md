@@ -161,8 +161,8 @@ something": the comment says "not passed yet", with the same words for a hole an
 ## The project's choice
 
 `.github/security-review.json`, read from the branch the change goes into, so a pull request cannot switch off its own
-review. **A new project gets it at its setup**: git-flow's `setup` writes it. **`change_review.py setup --root <root>` adds
-the reader of step 3 too**, and the choice where there is no git-flow; it leaves alone what is there. **An existing one is asked**: `show_state.py` says when it is missing; propose it in one line, then a small pull request
+review. **A new project gets it at its setup**: git-flow's `setup` writes it. **`change_review.py setup --root <root>`, which git-flow's runs, adds
+the reader of step 3 and gets the pinned copy too** (`prepare` alone, on another machine), and the choice where there is no git-flow; it leaves alone what is there. **An existing one is asked**: `show_state.py` says when it is missing; propose it in one line, then a small pull request
 of its own. Tell the user what changes: agents no longer merge without the review's answer. No file means `delicate` too, but then a
 review nobody started is noticed only when a file name gives it away.
 

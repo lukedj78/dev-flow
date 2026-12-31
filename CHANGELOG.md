@@ -59,6 +59,17 @@ Found by fitness game and Dieta, 2026-12-31.
 - **`lint-changed.mjs` fails when it finds no branch to compare with, or when `LINT_BASE` is not a commit.** Outside GitHub it passed. Before a repository's first commit every file counts.
 - **For a project**: run `gitflow.py setup` (version 22): it changes the check, so the user merges it. Then `setup_design_lint.py <root>` for the new `lint-changed.mjs`. A `LINT_BASE` in `checks_here` can go.
 
+### Fixed — the rule of the branches is applied by `merge` itself, and a setup that lacks something does not look finished
+
+Both from fitness game's first sprint, 2026-12-31.
+
+- **`gitflow.py ready` and `merge` run the whole gate themselves**, towards `main`, `develop`, `release/` and `support/`. Before, only the names of the two branches were looked at, and not for `release/` and
+  `support/`; the rest was left to GitHub's check, which may never start, or be green from before a hotfix entered `main`. The rule is said first, and alone. GitHub's checks are still wanted where they were.
+- **`gitflow.py setup` exits 1 with "NOT FINISHED"** while the default branch is not `develop` or the security reading is not ready on that machine, and says what to run.
+- **`change_review.py prepare`** gets Cloudflare's skill at the pinned commit, checks Node, and leaves alone a folder that holds something else. `setup` does it too.
+- **`show_state.py` says at the start when this machine cannot do the security reading**: every new cloud environment starts without the copy.
+- **For a project**: run `gitflow.py setup` (version 23). It changes the check, so the user merges it.
+
 ### Added — the user always knows what is being done and what waits for them
 
 Luca's rule, 2026-12-31, after a pull request of fitness game was ready for 41 minutes and nobody told them.

@@ -66,6 +66,9 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
    ```
    Without `.workflow/meta.json`, add `--user-said "<their words>"` and `--protections agent|user`. `--prefix` once per prefix the project's agents and bots use; `--check` once per required CI job, spelled as
    the pull request shows it.
+   **It exits 1 and ends with "NOT FINISHED" while the default branch is not `develop` or the security reading is not ready on this machine.** It
+   gets the reading ready itself (`app-security`'s pinned copy and its reader). Settle what it names and run it again before any other work: missed, `Closes #n` closes nothing and
+   the first pull request with code waits for a reading that cannot start. What this environment may not do goes to the user at once, with the line it prints.
 4. Point the project's CI at the new branches: `pull_request` with no `branches` filter, `push` on `main`, and `develop` twice a day by the clock (`module-add/references/module-ci.md` §Minutes).
 5. Open the pull request to `develop`. Before you ask the user to merge it, run `gitflow.py ready` on it, from its branch: that it changes
    the checks is expected, anything else comes first. **"never started" means that GitHub ran nothing**, for a payment or a spending limit: say that first, with the line it prints. Red like that is not a
@@ -104,7 +107,7 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
    branch. On a dev-flow project record it with
    `dev-flow/scripts/git_flow.py repo <root> --repo <owner/name>` (without `--apply` it only reads): until then `show_state.py` keeps naming the step.
 
-Done when `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**.
+Done when `setup` says nothing is missing, `verify` is clean and the refusal was seen. Until then say **"installed, not enforced"**.
 
 ### The normal case: a private repository on the free plan
 
@@ -162,8 +165,8 @@ have to remember it: `dev-flow/scripts/version_check.py` compares the two copies
 2. **Tell the user what changes for them**, from the new keys `setup` prints and the diff of `AGENTS.md`: `merges` is who merges
    ordinary work, `publish` is who tags a release. A new `SessionStart` line in `.claude/settings.json` only
    warns, when a copy of the project has the git hook off. A new `.github/security-review.json` means that from the merge on agents
-   do not merge without the security review's answer (`app-security`). Run its `change_review.py setup --root <root>` in the same
-   pull request: it adds the reader that can only read.
+   do not merge without the security review's answer (`app-security`). `setup` adds the reader that can only read, for the same pull request, and
+   ends with "NOT FINISHED" when something is missing, as in Step 2.
 3. Pull request to `develop`. After the merge run `verify`. A project already protected stays so; a setting that is new here
    shows as missing, and Step 2.6 says who applies it. For `user`, clicking works too:
    `https://github.com/<owner/name>/settings`, *Pull Requests*: only *Allow merge commits* and *Automatically delete head branches* on.
@@ -185,7 +188,7 @@ have to remember it: `dev-flow/scripts/version_check.py` compares the two copies
 | Patch an old version | its tag | `support/X.Y` | `hotfix/X.Y.Z` |
 
 - Every merge: `gitflow.py merge --repo <owner/name> --pr <n>`. It checks and merges in one run, so a refusal cannot be lost between
-  the two; `ready`, same options, only checks. Never `gh pr merge`, the API or a GitHub tool. Who decides is in *Who merges*, below.
+  the two, and applies the rule of the branches itself, towards every long-lived one, whatever GitHub's check says or does not say; `ready`, same options, only checks. Never `gh pr merge`, the API or a GitHub tool. Who decides is in *Who merges*, below.
   The project's copy has no `merge` (older than version 8): run this skill's copy from inside the project, same options.
 - A task: `git fetch origin && git switch -c feature/x --no-track origin/develop`, small commits, pull request with
   `--base develop`, merged with a merge commit, branch deleted at once (below).

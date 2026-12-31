@@ -172,7 +172,7 @@ project's checks where it is started, the project's cloud environment or a compu
 | that an agent ran them, and what it says of them | nothing written before counts: `ready` and `merge` run them again each time, `merge` in the same run that merges |
 | which commit it was | the one GitHub has for the pull request, merged with `develop` as it is now, in a new folder. If either moves meanwhile, it merges nothing |
 | which commands | read on GitHub, from `develop`. A change to them changes the check: the user merges it |
-| the gate | judged again here by the same rules |
+| the gate | judged again here by the same rules, as `merge` does towards every long-lived branch, with or without `checks_here` |
 | what a command compares with | the copy has no way back to GitHub, and still has `origin/<branch>` and `<branch>` for the base, `main` and `develop`, as they are now. A command that compares with something else must fail when it does not find it |
 
 - **A check that GitHub did start still counts**, red or running. One that never started, or is not there, does not stop the merge. The security review and the user's yes are asked as always.

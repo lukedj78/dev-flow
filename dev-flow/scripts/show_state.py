@@ -385,11 +385,32 @@ def bugs_line(meta: dict, root: Path) -> str | None:
              "Every fix waits for their merge: to let proved ones through, bug-fix §Once per project"))
 
 
+REVIEW_SCRIPT = Path(__file__).resolve().parents[2] / "app-security" / "scripts" / "change_review.py"
+
+
+def reading_line(root: Path) -> str | None:
+    """The project wants the security reading and this machine cannot do it. Every new environment starts without the pinned copy: said here, at the
+    beginning, and not when the first pull request waits for it."""
+    try:
+        if json.loads((root / ".github" / "security-review.json").read_text(encoding="utf-8")).get("review") == "off" or not REVIEW_SCRIPT.is_file():
+            return None
+    except (OSError, ValueError, AttributeError):
+        return None
+    import subprocess
+    try:
+        r = subprocess.run([sys.executable, str(REVIEW_SCRIPT), "prepare", "--check"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return None if r.returncode == 0 else (f"Security reading NOT ready on this machine ({r.stderr.strip().removeprefix('cannot run: ')}) — do it now, without asking: "
+                                           "app-security/scripts/change_review.py prepare")
+
+
 def security_line(meta: dict, root: Path) -> str | None:
     """From the first code on: nobody notices a light review that never started unless the project says it wants one."""
+    if (root / ".github" / "security-review.json").exists():
+        return reading_line(root)
     phase = routing_phase(meta.get("phase"))
-    if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("scaffolded") \
-            or (root / ".github" / "security-review.json").exists():
+    if phase not in phases.PHASES or phases.PHASES.index(phase) < phases.PHASES.index("scaffolded"):
         return None
     return ("Security review of pull requests: .github/security-review.json is missing, so one that never started can go "
             "unnoticed — propose it to the user in one line, then app-security/scripts/change_review.py setup --root <root>, "

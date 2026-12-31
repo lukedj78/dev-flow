@@ -39,6 +39,7 @@ import time
 import zlib
 from pathlib import Path
 
+SKILL_URL = "https://github.com/cloudflare/security-audit-skill.git"
 PIN = "ff8913ca900023b4b50b7d0db54fb9c321d7d29f"
 CONFIG = ".github/security-review.json"
 GIT_FLOW = ".github/git-flow/config.json"
@@ -465,13 +466,49 @@ def sorted_out(reply: str, end: str) -> tuple[str, list[str]]:
     return ("clear" if r.get("answer") == "clear" and end in str(r.get("end")) else "none"), []
 
 
+def audit_home() -> Path:
+    return Path(os.environ.get("SECURITY_AUDIT_HOME") or CACHE / "security-audit-skill")
+
+
 def skill() -> Path:
-    home = Path(os.environ.get("SECURITY_AUDIT_HOME") or CACHE / "security-audit-skill")
+    home = audit_home()
     if not (home / "skills" / "security-audit" / "SKILL.md").is_file():
-        raise CannotRun(f"Cloudflare's skill is not in {home}: references/full-audit.md §2")
+        raise CannotRun(f"Cloudflare's skill is not in {home}. Get it: change_review.py prepare")
     if git(home, "rev-parse", "HEAD").strip() != PIN or git(home, "status", "--porcelain").strip():
-        raise CannotRun(f"{home} is not the pinned copy ({PIN[:8]}): references/full-audit.md §2")
+        raise CannotRun(f"{home} is not the pinned copy ({PIN[:8]}). Move that folder away, then: change_review.py prepare")
     return home / "skills" / "security-audit"
+
+
+def prepare(check: bool = False) -> str:
+    """What the reading needs on this machine: Node, and Cloudflare's skill at the pinned commit, fetched when it is not there. A folder that is
+    there and is something else is left alone, and said."""
+    try:
+        said = subprocess.run(["node", "--version"], capture_output=True, text=True).stdout.strip()
+    except FileNotFoundError as e:
+        raise CannotRun("Node 18 or later is missing") from e
+    if not (m := re.match(r"v(\d+)", said)) or int(m.group(1)) < 18:
+        raise CannotRun(f"Node 18 or later is needed, this one is {said or 'not known'}")
+    home = audit_home()
+    if check or (home.exists() and (not home.is_dir() or any(home.iterdir()))):
+        skill()
+        return f"Cloudflare's skill is there already, at {PIN[:8]}"
+    home.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=home.parent, prefix=".getting-") as tmp:   # whole or not at all: a half copy would be refused for ever
+        new = Path(tmp) / "copy"
+        new.mkdir()
+        try:
+            git(new, "init", "-q")
+            git(new, "fetch", "-q", "--depth", "1", SKILL_URL, PIN)
+            git(new, "checkout", "-q", "--detach", PIN)
+        except CannotRun as e:
+            raise CannotRun(f"Cloudflare's skill could not be fetched from {SKILL_URL}: {e}. Where this environment may not reach it, "
+                            "say so to the user now: until it is there no change can be read") from e
+        try:
+            new.rename(home)
+        except OSError:   # another session got there first: what counts is what is there now
+            pass
+    skill()
+    return f"Cloudflare's skill is ready, at {PIN[:8]}"
 
 
 def node(script: Path, *args: str) -> subprocess.CompletedProcess:
@@ -923,7 +960,9 @@ def keyed(findings: list) -> list[tuple[str, dict]]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    u = sub.add_parser("setup", help="write the project's choice and the reader that can only read, where missing")
+    u = sub.add_parser("setup", help="write the project's choice and the reader that can only read, where missing, then `prepare`")
+    g = sub.add_parser("prepare", help="get on this machine what the reading needs. It writes nothing in the project")
+    g.add_argument("--check", action="store_true", help="only say whether it is there")
     s = sub.add_parser("start")
     s.add_argument("--base")
     s.add_argument("--night", action="store_true", help="what landed in the last 24 hours, whatever it touches")
@@ -961,6 +1000,9 @@ def main(argv=None) -> int:
             fine, text = covered(a.repo, a.pr)
             print(text)
             return 0 if fine else 1
+        if a.cmd == "prepare":
+            print(prepare(a.check))
+            return 0
         if a.cmd == "setup":
             for name, text in ((CONFIG, json.dumps({"review": "delicate"}, indent=2) + "\n"), (READER, READER_TEXT)):
                 path = a.root / name
@@ -970,6 +1012,8 @@ def main(argv=None) -> int:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text, encoding="utf-8")
                 print(f"{name} written. It counts once it is merged into the branch that pull requests go to")
+            if not re.search(r'"review"\s*:\s*"off"', (a.root / CONFIG).read_text(encoding="utf-8")):
+                print(prepare())
             return 0
     except CannotRun as e:
         print(f"cannot run: {e}", file=sys.stderr)

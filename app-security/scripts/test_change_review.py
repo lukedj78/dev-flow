@@ -35,7 +35,8 @@ class Fixture(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root, self.out = Path(tmp.name) / "app", Path(tmp.name) / "out"
         self.root.mkdir()
-        for p in (mock.patch.object(cr, "CACHE", Path(tmp.name) / "cache"), mock.patch.object(cr, "skill", lambda: Path("skill"))):
+        for p in (mock.patch.object(cr, "CACHE", Path(tmp.name) / "cache"), mock.patch.object(cr, "skill", lambda: Path("skill")),
+                  mock.patch.object(cr, "prepare", lambda check=False: "ready")):
             p.start()
             self.addCleanup(p.stop)
         self.git("init", "-q", "-b", "main")
@@ -888,6 +889,27 @@ class Pin(unittest.TestCase):
                            shell=True, cwd=d, check=True)
             with mock.patch.dict(os.environ, {"SECURITY_AUDIT_HOME": d}), self.assertRaises(cr.CannotRun):
                 cr.skill()
+
+    def test_the_pinned_copy_is_fetched_whole_or_not_at_all(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            src, home = Path(d) / "src", Path(d) / "cache" / "copy"
+            (src / "skills/security-audit").mkdir(parents=True)
+            (src / "skills/security-audit/SKILL.md").write_text("x")
+            for a in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x"]):
+                subprocess.run(["git", "-C", str(src), *a], check=True)
+            pin = subprocess.run(["git", "-C", str(src), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            with mock.patch.dict(os.environ, {"SECURITY_AUDIT_HOME": str(home)}), mock.patch.object(cr, "PIN", pin):
+                with mock.patch.object(cr, "SKILL_URL", str(src)):
+                    self.assertRaises(cr.CannotRun, cr.prepare, True)   # --check gets nothing
+                    self.assertFalse(home.exists())
+                    self.assertIn("is ready", cr.prepare())
+                    self.assertIn("already", cr.prepare())
+                (home / "mine.txt").write_text("x")
+                self.assertRaisesRegex(cr.CannotRun, "Move that folder away", cr.prepare)   # somebody's work: left alone
+                self.assertTrue((home / "mine.txt").exists())
+                with mock.patch.object(cr, "SKILL_URL", str(src / "none")), mock.patch.dict(os.environ, {"SECURITY_AUDIT_HOME": str(home) + "2"}):
+                    self.assertRaisesRegex(cr.CannotRun, "could not be fetched", cr.prepare)
+                    self.assertEqual([p.name for p in home.parent.iterdir()], ["copy"])
 
 
 if __name__ == "__main__":
