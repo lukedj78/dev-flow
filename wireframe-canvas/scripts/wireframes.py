@@ -3,6 +3,13 @@
 
     wireframes.py coverage <root>                      every PRD story maps to >= 1 screen; every row has states
     wireframes.py argument <root>                      the public area's page argument is complete (or not needed)
+    wireframes.py like     <root> --as own|site|library|new [--from <link or file>] --looked "<projects looked at>" --asked … --option … --user-said …
+                                                       what the sign-in, error and empty pages start from: the user's answer
+    wireframes.py canvas   <root>                      the Design canvas holds every screen, 1440 and 390 wide (docs/wireframes/canvas.json)
+    wireframes.py canvas   <root> --other "<where>" --asked … --option design=… --option other=… --user-said …
+                                                       the user agreed to draw somewhere else
+    wireframes.py area     <root> --area B --first B1 --user-said "<their words>"    one screen shown, before the others of its area
+    wireframes.py area     <root> --area B --user-said "<their words>"               the whole area, reviewed by the user
     wireframes.py approve  <root> --canvas-url <url> --user-said "<their words>" [--artboards N]
                            [--no-argument "<reason>"]  public screens need docs/wireframes/page-argument.md
     wireframes.py approve  <root> --amend --screens A2,B1 --user-said "<their words>"
@@ -35,12 +42,16 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import asked  # vendored copy of dev-flow/scripts/asked.py, same rule
 import meta_io  # vendored copy of dev-flow/scripts/meta_io.py — lint_skills.py keeps the copies identical
 import task_lines  # vendored copy of scrum/scripts/task_lines.py, same rule
 
 INVENTORY = "docs/wireframes/screen-inventory.md"
 PNG_DIR = "docs/wireframes/png"
 ARGUMENT = "docs/wireframes/page-argument.md"
+CANVAS = "docs/wireframes/canvas.json"   # a copy of the Design canvas's own project/canvas.json: its boards, with title and width
+LIKE = {"own": "the same pages of another product of theirs", "site": "a page they like", "library": "the component library's block", "new": "nothing: drawn from DESIGN.md"}
+SMALL_AREA = 2   # an area with more screens than this is shown one screen first
 WIDTHS = {"desktop": 1440, "phone": 390}   # or a whole multiple, for a screenshot at a higher density
 MIN_INVENTORY = 8
 # A placeholder is a template slot or a marker, or a value that is nothing but dots — "closed Sundays… and August"
@@ -281,6 +292,132 @@ def drawn_on(meta: dict) -> dict | None | bool:
     return {"ui": decision["ui"], "registry": decision.get("registry")}
 
 
+def strict(meta: dict) -> bool:
+    """A project that init_workflow.py started with `steps`: an older one is not asked for what it was never told."""
+    return "steps" in (meta.get("stack_config") or {})
+
+
+def boards(root: Path) -> tuple[dict[str, set[str]], int, str | None]:
+    """({screen ID: the variants drawn}, how many boards show a screen, what is wrong with the file)."""
+    path = root / CANVAS
+    if not path.is_file():
+        return {}, 0, (f"{CANVAS} is not there. It is the canvas's own project/canvas.json, which only an artifact of type Design has: "
+                       "read it from the canvas and save it as it is. A page or a gallery of pictures has none")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        found, n = {}, 0
+        if not data["pages"]:
+            raise ValueError
+        for b in data["boards"].values():
+            m = re.match(r"\s*([A-Z]{1,3}\d{1,3}[a-z]?)\b", str(b.get("title") or ""))
+            if m:
+                n += 1
+                found.setdefault(m[1], set()).update(v for v, w in WIDTHS.items() if b.get("w") == w)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return {}, 0, f"{CANVAS} is not the project/canvas.json of a Design canvas (pages, and boards with a title and a width)"
+    return found, n, None
+
+
+def canvas_gaps(root: Path, wf: dict, rows: list[dict]) -> list[str]:
+    """What the canvas does not have for these screens. Nothing to check when the user agreed to draw elsewhere."""
+    if isinstance(wf.get("canvas"), dict) and wf["canvas"].get("other"):
+        return []
+    found, _, wrong = boards(root)
+    if wrong:
+        return [wrong]
+    missing = [f"{r['id']} ({' and '.join(f'{v} {w}' for v, w in WIDTHS.items() if v not in found.get(r['id'], set()))})"
+               for r in rows if set(WIDTHS) - found.get(r["id"], set())]
+    return [f"not on the canvas, or its title does not begin with the ID: {', '.join(missing)}"] if missing else []
+
+
+def area_of(screen: str) -> str:
+    return re.match(r"[A-Z]+", screen)[0]
+
+
+def review_gaps(wf: dict, rows: list[dict]) -> list[str]:
+    """What the user was not shown, or not asked, before the whole canvas."""
+    gaps = [] if wf.get("like") else ["nobody asked the user what the sign-in, error and empty pages start from: `like`"]
+    seen = wf.get("areas") or {}
+    left = [x for x in dict.fromkeys(area_of(r["id"]) for r in rows) if not (seen.get(x) or {}).get("user_said")]
+    return gaps + ([f"areas the user has not reviewed one by one: {', '.join(left)}: `area`"] if left else [])
+
+
+def refuse(why: str, gaps: list[str] = ()) -> int:
+    print("\n".join([f"Refused: {why}", *(f"  ✗ {g}" for g in gaps)]), file=sys.stderr)
+    return 1
+
+
+def cmd_like(a: argparse.Namespace) -> int:
+    try:
+        question = asked.shown(a.asked, a.option, a.start, tuple(LIKE))
+    except ValueError as e:
+        return refuse(str(e))
+    if not a.user_said.strip():
+        return refuse("--user-said must quote the user's answer.")
+    if not a.looked.strip():
+        return refuse("--looked is empty: name the user's other products whose sign-in and error pages you opened, or say why you could not.")
+    if a.start in ("own", "site"):
+        if not (re.match(r"https?://\S+$", a.source.strip()) or a.source.strip() and (a.root / a.source.strip()).is_file()):
+            return refuse(f"--from {a.source!r}: the link to that page, or its picture in the project. Draw it with the page open beside you.")
+    path, meta = load(a.root)
+    meta.setdefault("wireframes", {})["like"] = {"start": a.start, **({"from": a.source.strip()} if a.source.strip() else {}), "looked": a.looked.strip(),
+                                                 "asked": question, "user_said": a.user_said.strip(), "decided_at": now_iso()}
+    save(path, meta)
+    print(f"sign-in, error and empty pages start from {LIKE[a.start]}{': ' + a.source.strip() if a.source.strip() else ''}")
+    return 0
+
+
+def cmd_canvas(a: argparse.Namespace) -> int:
+    path, meta = load(a.root)
+    if a.other is not None:
+        try:
+            question = asked.shown(a.asked, a.option, "other", ("design", "other"))
+        except ValueError as e:
+            return refuse(str(e))
+        if not a.other.strip() or not a.user_said.strip():
+            return refuse("--other says where the screens are drawn, and --user-said quotes the user agreeing to it.")
+        meta.setdefault("wireframes", {})["canvas"] = {"other": a.other.strip(), "asked": question, "user_said": a.user_said.strip(), "decided_at": now_iso()}
+        save(path, meta)
+        print(f"drawn elsewhere, as the user agreed: {a.other.strip()}")
+        return 0
+    rows, _ = coverage(a.root, a.inventory)
+    gaps = canvas_gaps(a.root, meta.get("wireframes") or {}, rows)
+    for g in gaps or [] if rows else [f"{a.inventory} has no screens"]:
+        print(f"  ✗ {g}")
+    if gaps or not rows:
+        return 1
+    other = ((meta.get("wireframes") or {}).get("canvas") or {}).get("other")
+    print(f"  ✓ drawn elsewhere, as the user agreed: {other}" if other else f"  ✓ all {len(rows)} screens are on the Design canvas, 1440 and 390 wide")
+    return 0
+
+
+def cmd_area(a: argparse.Namespace) -> int:
+    path, meta = load(a.root)
+    wf = meta.setdefault("wireframes", {})
+    rows = [r for r in coverage(a.root, a.inventory)[0] if area_of(r["id"]) == a.area]
+    first = next((r for r in rows if r["id"] == a.first), None)
+    if not rows or a.first and not first:
+        return refuse(f"{a.inventory} has no " + (f"screen {a.first} in area {a.area}." if rows else f"area {a.area}."))
+    if not a.user_said.strip():
+        return refuse("--user-said must quote what the user said of it. Another agent's opinion is not their yes.")
+    if strict(meta) and not wf.get("like"):
+        return refuse("ask the user first what the sign-in, error and empty pages start from: `like`.")
+    if gaps := canvas_gaps(a.root, wf, [first] if first else rows):
+        return refuse("the canvas does not hold what the user is said to have reviewed.", gaps)
+    entry = dict((wf.get("areas") or {}).get(a.area) or {})
+    said = {"user_said": a.user_said.strip(), "at": now_iso()}
+    if first:
+        entry["first"] = {"screen": first["id"], **said}
+    elif strict(meta) and len(rows) > SMALL_AREA and not entry.get("first"):
+        return refuse(f"area {a.area} has {len(rows)} screens, and the user never saw one before the others: show one, then `area --area {a.area} --first <ID>`.")
+    else:
+        entry.update(said, screens=[r["id"] for r in rows])
+    wf.setdefault("areas", {})[a.area] = entry
+    save(path, meta)
+    print(f"area {a.area}: " + (f"the user saw {first['id']}, now the other screens" if first else f"{len(rows)} screens reviewed"))
+    return 0
+
+
 def ids(text: str | None) -> list[str]:
     return list(dict.fromkeys(x for x in re.split(r"[\s,]+", text or "") if x))
 
@@ -334,7 +471,11 @@ def cmd_approve(a: argparse.Namespace) -> int:
         for p in problems:
             print(f"  ✗ {p}", file=sys.stderr)
         return 1
+    if strict(load(a.root)[1]) and not a.amend and (gaps := canvas_gaps(a.root, before, rows) + review_gaps(before, rows)):
+        return refuse("the canvas is not ready for the user's yes.", gaps)
     artboards = a.artboards
+    if artboards is None and not a.amend and not canvas_gaps(a.root, {}, rows):
+        artboards = boards(a.root)[1]   # counted on the canvas, not declared
     if artboards is None:   # the artboards already drawn for the states are kept, the screens added or gone are counted
         extra = max(0, (before.get("artboards") or 0) - 2 * (before.get("screens") or 0))
         artboards = 2 * len(rows) + extra
@@ -722,7 +863,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="op", required=True)
     specs = {
         "coverage": cmd_coverage, "argument": cmd_argument, "approve": cmd_approve, "skip": cmd_skip,
-        "pngs": cmd_pngs, "targets": cmd_targets, "comments": cmd_comments, "posted": cmd_posted,
+        "like": cmd_like, "canvas": cmd_canvas, "area": cmd_area, "pngs": cmd_pngs, "targets": cmd_targets, "comments": cmd_comments, "posted": cmd_posted,
     }
     for name, fn in specs.items():
         p = sub.add_parser(name)
@@ -737,6 +878,19 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--artboards", type=int, default=None)
             p.add_argument("--no-argument", default=None, metavar="REASON",
                            help="approve public screens without docs/wireframes/page-argument.md, recorded with the reason")
+        if name == "like":
+            p.add_argument("--as", dest="start", required=True, choices=sorted(LIKE), help="; ".join(f"{k}: {v}" for k, v in LIKE.items()))
+            p.add_argument("--from", dest="source", default="", help="own, site: the link to the page, or its picture in the project")
+            p.add_argument("--looked", default="", help="the user's other products whose same pages you opened, or why you could not")
+            asked.add_arguments(p, tuple(LIKE))
+        if name == "canvas":
+            p.add_argument("--other", help="where the screens are drawn, when the user agreed not to use a Design canvas")
+            asked.add_arguments(p, ("design", "other"))
+        if name == "area":
+            p.add_argument("--area", required=True, help="the letters its IDs begin with, e.g. B")
+            p.add_argument("--first", default="", metavar="ID", help="the one screen the user saw before the others")
+        if name in ("like", "canvas", "area"):
+            p.add_argument("--user-said", default="", help="the user's words, quoted")
         if name == "comments":
             p.add_argument("--repo", help="OWNER/NAME, for the image URLs (GitHub)")
             p.add_argument("--ref", help="the commit SHA that holds the PNGs, pinned, not a branch (GitHub)")
@@ -756,7 +910,7 @@ def main(argv: list[str] | None = None) -> int:
         p.set_defaults(func=fn)
     a = ap.parse_args(argv)
     a.root = a.root.resolve()
-    if a.op in ("approve", "skip", "posted"):  # the three that read, change and save meta.json
+    if a.op in ("approve", "skip", "posted", "like", "canvas", "area"):  # they read, change and save meta.json
         with meta_io.locked(a.root / ".workflow"):
             return a.func(a)
     return a.func(a)
