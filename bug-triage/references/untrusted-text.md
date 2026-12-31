@@ -25,6 +25,8 @@ script that does not read.
   the difference (`bug-fix/references/gate.md` §What a change does).
 - **What is published is JavaScript, TypeScript, Python, styles, pages and Markdown.** The checks do not know other languages: a fix in one of those goes to the user.
 - **What an agent writes on the page is cleaned**: no secret, no email address, no picture, no link out of the repository, nobody called by name.
+  A secret is what has the shape of one, and every value kept in the environment, in the project's `.env` files and where the usual programs keep their keys in the home folder
+  (`KEYS` in `guard.py`). A file that is not in that list, or a value written in another way, passes: `Read` opens any file of the account, so nothing else secret stays there.
 - **No live data within reach**: `guard.py credentials` stops the run when the environment or a `.env` file reaches a database that is not
   on this machine, or a live payment key. It knows addresses and shapes: a live key with an ordinary name passes. Give the jobs test
   accounts and invented data.
