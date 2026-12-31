@@ -819,7 +819,7 @@ class Workflow(unittest.TestCase):
         flow = (Path(door.__file__).parent.parent / "assets/git-flow.yml").read_text(encoding="utf-8")
         title = re.search(r"display_title == '([^']+)'", text)[1]
         # always a title of ours: GitHub's own would be the pull request's, that its author writes
-        self.assertIn(f"run-name: ${{{{ github.event.action == 'ready_for_review' && '{title}' || format('git-flow: {{0}}', ", flow)
+        self.assertIn(f"run-name: \"${{{{ github.event.action == 'ready_for_review' && '{title}' || format('git-flow: {{0}}', ", flow)
         self.assertIn("ready_for_review]", flow)
 
     def test_the_readers_have_no_token_and_no_job_takes_the_projects_code(self):
