@@ -376,7 +376,7 @@ an artifact — is **`references/scripts.md`**.
 - `scripts/update_meta.py <root> set | record-artifact | set-phase | append-history` — `meta.json` is changed only by scripts, never by hand: this one, or the one that owns the
   field (`set` names it). `set stack.framework=next scrum.plan_scope=full` writes an answer; `set-phase` and `append-history --phase-after` hold the phase gates.
 - `scripts/data_residency.py <decide|pick|add|check|render> <root>` — the residency decision and the sub-processor register.
-- `scripts/choices.py <list|record|skip|recap|confirm> <root>` — every choice that is the user's before there is code: asked, skipped with a reason, or missing, and the recap they confirm. The first phase with code is refused without it (`references/stack-decisions.md` §The list of choices).
+- `scripts/choices.py <list|record|skip|keep|recap|confirm> <root>` — every choice that is the user's before there is code: asked, skipped with a reason, or missing, and the recap they confirm. The first phase with code is refused without it (`references/stack-decisions.md` §The list of choices).
 - `scripts/scaffold_config.py <root>` — the configuration a web app is created with: shown to the user, confirmed by them, right before the app exists.
 - `scripts/ui_library.py <decide|check|signals> <root>` — the component library the user chose, with their words.
 - `scripts/git_flow.py <decide|protections|repo|unavailable|check> <root>` — git-flow or free, and who turns the protections on: the user's choice before the scaffold. `repo --apply` sets the GitHub repository up for that choice, at creation or later.

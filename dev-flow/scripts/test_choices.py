@@ -214,6 +214,42 @@ class Choices(unittest.TestCase):
         self.change(lambda m: m["stack"].update(framework="expo-rn", ui="nativewind"))   # it was a mobile app after all
         self.assertNotIn("agent-authority: ", self.left())
 
+    def test_an_older_project_keeps_what_the_user_was_shown_and_nothing_else(self) -> None:
+        """2026-12-31, mini shop: "Sì, vanno bene tutte" on the choices as they were. No record could hold it, and `list` said never asked."""
+        text = "Le scelte di base. Prodotto: app web. Lavoro: su GitHub. Contenuti: nessun CMS. Vanno bene?"
+        app, tracker, cms = "app=web=Prodotto: app web.", "tracker=github=Lavoro: su GitHub.", "cms=none=Contenuti: nessun CMS."
+        self.change(lambda m: m["stack"].update(framework="next", agent=None))
+        keep = lambda *rows, how=("--asked", text, "--user-said", "Sì, vanno bene tutte"): self.run_("keep", *(x for r in rows for x in ("--shown", r)), *how)
+        self.change(lambda m: (m.update(created_at="2026-12-31T00:00:00Z"), m["stack_config"].pop("steps", None)))
+        self.assertIn("started with the list", keep(tracker).stderr)            # a new project is asked, with every option
+        self.change(lambda m: m.update(created_at="2026-12-28T10:00:00Z"))
+        for bad, why in (("plan-scope=first_version=Piano: prima versione", "did not read"), ("tracker=linear=Lavoro: su GitHub.", "the project says 'github'"),
+                         ("residency=eu=Lavoro: su GitHub.", "one of app"), ("agent-authority=none=Lavoro: su GitHub.", "one of app"), ("tracker=github=GitHub.", "is not the line")):
+            r = keep(app, bad)
+            self.assertEqual(r.returncode, 1, bad)
+            self.assertIn(why, r.stderr)
+        self.assertNotIn("app", self.meta()["stack_config"]["choices"])          # all of them or none
+        self.assertEqual(keep(app, tracker, how=("--asked", text)).returncode, 1)
+        self.assertEqual(self.run_("record", "--choice", "other: scelte di base", "--answer", "come sono", "--asked", text, "--option", "ok=Vanno bene", "--option", "no=Qualcosa cambia",
+                                   "--user-said", "Sì, vanno bene tutte", "--decided-at", "2026-12-31").returncode, 0)
+        r = keep(app, tracker, cms, how=("--from", "other: scelte di base"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        row = self.meta()["stack_config"]["choices"]["tracker"]
+        self.assertEqual((row["answer"], row["user_said"], row["decided_at"], "asked" in row), ("github", "Sì, vanno bene tutte", "2026-12-31", False))
+        left = self.left()
+        for c in ("app: ", "tracker: ", "cms: "):
+            self.assertNotIn(c, left)
+        for c in ("residency: ", "forms: ", "access: "):
+            self.assertIn(c, left)                                              # not in the message: still to ask
+        self.assertIn("no alternative shown", self.run_("list").stdout)
+        recap = self.run_("recap").stdout
+        self.assertIn("«Lavoro: su GitHub.»", recap)
+        self.assertIn("You were shown no alternative. It could also be: linear · jira", recap)
+        self.assertEqual(self.record("tracker", "github", "github", "linear"), 0)
+        self.assertIn("already asked", keep(tracker).stderr)
+        self.change(lambda m: m["tracker"].update(provider="linear"))
+        self.assertIn("tracker: the user's answer is 'github'", self.left())     # and it follows the project like the others
+
     def test_an_agent_chosen_later_opens_the_questions_it_changes(self) -> None:
         self.web()
         self.run_("confirm", "--user-said", "ok")

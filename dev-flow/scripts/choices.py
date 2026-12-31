@@ -6,6 +6,8 @@
                        --user-said "<their words>" [--delegated "<why this one>"]
     choices.py record  <root> --choice app --answer web --assumed "<why>"      an autonomous run: nobody to ask
     choices.py skip    <root> --choice access --why "no story needs an account"    the question does not apply here
+    choices.py keep    <root> --shown tracker=github="<the line they read>" --shown … --asked "<the whole message>"
+                       --user-said "<their words>" | --from "other: <name>"    an older project: "it stays as it is"
     choices.py recap   <root>                    question, options, answer and words of each, to show to the user whole
     choices.py confirm <root> --user-said "<their words on the recap>" | --assumed "<nobody there>"
 
@@ -17,7 +19,7 @@ and refuses an answer that differs from it.
 No script can tell whether a question was really asked. The user can: that is what the recap is for, and a choice
 recorded or changed after their yes asks for it again. `set-phase` refuses the first phase with code until then
 (`verify`), on projects that `init_workflow.py` started with `stack_config.choices`. An older one is only told, until
-the first `record` or `skip` puts it on the list too.
+the first `record`, `skip` or `keep` puts it on the list too.
 """
 from __future__ import annotations
 
@@ -63,6 +65,9 @@ CHOICES = {
     # asked last, right before the app is created: its own door is scaffold_config.py, and the recap does not wait for it
     "scaffold": ("the configuration the app is created with", ("confirmed", "changes"), False),
 }
+# What `keep` can take: a value already in use, that a line can show. Not what an agent may do or where the data lives (a permission, four questions).
+KEEP = ("app", "agent", "shape", "tracker", "access", "cms", "measurement", "plan-scope", "forms", "site-access")
+LISTED_SINCE = "2026-12-30"   # from the day after, a project starts with this list and is asked with every option
 # A choice answered for a product without an agent, or for the web only, was answered about another product. When what it was given
 # changes, it is asked again. `applies` does the rest: `shape`, `forms` and `agent-authority` appear with the choice that needs them.
 DEPENDS = {"agent-authority": ("agent",), "services": ("app", "agent"), "shape": ("app",), "access": ("app",), "cms": ("app",)}
@@ -200,7 +205,7 @@ def problems(meta: dict, root: Path) -> list:
             if value(meta, "agent") == "eve" and not any(AI.search(s) for s in picks):
                 out.append("services: eve needs an AI provider — never asked (data_residency.py pick --service ai)")
             continue
-        if not isinstance(r, dict) or not (r.get("skipped") or r.get("answer") and (r.get("assumed") or r.get("user_said") and (r.get("asked") or r.get("unprompted")))):
+        if not isinstance(r, dict) or not (r.get("skipped") or r.get("answer") and (r.get("assumed") or r.get("user_said") and (r.get("asked") or r.get("unprompted") or r.get("kept")))):
             out.append(f"{c}: {CHOICES[c][0]} — never asked{today(meta, c)}" + (
                 "; until it is answered, this list cannot tell whether the component library and the forms are needed"
                 if c == "app" and not part(meta, "stack").get("framework") and not ui_library_gate.applies(meta) else ""))
@@ -286,6 +291,9 @@ def recap(meta: dict, root: Path) -> str:
             lines += [f"- Your words: «{r.get('user_said')}» ({r['unprompted']})", "- ⚠ You were not asked. Is this what you meant?"]
             keys = CHOICES[c][1] if c in CHOICES else ()
             lines.append("- It could also be: " + (" · ".join(k for k in keys if k not in str(r.get("answer")).split(", ")) or ALSO.get(c, "something else: say it")))
+        elif r.get("kept"):
+            lines += [f"- It was already so, and you were shown: «{part(r, 'kept').get('line')}»", f"- Your words: «{r.get('user_said')}»",
+                      "- ⚠ You were shown no alternative. It could also be: " + " · ".join(k for k in CHOICES[c][1] if k not in str(r.get("answer")).split(", "))]
         else:
             lines.append(f"- Question: {shown['question']}" if shown.get("question") else "- ⚠ The question was not recorded: is this what you chose?")
             labels = [str(o.get("label")) for o in shown.get("options") or [] if isinstance(o, dict)] or [str(x) for x in r.get("offered") or []]
@@ -340,7 +348,7 @@ def listing(meta: dict, root: Path) -> str:
         state = (f"skipped: {r['skipped']}" if r.get("skipped") else
                  f"{r.get('answer')} — " + ("ASSUMED, nobody was asked" if r.get("assumed") else "left to the agent" if r.get("delegated") else
                                              "asked, and answered outside the options" if part(r, "asked").get("outside") else
-                                             "asked" if r.get("asked") else "the user's words, their question was not recorded"))
+                                             "asked" if r.get("asked") else "kept as it was, with the user's yes and no alternative shown" if r.get("kept") else "the user's words, their question was not recorded"))
         lines.append(f"  ✓ {c}: {state}")
     return "\n".join(lines + [f"  ✗ {x}" for x in problems(meta, root)])
 
@@ -460,6 +468,62 @@ def record(a: argparse.Namespace) -> str:
                                          " — not asked: it counts only after the user's yes on the recap" if a.unprompted else "")
 
 
+def keep(a: argparse.Namespace) -> str:
+    """The user saw what an older project already does, line by line, and said that it stays. Never recorded as asked."""
+    rows = {}
+    for s in a.shown:
+        c, _, rest = s.partition("=")
+        answer, eq, line = rest.partition("=")
+        c, line = c.strip(), " ".join(line.split())
+        answers = [x.strip() for x in answer.split(",") if x.strip()] if c == "access" else [answer.strip()]
+        if c not in KEEP:
+            raise ValueError(f"--shown {s!r}: one of {', '.join(KEEP)}. Anything else is asked with its own question")
+        if not eq or not answers or set(answers) - set(CHOICES[c][1]):
+            raise ValueError(f'--shown {s!r}: write {c}=ANSWER="the line as the user read it", ANSWER one of {", ".join(CHOICES[c][1])}')
+        if len(line.split()) < 2:
+            raise ValueError(f"--shown {c}: {line!r} is not the line the user read: it says what the choice is and its value")
+        if c in rows:
+            raise ValueError(f"--shown {c} is there twice")
+        rows[c] = (", ".join(answers), line)
+    if a.source and (a.asked or a.user_said or a.decided_at):
+        raise ValueError("--from takes the message, the words and the date from that record: no --asked, --user-said or --decided-at with it")
+
+    def edit(meta: dict, now: str) -> None:
+        if str(meta.get("created_at") or "")[:10] > LISTED_SINCE or "steps" in part(meta, "stack_config"):
+            raise ValueError(f"this project started with the list of choices: each one is asked with its options. {asked.ASK}")
+        if a.source:
+            old = part(records(meta), a.source)
+            shown_ = part(old, "asked")
+            if not a.source.startswith("other: ") or not shown_ or not old.get("user_said"):
+                raise ValueError(f"--from {a.source!r}: not a record `other: …` with a question and the user's words")
+            text = " ".join([str(shown_.get("question")), *(str(o.get("label")) for o in shown_.get("options") or [] if isinstance(o, dict))])
+            said, at = str(old["user_said"]), str(old.get("decided_at") or now)
+        else:
+            text, said = asked.question(a.asked), a.user_said.strip()
+            if not said:
+                raise ValueError("--user-said is missing: the user's own words on what they were shown")
+            at = asked.when(a.decided_at, None, {}, now)
+        again = [x.partition(":")[0] for x in reopened(meta)]
+        for c, (answer, line) in rows.items():
+            if c not in applies(meta):
+                raise ValueError(f"{c} does not concern this project today: leave it out")
+            if line not in text:
+                raise ValueError(f"{c}: the user did not read «{line}» in that message. What they were not shown is still to ask")
+            if part(part(records(meta), c), "asked"):
+                raise ValueError(f"{c} was already asked, with its options: that record stays")
+            if c in again:
+                raise ValueError(f"{c} was opened again by a later choice: ask it with the new fact")
+            now_ = part(meta, "stack").get({"cms": "cms", "measurement": "analytics"}.get(c, ""))
+            if why := differs(meta, c, answer) or (f"{c}: the line says {answer!r}, the project says {now_!r}"
+                                                    if now_ not in (None, "", [], "none") and answer in ("none", "no") else None):
+                raise ValueError(f"{why}. Only what the project already does can be kept: ask it")
+            meta.setdefault("stack_config", {}).setdefault(KEY, {})[c] = {
+                "answer": answer, "kept": {"line": line, **({"from": a.source} if a.source else {"message": text})}, "user_said": said,
+                **({"given": g} if (g := given(meta, c)) else {}), "decided_at": at}
+    change(a.root, edit)
+    return "kept as they were, with the user's yes: " + ", ".join(f"{c} {v[0]}" for c, v in rows.items())
+
+
 def skip(a: argparse.Namespace) -> str:
     if a.choice not in CHOICES:
         raise ValueError("an answer outside the list is recorded or left out: there is nothing to skip")
@@ -493,7 +557,7 @@ def confirm(a: argparse.Namespace) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    c = {x: sub.add_parser(x) for x in ("list", "record", "skip", "recap", "confirm")}
+    c = {x: sub.add_parser(x) for x in ("list", "record", "skip", "keep", "recap", "confirm")}
     for p in c.values():
         p.add_argument("root", type=Path)
     for x in ("record", "skip"):
@@ -509,13 +573,19 @@ def main(argv: list[str] | None = None) -> int:
     asked.add_when(c["record"])
     asked.add_outside(c["record"])
     c["skip"].add_argument("--why", required=True)
+    c["keep"].add_argument("--shown", action="append", required=True, metavar="CHOICE=ANSWER=LINE",
+                           help="once for each choice the user was shown with its value today: the line as they read it, which must be in the message")
+    c["keep"].add_argument("--asked", default="", metavar="MESSAGE", help="the whole message that the user answered")
+    c["keep"].add_argument("--user-said", default="")
+    c["keep"].add_argument("--from", dest="source", default="", metavar="NAME", help="the record `other: …` that already holds the message and the words")
+    asked.add_when(c["keep"])
     for x in ("record", "confirm"):
         c[x].add_argument("--user-said", default="")
         c[x].add_argument("--assumed", default="", help="autonomous run: why nobody was asked")
     a = ap.parse_args(argv)
     try:
-        if a.cmd in ("record", "skip", "confirm"):
-            print({"record": record, "skip": skip, "confirm": confirm}[a.cmd](a))
+        if a.cmd in ("record", "skip", "keep", "confirm"):
+            print({"record": record, "skip": skip, "keep": keep, "confirm": confirm}[a.cmd](a))
             return 0
         path = a.root / ".workflow" / "meta.json"
         if not path.is_file():
