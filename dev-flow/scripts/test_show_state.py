@@ -10,6 +10,7 @@ phase came to print five "scaffolded" warnings and then route as `empty`.
 from __future__ import annotations
 
 import json
+import re
 import os
 import subprocess
 import sys
@@ -134,6 +135,36 @@ class Output(Fixture):
         self.write(phase="tasks_split", stack={"framework": "next", "lint": "biome"})
         (self.root / "package.json").write_text(json.dumps({"devDependencies": {"eslint": "9"}}))
         self.assertIn("stack.lint says biome, the repository runs eslint", self.show().stdout)
+
+    def test_what_the_oxlint_setup_records_is_not_reported(self) -> None:
+        self.write(phase="tasks_split", stack={"framework": "next", "lint": "oxlint", "design_lint": "shadcn-lint"})
+        (self.root / ".oxlintrc.json").write_text("{}")
+        for deps in ({"oxlint": "1.94.0"}, {"oxlint": "1.94.0", "@biomejs/biome": "2"}, {"oxlint": "1.94.0", "eslint": "9"}):
+            with self.subTest(deps=sorted(deps)):
+                (self.root / "package.json").write_text(json.dumps({"devDependencies": deps}))
+                out = self.show().stdout
+                self.assertNotIn("stack.lint", out)
+                self.assertNotIn("neither ESLint nor Oxlint", out)
+
+    def test_oxlint_declared_or_missing_wrongly_is_reported(self) -> None:
+        self.write(phase="tasks_split", stack={"framework": "next", "lint": "oxlint"})
+        (self.root / "package.json").write_text(json.dumps({"devDependencies": {"eslint": "9"}}))
+        self.assertIn("stack.lint says oxlint, the repository runs eslint", self.show().stdout)
+        self.write(phase="tasks_split", stack={"framework": "next", "lint": "eslint"})
+        (self.root / "package.json").write_text(json.dumps({"devDependencies": {"oxlint": "1.94.0"}}))
+        self.assertIn("stack.lint says eslint, the repository runs oxlint", self.show().stdout)
+
+    def test_a_biome_only_project_cannot_run_the_design_lint(self) -> None:
+        self.write(phase="tasks_split", stack={"framework": "next", "design_lint": "shadcn-lint"})
+        (self.root / "biome.json").write_text("{}")
+        self.assertIn("neither ESLint nor Oxlint", self.show().stdout)
+
+    def test_the_values_it_accepts_are_those_of_the_contract(self) -> None:
+        contract = (HERE.parent / "references/contracts.md").read_text()
+        lint = re.search(r'^- `lint` \(optional\): (.+?) \| `null`', contract, re.M).group(1)
+        self.assertEqual(set(re.findall(r'`"([^"]+)"`', lint)), ss.LINT_VALUES)
+        test = re.search(r"^- `test`: .+?canonical order: (.+?)\.", contract, re.M).group(1)
+        self.assertEqual(tuple(re.findall(r"`([^`]+)`", test)), ss.TEST_LAYERS)
 
 
 class FounderPath(unittest.TestCase):

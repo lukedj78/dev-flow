@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — `show_state.py` reported the `oxlint` that dev-flow had written
+
+Reported by fitness game, 2026-12-31.
+
+- **`stack.lint = "oxlint"` is accepted**, as the contract says: `setup_design_lint.py` writes it, and `show_state.py` called it unknown.
+- **`show_state.py` sees Oxlint in a repository**: the comparison with the declared linter, and the note on a design lint that cannot run, knew only ESLint and Biome.
+- **A test keeps the accepted values of `lint` and `test` equal to those in the contract.** The other fields that dev-flow checks were compared too, and agree.
+- **For a project**: nothing to run, only dev-flow's skills up to date.
+
 ### Changed — a verdict names the whole commit
 
 Reported by fitness game, 2026-12-31, on version 26.
