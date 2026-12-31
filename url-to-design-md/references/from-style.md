@@ -74,6 +74,7 @@ so nothing of ours can pass for something that was read.
 - **Contrast**: do not fix it by hand. `build` moves an ink's lightness until it reads at 4.5:1 on
   every ground it can land on, and writes down the change.
 - **Fonts**: one recommended and one alternative, both on Google Fonts, for each font you replace.
+  A source font that is free already is kept with `{"use": "Inter"}`, also when the source calls it `Inter Variable`.
   Prefer the pairs in `design-md-to-app/references/fonts.md`. The export's own suggestions are not
   safe: for Superlative they include Söhne and Helvetica Neue, which are commercial.
 - **Text larger than a heading**: a landing page does it and our scale cannot, because the next skill

@@ -21,6 +21,7 @@ Reported by a project built with dev-flow, 2026-12-31.
 - **`update_meta.py set field=value`** writes `stack.*`, the topology, `scrum.plan_scope` and `scrum.velocity_target`, checks the value, and names the owner of a field that another script writes.
   `prd-from-idea` uses it: nothing in the stack is written by hand any more.
 - **The time for success is asked**, not fixed at 6 months.
+- **`adopt_style.py` lets a free font stay when the source names its variable file**: with `Inter Variable` in the style, Inter was refused as a brand term.
 - **For a project under way**: nothing to migrate. A second provider lost before this is recorded again with `pick … --beside`.
 
 ### Fixed — the forecast says where the work stops, and Vercel's toolbar under a strict CSP

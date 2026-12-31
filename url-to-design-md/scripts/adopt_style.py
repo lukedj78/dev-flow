@@ -240,6 +240,11 @@ def _fetch(url):
 
 # ---------------------------------------------------------------- build
 
+def bare(family):
+    """The family without the word for its variable file: `Inter Variable` and `InterVariable` are Inter."""
+    return re.sub(r"[-_\s]*(?:variable|var|vf)$", "", str(family).strip(), flags=re.I).lower()
+
+
 def same(a, b):
     return str(a).strip().lower() == str(b).strip().lower()
 
@@ -396,8 +401,8 @@ def build_tokens(style, plan, fetch=None):
         choice = fonts[font]
         # A source font that is already free may simply be kept. Replacing one is a choice, and a
         # choice needs its second option.
-        kept = choice.get("use") == font
-        names = [font] if kept else [choice.get("use"), choice.get("alternative")]
+        kept = bool(choice.get("use")) and bare(choice["use"]) == bare(font)
+        names = [n for n in dict.fromkeys([choice["use"], choice.get("alternative")]) if n] if kept else [choice.get("use"), choice.get("alternative")]
         if not kept and (not all(names) or names[0] == names[1]
                          or not str(choice.get("why", "")).strip()):
             problems.append(f"fonts.{font}: needs `use`, a different `alternative` and a `why`")
@@ -618,7 +623,7 @@ def source_md(t, style, url):
     unused = ", ".join(t["unusedColors"]) or "none"
     departures = "\n".join(f"- {d['what']}: {d['why']}" for d in t["departures"]) or "- None declared."
     alternatives = "\n".join(
-        f"- {f}: kept, it is a free font." if v["use"] == f else
+        f"- {f}: kept, it is a free font." if bare(v["use"]) == bare(f) else
         f"- {f}: **{v['use']}** (the other option was {v['alternative']}). {v['why']}"
         for f, v in t["fonts"].items())
     doubtful = "\n".join(f"- {d}" for d in style["doubts"]) or "- None found."
@@ -668,12 +673,15 @@ def leaks(text, style, terms, kept=()):
     names = {style["name"], *style["similar"], *terms}
     # `Acme AI` is called `Acme` in its own prose, and `acme-display-variable` is `Acme Display`.
     names.add(style["name"].split()[0])
-    for font in set(style["fonts"]) - set(kept):
+    # A free font keeps its own name, whatever the source calls its file; a proprietary one was replaced
+    # and must be gone. A family we chose is no leak either, when another source font begins like it.
+    chosen = {bare(k) for k in kept}
+    for font in style["fonts"]:
+        if bare(font) in chosen:
+            continue
         first = re.split(r"[-\s]", font)[0]
-        if len(first) >= 5:
+        if len(first) >= 5 and first.lower() not in chosen:
             names.add(first.capitalize())
-    # A free font keeps its own name; a proprietary one was replaced and must be gone.
-    for font in set(style["fonts"]) - set(kept):
         names.add(re.split(r" \(", font)[0].strip())
     out = set()
     for name in filter(None, names):
