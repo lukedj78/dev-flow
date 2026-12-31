@@ -134,7 +134,7 @@ Slug each filename: lowercase, replace non-alphanumeric with hyphens, ensure uni
 
 ### Step 9 — Update state and report
 
-**Dev-flow mode:** before reporting, update `<root>/.workflow/meta.json`:
+**Dev-flow mode:** before reporting, run `python3 <skills>/dev-flow/scripts/update_meta.py <root> append-history --skill image-to-design-md --inputs '…' --outputs '…' --phase-after design_extracted`. It checks that the user chose this starting point (`look-from`), and a phase written by hand skips that. Only without dev-flow installed, update `<root>/.workflow/meta.json` yourself:
 - if current `phase` is earlier than `design_extracted`, set `phase = "design_extracted"`.
 - bump `updated_at` to ISO-8601 UTC now.
 - append a `history` entry:

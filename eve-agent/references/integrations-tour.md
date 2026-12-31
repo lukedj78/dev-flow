@@ -33,8 +33,11 @@ FIRST), not another tour. Repeat it only when the product changes what it does, 
 
 ```bash
 python3 dev-flow/scripts/eve_integrations.py record <root> --list docs/eve-integrations.md \
-  --chosen connection/stripe,memory/file --user-said "<their words>"     # or --chosen none
+  --chosen connection/stripe,memory/file --user-said "<their words>" --asked "<the question>" \
+  --option connection/stripe="<as shown>" --option memory/file="<as shown>" --option none="<as shown>"     # or --chosen none
 ```
+
+The list must link the official catalogue, or the record is refused. Writing the list is not the tour: **the tour ends with the user's answer.**
 
 A name that is not in the list is refused: the user was not shown it. If they ask for one themselves, add it to the list first.
 
@@ -61,11 +64,14 @@ for them (`SKILL.md`: approval on side effects, session ownership, the baseline 
 
 ## Skipping it
 
-Allowed, with the reason, which stays in the project:
+Allowed when the user says so, asked with both options:
 
 ```bash
-python3 dev-flow/scripts/eve_integrations.py skip <root> --reason "<why>"
+python3 dev-flow/scripts/steps.py skip <root> --step integrations --why "<why>" --asked "<the question>" \
+  --option do="<as shown>" --option skip="<as shown>" --user-said "<their words>"
 ```
+
+A project that began before `stack_config.steps` keeps `eve_integrations.py skip <root> --reason "<why>"`.
 
 A real reason is about the project ("a closed agent that talks to one internal service"), not about time.
 

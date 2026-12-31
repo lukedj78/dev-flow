@@ -196,8 +196,8 @@ class Door(unittest.TestCase):
     def test_a_design_written_by_hand_is_proposed_with_its_question(self) -> None:
         import show_state
         rows = json.dumps([v for k, v in vars(show_state).items() if k.isupper() and isinstance(v, dict)], default=str)
-        self.assertIn("a hand-written DESIGN.md (ask the user which style first", rows)
-        self.assertNotIn("a hand-written DESIGN.md  THEN", rows)
+        self.assertIn("ask what the style starts from", rows)
+        self.assertLess(rows.index("ask what the style starts from"), rows.index("a DESIGN.md written by hand only if they chose to describe it"))
 
     def test_scaffolded_and_later_are_refused_without_it(self) -> None:
         with tempfile.TemporaryDirectory() as d:

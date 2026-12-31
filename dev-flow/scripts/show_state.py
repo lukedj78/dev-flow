@@ -29,15 +29,15 @@ import version_check  # noqa: E402 — is this dev-flow the latest, and are the 
 # module_added row for a phase the contract says it never reaches.
 # All phase keys are snake_case (contract §phase enum); legacy kebab-case is normalized below.
 COMMON_NEXT = {
-    "empty":            "ask the user which kind of project this is — a product to sell whose market is not settled → founder-intelligence (the full check before any PRD); a prototype, internal tool, refactor or decided product → inventory first (references/before-you-build.md, inventory.py scan)  THEN  prd-from-idea",
-    "idea_captured":    "prd-from-idea (expand PROJECT.md into PRD.md) — the inventory first if PROJECT.md has no 'what exists already'; if the user has not chosen yet, ask the user whether a full check (founder-intelligence) should come first",
+    "empty":            "ask the user how much of the market to look at (choices.py record --choice market-check): full → founder-intelligence, the full check before any PRD; quick → competitors and complaints; none → a prototype, internal tool, refactor or decided product  THEN  inventory first (references/before-you-build.md, inventory.py scan, then report)  THEN  prd-from-idea",
+    "idea_captured":    "prd-from-idea (expand PROJECT.md into PRD.md) — the inventory first if steps.py list names it; if nobody asked, ask the user how much of the market to look at (full → founder-intelligence)",
 }
 
 PHASE_NEXT_BY_STACK = {
     "next": {
-        "prd_drafted":      "prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md / a hand-written DESIGN.md (ask the user which style first, then their yes on the result)  THEN  wireframe-canvas  THEN  design-md-to-app",
-        "tasks_split":      "scrum (Setup)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  design-md-to-app",
-        "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  design-md-to-app",
+        "prd_drafted":      "prd-to-tasks  THEN  ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  design-md-to-app",
+        "tasks_split":      "ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  design-md-to-app",
+        "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  design-md-to-app",
         "scaffolded":       "primitives guard check (setup_design_lint.py --check)  THEN  screenshot-to-page  OR  module-add (project-infra-setup first if the account does not exist)",
         "page_generated":   "spec-review on the diff (whenever work lands, whatever the phase)  THEN  module-add  OR  more screenshot-to-page  ·  app-verification create once (a manual to prove features on the real app)",
         "module_added":     "spec-review  OR  write-tests  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done",
@@ -45,9 +45,9 @@ PHASE_NEXT_BY_STACK = {
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — re-run compliance-audit + vercel-doctor + shadscan + launch-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
     "expo-rn": {
-        "prd_drafted":      "prd-to-tasks  OR  image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap",
-        "tasks_split":      "scrum (Setup)  THEN  image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap",
-        "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  rn-bootstrap",
+        "prd_drafted":      "prd-to-tasks  THEN  ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  rn-bootstrap",
+        "tasks_split":      "ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  rn-bootstrap",
+        "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  rn-bootstrap",
         "scaffolded":       "rn-add-screen (UI)  OR  rn-module-add (auth/db/storage/realtime/push/payments)",
         "page_generated":   "spec-review on the diff  THEN  rn-module-add  OR  more rn-add-screen  ·  app-verification create once",
         "module_added":     "spec-review  OR  rn-write-tests  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done",
@@ -55,9 +55,9 @@ PHASE_NEXT_BY_STACK = {
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — rn-add-screen for features, rn-eas-build-submit-update for OTA hotfixes, compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
     },
     "monorepo": {
-        "prd_drafted":      "prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap",
-        "tasks_split":      "scrum (Setup)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap",
-        "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  monorepo-bootstrap",
+        "prd_drafted":      "prd-to-tasks  THEN  ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  monorepo-bootstrap",
+        "tasks_split":      "ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  monorepo-bootstrap",
+        "design_extracted": "wireframe-canvas (every screen, desktop + phone, approved)  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  monorepo-bootstrap",
         "monorepo_initialized": "monorepo-bootstrap continues (design-md-to-app in apps/web, rn-bootstrap in apps/mobile)",
         "scaffolded":       "web: primitives guard check THEN screenshot-to-page / module-add · mobile: rn-add-screen / rn-module-add · agent: eve-agent · shared: monorepo-add-shared-package / monorepo-sync-types",
         "page_generated":   "spec-review  THEN  module-add / rn-module-add  OR  more screens  ·  app-verification create once per app",
@@ -67,7 +67,7 @@ PHASE_NEXT_BY_STACK = {
     },
     "agent": {
         "prd_drafted":      "eve-agent (integrations tour, then bootstrap — agent at the repo root, no web app; bumps phase to scaffolded)",
-        "tasks_split":      "scrum (Setup)  THEN  eve-agent (integrations tour if not done, then bootstrap)",
+        "tasks_split":      "eve-agent (integrations tour if not done)  THEN  scrum (Setup)  THEN  eve-agent (bootstrap)",
         "scaffolded":       "eve-agent (capability mode)  OR  eve-registry-porting  ·  app-verification create once — set phase feature_complete when the build is done",
         "feature_complete": "app-verification maintain  THEN  qa-testing (the test book, run by another agent)  THEN  gates: compliance-audit + app-security  THEN  eve deploy",
         "deployed":         "dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — more capabilities (eve-agent), compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95",
@@ -884,6 +884,11 @@ def main() -> int:
         print(note)
         print()
     if (note := observability_line(meta, root)):
+        print(note)
+        print()
+    import steps
+
+    if (note := steps.note(root, meta, phase_norm not in PRE_CODE_PHASES or bool(behind))):
         print(note)
         print()
     if phase_norm != "empty":

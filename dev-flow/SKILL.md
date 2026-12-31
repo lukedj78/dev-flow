@@ -70,14 +70,14 @@ Plus **ecosystem-first recommended defaults** (contract §Recommended default li
 
 **Every stack**
 
-- `empty` → ask the user which kind of project this is — a product to sell whose market is not settled → founder-intelligence (the full check before any PRD); a prototype, internal tool, refactor or decided product → inventory first (references/before-you-build.md, inventory.py scan)  THEN  prd-from-idea
-- `idea_captured` → prd-from-idea (expand PROJECT.md into PRD.md) — the inventory first if PROJECT.md has no 'what exists already'; if the user has not chosen yet, ask the user whether a full check (founder-intelligence) should come first
+- `empty` → ask the user how much of the market to look at (choices.py record --choice market-check): full → founder-intelligence, the full check before any PRD; quick → competitors and complaints; none → a prototype, internal tool, refactor or decided product  THEN  inventory first (references/before-you-build.md, inventory.py scan, then report)  THEN  prd-from-idea
+- `idea_captured` → prd-from-idea (expand PROJECT.md into PRD.md) — the inventory first if steps.py list names it; if nobody asked, ask the user how much of the market to look at (full → founder-intelligence)
 
 **`next` (the default when `stack.framework` is missing)**
 
-- `prd_drafted` → prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md / a hand-written DESIGN.md (ask the user which style first, then their yes on the result)  THEN  wireframe-canvas  THEN  design-md-to-app
-- `tasks_split` → scrum (Setup)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  design-md-to-app
-- `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  design-md-to-app
+- `prd_drafted` → prd-to-tasks  THEN  ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  design-md-to-app
+- `tasks_split` → ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  design-md-to-app
+- `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  design-md-to-app
 - `scaffolded` → primitives guard check (setup_design_lint.py --check)  THEN  screenshot-to-page  OR  module-add (project-infra-setup first if the account does not exist)
 - `page_generated` → spec-review on the diff (whenever work lands, whatever the phase)  THEN  module-add  OR  more screenshot-to-page  ·  app-verification create once (a manual to prove features on the real app)
 - `module_added` → spec-review  OR  write-tests  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done
@@ -87,9 +87,9 @@ Plus **ecosystem-first recommended defaults** (contract §Recommended default li
 
 **`expo-rn`**
 
-- `prd_drafted` → prd-to-tasks  OR  image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap
-- `tasks_split` → scrum (Setup)  THEN  image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  rn-bootstrap
-- `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  rn-bootstrap
+- `prd_drafted` → prd-to-tasks  THEN  ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  rn-bootstrap
+- `tasks_split` → ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  rn-bootstrap
+- `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  rn-bootstrap
 - `scaffolded` → rn-add-screen (UI)  OR  rn-module-add (auth/db/storage/realtime/push/payments)
 - `page_generated` → spec-review on the diff  THEN  rn-module-add  OR  more rn-add-screen  ·  app-verification create once
 - `module_added` → spec-review  OR  rn-write-tests  OR  iterate  ·  automatic bug triage and fixes, asked once (bug-triage) — set phase feature_complete when the build is done
@@ -99,9 +99,9 @@ Plus **ecosystem-first recommended defaults** (contract §Recommended default li
 
 **`monorepo`**
 
-- `prd_drafted` → prd-to-tasks  OR  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap
-- `tasks_split` → scrum (Setup)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md  THEN  wireframe-canvas  THEN  monorepo-bootstrap
-- `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  monorepo-bootstrap
+- `prd_drafted` → prd-to-tasks  THEN  ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  monorepo-bootstrap
+- `tasks_split` → ask what the style starts from (stack-decisions.md §The look)  THEN  figma-to-design-md / image-to-design-md / url-to-design-md / a DESIGN.md written by hand only if they chose to describe it  THEN  wireframe-canvas  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  monorepo-bootstrap
+- `design_extracted` → wireframe-canvas (every screen, desktop + phone, approved)  THEN  prd-to-tasks (the screens brought back into tasks.md)  THEN  scrum (Setup)  THEN  monorepo-bootstrap
 - `monorepo_initialized` → monorepo-bootstrap continues (design-md-to-app in apps/web, rn-bootstrap in apps/mobile)
 - `scaffolded` → web: primitives guard check THEN screenshot-to-page / module-add · mobile: rn-add-screen / rn-module-add · agent: eve-agent · shared: monorepo-add-shared-package / monorepo-sync-types
 - `page_generated` → spec-review  THEN  module-add / rn-module-add  OR  more screens  ·  app-verification create once per app
@@ -112,7 +112,7 @@ Plus **ecosystem-first recommended defaults** (contract §Recommended default li
 **`agent` (shape ③ — no web app)**
 
 - `prd_drafted` → eve-agent (integrations tour, then bootstrap — agent at the repo root, no web app; bumps phase to scaffolded)
-- `tasks_split` → scrum (Setup)  THEN  eve-agent (integrations tour if not done, then bootstrap)
+- `tasks_split` → eve-agent (integrations tour if not done)  THEN  scrum (Setup)  THEN  eve-agent (bootstrap)
 - `scaffolded` → eve-agent (capability mode)  OR  eve-registry-porting  ·  app-verification create once — set phase feature_complete when the build is done
 - `feature_complete` → app-verification maintain  THEN  qa-testing (the test book, run by another agent)  THEN  gates: compliance-audit + app-security  THEN  eve deploy
 - `deployed` → dev-flow debt audit (docs/debt/debt-audit.md), then maintenance loop — more capabilities (eve-agent), compliance-audit + app-security after material changes; ci-speed when a pull request waits over 2 min at p50 or 3 at p95
@@ -134,16 +134,16 @@ See `references/stack-expo-rn.md` for the full RN stack configuration and `refer
 
 ### Step 0 — Look before you build (the first action on any new idea)
 
-**Two doors — ask, do not guess (the user's decisions, 2026-10-17 and 2026-10-18).** The user should not have to
-remember a skill's name. On every new idea, before anything else, **ask one question** unless the answer is already
-plain in what they said: *"Is this a product to sell whose market still has to be checked — then I propose a full check
-first (research, competitors, business model, MVP scope, a Playbook you approve) before any PRD — or a prototype, an
-internal tool, a refactor, something already decided — then we go straight on?"* The first answer routes to
-`founder-intelligence`, which replaces this step and records the same inventory verdict; the second continues here.
-Signals that make the question worth asking: selling, paying users, customers, pricing, competitors, a startup.
-"Fammi un controllo completo", "vale la pena farlo?" mean the first door. Nothing here requires it, and in an
-autonomous run with no signal the direct path is the default. Once started, `show_state.py` routes by the founder's
-decision.
+**How much of the market to look at — ask, always.** The user should not have to remember a skill's name, and leaving the
+full check out is their decision, never yours. As soon as the project folder exists (Step 1), ask one question with three options, the one you recommend first:
+
+- **`full`**: a full check before any PRD: research, competitors, customer interviews, business model, MVP scope, a Playbook they approve → `founder-intelligence`,
+  which replaces this step. Recommend it when they speak of selling, paying users, prices, a startup.
+- **`quick`**: a look at the competitors (what they do, prices, what is missing) and at what their users complain about, then the PRD.
+- **`none`**: only what exists already. For a prototype, an internal tool, a refactor, something already decided.
+
+Record it: `choices.py record <root> --choice market-check --answer full|quick|none --asked … --option … --user-said …`. "Fammi un controllo completo" has
+already answered (`--unprompted`); on an autonomous run, `--assumed`. `set-phase prd_drafted` refuses without it.
 
 **Before the first question, before the brainstorming, before a project folder exists:** does this
 already exist? Run the house search as a command, not as an intention:
@@ -160,16 +160,24 @@ This holds when another process skill is loaded alongside this one — `brainsto
 checklist starts at "explore project context", which in an empty folder reads as *nothing to explore*;
 that is the gap this step closes. **The inventory comes first; the brainstorming starts after the verdict.**
 
-Then finish steps 2–4 of `references/before-you-build.md` as the idea needs, and record the verdict:
+Then steps 2–4 of `references/before-you-build.md`, all of them, written down as you go, and the verdict:
 
 ```bash
-python3 dev-flow/scripts/inventory.py record <root> --verdict <have-it|adapts|halfway|build> \
-    --searched <what you looked at> [--not-covered <what you could not>] --summary "<one line>"
+python3 dev-flow/scripts/inventory.py report <root>   # creates .workflow/inventory.md; run again, it says what is still missing
+python3 dev-flow/scripts/inventory.py record <root> --verdict <have-it|adapts|halfway|build> --summary "<one line>"
 ```
 
+What the report does not cover (Reddit unreachable, two competitors instead of three) is told to the user, who says whether it is
+enough: `steps.py skip --step gaps`. Never mark the search done in silence.
+
 `set-phase` refuses to leave `idea_captured` without it (`scripts/inventory_gate.py`), through `append-history
---phase-after` as well. Skipping is allowed and visible: `--verdict skipped --reason "…"`. An unexplained
-skip is not.
+--phase-after` as well. Skipping it is the user's answer to a question: `steps.py skip --step research`.
+
+### No step is skipped, or done halfway, without the user
+
+From here to the first code each step is **done with the skill that owns it**, or **skipped by the user, who was asked**: `scripts/steps.py list <root>` shows
+them, and `set-phase` refuses what is missing (`references/stack-decisions.md` §The steps before the code). Reading a skill's files and doing the work by hand is not using it: invoke it. "It is simple", "there is no
+time" and "the user will not mind" are reasons to ask, not to skip.
 
 ### Step 1 — Locate or create the project root
 
@@ -189,7 +197,7 @@ If `<root>/.workflow/` does not exist, create it and write a minimal `meta.json`
     "framework": null, "ui": null, "auth": null, "db": null,
     "payments": null, "deploy": null, "agent": null
   },
-  "stack_config": { "choices": {} },
+  "stack_config": { "choices": {}, "steps": {} },
   "history": []
 }
 ```
@@ -204,9 +212,9 @@ Read `.workflow/meta.json`. The next move per phase is §Stack-aware routing's t
 |---|---|
 | `empty` | **`references/before-you-build.md` first** (does it exist already?), then `prd-from-idea` (capture idea + draft PRD). If the user already has a Figma URL handy, can also detour via `figma-to-design-md` first — but PRD usually comes first for clarity. |
 | `idea_captured` | **`references/before-you-build.md` first if `PROJECT.md` carries no *what exists already* section** — an idea captured by someone else, or imported from a brief, has never been through it; then `prd-from-idea` (expand `PROJECT.md` into a `PRD.md`). |
-| `prd_drafted` | `prd-to-tasks` if user wants explicit task breakdown; OR `figma-to-design-md` if user has a Figma; OR `image-to-design-md` if user has 1+ raster images (PNG/JPG screenshots, mockups, Pinterest pins); OR `url-to-design-md` if the starting point is an existing site or signed-in app at a URL, or a Refero style the user picked; OR, for a simple project whose DESIGN.md will be hand-written, **ask the user which style first**, write it, show it and wait for their yes (`references/stack-decisions.md` §The look), then `wireframe-canvas`, then `design-md-to-app`. |
-| `tasks_split` | **Propose `scrum` (Setup)** on the tracker chosen at design time (`meta.json#tracker.provider`: Linear, Jira or GitHub — `show_state.py` notes when none was chosen); `project-infra-setup` creates the repo **and sets it up in the same step** (`git_flow.py repo --apply`, also on a repo the user made by hand), then asks once whether the agents should work at night too and prepares their GitHub App (`project-infra-setup/references/agents-app.md`), `scrum` the issues and the sprints; then `figma-to-design-md`, `image-to-design-md` or `url-to-design-md` (an existing site or app, a Refero style), then `wireframe-canvas` before any scaffold. |
-| `design_extracted` | **The choices still missing**, if `choices.py list` names any: ask them, then show the whole recap and record the yes (`references/stack-decisions.md` §The list of choices). **Git flow or free**, if `git_flow.py check` fails: ask it (`references/stack-decisions.md` §How the project uses Git). **The component library first** if `ui_library.py check` fails — ask it with its options (`references/stack-decisions.md` §The component library); the boards draw its primitives. Then **`wireframe-canvas`** — the screen inventory, then every screen as a desktop + phone artboard on a Design canvas, reviewed area by area; the user approves it. Then `design-md-to-app` (web) / `rn-bootstrap` (mobile) / `monorepo-bootstrap`. `set-phase` refuses the scaffold before the approval. |
+| `prd_drafted` | `prd-to-tasks`. Then the design: **what the style starts from is always asked first, and the answer decides the skill** (`references/stack-decisions.md` §The look): `figma-to-design-md` for a Figma file; `image-to-design-md` for screenshots, mockups, pins; `url-to-design-md` for an existing site or signed-in app at a URL, or a Refero style; by hand only when they choose to describe it. Then `wireframe-canvas`, the screens back into `tasks.md`, `scrum`, `design-md-to-app`. |
+| `tasks_split` | **The design before the sprints.** Ask what the style starts from (`references/stack-decisions.md` §The look), then the skill that answer names, then `wireframe-canvas`. The drawings find tasks that nobody had written: `prd-to-tasks` brings them back into `tasks.md` (`Screens:` under each task). **Only then `scrum` (Setup)** on the tracker chosen at design time (`meta.json#tracker.provider`: Linear, Jira or GitHub — `show_state.py` notes when none was chosen), and the scaffold. Not before: `steps.py ready <root> --for sprints` says what is missing. The repository does not wait: `project-infra-setup` creates the repo **and sets it up in the same step** (`git_flow.py repo --apply`, also on a repo the user made by hand), then asks once whether the agents should work at night too and prepares their GitHub App (`project-infra-setup/references/agents-app.md`). |
+| `design_extracted` | **The choices still missing**, if `choices.py list` names any: ask them, then show the whole recap and record the yes (`references/stack-decisions.md` §The list of choices). **Git flow or free**, if `git_flow.py check` fails: ask it (`references/stack-decisions.md` §How the project uses Git). **The component library first** if `ui_library.py check` fails — ask it with its options (`references/stack-decisions.md` §The component library); the boards draw its primitives. Then **`wireframe-canvas`** — the screen inventory, then every screen as a desktop + phone artboard on a Design canvas, reviewed area by area; the user approves it. Then **the screens back into `tasks.md`** (`prd-to-tasks` §After the wireframes) and `scrum` (Setup). Then `design-md-to-app` (web) / `rn-bootstrap` (mobile) / `monorepo-bootstrap`. `set-phase` refuses the scaffold before the approval. |
 | *code exists, phase is before `scaffolded` / `page_generated`* | **Realign first** — `show_state.py` prints **PHASE BEHIND THE CODE**: no check has been proposed for anything built so far. Run the retrofit (`design-md-to-app/scripts/setup_design_lint.py <root>`: lint rule + write-time guard + AGENTS.md section), then `update_meta.py set-phase page_generated` (or `module_added`), then `spec-review` on everything built and `shadscan`. Only then resume building. |
 | `scaffolded` | **Check the primitives guard first** (`show_state.py` flags it; `setup_design_lint.py --check`): without it no write is refused and `set-phase` will not move on. Then `screenshot-to-page` if `screenshots/` has unmapped images; **`project-infra-setup` first when a module needs an account that does not exist yet** (Vercel project, Neon, Resend, Blob, DNS); then `module-add` to wire auth/db/etc. (**the inventory step first** when the capability is new — a subscription already paid for may cover it); `forms` for any form-building request; iterate. |
 | `page_generated` | **Propose `spec-review`** on the diff; `module-add` or more `screenshot-to-page` runs; `forms` for forms inside generated routes; `data-fetching` if any page needs server reads. |

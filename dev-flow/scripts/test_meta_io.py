@@ -92,6 +92,9 @@ class AtomicWrite(Fixture):
 class Concurrency(Fixture):
     def setUp(self) -> None:
         super().setUp()
+        meta = json.loads(self.meta_path.read_text())
+        del meta["stack_config"]["steps"]   # there, only the user skips: test_steps.py
+        self.meta_path.write_text(json.dumps(meta))
         subprocess.run([sys.executable, str(HERE / "inventory.py"), "record", str(self.root),
                         "--verdict", "skipped", "--reason", "test"], check=True, capture_output=True)
 

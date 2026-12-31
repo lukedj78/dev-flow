@@ -56,4 +56,5 @@ def remedy(root: Path) -> str:
     script = Path(__file__).resolve().parents[2] / "wireframe-canvas" / "scripts" / "wireframes.py"
     run = f"python3 {script}" if script.exists() else "python3 wireframe-canvas/scripts/wireframes.py"
     return (f"  Fix:     run the wireframe-canvas skill, then {run} approve {root} --canvas-url <url>\n"
-            f"  Opt out: {run} skip {root} --reason \"...\" — the reason is kept in meta.json")
+            f"  Opt out: ask the user, then python3 {Path(__file__).resolve().with_name('steps.py')} skip {root} --step wireframes …\n"
+            f"           (a project that began before the steps: {run} skip {root} --reason \"...\")")
