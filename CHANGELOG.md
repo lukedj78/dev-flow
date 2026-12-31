@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a pull request that only the user can merge is never listed as an agent's work
+
+Reported by fitness game, 2026-12-31: theirs changed the checks, was not green, and `waiting.py` left it among what does not concern the user.
+
+- **`waiting.py` lists apart what changes the checks themselves**, green or not. The rule is the one `gitflow.py merge` refuses by, read from there.
+- **A check that GitHub never started, for a payment or the spending limit, is not a red one**, and a commit status this access may not read is named as a doubt: neither hides a pull request
+  among the agents' work any more.
+- **For a project**: nothing to install.
+
 ### Fixed — a decision that is for later is not asked at every turn
 
 Reported by Dieta, 2026-12-31, on its first use of the list of what waits for the user.

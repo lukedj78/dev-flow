@@ -59,7 +59,7 @@ python3 <skills>/dev-flow/scripts/waiting.py <root> [--repo <owner/name>]
 Without options it reads GitHub and writes nothing: the open pull requests whose checks have ended, with the link and for how long; those that are still an agent's work (red, in conflict); the
 issues with `needs decision`. No model, a few free requests. Run it also when you come back to a project after other work, and before you say that nothing is pending.
 
-It does not know **who** merges each one: that is `git-flow/SKILL.md` §Who merges, or the user where there is no git-flow. Yours to merge: merge it, do not announce it as
+A pull request that changes the checks themselves is listed apart, green or not: no agent may merge it, so it is always the user's. Of the others the list does not know **who** merges: that is `git-flow/SKILL.md` §Who merges, or the user where there is no git-flow. Yours to merge: merge it, do not announce it as
 theirs. It does not see a question left in a chat, a trial by eye, a tracker other than GitHub: those are yours to remember. Bugs have their own list,
 `bug-triage/scripts/triage.py report`.
 
