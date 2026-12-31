@@ -27,6 +27,12 @@ Found by fitness game, 2026-12-31: its first deploy came from a feature branch, 
   branch is looked at, and until then a branch is tried on its production build run locally (the issue format, the sprint review, the release runbook, `qa-testing`, `vercel-deploy`).
 - **For a project** already on Vercel: update the CLI (65.0.0 cannot set the scope), open the production address logged out (the setting's name can mislead), ask the user who can open the site and record it. One with no code yet is asked by the list of choices.
 
+### Fixed — git-flow's workflow of version 15 could not be read by GitHub
+
+- **Version 15 wrote a `git-flow.yml` that is not valid YAML**: its check started on no pull request (found by mini shop, 2026-12-31). **Who ran `setup` with version 15 runs it again**, for version 16,
+  before the pull request is merged.
+- **Every workflow that dev-flow gives to a project is now read as YAML by the tests** (`scripts/test_workflows.py`): the copied files, the door, the scheduled jobs, the ones written in the pages.
+
 ### Fixed — the plan of a project no longer asks for a paid GitHub plan
 
 - **`prd-to-tasks` and `scrum`'s issues say what the free plan can keep**: on a private repository the checks show red and agents do not merge, but GitHub refuses nothing. Fitness game had a
