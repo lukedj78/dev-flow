@@ -191,7 +191,7 @@ project's checks where it is started, normally the project's cloud environment, 
 - After the merge it writes on the pull request the commit, the commands and how long they took. That comment is for people: no program believes it.
 - **It takes minutes.** Run it in the background, or with a long time limit, and read its last line. `ready` runs everything too: to merge, go straight to `merge`.
 - **The commands run in a closed environment**, or they do not run. In it there are the system's programs, to read, one folder to write in, with the copy and an empty home, and nothing of who runs
-  `merge`: no variable, file, process or socket. Of `/etc` it has what programs need to start, of `/opt` the programs on the `PATH`, of the clone the pull request, `main` and `develop` as they are on GitHub:
+  `merge`: no variable, file, process or socket. Of `/etc` it has what programs need to start, of `/opt` the programs on the `PATH`, of a person's folders only the programs themselves, of the clone the pull request, `main` and `develop` as they are on GitHub:
   no other branch, no tag. The git settings of the machine do not count: a file kept by Git LFS stays a pointer. It is made with `unshare` and `setpriv`, which a Linux machine and a cloud environment have. Elsewhere, a Mac included, `ready`, `merge` and `try` say so and
   run nothing. Docker cannot be reached from it. It is not a virtual machine: a hole in the kernel would open it, and only `minutes`, and 8 GB for one file, limit what it uses.
 - **Its network reaches only the places packages come from**: the npm and Yarn registries, Playwright's, Prisma's engines, Google Fonts; encrypted, and by those names. `"hosts": ["name.example.com"]` in

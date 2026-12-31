@@ -1613,6 +1613,16 @@ class Room(unittest.TestCase):
             with mock.patch.dict(os.environ, {"PATH": f"{t}/now/bin:{os.environ['PATH']}"}):
                 self.yes("test $(node) = here", f"test $({exe}) = here", f"! cat {t}/v1/etc/npmrc", f"! cat {t}/now/etc/npmrc")
 
+    def test_what_is_beside_a_program_among_a_persons_files_is_not_there(self) -> None:
+        with tempfile.TemporaryDirectory(dir=Path.home()) as t:
+            for x in ("kit/pnpm", "kit/chromium", "node/bin/node", "node/lib/node_modules/npm/x", "node/notes", "kit/key", "shots/chromium-12/chrome", "shots/key"):
+                (Path(t) / x).parent.mkdir(parents=True, exist_ok=True)
+                (Path(t) / x).write_text("#!/bin/sh\necho here\n")
+                (Path(t) / x).chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{t}/kit:{t}/node/bin:{os.environ['PATH']}", "PLAYWRIGHT_BROWSERS_PATH": f"{t}/shots"}):
+                self.yes("test $(pnpm) = here", "test $(node) = here", *(f"test -s {t}/{x}" for x in ("node/lib/node_modules/npm/x", "shots/chromium-12/chrome")),
+                         *(f"! test -e {t}/{x}" for x in ("kit/key", "node/notes", "shots/key")))
+
     def test_settings_reached_by_a_link_are_there(self) -> None:
         with tempfile.TemporaryDirectory(dir=Path.home()) as t:
             (Path(t) / "deep").mkdir()
@@ -1636,6 +1646,9 @@ class Room(unittest.TestCase):
         why, said = self.run_(ask)
         self.assertIn("failed", why)
         self.assertIn("did not let it reach: example.com:443", said)
+        said = self.run_(ask.replace("CONNECT example.com:443", "GET\\x1b[2J\\x0b/x"))[1]   # it is read in a terminal
+        self.assertIn("did not let it reach: GET", said)
+        self.assertNotRegex(said, r"[\x00-\x09\x0b-\x1f]")
 
     def test_what_one_command_starts_is_there_for_the_next_and_ends_with_them(self) -> None:
         self.yes("sleep 71.25 & echo $! > pid", "kill -0 $(cat pid)", "python3 -m http.server 3000 >/dev/null 2>&1 & sleep 1",
@@ -1849,7 +1862,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (29, "64eb03498b15f487"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (30, "b41c889ed9752876"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
