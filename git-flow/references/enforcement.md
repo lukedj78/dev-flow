@@ -133,9 +133,10 @@ So with one shared account this is protection against mistakes, not against an a
 
 `ready` says "never started": a payment failed, or the month's included use of Actions is finished. On private repositories with a free plan it can come back every month. With no payment method GitHub
 blocks Actions [until the next billing cycle](https://docs.github.com/en/billing/concepts/product-billing/github-actions) (read 2026-12-31); a failed payment stays until the owner settles it.
+What counts is a check that really started for this commit and ended well, wherever the project runs its checks: the machine can change, this rule does not.
 
 1. **Tell the user once**, not at each pull request: nothing was tested, nothing in the code is wrong, and which of the two it is can be read on `https://github.com/settings/billing` (an organization has
-   its own page). Do not propose a paid plan.
+   its own page). Do not propose a paid plan, nor take for granted that they will pay: with no payment, the wait is until the new cycle, and the points below are for that wait.
 2. **Try the change yourself, on the last commit**: a clean checkout of it, and the same commands that the CI job runs, in its order. Write in the pull request:
    > GitHub non ha avviato i controlli (pagamento o quota). Questa è una prova dell'agente, non il controllo. Commit `<sha>` · comandi ed esiti: … · non provato: …
 
