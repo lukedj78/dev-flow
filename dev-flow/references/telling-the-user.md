@@ -40,7 +40,15 @@ They can forget. What waits for them is repeated, short, until it is settled or 
 - **by itself**, where the tool can schedule a message: once after a few hours, then once a day. After three with no answer stop, and say in the third that it
   stays in the list. Never in the night, and never a new scheduled job in the project for this: those are asked (`jobs.md`).
 
-They said "later" or "leave it": respect it, and keep it in the list without asking again.
+**They said "later", or it cannot be decided yet** (after three weeks of use, when the supplier has answered): write the day down at once, or the next conversation asks again.
+
+```bash
+python3 <skills>/dev-flow/scripts/waiting.py <root> --later 34 --until 2027-01-21 --why "<their words, or what has to happen first>"
+```
+
+It leaves a comment on the question or the pull request. Until that day the list shows it under *For later*, not among what waits, and you do not name it at the end of a turn; from
+that day it is asked again. They gave no day: take a sensible one, a week for a plain "later", and tell them which, instead of asking. **A stage needs nothing**: it goes under *For
+later* by itself until the sprint before it is done (`scrum/references/planning.md` §Stages); give it a day only when it waits for more than that sprint.
 
 ## The list
 
@@ -48,7 +56,7 @@ They said "later" or "leave it": respect it, and keep it in the list without ask
 python3 <skills>/dev-flow/scripts/waiting.py <root> [--repo <owner/name>]
 ```
 
-It reads GitHub and writes nothing: the open pull requests whose checks have ended, with the link and for how long; those that are still an agent's work (red, in conflict); the
+Without options it reads GitHub and writes nothing: the open pull requests whose checks have ended, with the link and for how long; those that are still an agent's work (red, in conflict); the
 issues with `needs decision`. No model, a few free requests. Run it also when you come back to a project after other work, and before you say that nothing is pending.
 
 It does not know **who** merges each one: that is `git-flow/SKILL.md` §Who merges, or the user where there is no git-flow. Yours to merge: merge it, do not announce it as
