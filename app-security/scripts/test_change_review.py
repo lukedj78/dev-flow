@@ -614,6 +614,30 @@ class Review(Fixture):
         with self.answers(0):
             self.assertIn("from the last 1 here", self.run_it("start", "--base", "main", "--because", "x", "--out", str(self.out))[1])
 
+    def test_a_serious_finding_in_a_place_that_is_not_there_still_counts(self):
+        for where, got in (("no-such-file", 1), ("line-out-of-range", 1), ("ok", 0)):
+            code, text = self.go(0, [{**self.HOLE, "confidence": "high", "location": where, "title": where}])
+            self.assertEqual((code, "only this" in text, "count" in text), (got, not got, bool(got)), text)
+            self.assertNotIn("a false alarm?", text)   # there is no packet for a second agent
+            self.commit({"lib/session.ts": where})   # `go` writes it again
+        for less in ({"severity": "medium", "confidence": "high"}, {"severity": "high", "confidence": "low"}):   # these would not hold it in the right place either
+            self.assertEqual(cr.lost([{**self.HOLE, "location": "no-such-file", **less}]), [])
+
+    def test_the_gate_reads_names_from_the_projects_root(self):
+        whole = f"{self.root.resolve()}/lib/session.ts"
+        self.go(0, reply=json.dumps({"findings": [{"file": whole, "path": f"{whole}:3 to /else{whole}"}]}))
+        got = json.loads((self.out / "change-reply.txt").read_text())["findings"][0]
+        self.assertEqual((got["file"], got["path"]), ("lib/session.ts", f"lib/session.ts:3 to /else{whole}"))
+        self.assertIn(whole, (self.out / "replies/change.txt").read_text())   # the reply stays as it was given
+
+    def test_a_pass_that_does_not_say_what_was_found_is_not_one(self):
+        self.commit({"lib/session.ts": "y"})
+        with self.answers(0):
+            self.run_it("start", "--base", "main", "--because", "x", "--out", str(self.out))
+        (self.out / "replies/change.txt").write_text("{}")
+        with mock.patch.object(cr, "node", lambda *_: subprocess.CompletedProcess([], 0, "", "")):
+            self.assertEqual(self.run_it("finish", "--out", str(self.out))[0], 2)
+
     def test_a_low_finding_the_gate_leaves_out_is_named(self):
         self.commit({"lib/session.ts": "x"})
         maybe = {"severity": "low", "file": "lib/session.ts", "line": 1, "cwe": "CWE-400", "title": "No limit on tries"}
