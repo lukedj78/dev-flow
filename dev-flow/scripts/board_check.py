@@ -5,6 +5,7 @@
     board_check.py accept <root> --screens A1,A2 --renders <dir> --change "<what the user decided>" --asked "<the question>" \\
                           --option accept="<as shown>" --option fix="<as shown>" --user-said "<their words>"
     board_check.py waive  <root> --screen D3 --reason "..." --user-said "<the user's words>"
+    board_check.py postpone <root> --screens C1,D3 --until 2027-01-18 --why "before Sprint 3" --user-said "<their words>"
     board_check.py verify <root> [--json]      # exit 1 when a built screen has no passing check
 
 `record` diffs each render against `docs/wireframes/png/<ID>-desktop.png` / `-phone.png` with
@@ -19,6 +20,9 @@ and `<ID>-phone.png` in one folder, each measured by `record` before, so there i
 the change, the question, their words and how far each page was. `record` refuses a board file that changed any other
 way: without an `accept`, or an approval of that screen in `wireframes`, an agent could move the target by itself.
 What this cannot see: whether the pictures were really shown, or whether a second difference hides beside the decided one.
+
+`postpone` is a comparison the user wants later: it holds until the day before `--until`, `verify` keeps showing it, and from that
+day the screen is refused again. A sprint is given as the day it starts.
 
 Why (measured 2026-12-19 on cpq-platform): twelve routes were built and merged with CI green, and none had
 been compared with its approved board — the screenshot-to-page loop that does it is a step in one skill, and
@@ -35,7 +39,7 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -168,8 +172,23 @@ def measure(board: Path, render: Path, threshold: float, out: Path) -> tuple[flo
     return float(m.group(1)), proc.returncode == 0
 
 
+def today() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
 def screen_status(root: Path, sid: str, entry: dict | None) -> tuple[bool, str]:
+    ok, why = compared(root, sid, entry)
+    if ok or not (later := (entry or {}).get("postponed")):
+        return ok, why
+    if today() < str(later.get("until")):
+        return True, f"postponed by the user to {later.get('until')} ({later.get('why')})"
+    return False, f"{why} — the user had postponed it to {later.get('until')} ({later.get('why')}), and that day has come"
+
+
+def compared(root: Path, sid: str, entry: dict | None) -> tuple[bool, str]:
     if not entry:
+        return False, "no check"
+    if not any(entry.get(k) for k in ("waived", *VARIANTS)):
         return False, "no check"
     if entry.get("waived"):
         w = entry["waived"]
@@ -311,9 +330,11 @@ def cmd_record(a: argparse.Namespace) -> int:
     if shas != {v: known.get(v) for v in VARIANTS}:   # `at` stays when the board is the same: an approval may be waiting for its new file
         known = {**shas, "at": entry["checked_at"]}
     data.setdefault("boards", {})[a.screen] = known
+    ok = all(entry[v]["passed"] for v in VARIANTS)
+    if not ok and (later := (data["screens"].get(a.screen) or {}).get("postponed")):
+        entry["postponed"] = later   # looking earlier than agreed takes nothing away
     data["screens"][a.screen] = entry
     save_checks(root, data)
-    ok = all(entry[v]["passed"] for v in VARIANTS)
     print(f"{'✓' if ok else '✗'} {a.screen}: desktop {entry['desktop']['delta_pct']}%, phone {entry['phone']['delta_pct']}% "
           f"(threshold {a.threshold}%) — diffs in .workflow/board-checks/")
     if not ok:
@@ -336,6 +357,39 @@ def cmd_waive(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_postpone(a: argparse.Namespace) -> int:
+    screens, said = list(dict.fromkeys(x for x in re.split(r"[\s,]+", a.screens) if x)), " ".join(a.user_said.split())
+    built, problems = {i["id"]: i for i in report(a.root)["built"]}, []
+    try:
+        if date.fromisoformat(a.until).isoformat() <= today():
+            problems.append(f"--until {a.until}: a day after today")
+    except ValueError:
+        problems.append(f"--until {a.until!r}: a day, as 2027-01-18. For a sprint, the day it starts")
+    if not a.why.strip():
+        problems.append("--why is empty: what the user is waiting for, e.g. \"before Sprint 3\"")
+    if not a.asked.strip() and not set(re.findall(r"\w+", said.lower())) - asked.REPLY:
+        problems.append(f"--user-said {said!r} agrees with something and does not say what: add --asked with the question they answered")
+    if not said:
+        problems.append("--user-said is empty: only the user postpones a comparison")
+    if not screens:
+        problems.append("--screens is empty")
+    for sid in screens:
+        if sid not in built:
+            problems.append(f"{sid}: no built screen of the inventory has this ID")
+        elif built[sid]["ok"] and not built[sid]["why"].startswith("postponed"):
+            problems.append(f"{sid}: nothing to postpone, {built[sid]['why']}")
+    if problems:
+        print("\n".join(["Refused, nothing changed:", *(f"  ✗ {p}" for p in problems)]), file=sys.stderr)
+        return 1
+    data = load_checks(a.root)
+    for sid in screens:
+        data["screens"].setdefault(sid, {})["postponed"] = {"until": a.until, "why": a.why.strip(), "user_said": said, "recorded_at": now_iso(),
+                                                            **({"asked": " ".join(a.asked.split())} if a.asked.strip() else {})}
+    save_checks(a.root, data)
+    print(f"{', '.join(screens)}: postponed to {a.until} — {a.why.strip()}. From that day they are refused again until they are compared")
+    return 0
+
+
 def cmd_verify(a: argparse.Namespace) -> int:
     r = report(a.root)
     if a.json:
@@ -343,7 +397,7 @@ def cmd_verify(a: argparse.Namespace) -> int:
     else:
         print(f"{len(r['built'])} built screens of {r['screens']} in {r['inventory']}")
         for item in r["built"]:
-            print(f"  {'✓' if item['ok'] else '✗'} {item['id']} {item['route']} ({item['page']}): {item['why']}")
+            print(f"  {'⏳' if item['ok'] and item['why'].startswith('postponed') else '✓' if item['ok'] else '✗'} {item['id']} {item['route']} ({item['page']}): {item['why']}")
     return 1 if r["failing"] else 0
 
 
@@ -371,6 +425,14 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--reason", required=True)
     w.add_argument("--user-said", required=True)
     w.set_defaults(func=cmd_waive)
+    l = sub.add_parser("postpone")
+    l.add_argument("root", type=Path)
+    l.add_argument("--screens", required=True, metavar="IDS")
+    l.add_argument("--until", required=True, metavar="YYYY-MM-DD", help="the day the comparison is due again; for a sprint, the day it starts")
+    l.add_argument("--why", required=True)
+    l.add_argument("--asked", default="", metavar="QUESTION", help="the question, when their words are only a yes")
+    l.add_argument("--user-said", required=True)
+    l.set_defaults(func=cmd_postpone)
     v = sub.add_parser("verify")
     v.add_argument("root", type=Path)
     v.add_argument("--json", action="store_true")

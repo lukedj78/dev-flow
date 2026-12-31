@@ -820,6 +820,12 @@ def main() -> int:
         import wireframes_gate
         import board_check_gate
 
+        passed, why = board_check_gate.verify(root, meta)
+        if passed and "⏳" in why:
+            print("⏳ Page = board — comparisons the user postponed:")
+            for line in why.splitlines()[1:]:
+                print(f"  {line[2:]}")
+            print()
         passed, why = data_residency_gate.verify(root, meta)
         if passed and ("⚠" in why or "⚑" in why):
             print("⚑ Data residency — flagged, not blocking:")

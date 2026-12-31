@@ -5,6 +5,7 @@
     agents_app.py decide  --answer yes|no --user-said "…"                  should the agents of this project work at night too?
                           --asked "<the question>" --option yes="<as shown>" --option no="<as shown>"   what the user read (asked.py)
     agents_app.py decide  --answer later --until "after the first sprint" --user-said "…" --asked "…" --option …
+    agents_app.py decide  --answer … --user-said "…" --card "<the whole card>" --line "<its point about the night>"   asked with other points, one answer for all
     agents_app.py create  --repo O/N [--name N]                            a new App. The user presses Create, then Install
     agents_app.py connect --repo O/N --app <slug> --client-id <id> --key-file <file.pem>    an App they already have, with a new key
     agents_app.py forget  --repo O/N --user-said "…"                       takes the key out of the project
@@ -111,21 +112,25 @@ def said(words: str) -> str:
     return words.strip()
 
 
-def decide(root: Path, answer: str, words: str, until: str | None = None, question: str = "", options: list | None = None) -> str:
+def decide(root: Path, answer: str, words: str, until: str | None = None, question: str = "", options: list | None = None,
+           card: str = "", line: str = "") -> str:
     words, old = said(words), load(root)
     if answer == "later" and not (until or "").strip():
         raise Refused("--until is missing: what has to happen before asking again")
     if answer != "yes" and old.get("app"):
         raise Refused("this project has an App connected: `forget` takes its key away first")
     try:
-        shown = asked.shown(question, options or [], answer, ANSWERS)
+        if (card or line) and (question or options):
+            raise ValueError("--card and --line are for a card with more points and one answer: no --asked or --option with them")
+        shown = asked.on_card(card, line) if card or line else asked.shown(question, options or [], answer, ANSWERS)
     except ValueError as e:
         raise Refused(str(e)) from None
     if EMAIL.search(json.dumps(shown, ensure_ascii=False)):
         raise Refused("the question or an option holds an email address, and this file is committed: leave it out")
     save(root, {"answer": answer, "user_said": words, "asked": shown, "decided_at": asked.when("", old, {"answer": answer, "user_said": words}, now()), **({"until": until.strip()} if answer == "later" else {}),
                 **({"app": old["app"]} if old.get("app") else {})})
-    return f"{RECORD} written: {answer}. {todo(root) or 'Nothing left to do'}"
+    return (f"{RECORD} written: {answer}. {todo(root) or 'Nothing left to do'}"
+            + ("\nIt was one point of a card: tell the user in one line what was recorded, so that they can correct it" if card else ""))
 
 
 # --- GitHub -------------------------------------------------------------------------------------------------------
@@ -425,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
         c[x].add_argument("--repo", required=True)
     c["decide"].add_argument("--answer", required=True, choices=ANSWERS)
     asked.add_arguments(c["decide"], ANSWERS)
+    c["decide"].add_argument("--card", default="", metavar="TEXT", help="the whole card, as the user read it, when this question stood there with others")
+    c["decide"].add_argument("--line", default="", metavar="TEXT", help="the point of that card about the work at night, copied")
     c["decide"].add_argument("--until")
     for x in ("decide", "forget"):
         c[x].add_argument("--user-said", required=True)
@@ -438,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
             left = todo(a.root)
             print(left or "nothing to do")
             return 1 if left else 0
-        print(decide(a.root, a.answer, a.user_said, a.until, a.asked, a.option) if a.op == "decide" else create(a.root, a.repo, a.name) if a.op == "create" else
+        print(decide(a.root, a.answer, a.user_said, a.until, a.asked, a.option, a.card, a.line) if a.op == "decide" else create(a.root, a.repo, a.name) if a.op == "create" else
               connect(a.root, a.repo, a.app, a.client_id, a.key_file) if a.op == "connect" else forget(a.root, a.repo, a.user_said))
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)

@@ -214,6 +214,29 @@ class Choices(unittest.TestCase):
         self.change(lambda m: m["stack"].update(framework="expo-rn", ui="nativewind"))   # it was a mobile app after all
         self.assertNotIn("agent-authority: ", self.left())
 
+    def test_a_change_after_the_yes_opens_that_choice_only_and_says_so(self) -> None:
+        """2026-12-30, fitness game: a yes on the recap was undone by a later change to other choices, in silence."""
+        self.web()
+        self.assertEqual(self.run_("confirm", "--user-said", "tutto giusto").returncode, 0)
+        self.change(lambda m: m["stack_config"]["choices_confirmed"].pop("seen"))   # a yes recorded before the marks existed
+        same = self.run_("record", "--choice", "tracker", "--answer", "github", "--asked", "Domanda tracker?", "--option", "github=opzione github",
+                         "--option", "linear=opzione linear", "--user-said", "sì")
+        self.assertNotIn("does not hold", same.stderr)                              # the same record: nothing falls
+        r = self.run_("record", "--choice", "velocity", "--answer", "12", "--asked", "Quanto lavoro?", "--user-said", "dodici punti")
+        self.assertIn("does not hold any more for: velocity.", r.stderr)
+        self.assertEqual(choices.changed(self.meta()), ["velocity"])
+        self.assertIn("confirmed the recap: velocity.", choices.verify(self.root, self.meta())[1])
+        recap = self.run_("recap").stdout
+        self.assertLess(recap.index("### How much work"), recap.index("## Already confirmed, and not changed"))
+        self.assertIn("- Where the work is managed: github", recap)
+        self.assertNotIn("Domanda tracker?", recap)
+        r = self.call("git_flow.py", "decide", self.root, "--model", "free", "--asked", "Git flow o liberi?", "--option", "git-flow=Git flow", "--option", "free=Liberi", "--user-said", "liberi")
+        self.assertIn("does not hold any more for: git.", r.stderr, r.stdout)
+        self.change(lambda m: m.update(phase="module_added"))
+        self.assertIn("changed after the user's yes on the recap: velocity, git", self.call("show_state.py", self.root).stdout)
+        self.assertEqual(self.run_("confirm", "--user-said", "ok").returncode, 0)
+        self.assertEqual(choices.changed(self.meta()), [])
+
     def test_an_older_project_keeps_what_the_user_was_shown_and_nothing_else(self) -> None:
         """2026-12-31, mini shop: "Sì, vanno bene tutte" on the choices as they were. No record could hold it, and `list` said never asked."""
         text = "Le scelte di base. Prodotto: app web. Lavoro: su GitHub. Contenuti: nessun CMS. Vanno bene?"

@@ -169,6 +169,8 @@ def cmd_decide(a: argparse.Namespace) -> int:
             "user_said": a.user_said.strip(), "decided_at": asked.when(a.decided_at, old, {"ui": a.ui, "user_said": a.user_said.strip()}, now_iso()),
             **({"delegated": a.delegated.strip()} if a.delegated else {})}
         meta["updated_at"] = now_iso()
+        import choices   # here: it reads the other choices' scripts
+        choices.carry(path, meta)
         meta_io.write_json(path, meta)
     chosen = a.ui + (f" from {registry['namespace']}" if registry else "")
     if source:

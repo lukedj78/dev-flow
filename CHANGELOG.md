@@ -17,6 +17,16 @@ Read by fitness game, 2026-12-31, on version 29.
 - **The names it refused are printed clean**, as the output of the commands already was (Dieta).
 - **For a project with `checks_here`**: dev-flow's skills up to date, then `gitflow.py setup` (version 30), when convenient. The others have nothing to do.
 
+### Fixed — three answers of the user that could not be recorded, or were lost
+
+Reported by fitness game, 2026-12-31.
+
+- **A yes on the recap falls only for the choices that change after it, and is never lost in silence.** Any change undid it for all. The script that writes the change names what falls, `recap` shows it first,
+  with one line for each choice that still holds, and `show_state.py` says it also once there is code. A yes recorded before this keeps its value: it gets its marks at the next change.
+- **`agents_app.py decide --card … --line …`** records an answer given on a card with other points. It wanted the options of a question that had not been shown that way.
+- **`board_check.py postpone`** puts a comparison off to a day, with the user's words. It is shown as postponed, never as done, and from that day the screen is refused again.
+- **For a project**: nothing to run, unless one of these is waiting. For a comparison agreed "before Sprint 3", `--until` is the day that sprint starts.
+
 ### Added — "it stays as it is" is recorded on a project born before the list of choices
 
 Reported by mini shop, 2026-12-31. The user had read the choices as they were and answered "Sì, vanno bene tutte"; `record` wants two options shown, so `choices.py list` still said "never asked".
