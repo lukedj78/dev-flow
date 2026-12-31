@@ -367,7 +367,7 @@ class Hub:
         self.say(9, 'bug-fix {"kind": "review", "sha": "abc", "verdict": "ok"}')
         self.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "success"}]
         self.writes, self.commits = [], ["Check the owner"]
-        self.permission = "write"
+        self.permission, self.private = "write", True
         self.unread, self.steps = False, []
 
     @staticmethod
@@ -386,6 +386,8 @@ class Hub:
             self.writes.append((method, path, body))
         if path == "graphql":
             return {"data": {}}
+        if path == "repos/o/r":
+            return {"private": self.private}
         path, _, query = path[len("repos/o/r/"):].partition("?")
         page1 = "page=2" not in query
         if path.startswith("contents/"):
@@ -624,6 +626,39 @@ class Gate(unittest.TestCase):
                     self.hub.f("e2e/pay.spec.ts", 0, 0, status="removed")):
             self.hub.files = ok + [bad]
             self.expect("user")
+
+    def test_where_the_project_runs_its_own_checks_github_may_be_asleep(self):
+        never = {"id": 1, "name": "test", "status": "completed", "conclusion": "failure", "output": {"annotations_count": 1}}
+        self.hub.pr["base"]["ref"] = "develop"
+        self.hub.contents[".github/git-flow/config.json"] = {"develop": "develop", "checks_here": {"run": ["x"]}}
+        root = Path(".")
+        with mock.patch.object(fix, "tried", return_value=None) as tried:
+            for runs in ([], [never]):
+                self.hub.runs = runs
+                self.assertEqual(fix.gate(self.t, 9, root=root)[0], "merge")
+            self.assertIn("merged into develop", fix.merge(self.t, 9, root=root))
+            self.assertEqual(self.hub.writes[0][2]["sha"], "abc")
+            self.hub.writes.clear()
+
+            def pushed(*_):
+                self.hub.pr["head"]["sha"] = "new"
+            tried.side_effect = pushed
+            with self.assertRaisesRegex(fix.Refused, "pushed meanwhile"):
+                fix.merge(self.t, 9, root=root)
+            self.assertEqual(self.hub.writes, [])
+            self.hub.pr["head"]["sha"], tried.side_effect = "abc", None
+            tried.return_value = "the test says why"
+            self.assertEqual(fix.gate(self.t, 9, root=root), ("fix", ["the test says why"]))
+            tried.reset_mock()
+            self.assertEqual(fix.gate(self.t, 9)[0], "fix")   # no clone to run them in
+            with mock.patch.dict(os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}):
+                self.assertEqual(fix.gate(self.t, 9, root=root)[0], "fix")
+            self.hub.steps = [{"name": "Set up job"}]   # it did start
+            self.assertEqual(fix.gate(self.t, 9, root=root)[0], "fix")
+            self.hub.private = False
+            self.hub.runs = []
+            self.assertEqual(fix.gate(self.t, 9, root=root)[0], "fix")
+            tried.assert_not_called()
 
     def test_ci(self):
         self.hub.runs = []

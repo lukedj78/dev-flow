@@ -18,6 +18,7 @@
     merge             the same check, and the merge itself, in one command: how an agent merges. A refusal here cannot get lost on
                       the way, in a pipe or in somebody's reading, because nothing else has to be run after it.
                       Where the project has `checks_here`, both run the project's checks themselves, on a clean copy: it takes minutes
+    try               only the project's own checks (`checks_here`), on a clean copy: for the skills that judge the rest themselves. Not a yes to a merge
     verify            read the settings and the rulesets back from GitHub and say whether the flow is really enforced
 
 Exit codes: 0 allowed / clean, 1 refused / findings, 2 usage or could-not-check (also "block" for a hook),
@@ -69,7 +70,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 20
+VERSION = 21
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -174,6 +175,19 @@ def show(commits: set[str], cwd: Path | None) -> str:
     return "; ".join(some) + (f"; and {len(commits) - 3} more" if len(commits) > 3 else "")
 
 
+def wrong_way(base: str, head: str, cfg: dict) -> str | None:
+    """The rule of the branches that the two names alone break: said by `gate`, and by `ready` when nobody can run the gate."""
+    bk, hk, main_n, dev_n = kind(base, cfg), kind(head, cfg), cfg["main"], cfg["develop"]
+    if bk == "main" and hk not in ("release", "hotfix"):
+        return f"only release/X.Y.Z and hotfix/X.Y.Z enter {main_n}. Point this pull request at {dev_n}."
+    if bk == "develop" and hk in ("release", "hotfix", "main", "support"):
+        return (f"{head} does not enter {dev_n} directly: after the tag, back-merge {main_n} through a "
+                f"backmerge/X.Y.Z branch, so conflicts are solved off {main_n}.")
+    if bk == "develop" and hk == "unknown":
+        return f"branch name {head}: use one of {', '.join(cfg['topic_prefixes'])} or add the prefix to {CONFIG}."
+    return None
+
+
 def gate(base: str, head: str, head_ref: str, same_repo: bool, cfg: dict, cwd: Path | None = None) -> list[str]:
     """Reasons to refuse. Empty: allowed."""
     bk, hk = kind(base, cfg), kind(head, cfg)
@@ -187,8 +201,8 @@ def gate(base: str, head: str, head_ref: str, same_repo: bool, cfg: dict, cwd: P
     main, dev = remote_ref(main_n, cwd), remote_ref(dev_n, cwd)
 
     if bk == "main":
-        if hk not in ("release", "hotfix"):
-            return [f"only release/X.Y.Z and hotfix/X.Y.Z enter {main_n}. Point this pull request at {dev_n}."]
+        if wrong := wrong_way(base, head, cfg):
+            return [wrong]
         if not same_repo:
             return [f"{head} comes from a fork: a release or hotfix is cut in this repository."]
         v = version(head.split("/", 1)[1])
@@ -220,11 +234,8 @@ def gate(base: str, head: str, head_ref: str, same_repo: bool, cfg: dict, cwd: P
                           f"and take the fix with git cherry-pick -x.")
 
     elif bk == "develop":
-        if hk in ("release", "hotfix", "main", "support"):
-            no.append(f"{head} does not enter {dev_n} directly: after the tag, back-merge {main_n} through a "
-                      f"backmerge/X.Y.Z branch, so conflicts are solved off {main_n}.")
-        elif hk == "unknown":
-            no.append(f"branch name {head}: use one of {', '.join(cfg['topic_prefixes'])} or add the prefix to {CONFIG}.")
+        if wrong := wrong_way(base, head, cfg):
+            no.append(wrong)
         elif hk == "backmerge":
             missing = revs(main, f"^{head_ref}", cwd=cwd)
             if missing:
@@ -1479,8 +1490,9 @@ def refusal(repo: str, number: int, no: list[str]) -> str:
 
 # What the commands get of this machine's variables. No key of the agent or of the user is among them; the home folder is, with the tools' stores,
 # so this is order and not a wall: the code of a pull request runs as whoever runs `merge`, as it does when an agent tries it.
+# PLAYWRIGHT_BROWSERS_PATH is left out: there `playwright install` would write among the machine's own browsers (fitness game, 2026-12-31).
 KEPT = re.compile(r"PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_\w+|TERM|TMPDIR|TZ|(https?|no|all)_proxy|SSL_CERT_(FILE|DIR)|NODE_EXTRA_CA_CERTS|REQUESTS_CA_BUNDLE|"
-                  r"CURL_CA_BUNDLE|PLAYWRIGHT_BROWSERS_PATH|COREPACK_HOME|PNPM_HOME|NVM_DIR|JAVA_HOME|ANDROID_HOME|DEVELOPER_DIR|DOCKER_HOST", re.I)
+                  r"CURL_CA_BUNDLE|COREPACK_HOME|PNPM_HOME|NVM_DIR|JAVA_HOME|ANDROID_HOME|DEVELOPER_DIR|DOCKER_HOST", re.I)
 
 
 def checks_here(repo: str, base: str, cfg: dict) -> dict | None:
@@ -1556,6 +1568,14 @@ def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[l
             for p in started:
                 stop(p)
     return [], onto, "\n".join(done)
+
+
+def still(repo: str, number: int, sha: str, base: str, onto: str) -> dict:
+    """The pull request again, after the minutes that the checks took: they answer only for what was there before."""
+    pr = gh(f"repos/{repo}/pulls/{number}")
+    if (pr["head"]["sha"], pr["base"]["ref"]) != (sha, base) or gh(f"repos/{repo}/commits/{base}")["sha"] != onto:
+        raise CannotCheck(f"#{number} or {base} moved while the checks were running: they answer for what was there before. Start again")
+    return pr
 
 
 def merge(repo: str, number: int, sha: str, pr: dict) -> str:
@@ -2010,6 +2030,9 @@ def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: bool) -> tuple[list[
     must, look = users_call(a.repo, a.pr, cfg, pr)
     if here or any(NEVER in x for x in no):   # run here; or the user's yes would not help
         must = [m for m in must if m != UNTESTED]
+    if wrong := wrong_way(pr["base"]["ref"], pr["head"].get("ref") or "", cfg) if pr["head"].get("ref") else None:
+        # first, and alone: asked for a yes to a release, the user would not know that the branch may not go there at all (fitness game, 2026-12-31)
+        no, must, look = [f"{wrong} The user's yes does not change this rule.", *no], [], []
     if (must or look) and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
         # nobody is there to have said it, nor to be told what an agent called harmless
         no += [f"{m} It waits for the user: this run has nobody there." for m in must + look]
@@ -2058,6 +2081,10 @@ def main(argv: list[str] | None = None) -> int:
         m.add_argument("--pr", required=True, type=int)
         m.add_argument("--yes", default="", metavar="WORDS", help="the user's own words, for this pull request")
         m.add_argument("--harmless", default="", metavar="WHY", help="the diff was read: only the name is sensitive, and why")
+    y = sub.add_parser("try")
+    y.add_argument("--repo", required=True, help="owner/name")
+    y.add_argument("--pr", required=True, type=int)
+    y.add_argument("--sha", required=True, help="the commit that was judged: another one on the pull request is refused")
     for name in ("protect", "verify"):
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True, help="owner/name")
@@ -2124,6 +2151,18 @@ def main(argv: list[str] | None = None) -> int:
             return report(*release_page(a.repo, a.version, a.base or cfg["main"], cfg))
         if a.cmd == "publish":
             return report(*publish(a.repo, a.sha, a.base, cfg))
+        if a.cmd == "try":
+            pr = gh(f"repos/{a.repo}/pulls/{a.pr}")
+            sha, base = pr["head"]["sha"], pr["base"]["ref"]
+            if sha != a.sha:
+                raise CannotCheck(f"#{a.pr} is at {sha[:7]}, not at {a.sha[:7]}: judge that one first")
+            here = checks_here(a.repo, base, cfg)
+            if not here:
+                raise CannotCheck(f"no checks_here for #{a.pr}: GitHub's checks count")
+            no, onto, _ = run_here(a.pr, pr, here, cfg, root)
+            if not no:
+                still(a.repo, a.pr, sha, base, onto)
+            return report(no, f"the project's checks passed on {sha[:7]} merged with {base} {onto[:7]}")
         if a.cmd in ("ready", "merge"):
             pr = gh(f"repos/{a.repo}/pulls/{a.pr}")
             base = pr["base"]["ref"]
@@ -2133,9 +2172,7 @@ def main(argv: list[str] | None = None) -> int:
             if here and not no:   # last, because it takes minutes: nothing else stands in the way
                 no, onto, tried = run_here(a.pr, pr, here, cfg, root)
                 if not no:   # and what was true before those minutes is asked again
-                    was, pr = sha, gh(f"repos/{a.repo}/pulls/{a.pr}")
-                    if (pr["head"]["sha"], pr["base"]["ref"]) != (was, base) or gh(f"repos/{a.repo}/commits/{base}")["sha"] != onto:
-                        raise CannotCheck(f"#{a.pr} or {base} moved while the checks were running: they answer for what was there before. Start again")
+                    pr = still(a.repo, a.pr, sha, base, onto)
                     no, sha, asked = judge(a, cfg, pr, True)
             if asked and not no:
                 print(asked)

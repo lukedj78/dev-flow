@@ -15,7 +15,7 @@ sprint → next → claim → plan → build, tests, criteria tried → second a
                                      └──────── no, twice at most ──┘── then, or on a new rule: stop, with a question
 ```
 
-**What stays with the user**: what the product does, which new work is decided, and the releases. **This skill never merges**, not even
+**What stays with the user**: what the product does, which new work is decided, and the releases. **This skill never merges on its own**, not even
 where `git-flow` lets the agent that wrote the code do it: nobody was there while it was built.
 
 **First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
@@ -93,7 +93,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
    other work. **From then on every push comes after making it a draft again** (`gh pr ready P --undo`): a correction, a conflict, what the door sent back. The user: the link, one line on what it does, and
    `scrum/scripts/flow.py <root> say N --pr P --decision "<merge it? and what it does>"`, so that the board shows it. `git-flow`'s
    `ready` runs too, and on a migration or another risky change it stops: tell the user its reason. `--yes` takes only the words they then write
-   about this pull request, never yours and never an earlier yes.
+   about this pull request, never yours and never an earlier yes. **Where git-flow has `checks_here`** (`git-flow/references/enforcement.md`), `ready` runs the project's checks here, which takes
+   minutes, and after that yes you run the `gitflow.py merge` it prints: on the page nothing would be checked.
 8. **Take the next one now**, without waiting for the merge: `ready` has freed the place, as long as its last commit is the one
    that was read: a push, a `no`, or a `ready` that now refuses puts it back to work, before anything new. The next one starts from the integration branch, never from
    the branch that waits; an issue that needs it is left out by `next` until the merge (`comes after`). `nothing_new` says when to end instead.
