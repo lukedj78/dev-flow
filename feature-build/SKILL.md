@@ -79,7 +79,7 @@ With several agents, one session hands out the numbers, each agent in its own wo
 4. **Try every criterion** on the running app (`app-verification`), or with its command, and keep the output or the picture. One that
    fails is unfinished work. One only a person can judge is named as such, never claimed. **It changes how a page looks**: that page at 1440, 768, 390 and
    320 px, with the text at its normal size and at twice that (`app-verification/scripts/render_probe.mjs`, then with `--text 32`), and look at the pictures.
-5. **Pull request**, with `Closes #N`, one issue only: what a user gets, the plan, each criterion with how it went, what needs an eye. **Where the door is on**
+5. **Read before the push** (`git-flow` §Before the push, somebody else reads it, where that skill is installed), then the **pull request**, with `Closes #N`, one issue only: what a user gets, the plan, each criterion with how it went, what needs an eye. **Where the door is on**
    (`.github/door.json`) **it is a draft** until step 7: the door merges whatever is not, as soon as its checks pass, read or not. Then the board, which leaves a draft in progress:
    `scrum/scripts/flow.py <root> check --apply` turns `status: in progress`, which `claim` put on, into `status: in review`. After the last push, `app-security`'s read (`change_review.py start`).
 6. **Second agent**: a new one, by `references/review.md`, given the numbers of the issue and the pull request and **not your explanation**. Prepare its place first:

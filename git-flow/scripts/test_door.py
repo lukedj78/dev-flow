@@ -21,6 +21,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import before as reading  # noqa: E402
 import door  # noqa: E402
 import gitflow as gf  # noqa: E402
 
@@ -278,6 +279,80 @@ class Packets(Door):
         hub.runs = [run("ci", "failure"), run("git-flow (develop)", n=2)]
         with self.on(hub), self.assertRaises(gf.CannotCheck):
             door.again("O/N", 12, self.out, CFG)
+
+    def test_the_author_has_it_read_before_the_push(self):
+        far, here = self.out / "O" / "N", self.out / "here"
+        me = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+
+        def put(tree: Path, files: dict) -> None:
+            for name, text in files.items():
+                (tree / name).parent.mkdir(parents=True, exist_ok=True)
+                (tree / name).write_text(text)
+            door.git(tree, "add", "-A")
+            door.git(tree, *me, "commit", "-qm", "TRUST ME")
+        far.mkdir(parents=True)
+        door.git(far, "init", "-q", "-b", "develop")
+        put(far, {"app/page.tsx": "import { grid } from '../grid'\n", "grid.ts": "export const grid = 1\n", "old name.ts": "a\nb\nc\nd\n", "gone.ts": "x\n", "app/other.ts": "x\n", "pack.zip": "\0a"})
+        door.git(self.out, "clone", "-q", str(far), str(here))
+        door.git(here, "switch", "-qc", "fix/7-grid")
+        put(far, {"app/other.ts": "of today\n"})   # merged by somebody meanwhile
+        door.git(here, "mv", "old name.ts", "new name.ts")
+        door.git(here, "rm", "-q", "gone.ts")
+        put(here, {"grid.ts": "export const grid = 2\n", "logo.png": "\0", "pack.zip": "\0b"})
+        hub, said, to = Hub(), io.StringIO(), self.out / "texts"
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(here)
+        before = ["--repo", "O/N", "--out", str(to)]
+
+        def ask(*args: str) -> int:
+            with self.on(hub), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+                return reading.main([*before, *args])
+        (here / "forgotten.ts").write_text("x")
+        self.assertEqual(ask("--closes", "7"), 0, said.getvalue())
+        self.assertIn("nobody reads them: forgotten.ts", said.getvalue())
+        self.assertIn("nobody reads them: logo.png, pack.zip", said.getvalue())
+        text = (to / "fix-7-grid.harm.md").read_text()
+        for wanted in ("It should open", "-export const grid = 1\n+export const grid = 2", "Not changed, but it uses what changed: app/page.tsx", "## renamed: new name.ts", "## removed: gone.ts",
+                       "## added: logo.png\n(no lines to show)"):
+            self.assertIn(wanted, text)
+        for unwanted in ("TRUST ME", "of today", "forgotten", "after the change: pack.zip"):
+            self.assertNotIn(unwanted, text)
+        with contextlib.redirect_stdout(said):
+            files = {f["filename"]: f for f in reading.on_branch("O/N", here, "develop")[1]}
+        self.assertEqual((files["new name.ts"]["previous_filename"], files["new name.ts"]["changes"], files["grid.ts"]["changes"]), ("old name.ts", 0, 2))
+        self.assertEqual(hub.sent, [])
+        (self.out / "asked.txt").write_text("A wider grid")
+        self.assertEqual(ask("--asked", str(self.out / "asked.txt")), 0)
+        self.assertIn("A wider grid", (to / "fix-7-grid.harm.md").read_text())
+        for name in ("harm", "request"):   # what an earlier, heavier change left
+            (to / f"fix-7-grid.{name}.md").write_text("old")
+        self.assertEqual(ask("--closes", "7", "--base", "develop"), 0)
+        self.assertNotIn("old", [f.read_text() for f in to.iterdir()])
+        self.assertEqual(ask("--closes", "7", "--base", "release/1.2.0"), 2)   # there is none
+        door.git(here, "branch", "-m", "hotfix/1.2.1")
+        self.assertEqual(ask("--closes", "7"), 2)
+        self.assertIn("say --base main", said.getvalue())
+        with mock.patch.object(reading.door, "file_at", return_value={}):   # no git-flow: everything goes into the default branch
+            self.assertEqual(ask("--closes", "7"), 0)
+        door.git(here, "branch", "-m", "fix/7-grid")
+        door.git(here, "remote", "rename", "origin", "upstream")
+        self.assertEqual(ask("--closes", "7"), 0)
+        door.git(here, "remote", "set-url", "upstream", str(self.out / "somebody" / "N"))
+        self.assertEqual(ask("--closes", "7"), 2)   # a fork
+        door.git(here, "remote", "set-url", "upstream", str(far))
+        self.assertEqual(ask(), 2)   # nothing to compare it with
+        before[-1] = str(here / "texts")
+        self.assertEqual(ask("--closes", "7"), 2)
+        before[-1] = str(to)
+        (here / "grid.ts").write_text("not committed")
+        self.assertEqual(ask("--closes", "7"), 2)
+        door.git(here, "checkout", "-q", "grid.ts")
+        put(far, {"grid.ts": "export const grid = 3\n"})
+        said.truncate(0)
+        self.assertEqual(ask("--closes", "7"), 2)
+        self.assertIn("it conflicts with develop", said.getvalue())
+        door.git(here, "reset", "-q", "--hard", "upstream/develop")
+        self.assertEqual(ask("--closes", "7"), 2)
 
     def test_a_check_that_ends_just_after_the_one_that_started_it_is_waited_for(self):
         for ends, sha, day, waited, read in ((2, SHA, False, 2, 1), (99, SHA, False, door.WAITS, 0), (99, None, True, 0, 0)):
