@@ -22,6 +22,7 @@ from urllib.parse import quote
 DECIDE = "needs decision"   # scrum/scripts/flow.py puts it on and takes it off
 OURS = {"OWNER", "MEMBER", "COLLABORATOR"}
 MOST = 10                   # pull requests looked at one by one: two requests each
+JUST_NOW = 300              # seconds
 GOOD = {"success", "neutral", "skipped"}
 
 
@@ -63,7 +64,7 @@ def title(item: dict) -> str:
     return f"«{text}»" + ("" if item.get("author_association") in OURS else " (opened by someone outside, or by an app)")
 
 
-def judged(repo: str, pr: dict, api) -> tuple[str, str, str]:
+def judged(repo: str, pr: dict, api, now: datetime) -> tuple[str, str, str]:
     """(ready | running | agent, why, since when)."""
     sha = pr["head"]["sha"]
     got = api(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
@@ -77,6 +78,8 @@ def judged(repo: str, pr: dict, api) -> tuple[str, str, str]:
         return "agent", f"red: {', '.join(red[:3])}", pr["updated_at"]
     if any(r["status"] != "completed" for r in runs):
         return "running", "", pr["updated_at"]
+    if not runs and (now - datetime.fromisoformat(pr["updated_at"].replace("Z", "+00:00"))).total_seconds() < JUST_NOW:
+        return "running", "", pr["updated_at"]   # GitHub takes a moment to start them
     since = max([r["completed_at"] for r in runs if r.get("completed_at")], default=pr["created_at"])
     why = "checks ended" if runs else "NO check ran on it"
     if got.get("total_count", 0) > len(runs):
@@ -100,7 +103,7 @@ def look(repo: str, api=gh, now: datetime | None = None) -> tuple[bool, list[str
     open_, drafts = [p for p in prs if not p.get("draft")], sum(1 for p in prs if p.get("draft"))
     ready, agent, running = [], [], 0
     for pr in open_[:MOST]:
-        kind, why, since = judged(repo, pr, api)
+        kind, why, since = judged(repo, pr, api, now)
         line = f"  - #{pr['number']} {title(pr)} — {why}, {ago(since, now)} ago — https://github.com/{repo}/pull/{pr['number']}"
         if kind == "running":
             running += 1

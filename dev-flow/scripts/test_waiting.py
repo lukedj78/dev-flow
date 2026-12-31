@@ -65,6 +65,9 @@ class Waiting(unittest.TestCase):
     def test_no_check_at_all_is_said(self) -> None:
         self.assertIn("NO check ran", text([pull(4)], {"s4": []})[1])
 
+    def test_just_opened_its_checks_are_about_to_start(self) -> None:
+        self.assertFalse(text([pull(4, updated_at="2026-12-31T15:27:00Z")], {"s4": []})[0])
+
     def test_a_question_waits_and_a_pull_request_with_the_label_is_not_counted_twice(self) -> None:
         q = {"number": 9, "title": "Which price?", "created_at": "2026-12-28T15:28:00Z", "author_association": "OWNER"}
         waits, said = text([], issues=[q, {**q, "number": 10, "pull_request": {}}])
