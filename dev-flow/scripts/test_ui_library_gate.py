@@ -123,6 +123,21 @@ class Decide(unittest.TestCase):
         self.assertEqual(self.decide(*ok), 0)
         self.assertEqual(self.meta()["stack_config"]["ui_decision"]["asked"], {"question": "Quale libreria di componenti?"})
 
+    def test_a_library_the_user_wrote_themselves_is_recorded_as_such(self) -> None:
+        """2026-12-31 (Dieta): four libraries shown, "ui-agent" answered. It could be recorded only by declaring an option nobody had shown."""
+        go = ("--ui", "ui-sdk", "--offered", "shadcn,base-ui,mui,coss", "--user-said", "Vorrei ui-agent", "--registry-namespace", "@ui-agent",
+              "--registry-url", REGISTRY["url"], "--ui-sdk-version", "x")
+        self.assertEqual(self.decide(*go), 1)
+        for bad in ("mui", "vorrei anche"):                                                      # not their words
+            self.assertEqual(self.decide(*go, "--outside", bad), 1)
+        self.assertEqual(self.decide("--ui", "ui-sdk", "--offered", "shadcn,mui", "--user-said", "sì, va bene", "--outside", "va bene"), 1)
+        self.assertEqual(self.decide("--ui", "mui", "--offered", "shadcn,mui", "--user-said", "la mui", "--outside", "mui"), 1)   # it was shown
+        self.assertNotIn("stack_config", self.meta())
+        self.assertEqual(self.decide(*go, "--outside", "ui-agent"), 0)
+        got = self.meta()["stack_config"]["ui_decision"]
+        self.assertEqual((got["offered"], got["asked"]["outside"]), (["shadcn", "base-ui", "mui", "coss"], "ui-agent"))
+        self.assertTrue(gate.verify(self.root, self.meta())[0])
+
     def test_refusals(self) -> None:
         self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn", "--user-said", "ok"), 1)
         self.assertEqual(self.decide("--ui", "shadcn", "--offered", "shadcn,mui", "--user-said", " "), 1)

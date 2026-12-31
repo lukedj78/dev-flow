@@ -40,7 +40,9 @@ python3 $C confirm <root> --user-said "<their words>"
 
 - **Record right after the answer**, with the question and the options copied as the user read them, first the value in its own place (`stack`,
   `meta_tracker.py`, `data_residency.py`), then here. `data_residency.py decide` and `pick` write on this list by themselves. The words quoted answer *that* question: an answer to another card is not a choice.
-- **What was not on the list of options is refused.** If the user answered something else, ask again with it among the options.
+- **`--option` and `--offered` list what the user was shown, and nothing else.** An answer that was not there is refused, unless the user wrote it themselves: then add
+  `--outside "<their words that name it>"`, copied from `--user-said`. The recap says that it was outside the options and asks if it was read right. An "ok" names nothing: ask again.
+  It exists for `choices.py`, `ui_library.py` and `data_residency.py pick`. What gives a permission or spends money (Git's protections, jobs, levels, the agents' App) is always asked again.
 - **This adds no question.** One that the project does not need is skipped, and the reason is about the project ("no account in any story"),
   never about time. One that they had already answered in their own words is not asked again: next point.
 - **An answer written before the question** ("voglio un gioco nel browser") is recorded with `--unprompted "<link to the message, or the file with
@@ -85,7 +87,8 @@ canvas is drawn** — the boards draw that library's primitives:
    condition in `prd-from-idea` Q7 **or a library or registry the user's own documents name**:
    `ui_library.py signals <root>` lists every mention in the brief, PROJECT.md, PRD.md, DESIGN.md and the
    screen inventory. Read the mentions back with the question; a component borrowed from a registry for one
-   screen (the Knowledge Graph) is a reason to ask whether the whole UI comes from it.
+   screen (the Knowledge Graph) is a reason to ask whether the whole UI comes from it. **With no signal, the question still ends with**
+   "Ne usi un'altra, o un registro di componenti tuo (per esempio `@ui-agent`)? Scrivila": one line, without recommending it. If they name one, record it with `--outside`.
 2. **Recommend one, with its reason** — and wait for the answer. A brief that copies the dev-flow default
    bundle is not an answer: it is the default, written down.
 3. **Record it with the user's words:** `python3 dev-flow/scripts/ui_library.py decide <root> --ui <choice>
@@ -103,6 +106,13 @@ it (`ui_library_gate.py`). There is no opt-out: a web UI has a library, and some
 **Optional content layer (CMS).** In the same breath, ask once whether the product has **content a non-developer edits and the app only reads** — a catalogue, pages, articles, FAQs, pricing copy. If yes → `stack.cms = "sanity"` (contract §Recommended default libraries), wired later by `module-add cms` (web) or `rn-module-add cms` (mobile): the hosted **Sanity Studio is the admin panel**, so the project builds **no admin CRUD screens and no admin roles in the transactional database** for that content. User-owned data (accounts, orders, bookings) is never CMS content — it stays in `db` behind RLS. Default `null`; the user can opt in later on demand ("add a CMS", "aggiungi un CMS").
 
 **Where the data lives — asked in the same decision, never deferred.** Once the bundle is agreed, ask the four questions in `references/eu-data-sovereignty.md` §The four questions, with the words written there (§The words to ask with): (a) does the product process data of people in the EU? (b) which sensitive categories — identity documents, tax, health, biometrics, minors, financial? (c) do customers or sectors impose residency (public administration, healthcare, finance)? (d) must exposure to the US CLOUD Act be avoided? Record them with `scripts/data_residency.py decide` — it writes `stack.data_residency` (`"eu"` | `"eu-sovereign"` | `"none"`), `compliance.data_categories` and the answers. Then, when residency is not `"none"`, walk the bundle through the reference's service table and **propose, for each service, its EU region and the European alternative** — the user picks; the defaults stay available. Record each pick with `data_residency.py pick`: it also answers `services` on the list of choices. `set-phase scaffolded` refuses an undecided residency; it never refuses a provider. A service with no EU option is **flagged in the sub-processor register with its transfer basis, and the work goes on**.
+
+### The look — chosen by the user, also when nobody extracts it
+
+Every road to `DESIGN.md` starts from something the user gave: a Figma file, images, a site, a Refero style. **Written by hand it starts from nothing, so ask first**: which style,
+with two or three directions shown (`url-to-design-md/references/from-style.md` has ready ones) or in their words. Write `DESIGN.md` after the answer, show them the colours, type and a
+sample screen, and wait for the yes. Record both: `choices.py record --choice "other: visual style"`, with the question, the options and their words. On an autonomous run: `--assumed`, and `> Assumed:` in `DESIGN.md`.
+The approval of the wireframe canvas comes later and does not replace it.
 
 ### How the project uses Git — git-flow or free, asked before the scaffold (a gate since 2026-12-26)
 

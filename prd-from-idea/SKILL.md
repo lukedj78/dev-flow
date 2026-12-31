@@ -121,7 +121,8 @@ attracts an interview more strongly than five abstract questions do. So:
    - "both" / "monorepo" / "web + mobile" / "stesso prodotto su entrambi" → `stack.framework: "monorepo"`
    - "desktop" → out of scope for this skill set — refuse politely and refer the user to Tauri/Electron docs.
 7. **(Web only OR monorepo: ask for the web side)** **Which UI library — shadcn/ui, Base UI, MUI, or Coss/UI?**
-   *(A fifth, UI SDK, is offered by you and only on a signal — see the `ui-sdk` row below. Do not put it in the question.)* Map the answer → `meta.json#stack.ui` (for `framework="next"`) or `meta.json#stack.monorepo.web.ui` (for `framework="monorepo"`):
+   End it with: **"Ne usi un'altra, o un registro di componenti tuo (per esempio `@ui-agent`)? Scrivila."**
+   *(A fifth, UI SDK, is offered by you and only on a signal — see the `ui-sdk` row below. Do not put it among the options.)* Map the answer → `meta.json#stack.ui` (for `framework="next"`) or `meta.json#stack.monorepo.web.ui` (for `framework="monorepo"`):
    - "shadcn" / "shadcn/ui" / "i want to own the source" → `"shadcn"`
    - "base ui" / "base-ui" / "headless library no CLI" → `"base-ui"`
    - "mui" / "material ui" / "material design" / "internal tool with lots of tables" → `"mui"`
@@ -141,6 +142,7 @@ attracts an interview more strongly than five abstract questions do. So:
    - **A library or registry the user's documents name is a signal** for the fifth option, alongside the two above:
      run `dev-flow/scripts/ui_library.py signals <root>` and read the mentions back with the question (cpq-platform,
      2026-12-19: the PRD named ui-agent's Knowledge Graph, nobody asked whether the whole UI came from ui-agent).
+   - A library or registry that they write themselves is recorded with `--outside "<their words that name it>"`; `--offered` stays what they were shown.
    - **Record the answer only with `dev-flow/scripts/ui_library.py decide`** (`--asked`, `--offered`, `--user-said`), never by
      editing `stack.ui`: the wireframe approval and every phase with code refuse a web project without it
      (`dev-flow/references/stack-decisions.md` §The component library).

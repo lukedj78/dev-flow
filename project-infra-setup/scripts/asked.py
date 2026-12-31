@@ -13,6 +13,9 @@ import argparse
 import re
 from datetime import datetime, timezone
 
+# Words that pick from what was shown, or agree with it: they name nothing by themselves.
+REPLY = set("si sì ok okay va bene yes yep no sure fine the la il lo le un una prima seconda terza quarta primo secondo terzo quarto ultima ultimo first second third "
+            "last one option opzione numero questa questo quella quello this that giusto perfetto accordo d procedi vai fai tu go ahead with con per me it as di".split())
 ASK = "Ask the user that question with its options, then record it."
 
 
@@ -30,8 +33,26 @@ def question(asked: str) -> str:
     return text
 
 
-def shown(asked: str, options: list, chosen: str, keys: tuple, about: str | None = None) -> dict:
+def add_outside(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--outside", default="", metavar="WORDS",
+                   help="the user answered with something that was not among the options: the words of theirs that name it, copied from --user-said")
+
+
+def outside(words: str, said: str, offered: bool) -> str:
+    """The user's own words for an answer nobody had shown them. ValueError when they do not name it."""
+    words = " ".join(words.split())
+    if offered:
+        raise ValueError("--outside is for an answer that was not among the options, and this one was: leave it out")
+    if words.lower() not in " ".join(said.split()).lower():
+        raise ValueError(f"--outside {words!r} is not in --user-said: copy the user's words")
+    if not set(re.findall(r"\w+", words.lower())) - REPLY:
+        raise ValueError(f"--outside {words!r} agrees with something, it does not name it. {ASK}")
+    return words
+
+
+def shown(asked: str, options: list, chosen: str, keys: tuple, about: str | None = None, out: str = "", said: str = "") -> dict:
     """{"question", "options": [{"key", "label"}]} to keep in the record. ValueError when `chosen` was not offered.
+    `out`: the words, inside `said`, that name an answer the options did not have (--outside).
     `about`: a pattern that the question or a label must contain, for a choice that has a name of its own."""
     text, rows = question(asked), []
     for o in options or []:
@@ -42,11 +63,15 @@ def shown(asked: str, options: list, chosen: str, keys: tuple, about: str | None
         rows.append({"key": key, "label": label})
     if len({r["key"] for r in rows}) < 2:
         raise ValueError(f"--option: at least two different answers, of {', '.join(keys)}. With one the user was told, not asked. {ASK}")
-    if chosen not in {r["key"] for r in rows}:
-        raise ValueError(f"{chosen!r} was not among the options shown ({', '.join(r['key'] for r in rows)}). {ASK}")
+    offered = chosen in {r["key"] for r in rows}
+    if out:
+        out = outside(out, said, offered)
+    elif not offered:
+        raise ValueError(f"{chosen!r} was not among the options shown ({', '.join(r['key'] for r in rows)}). {ASK}"
+                         + (" If they wrote it themselves, add --outside with their words that name it." if said else ""))
     if about and not re.search(about, " ".join([text, *(r["label"] for r in rows)]), re.I):
         raise ValueError(f"neither the question nor its options name what is being recorded: these words answer something else. {ASK}")
-    return {"question": text, "options": rows}
+    return {"question": text, "options": rows, **({"outside": out} if out else {})}
 
 
 def add_when(p: argparse.ArgumentParser) -> None:

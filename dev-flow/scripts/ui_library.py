@@ -4,6 +4,7 @@
     ui_library.py decide <root> --ui shadcn|base-ui|mui|coss|ui-sdk --offered shadcn,ui-sdk,... \
         --asked "<the question, as the user read it>" --user-said "<the user's own words>" [--registry-namespace @ui-agent --registry-url https://.../r/{name}.json \
         --ui-sdk-version 0.1.0-beta.17] [--ui-base base|radix|aria]
+        [--outside "<their words that name it>"]   # the user wrote a library that was not among the options
     ui_library.py check  <root>   # exit 1 when the gate would refuse
     ui_library.py signals <root>  # libraries and registries the brief, PRD and DESIGN.md name
 
@@ -74,8 +75,15 @@ def cmd_decide(a: argparse.Namespace) -> int:
     problems = []
     if a.ui not in UI_CHOICES:
         problems.append(f"--ui {a.ui!r} is not one of {', '.join(UI_CHOICES)}")
-    if a.ui not in offered:
-        problems.append("--offered must include the library chosen")
+    outside = ""
+    if a.outside:
+        try:
+            outside = asked.outside(a.outside, a.user_said, a.ui in offered)
+        except ValueError as e:
+            problems.append(str(e))
+    elif a.ui not in offered:
+        problems.append("--offered does not have the library chosen. It lists what the user was shown, and nothing else: if they wrote this one "
+                        "themselves, add --outside with their words that name it; otherwise ask again with it among the options")
     if len(offered) < 2:
         problems.append("--offered lists one option: the user was told a library, not asked to choose one")
     if not a.user_said.strip():
@@ -127,7 +135,7 @@ def cmd_decide(a: argparse.Namespace) -> int:
         old = meta.setdefault("stack_config", {}).get("ui_decision")
         meta["stack_config"]["ui_decision"] = {
             "ui": a.ui, "registry": registry["namespace"] if registry else None, "offered": offered,
-            "asked": {"question": question},
+            "asked": {"question": question, **({"outside": outside} if outside else {})},
             "user_said": a.user_said.strip(), "decided_at": asked.when(a.decided_at, old, {"ui": a.ui, "user_said": a.user_said.strip()}, now_iso()),
             **({"delegated": a.delegated.strip()} if a.delegated else {})}
         meta["updated_at"] = now_iso()
@@ -172,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--asked", default="", help="the question, as the user read it")
     d.add_argument("--user-said", required=True, help="the user's choice, quoted")
     asked.add_when(d)
+    asked.add_outside(d)
     d.add_argument("--delegated", metavar="WHY", help="the user left the choice to you: why this one")
     d.add_argument("--ui-base", choices=UI_BASES)
     d.add_argument("--registry-namespace")
