@@ -44,6 +44,18 @@ Reported by fitness game, 2026-12-31, on version 25.
 - **`finish --by` names the levels** when the one given is not a level: a quick read is `light`.
 - **For a project**: update dev-flow's skills, which is what fixes the reading, and run `gitflow.py setup` (version 26). An agent may merge that update when it is identical.
 
+### Fixed — wireframes on the wrong kind of canvas, and sign-in pages drawn from nothing
+
+On a real project, 2026-12-31: the boards were drawn in a local app and handed over as a gallery of pictures, and the user refused the sign-in pages twice.
+`wireframes.py approve` took any link, and nothing asked what those pages should be like.
+
+- **The Design canvas is checked**: `docs/wireframes/canvas.json` is a copy of the canvas's own list of boards, which a page or a gallery does not have. Every screen must be on it, 1440 and 390 wide, and the
+  artboards are counted there. Somewhere else only if the user agrees: `wireframes.py canvas --other`.
+- **Sign-in, error and empty pages start from something the user likes**: the agent opens the same pages in their other products, then asks (`wireframes.py like`).
+- **One screen, then the area**: with more than two screens the user sees one before the others are drawn, and their words on each area are kept (`wireframes.py area`). `approve` refuses without.
+- **What stays an instruction**: that the other products were really opened, that a page is like its model, that the copy of the list is fresh. A script reads what was recorded.
+- **For a project**: nothing to do when the wireframes are approved, or when it began before `stack_config.steps`. One that is drawing now records these before the approval.
+
 ### Added — no step before the code is skipped, or done halfway, without the user
 
 On a real project, 2026-12-31: a search that covered two channels was marked done, the full market check was left out without a question, the style was drawn by hand with no starting point,

@@ -657,12 +657,13 @@
         "page-argument.md"
       ],
       "scripts": [
+        "asked.py",
         "meta_io.py",
         "task_lines.py",
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 209,
+      "skill_md_lines": 226,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {
