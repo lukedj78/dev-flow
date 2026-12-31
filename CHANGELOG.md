@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — points that mini shop and fitness game found in git-flow and its checks
+
+- **On a private repository an agent's cloud session may not read the commit statuses, and `merge` said no to everything.** Now GitHub's own verdict on the pull request, which counts them,
+  has to be clean, and the answer says what was not read. Anything else is still a no. The same in `bug-fix` and `feature-build` (found by fitness game, 2026-12-31).
+- **The agent hook knows the options of `cd` and `pushd`**, and looks at every possible folder when it does not. **The runs of git-flow always carry a title of ours.**
+- **An archive of pictures that cannot be opened, or holds too much, costs the door only the pictures**: the other pull requests go on.
+- **When the door cannot say why in public**, it says how the author reads the change again on their own computer (`door.py packet`).
+- **`ci_scope.py` is taken from the branch a pull request goes into**, and only for `main` and `develop`: anywhere else everything is checked (`module-add/references/module-ci.md`).
+- **For a project that uses git-flow**: version 15, taken with `setup`; the step `scope` of the checks copied again; the door's `--pin` moved to this version.
+
 ### Fixed — an answer the user writes outside the options is recorded as theirs
 
 Found by a third project, Dieta, 2026-12-31.

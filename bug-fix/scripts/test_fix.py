@@ -368,6 +368,7 @@ class Hub:
         self.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "success"}]
         self.writes, self.commits = [], ["Check the owner"]
         self.permission = "write"
+        self.unread = False
 
     @staticmethod
     def f(name, add, rem, status="modified", patch=""):
@@ -404,6 +405,8 @@ class Hub:
         if path.endswith("check-runs"):
             return {"check_runs": self.runs}
         if path.endswith("/status"):
+            if self.unread:
+                raise RuntimeError("gh: Resource not accessible by integration (HTTP 403)")
             return {"state": "pending", "statuses": []}
         if path.endswith("/permission"):
             return {"permission": self.permission}
@@ -480,6 +483,11 @@ class Gate(unittest.TestCase):
         self.expect("review", "no 'security-review'")
         self.hub.permission = "write"
         self.assertEqual(fix.gate(self.t, 9)[0], "merge")
+        self.hub.unread = True   # an agent's cloud session on a private repository
+        for state, verdict in (("clean", "merge"), ("unstable", "fix"), ("unknown", "fix")):
+            self.hub.pr["mergeable_state"] = state
+            self.assertEqual(fix.gate(self.t, 9)[0], verdict, state)
+        self.hub.unread = False
 
     def test_where_the_project_chose_the_review_every_fix_carries_its_answer(self):
         choice = ".github/security-review.json"

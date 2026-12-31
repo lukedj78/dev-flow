@@ -141,6 +141,23 @@ def gh_api(method: str, path: str, body: dict | None = None):
     return json.loads(r.stdout) if r.stdout.strip() else None
 
 
+def statuses(get, repo: str, number: int, sha: str) -> list[dict]:
+    """The commit statuses, which older services write beside the checks. An agent's cloud session on a private repository may not read them: there GitHub's
+    own verdict on the pull request counts, which includes them, and what was not read is said. Anything but a clean one is a no."""
+    try:
+        return get(f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"]
+    except RuntimeError as e:
+        if "not accessible by integration" not in str(e):
+            raise
+    pr = get(f"repos/{repo}/pulls/{number}")
+    state = pr.get("mergeable_state") or "unknown"
+    if pr["head"]["sha"] == sha and (pr.get("draft") or state in ("clean", "has_hooks")):   # nobody merges a draft: it is asked again when it is ready
+        print(f"NOT READ: the commit statuses of {sha[:7]}, this access may not (HTTP 403). GitHub's own verdict on #{number}, which counts them: "
+              f"{'a draft, not judged yet' if pr.get('draft') else state}.", file=sys.stderr)
+        return []
+    return [{"context": f"what this access may not read (commit statuses, HTTP 403; GitHub calls #{number} {state!r}, not clean: look at its page)", "state": "pending"}]
+
+
 def short(e: Exception) -> str:
     """GitHub's answer in a few words: a cut in the middle of a message says nothing."""
     code = re.search(r"HTTP \d{3}", str(e))

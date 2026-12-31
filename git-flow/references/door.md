@@ -81,6 +81,8 @@ the page links to it: nobody else can open that link. In a private repository ev
   checks, to the agents' instructions or to an issue with the label `security` or `kind: security`.
 - **No private place, or it cannot be reached**: the door says so and does not let the change in, not even with the user's ok. When the place is there, run the job `read` again, or push.
 - The author, an agent too, needs access to that repository to read why. What it answers on the pull request says nothing of it.
+- **Without the private place** the author can read the change again on their own computer: `door.py packet --repo O/N --pr 12 --out DIR` writes the texts that the readers got and says how to
+  ask. It is another reading, not the same words. Its answers stay off GitHub.
 - **What was already published stays readable** in the history of an edited comment and in the logs and files of old runs: with the user's yes, delete them.
 
 **The private place, once.** The user creates `security-reports` (private; another name: the repository variable `BUG_SECURITY_REPO`, `owner/name`), then a

@@ -350,7 +350,7 @@ def settle(board: flow.Board, meta: dict, kept: dict, branch: str, reply: Path, 
                 drop(board, meta, n, f"The second agent said no on #{p}:\n\n{text}", branch))
     began = clock()
     while True:
-        red, running, green = build.checks(board, sha)
+        red, running, green = build.checks(board, p, sha)
         late = clock() - began
         if red or green and not running or late > CHECKS or not green and not running and late > QUIET:
             break

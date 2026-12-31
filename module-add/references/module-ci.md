@@ -97,7 +97,14 @@ jobs:
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/ci_scope.py >> "$GITHUB_OUTPUT"
+        # the script of the branch it goes into: a pull request does not say by itself what is checked on it
+        run: |
+          from=HEAD; if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; fi
+          if [[ "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" =~ ^(main|develop)$ ]] && git show "$from:.github/ci_scope.py" > "$RUNNER_TEMP/ci_scope.py"; then
+            python3 "$RUNNER_TEMP/ci_scope.py" >> "$GITHUB_OUTPUT"
+          else
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: pnpm/action-setup@v6   # the version is `packageManager` in package.json: one here too stops the action
         if: steps.scope.outputs.full == 'true'
@@ -166,7 +173,14 @@ jobs:
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/ci_scope.py >> "$GITHUB_OUTPUT"
+        # the script of the branch it goes into: a pull request does not say by itself what is checked on it
+        run: |
+          from=HEAD; if [ "$GITHUB_EVENT_NAME" = pull_request ]; then from=HEAD^1; fi
+          if [[ "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" =~ ^(main|develop)$ ]] && git show "$from:.github/ci_scope.py" > "$RUNNER_TEMP/ci_scope.py"; then
+            python3 "$RUNNER_TEMP/ci_scope.py" >> "$GITHUB_OUTPUT"
+          else
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: pnpm/action-setup@v6   # the version is `packageManager` in package.json: one here too stops the action
         if: steps.scope.outputs.full == 'true'
       - uses: actions/setup-node@v7
@@ -214,7 +228,8 @@ A private repository pays for them, and GitHub rounds each job up to a whole one
 20 runs on changes of documents only, 58 on `develop` after a merge.
 
 - **Documents only.** Copy `module-add/scripts/ci_scope.py` to `.github/ci_scope.py`. The job still runs and still answers, so a required check never waits; the steps that cost
-  are skipped. A document that the code, a test, a script or a workflow names is part of the app, and there everything runs. The same when it cannot tell. Do not use `paths-ignore`: a required check
+  are skipped. A document that the code, a test, a script or a workflow names is part of the app, and there everything runs. The same when it cannot tell,
+  when the pull request goes to another branch (write there the project's own names), and when that branch has no `ci_scope.py` yet. Do not use `paths-ignore`: a required check
   that never starts [blocks the merge](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
   A step added later needs the same `if`. A check of the documents themselves (links, spelling) goes before `scope`, or without the `if`.
 - **`develop` twice a day**, on a project with git-flow, and only if something was merged since the last green run. Each pull request was checked already, on its merge with `develop`; what this

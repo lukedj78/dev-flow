@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """ci_scope.py — does this run of the checks have something to check? A private repository pays for every minute.
 
-    python3 .github/ci_scope.py >> "$GITHUB_OUTPUT"      full=true | full=false
+    python3 ci_scope.py >> "$GITHUB_OUTPUT"      full=true | full=false
 
 It runs inside the job of the checks, after the checkout (`fetch-depth: 2` at least), and the steps that cost look at its answer. A filter
 on the workflow (`paths-ignore`) would leave a required check waiting for ever.
+
+Take it from the branch the pull request goes into, never from the pull request (module-add/references/module-ci.md has the step).
 
 - A pull request that changes only documents: no. A document that the code, a test or a script names is part of the app: yes.
 - A run by the clock, on a commit where the same check passed already: no.
