@@ -41,6 +41,7 @@ from pathlib import Path
 
 PIN = "ff8913ca900023b4b50b7d0db54fb9c321d7d29f"
 CONFIG = ".github/security-review.json"
+GIT_FLOW = ".github/git-flow/config.json"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "dev-flow"
 NOTHING = 10
 STATUS = "security-review"
@@ -551,6 +552,24 @@ def covered(repo: str, pr: str) -> tuple[bool, str]:
     return last["state"] == "success", f"{last['state']} on {sha[:8]}"
 
 
+def carries(root: Path, base: str, repo: str, pr: str) -> str:
+    """What git-flow calls this pull request when it only moves work that had its own review: a release or a back-merge. "" for the others.
+    The base branch says whether the project uses git-flow, and GitHub says which branches these are: not the change itself."""
+    got = subprocess.run(["git", "-C", str(root), "show", f"{base}:{GIT_FLOW}"], capture_output=True, text=True)
+    if got.returncode:
+        return ""
+    try:
+        cfg = json.loads(got.stdout)
+        ways = {(cfg.get("main", "main"), "release/"): "a release", (cfg.get("develop", "develop"), "backmerge/"): "a back-merge"}
+    except (ValueError, AttributeError) as e:
+        raise CannotRun(f"{GIT_FLOW} on {base} is not valid: {e}") from e
+    it = gh(f"repos/{repo}/pulls/{pr}")
+    head, into = it.get("head") or {}, (it.get("base") or {}).get("ref")
+    if ((head.get("repo") or {}).get("full_name") or "").lower() != repo.lower():   # a fork can give its branch any name
+        return ""
+    return next((what for (to, name), what in ways.items() if into == to and head.get("ref", "").startswith(name)), "")
+
+
 def spoken(seconds: float) -> str:
     return "less than a minute" if seconds < 60 else f"{round(seconds / 60)} min"
 
@@ -622,6 +641,12 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     if repo and not pr:
         raise CannotRun("--repo needs --pr: the outcome is written on the pull request")
     sha = git(root, "rev-parse", head).strip()
+    what = "" if because or not repo else carries(root, base, repo, pr)
+    if what:
+        if any(x.get("state") == "pending" for _, x in records(repo, pr)[-1:]):   # started by mistake before: it would wait for ever
+            mark(repo, pr, sha, "success", f"not needed for {what}")
+        print(f"{what}: what it carries was judged on its own pull requests, nothing to read. To read it anyway: --because \"<why>\"")
+        return NOTHING
     off = cfg["review"] == "off" and not files   # whole files are read because someone asked for exactly those
     if off or not (night or files or reasons or code):
         mark(repo, pr, sha, "success", "not needed for this change")

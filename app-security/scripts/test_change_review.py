@@ -674,6 +674,7 @@ class OnGitHub(Fixture):
     def setUp(self) -> None:
         super().setUp()
         self.wrote, self.comments, self.refuse = [], [], False
+        self.names = ("feature/x", "main", "o/r")   # the pull request's branch, where it goes, whose repository
 
         def gh(path, method="GET", body=None):
             if method != "GET" and self.refuse:
@@ -688,7 +689,8 @@ class OnGitHub(Fixture):
                 return None
             if path.endswith("/permission"):
                 return {"permission": "read"}
-            return {"head": {"sha": self.git("rev-parse", "HEAD")}} if "/pulls/" in path else list(self.comments)
+            head = {"sha": self.git("rev-parse", "HEAD"), "ref": self.names[0], "repo": {"full_name": self.names[2]}}
+            return {"head": head, "base": {"ref": self.names[1]}} if "/pulls/" in path else list(self.comments)
         p = mock.patch.object(cr, "gh", gh)
         p.start()
         self.addCleanup(p.stop)
@@ -719,6 +721,31 @@ class OnGitHub(Fixture):
         self.commit({"docs/hero.md": "x"})
         self.assertEqual(self.run_it("start", "--base", "main", "--repo", "o/r", "--pr", "1", "--out", str(self.out))[0], cr.NOTHING)
         self.assertEqual((self.state(), self.wrote[0]["description"]), ("success", "not needed for this change."))
+
+    def test_a_release_and_a_back_merge_are_not_read_again(self):
+        def start(*more):
+            with self.answers(0):
+                return self.run_it("start", "--base", "main", "--repo", "o/r", "--pr", "1", "--out", str(self.out), *more)
+        release, back = ("release/1.5.0", "main", "o/r"), ("backmerge/1.5.0", "develop", "o/r")
+        self.commit({"lib/session.ts": "x"})
+        self.names = release
+        self.assertEqual(start()[0], 0)   # the project does not use git-flow: a name says nothing
+        self.assertEqual(self.state(), "pending")
+        self.git("checkout", "-q", "main")
+        self.commit({cr.GIT_FLOW: '{"main": "main", "develop": "develop"}'})
+        self.git("checkout", "-q", "change")
+        self.assertEqual(start()[0], cr.NOTHING)
+        self.assertEqual((self.state(), self.wrote[0]["description"]), ("success", "not needed for a release."))   # the one left waiting
+        self.wrote.clear()
+        self.comments.clear()
+        for self.names in (release, back):
+            code, said = start()
+            self.assertEqual((code, self.wrote), (cr.NOTHING, []))
+            self.assertIn("judged on its own", said)
+        for self.names in (("release/1.5.0", "develop", "o/r"), ("release/1.5.0", "main", "eve/r"), ("hotfix/1", "main", "o/r")):
+            self.assertEqual(start()[0], 0)
+        self.names = release
+        self.assertEqual(start("--because", "the user asked")[0], 0)
 
     def test_a_quick_read_is_an_outcome_and_a_doubt_holds_the_merge(self):
         for answer, want in (("clear", "success"), ("doubt", "pending")):

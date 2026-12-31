@@ -9,6 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a release is not sent to the security review again
+
+- **`change_review.py start` accepted the pull request of a release or of a back-merge**, against its own instructions, and left
+  "not passed yet" on it (found by mini shop, 2026-12-30). With git-flow it now says that the work was judged on its own pull
+  requests and writes nothing. A comment left waiting is closed at the next `start`. `--because` still reads it.
+
 ### Fixed — documents can be merged before git-flow is installed
 
 - **`gitflow.py merge` refused every pull request before `setup`**, those with only the PRD or the wireframes too, and agents merged them another way (found by fitness game, 2026-12-30). Now documents
