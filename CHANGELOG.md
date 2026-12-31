@@ -17,6 +17,15 @@ Reported by mini shop, 2026-12-31.
 - **It still asks for the row when something says that data goes there**, and says what: `stack.deploy`, a service chosen from Vercel, a `vercel.json` or a linked project, a project that is deployed without saying where, or a model called through Vercel's AI Gateway. The last one counts on a local machine too: a model written as `"provider/model"` goes through the Gateway, an AI SDK provider with its own key does not.
 - **For a project**: dev-flow's skills up to date, then `data_residency.py check` again.
 
+### Security — the project's checks run in a closed environment
+
+Reported by mini shop, 2026-12-31, on version 26.
+
+- **`checks_here` runs the commands in a closed environment**, or not at all: an empty home, one folder to write in, and a network that reaches only the places packages come from. `hosts` adds names. It needs Linux with `unshare` and `setpriv`, as cloud environments have; elsewhere `ready`, `merge` and `try` refuse and run nothing.
+- **With `checks_here`, a pull request that touches a workflow is the user's to merge.**
+- **Commit statuses that cannot be read count as good only when GitHub calls the pull request clean**, in `gitflow.py`, `build.py` and `fix.py`. So that this can happen where GitHub starts no check, `setup` takes the `git-flow` workflow off pull requests into `develop` when `checks_here` is on: `merge` judges the same rules itself.
+- **For a project with `checks_here`**: dev-flow's skills up to date, then `gitflow.py setup` (version 28), before the next `merge`. One that installs Playwright's browser first adds `"hosts": ["storage.googleapis.com"]` to `checks_here`: the user merges that. The others update when they like.
+
 ### Fixed — `show_state.py` reported the `oxlint` that dev-flow had written
 
 Reported by fitness game, 2026-12-31.
