@@ -1167,6 +1167,9 @@ class Server(unittest.TestCase):
     def test_the_check_names_match_the_workflow(self) -> None:
         flow = (Path(__file__).resolve().parent.parent / "assets" / "git-flow.yml").read_text()
         self.assertIn("name: git-flow (${{", flow)
+        # what is skipped must not carry a required name: GitHub would take it for a green one
+        self.assertIn("if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base)\n", flow)
+        self.assertIn("name: git-flow (${{ github.event.action == 'edited' && !github.event.changes.base && 'only its text' || startsWith(", flow)
         self.assertIn("\n  pull_request:", flow)
         self.assertNotIn("\n  pull_request_target:", flow)  # GitHub blocks it by default on public repositories
         self.assertIn("ref: ${{ github.event.repository.default_branch }}", flow)  # the rules are never the branch's own
@@ -1394,7 +1397,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (19, "3c41e3aacd214cef"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (20, "1fa46fae87eac711"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

@@ -18,6 +18,11 @@ Reported by Dieta, 2026-12-31, on its first use of the list of what waits for th
 - **`flow.py install` and `install --check` say when they add the whole section** to `AGENTS.md`, and how many lines, not only the changed rule.
 - **For a project**: nothing to install. A stage that waits for more than its sprint, such as weeks of use: write its day with `--later`.
 
+### Changed — an edit of a pull request's text starts no machine
+
+- **git-flow's check runs when the branches or the commits change**, not when only the title or the description does (measured by mini shop, 2026-12-31: a minute each time).
+- **For a project**: run `gitflow.py setup` (version 20). It changes the check, so the user merges it.
+
 ### Added — the user always knows what is being done and what waits for them
 
 Luca's rule, 2026-12-31, after a pull request of fitness game was ready for 41 minutes and nobody told them.
