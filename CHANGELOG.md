@@ -9,6 +9,17 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — the form toolkit works with today's packages, on shadcn and on ui-agent
+
+Found by Dieta, 2026-12-31. Reproduced, then checked in a browser on two built apps (Next 16.5.3, TanStack Form 1.33.6, react-hook-form 7.94.0), one with each kit.
+
+- **TanStack**: `form.useStore` does not exist and broke the page; now `useSelector(form.store, …)`. The schema runs on change only: with `onBlur` too, an error outlived its correction and Enter or the
+  click on Save was lost. A field the server rejected blocked the form for good; now it clears when corrected.
+- **react-hook-form**: the template did not compile, and `form.handleSubmit()` submitted nothing. The hooks are rewritten on a shared `useToolkitForm.ts`.
+- **Both**: the error is passed to `<FieldError errors>`, because ui-agent's shows its children only when the browser's own validity fails. The toolkit's sentences are in `messages.ts` (next-intl keys, Italian or English).
+- **`scaffold_lib_forms.py`** recognises ui-agent's toast, and says when the toaster needs a client component: in the layout it breaks the build. `theme-and-announcer.md` says it too, and its `Announcer` passes the React lint.
+- **For a project that has `lib/forms/`**: run the script again with `--force` on a clean branch and put back your own error classes in `mapFormError.ts`. With next-intl, add the keys it prints.
+
 ### Added — what to do while GitHub starts no check
 
 - **`git-flow/references/enforcement.md` §GitHub starts no check at all** (asked by Dieta, 2026-12-31; on a free plan it can come back every month). The agent runs the job's commands on the last commit and
