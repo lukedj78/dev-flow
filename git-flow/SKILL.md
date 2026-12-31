@@ -68,7 +68,7 @@ python3 <skills>/git-flow/scripts/gitflow.py enforceable --repo <owner/name>   #
 4. Point the project's CI at the new branches: `pull_request` with no `branches` filter, `push` on `main`, and `develop` twice a day by the clock (`module-add/references/module-ci.md` §Minutes).
 5. Open the pull request to `develop`. Before you ask the user to merge it, run `gitflow.py ready` on it, from its branch: that it changes
    the checks is expected, anything else comes first. **"never started" means that GitHub ran nothing**, for a payment or a spending limit: say that first, with the line it prints. Red like that is not a
-   mistake in the code, and it is never a yes. `enforceable` and `verify` say it too.
+   mistake in the code, and it is never a yes. `enforceable` and `verify` say it too. What you try yourself, what you write in the pull request and who can merge meanwhile: `references/enforcement.md` §GitHub starts no check at all.
    **Until the user has merged it, no pull request with code goes in**: `merge` refuses it. Tell them once, with the link, that this one holds up the rest, and go
    on: open the others towards `develop` and leave them open. After the merge bring `develop` into each one, or the gate does not start on it.
 6. **Turn the protections on.** Who does it was decided with git-flow: `meta.json#stack_config.git_flow.protections`,

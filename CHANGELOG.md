@@ -16,6 +16,13 @@ What a bump means here:
 - Only private repositories, only into `develop`. Without the key nothing changes. Releases, the publish job, the door, `bug-fix` and `feature-build` still want GitHub's checks.
 - **For a project**: run `gitflow.py setup` (version 19). To turn it on: `git-flow/references/enforcement.md` §The project's checks, run by `merge` itself.
 
+### Added — what to do while GitHub starts no check
+
+- **`git-flow/references/enforcement.md` §GitHub starts no check at all** (asked by Dieta, 2026-12-31; on a free plan it can come back every month). The agent runs the job's commands on the last commit and
+  writes in the pull request that it is its own trial, not the check. No agent merges, not even with the user's yes; the user can, by pressing Merge, knowing that GitHub checked nothing. When the checks
+  start again, `develop` comes first.
+- **For a project**: nothing to install.
+
 ### Fixed — a release is checked whole
 
 - **`ci_scope.py` skips the checks of documents only for ordinary work into `develop`**, on a project with git-flow. What goes into `main` or a release, or comes
