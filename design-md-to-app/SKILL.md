@@ -112,7 +112,7 @@ step looks familiar: the summary here is not enough to do the step.
 **In a dev-flow project the user may have chosen already: read `meta.json#stack_config.ui_decision` first** (`python3 dev-flow/scripts/ui_library.py check <root>`). Recorded → use it, do not ask again. Missing → ask below, then record the answer with `ui_library.py decide` (`--asked`, `--offered`, `--user-said`), never by editing `stack.ui`: the scaffold gate refuses a web project without it.
 
 Otherwise ask the user once: **shadcn/ui, Base UI, MUI, or Coss/UI?** Recommend one with a one-line reason, from
-`references/library-choice.md`.
+`references/library-choice.md`. End with "or another one, or a component registry of your own (e.g. `@ui-agent`)?"; what they write themselves is recorded with `--outside`.
 
 **If they pick shadcn, ask the follow-up: which primitive base — Base UI (default), Radix, or React Aria?** Record it
 as `stack.ui_base`. Ask `icon_library` too, and `rtl` only when the project is multilingual or RTL. Don't ask base
