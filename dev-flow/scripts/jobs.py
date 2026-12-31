@@ -520,7 +520,7 @@ def fix_jobs(root: Path, install: str, run: str, secret: str, prepare: str, afte
                  "      - if: always()", "        run: |", f'          rm -rf "{box}" && mkdir -p "{box}"', f'          if [ -f .fix.json ]; then mv .fix.json "{box}/fix.json"; fi',
                  f'          git add -A && git diff --cached --binary --no-renames --no-ext-diff > "{box}/fix.patch"',
                  # an agent that broke off leaves why, never half a fix
-                 f'          if [ "$(cat "{CODE}" 2> /dev/null)" != 0 ]; then rm -f "{box}"/fix.*; fi',
+                 f'          if [ "$(cat "{CODE}" 2> /dev/null)" != 0 ]; then rm -f "{box}/fix.json" "{box}/fix.patch"; fi',
                  # the agent had a shell here: what checks its answer is fetched again after it
                  '      - if: always()', f'        run: git clone --depth 1 {SOURCE} "$RUNNER_TEMP/dev-flow-after"',
                  *how("fix", cap, "$RUNNER_TEMP/said.txt", box + "/ended", "dev-flow-after"),

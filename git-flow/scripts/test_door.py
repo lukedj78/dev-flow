@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import io
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -637,6 +639,103 @@ class Public(Door):
                 self.assertEqual(door.main(["packets", "--repo", "O/N", "--out", str(self.out), "--sha", SHA]), want)
 
 
+class Looks(Door):
+    """The reader of the pictures: what it gets, and that it stops nothing and lets nothing in."""
+    PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 20
+
+    def setUp(self) -> None:
+        super().setUp()
+        on = mock.patch.dict(os.environ, {"DOOR_LOOKS": "1"})
+        on.start()
+        self.addCleanup(on.stop)
+
+    def zipped(self, files: dict) -> bytes:
+        to = io.BytesIO()
+        with zipfile.ZipFile(to, "w") as z:
+            for name, data in files.items():
+                z.writestr(name, data)
+        return to.getvalue()
+
+    def rows(self, hub: Hub, files: dict | bytes | None, **over) -> list:
+        art = {"id": 5, "name": door.PHOTOS, "expired": False, "size_in_bytes": 100, "workflow_run": {"head_sha": SHA}, **over}
+        data = files if isinstance(files, bytes) else self.zipped(files or {})
+
+        def gh(path, method="GET", body=None):
+            return {"artifacts": [] if files is None else [art]} if "/actions/artifacts?" in path else hub(path, method, body)
+        with self.on(gh), mock.patch.object(door, "archive", lambda *_: data), mock.patch("builtins.print"):
+            return door.packets("O/N", self.out, CFG, SHA, False)
+
+    def test_it_gets_the_pictures_and_the_request_and_not_the_authors_reasons(self):
+        row = self.rows(Hub(), {"1-home-390-1.png": self.PNG})[0]
+        self.assertEqual((row["readers"], row["looks"]), (["harm"], True))
+        text = (self.out / "12.looks.md").read_text()
+        self.assertEqual(text.count("\n"), 1)
+        content = json.loads(text)["message"]["content"]
+        self.assertEqual([base64.b64decode(c["source"]["data"]) for c in content if c["type"] == "image"], [self.PNG])
+        self.assertIn("It should open", text)
+        self.assertNotIn("TRUST ME", text)
+
+    def test_only_pictures_and_only_a_few_leave_the_archive(self):
+        files = {"a.png": b"#!/bin/sh", "../../b.png": self.PNG, "d/c.png": self.PNG, "big.png": self.PNG + b"0" * door.HEAVY, "run.sh": b"x", "ok.png": self.PNG}
+        self.rows(Hub(), files)
+        text = (self.out / "12.looks.md").read_text()
+        self.assertEqual(re.findall(r"Picture ([^\"]+)", text), ["ok.png"])
+        self.rows(Hub(), {f"{n:02}.png": self.PNG for n in range(door.MANY + 5)})
+        self.assertEqual((self.out / "12.looks.md").read_text().count("Picture "), door.MANY)
+
+    def test_without_good_photos_the_others_read_all_the_same(self):
+        for files, over in ((None, {}), ({}, {}), (b"not a zip", {}), ({"a.png": self.PNG}, {"expired": True}), ({"a.png": self.PNG}, {"workflow_run": {"head_sha": NEW}}),
+                            ({"a.png": self.PNG}, {"size_in_bytes": door.MANY * door.HEAVY + 1})):
+            row = self.rows(Hub(), files, **over)[0]
+            self.assertEqual((row["readers"], row["looks"]), (["harm"], False), (files, over))
+
+    def test_it_looks_only_when_a_screen_changed_and_the_workflow_has_that_reader(self):
+        shot = {"a.png": self.PNG}
+        for name, want in (("grid.ts", 0), ("e2e/cart.tsx", 0), ("docs/a.png", 0), ("app/a.css", 1), ("messages/it.json", 1)):
+            self.assertEqual(self.rows(Hub([changed(name)]), shot)[0]["looks"], bool(want), name)
+        with mock.patch.dict(os.environ, {"DOOR_LOOKS": "0"}):
+            self.assertFalse(self.rows(Hub(), shot)[0]["looks"])
+            hub = Hub(language="it")
+            self.decide(hub, {"harm": OK})
+            self.assertNotIn("Aspetto", hub.sent[0][2]["body"])
+
+    def events(self, verdict: str, why: str = "the price is cut", security=False) -> str:
+        end = {"type": "result", "is_error": False, "result": json.dumps({"verdict": verdict, "why": why, "security": security}), "usage": {"input_tokens": 9, "output_tokens": 1}}
+        return "\n".join(json.dumps(x) for x in ({"type": "system"}, {"type": "assistant"}, end)) + "\n"
+
+    def test_whatever_it_says_the_decision_is_the_same(self):
+        for look, words in ((self.events("ok"), "non si vede niente di rotto"), (self.events("no"), "the price is cut"), (self.events("unsure"), "the price is cut"),
+                            ("broken", "nessuno l'ha guardato")):
+            for harm, want in ((OK, "merge"), (NO, "fix")):
+                hub = Hub(language="it")
+                self.assertEqual(self.decide(hub, {"looks": look, "harm": harm}), want)
+                body = hub.sent[0][2]["body"]
+                self.assertIn("Aspetto (segnala soltanto)", body)
+                self.assertIn(words, body)
+        hub = Hub()
+        (self.out / "12.harm.answer").unlink()
+        self.assertEqual(self.decide(hub, {"looks": self.events("ok")}), "wait")   # and it takes nobody's place
+
+    def test_on_public_code_its_words_about_security_stay_private(self):
+        for vault, where in ({"private": True}, "https://github.com/O/security-reports/issues/3"), (None, "is not written here"):
+            def place(path, method="GET", body=None):
+                if vault is None:
+                    raise gf.CannotCheck("HTTP 404")
+                return vault if path.endswith("security-reports") else [] if method == "GET" else {"html_url": "https://github.com/O/security-reports/issues/3"}
+            hub, to = Hub(), self.out / "to"
+            hub.private = False
+            (self.out / "12.looks.answer").write_text(self.events("no", "THE-HOLE", True))
+            (self.out / "12.harm.answer").write_text(json.dumps({**OK, "security": False}))
+            with self.on(place), mock.patch.object(door, "open_to_all", lambda _: True), mock.patch("builtins.print"):
+                door.keep("O/N", self.out, to, 12, "looks", SHA, False)
+                door.keep("O/N", self.out, to, 12, "harm", SHA, False)
+            with self.on(hub):
+                self.assertEqual(door.decide("O/N", 12, SHA, to, CFG)[0], "merge")
+            public = "".join(x.read_text() for x in to.iterdir()) + json.dumps(hub.sent)
+            self.assertNotIn("THE-HOLE", public)
+            self.assertIn(where, public)
+
+
 class Workflow(unittest.TestCase):
     RUN = 'claude -p --tools "" --strict-mcp-config'
 
@@ -678,8 +777,31 @@ class Workflow(unittest.TestCase):
                 self.assertEqual("HOLE" in got.stdout + got.stderr, seen, got)
         self.assertIn('[ "$now" -ge 0830 ] && [ "$now" -lt 2000 ]', text)
 
+    def test_the_pictures_are_read_in_the_first_readers_job_and_their_failure_stops_nothing(self):
+        text = self.make(look="sh -c 'cat; exit 1'", quick="cat")
+        script = re.search(r"( +)out=\"\$RUNNER_TEMP/out\"\n.*?read_or_say looks[^\n]*\n", text, re.S)[0]
+        script = re.sub(r"python3 [^\n]* doubt [^\n]*", "true", script)
+        for looks in ("true", "false", ""):
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                out.mkdir()
+                for role in ("harm", "looks"):
+                    (out / f"12.{role}.md").write_text(role)
+                got = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
+                                     env={**os.environ, "RUNNER_TEMP": tmp, "EVERYONE": "true", "PR": "12", "ROLE": "harm", "LEVEL": "quick", "LOOKS": looks})
+                self.assertEqual(got.returncode, 0, got)
+                self.assertEqual((out / "12.harm.answer").read_text(), "harm")
+                self.assertEqual((out / "12.looks.answer").exists(), looks == "true")
+
+    def test_who_looks_is_there_only_when_asked(self):
+        look = self.RUN + " --input-format stream-json --output-format stream-json --verbose"
+        self.assertIn("DOOR_LOOKS: '0'", self.make())
+        text = self.make(look=look)
+        self.assertIn("DOOR_LOOKS: '1'", text)
+        self.assertIn(f'[ "$LEVEL" = look ]; then {look} < "$in"', text)
+
     def test_refuses(self):
-        for over in ({"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"day": "8"}, {"day": "20:00-08:00"}, {"secret": "a b"}, {"reports": "KEY"}, {"install": "a\nb"}):
+        for over in ({"look": self.RUN}, {"look": "claude -p --input-format stream-json"}, {"quick": "claude -p"}, {"deep": 'claude -p --tools ""'}, {"pin": "main"}, {"day": "8"}, {"day": "20:00-08:00"}, {"secret": "a b"}, {"reports": "KEY"}, {"install": "a\nb"}):
             with self.subTest(over), self.assertRaises(door.jobs.Refused):
                 self.make(**over)
 
