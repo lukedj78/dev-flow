@@ -264,6 +264,8 @@ def checks(repo: str, pr: dict, cfg: dict) -> tuple[list[str], list[str]]:
     for (app, name), r in last.items():
         if r["status"] != "completed":
             running.append(f"{name} is running")
+        elif why := gf.unstarted(repo, r):
+            running.append(f"{name} {gf.NEVER} {sha[:7]}: \"{why}\"")
         elif r["conclusion"] in NO_ANSWER:
             running.append(f"{name} gave no answer ({r['conclusion']}): it has to run again")
         elif r["conclusion"] != "success" and (name in must or r["conclusion"] not in ("neutral", "skipped")):

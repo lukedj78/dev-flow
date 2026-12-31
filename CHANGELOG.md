@@ -9,6 +9,22 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a check that GitHub never started is not a red one, and it says why
+
+Found by fitness game, 2026-12-31: a payment had failed, GitHub started nothing, and every pull request looked broken.
+
+- **`gitflow.py ready` and `merge` say "never started", with GitHub's own words and who settles it.** It is still a no, whatever the user answers. `enforceable` and `verify` say it before
+  anybody is asked to merge, on the free plan too, and `verify` no longer takes such a run as proof that the gate works. The door waits instead of sending the change back; `bug-fix` and
+  `feature-build` say that there is nothing to correct in the code.
+- **husky added after git-flow switched the `pre-push` hook off.** `module-add ci` now runs git-flow's setup again, and the session notice says that; before, it advised a command that
+  would have switched husky off. A `.husky/_` left by another branch is no longer taken for husky: setup wrote the hook where git does not look.
+- **`lint-changed.mjs` compares with the branch the work was cut from**, `develop` with git-flow. On GitHub, with a short checkout, it found no branch and passed without looking at any file:
+  now it takes the pull request's base, and stops when it cannot tell.
+- **`module-add ci`**: current actions, pnpm's version only from `packageManager`, no `next lint`, Oxlint where the project has it. **`module-add test`** no longer says "installed" when
+  Playwright or `stack.test` is missing. **git-flow, Step 2** says what happens to pull requests with code until the user merges the setup.
+- **For a project that uses git-flow**: version 14, taken with `setup` as always; with husky, that also writes `.husky/pre-push`. `scripts/lint-changed.mjs` is taken with
+  `setup_design_lint.py`. An existing `ci.yml` needs a change only if it still has `version:` under `pnpm/action-setup` next to `packageManager`, or a checkout of one commit.
+
 ### Changed — a night that breaks off loses no day, and says why
 
 - **The night test and the nightly security review start from the last night that finished**, not from 24 hours ago: the changes of a night that ran out of time were never looked at.

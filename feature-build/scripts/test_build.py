@@ -65,6 +65,8 @@ class Hub:
             return [m for m in self.sprints if m["state"] == "open" or "state=all" in path]
         if url == "/labels":
             return []
+        if url.endswith("/annotations"):
+            return [{"message": "The job was not started because recent account payments have failed"}]
         if url.endswith("/check-runs"):
             return {"check_runs": self.runs}
         if url.endswith("/status"):
@@ -446,6 +448,7 @@ class Finished(Case):
                              (lambda: self.hub.pull(40, 2, base={"ref": "main"}), "goes into main"),
                              (lambda: setattr(self.hub, "runs", []), "no check"),
                              (lambda: setattr(self.hub, "runs", [{**ok, "conclusion": "failure"}]), "red: ci"),
+                             (lambda: setattr(self.hub, "runs", [{**ok, "id": 1, "conclusion": "failure", "output": {"annotations_count": 1}}]), "never started it"),
                              (lambda: setattr(self.hub, "runs", [{**ok, "status": "queued"}]), "still running"),
                              (lambda: setattr(self.hub, "statuses", [{"context": "s", "state": "error"}]), "red: s")):
             self.hub.pull(40, 2)

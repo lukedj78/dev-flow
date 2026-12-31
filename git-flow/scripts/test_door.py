@@ -59,6 +59,8 @@ class Hub:
             return {}
         if path == "repos/O/N":
             return {"private": self.private, "default_branch": "develop"}
+        if path.endswith("/annotations"):
+            return [{"message": "The job was not started because recent account payments have failed"}]
         if "/contents/docs/test-book" in path:
             if not getattr(self, "book", False):
                 raise gf.CannotCheck("HTTP 404")
@@ -106,6 +108,14 @@ class Door(unittest.TestCase):
 
     def on(self, hub: Hub):
         return mock.patch.object(door.gf, "gh", hub)
+
+    def test_a_check_github_never_started_is_waited_for_and_not_sent_back(self) -> None:
+        hub = Hub()
+        hub.runs[0] = {**run("ci", "failure"), "output": {"annotations_count": 1}}
+        with self.on(hub):
+            got = door.judge("O/N", 12, {**gf.DEFAULTS, "required_checks": ["ci"]})
+        self.assertEqual(got["next"], "wait")
+        self.assertIn("never started", got["why"][0])
 
     def decide(self, hub: Hub, answers: dict, **kw) -> str:
         for role, a in answers.items():

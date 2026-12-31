@@ -399,6 +399,8 @@ class Hub:
             return {"sha": "f" * 40}
         if path == "pulls/9":
             return copy.deepcopy(self.pr)
+        if path.endswith("/annotations"):
+            return [{"message": "The job was not started because recent account payments have failed"}]
         if path.endswith("check-runs"):
             return {"check_runs": self.runs}
         if path.endswith("/status"):
@@ -622,6 +624,8 @@ class Gate(unittest.TestCase):
         self.expect("fix", "skipped")
         self.hub.runs = [{"id": 1, "name": "mac", "status": "completed", "conclusion": "cancelled"}]
         self.expect("fix", "mac: cancelled, it gave no answer: re-run it, once")
+        self.hub.runs = [{"id": 1, "name": "test", "status": "completed", "conclusion": "failure", "output": {"annotations_count": 1}}]
+        self.expect("fix", "GitHub never started it")
         self.hub.runs = [{"id": 2, "name": "test", "status": "completed", "conclusion": "success"},
                          {"id": 1, "name": "test", "status": "completed", "conclusion": "failure"}]
         self.expect("merge")
