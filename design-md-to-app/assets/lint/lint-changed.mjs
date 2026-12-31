@@ -35,7 +35,7 @@ const stop = (why) => {
 
 function base() {
   if (process.env.LINT_BASE) return process.env.LINT_BASE
-  if (tryGit("rev-parse", "--is-inside-work-tree") !== "true") console.error("lint:changed — no git repository here: only errors are looked at, no warning")
+  if (tryGit("rev-parse", "--is-inside-work-tree") !== "true") console.error("lint:changed — no git repository here: only errors count")
   if (!tryGit("rev-parse", "--verify", "--quiet", "HEAD")) return "" // no commit yet: nothing to compare with
   let develop
   try {
