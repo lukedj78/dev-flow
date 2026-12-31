@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — three things fitness game saw while building an issue
+
+Reported on 2026-12-31.
+
+- **The security review shows a program whatever folder it is in**, and every file asked for by name with `start --files`: a script under `fixtures/` ended as "NOT judged", to be read by hand.
+- **`before.py` gives its readers the comments of the issue**, from who can write to the project: a choice that the user had made there was asked again. The door is as before.
+- **`build.py review --sha` says when a commit is written too short**: seven characters were always enough, and the refusal spoke of something else.
+- **For a project**: nothing to run, only dev-flow's skills up to date.
+
 ### Fixed — how `finish` reads the place of a finding
 
 Reported by fitness game, 2026-12-31, on version 25.

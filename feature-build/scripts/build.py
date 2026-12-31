@@ -363,7 +363,9 @@ def review(board: flow.Board, meta: dict, p: int, sha: str, verdict: str, text: 
     pr = board.call("GET", f"/pulls/{p}")
     if pr["state"] != "open":
         raise Refused(f"pull request {p} is not open")
-    if len(sha) < 7 or not pr["head"]["sha"].startswith(sha):
+    if not re.fullmatch(r"[0-9a-f]{7,40}", sha):
+        raise Refused(f"--sha {sha} is not a commit: at least its first 7 characters")
+    if not pr["head"]["sha"].startswith(sha):
         raise Refused(f"the last commit is {pr['head']['sha'][:12]}, not {sha[:12]}: read what changed, then record that one")
     if not text.strip():
         raise Refused("say what was checked, or what is wrong and where")

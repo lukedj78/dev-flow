@@ -321,6 +321,17 @@ class Packets(Door):
             files = {f["filename"]: f for f in reading.on_branch("O/N", here, "develop")[1]}
         self.assertEqual((files["new name.ts"]["previous_filename"], files["new name.ts"]["changes"], files["grid.ts"]["changes"]), ("old name.ts", 0, 2))
         self.assertEqual(hub.sent, [])
+        by = {"user": {"login": "o"}, "author_association": "OWNER"}
+        hub.notes = [{"id": 1, "body": "Two columns, the user chose it", **by}, {"id": 2, "body": "FROM A STRANGER", "user": {"login": "x"}, "author_association": "NONE"},
+                     {"id": 3, "body": "<!-- dev-flow:status {} -->\nA NOTE", **by}, {"id": 4, "body": "FROM A BOT", "user": {"login": "b", "type": "Bot"}, "author_association": "MEMBER"}]
+        self.assertEqual(ask("--closes", "7"), 0)
+        text = (to / "fix-7-grid.harm.md").read_text()
+        self.assertEqual([x in text for x in ("Two columns, the user chose it", "FROM A STRANGER", "A NOTE", "FROM A BOT")], [True, False, False, False])
+        hub.notes = [{"id": 1, "body": "OLD " + "x" * reading.COMMENTS, **by}, {"id": 2, "body": "the newest", **by}]
+        self.assertEqual(ask("--closes", "7"), 0)
+        text = (to / "fix-7-grid.harm.md").read_text()
+        self.assertEqual(("the newest" in text, "OLD " in text, "are left out" in said.getvalue()), (True, False, True))
+        hub.notes = []
         (self.out / "asked.txt").write_text("A wider grid")
         self.assertEqual(ask("--asked", str(self.out / "asked.txt")), 0)
         self.assertIn("A wider grid", (to / "fix-7-grid.harm.md").read_text())
