@@ -9,6 +9,17 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — "it stays as it is" is recorded on a project born before the list of choices
+
+Reported by mini shop, 2026-12-31. The user had read the choices as they were and answered "Sì, vanno bene tutte"; `record` wants two options shown, so `choices.py list` still said "never asked".
+
+- **`choices.py keep`** takes the lines the user read, each with its choice and its value, and their words. It is never recorded as asked: `list` and the recap say that no alternative was shown, and
+  the recap names them.
+- **It is not a shortcut**: it refuses a line that is not in the message, a value the project contradicts, a choice already asked, a project that started with the list, where the data
+  lives and what an agent may do.
+- **For a project**: only one born before 2026-12-31 that recorded such an answer as `other: <name>`. `choices.py keep <root> --from "other: <name>" --shown <choice>=<answer>="<the line>"` for
+  each line; the old record stays. What was not in the message is still to ask, then show the recap.
+
 ### Changed — who creates an eve agent is told about the telemetry of its command line
 
 From a remark of mini shop, 2026-12-31.

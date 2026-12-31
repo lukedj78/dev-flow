@@ -69,10 +69,15 @@ python3 $C confirm <root> --user-said "<their words>"
 - **A project already under way does not need its old conversations read again.** `list` names what is missing with what the project does today. Show
   the user those in one message, each as a question with its options and today's value first, and record what they answer. Go back to a conversation
   only for an answer they say they gave differently.
+- **They saw how that project already works and said that it stays** ("Sì, vanno bene tutte"): `choices.py keep <root> --shown tracker=github="Lavoro: su GitHub" --shown cms=none="…"
+  --asked "<the whole message>" --user-said "<their words>"`, one `--shown` for each line they read, copied. When that message is already recorded as `other: <name>`, `--from "other: <name>"`
+  replaces `--asked` and `--user-said`, and the old record stays. Only on a project born before the list, only for a value in use that was in the message: the script
+  refuses a line that is not there, a value the project contradicts, and a choice already asked. Where it has no value to compare (`shape`, `access`, `site-access`, a CMS or a measurement not in `stack`), check the
+  line yourself. What was not shown stays missing: ask it. Never for where the data lives, what an agent may do, Git or the component library. The recap says that no alternative was shown, and names them.
 
 **Enforced:** `set-phase` refuses the first phase with code while one is missing, differs from the project's files, or the recap has no yes.
-`show_state.py` prints the whole list from the idea on, and once there is code only what a later choice has opened, which stops nothing. A project that began before this list is told and never stopped; the first `record` or
-`skip` puts it on the list like the others.
+`show_state.py` prints the whole list from the idea on, and once there is code only what a later choice has opened, which stops nothing. A project that began before this list is told and never stopped; the first `record`, `skip` or
+`keep` puts it on the list like the others.
 
 ### The component library — asked, never defaulted (a gate since 2026-12-19)
 
