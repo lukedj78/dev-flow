@@ -278,7 +278,13 @@ def pick(entry, source, where, problems):
     return None, None, ""
 
 
-def correct_contrast(colours, changes, problems):
+def mode_of(colours):
+    """`dark` or `light`, from the ground: whichever of black and white reads better on it."""
+    ground = colours["background"]
+    return "dark" if analyze.contrast("#ffffff", ground) > analyze.contrast("#000000", ground) else "light"
+
+
+def correct_contrast(colours, changes, problems, group="colors"):
     """Every ink readable on every ground it can land on, moving lightness only."""
     for ink, grounds in PAIRS:
         present = [g for g in grounds if g in colours]
@@ -291,12 +297,12 @@ def correct_contrast(colours, changes, problems):
         worst = min(ratios, key=ratios.get)
         fixed, best = analyze.adjust_for_contrast(before, colours[worst], TEXT_MIN)
         if fixed is None or any(analyze.contrast(fixed, colours[g]) < TEXT_MIN for g in present):
-            problems.append(f"colors.{ink}: {before} reaches {best}:1 at most on `{worst}` "
+            problems.append(f"{group}.{ink}: {before} reaches {best}:1 at most on `{worst}` "
                             f"({colours[worst]}) without changing hue. Choose another colour")
             continue
         colours[ink] = fixed
         said = ", ".join(f"{ratios[g]}:1 on {g}" for g in present)
-        changes.append((f"colors.{ink}", before, fixed,
+        changes.append((f"{group}.{ink}", before, fixed,
                         f"text contrast was {said}; {TEXT_MIN}:1 is the minimum"))
     # An ink can also be a ground (`error` under `on-error`), so look again once all have moved.
     for ink, grounds in PAIRS:
@@ -304,7 +310,36 @@ def correct_contrast(colours, changes, problems):
             if ink in colours and g in colours and not problems:
                 ratio = analyze.contrast(colours[ink], colours[g])
                 if ratio < TEXT_MIN:
-                    problems.append(f"colors.{ink} is {ratio}:1 on `{g}` after the corrections")
+                    problems.append(f"{group}.{ink} is {ratio}:1 on `{g}` after the corrections")
+
+
+def palette(entries, source, group, changes, problems):
+    """One theme: `{role: hex}` with its contrast corrected, and the colours chosen before the corrections."""
+    colours, chosen, found = {}, set(), len(problems)
+    for role, entry in entries.items():
+        if role not in ROLES:
+            problems.append(f"{group}.{role}: not a role ({', '.join(ROLES)})")
+            continue
+        value, before, why = pick(entry, source, f"{group}.{role}", problems)
+        if value is None:
+            continue
+        if not HEX.match(str(value)):
+            problems.append(f"{group}.{role}: `{value}` is not a #rrggbb colour")
+            continue
+        colours[role] = str(value).lower()
+        chosen.add(colours[role])
+        if why:
+            changes.append((f"{group}.{role}", before or "not in the source", colours[role], why))
+    for role in REQUIRED_ROLES:
+        if role not in entries:
+            problems.append(f"{group}.{role}: missing. If the source has none, give {{value, why}}")
+    for ground, ink in (("inverse-surface", "inverse-on-surface"), ("secondary", "on-secondary"),
+                        ("tertiary", "on-tertiary")):
+        if (ground in colours) != (ink in colours):
+            problems.append(f"{group}: `{ground}` and `{ink}` come as a pair")
+    if len(problems) == found:
+        correct_contrast(colours, changes, problems, group)
+    return colours, chosen
 
 
 def build_tokens(style, plan, fetch=None):
@@ -314,30 +349,21 @@ def build_tokens(style, plan, fetch=None):
         problems.append("name: the project's own name is missing")
 
     source = {k: v["value"] for k, v in style["colors"].items()}
-    colours, chosen = {}, set()     # chosen: before the contrast corrections move anything
-    for role, entry in (plan.get("colors") or {}).items():
-        if role not in ROLES:
-            problems.append(f"colors.{role}: not a role ({', '.join(ROLES)})")
-            continue
-        value, before, why = pick(entry, source, f"colors.{role}", problems)
-        if value is None:
-            continue
-        if not HEX.match(str(value)):
-            problems.append(f"colors.{role}: `{value}` is not a #rrggbb colour")
-            continue
-        colours[role] = str(value).lower()
-        chosen.add(colours[role])
-        if why:
-            changes.append((f"colors.{role}", before or "not in the source", colours[role], why))
-    for role in REQUIRED_ROLES:
-        if role not in (plan.get("colors") or {}):
-            problems.append(f"colors.{role}: missing. If the source has none, give {{value, why}}")
-    for ground, ink in (("inverse-surface", "inverse-on-surface"), ("secondary", "on-secondary"),
-                        ("tertiary", "on-tertiary")):
-        if (ground in colours) != (ink in colours):
-            problems.append(f"colors: `{ground}` and `{ink}` come as a pair")
-    if not problems:
-        correct_contrast(colours, changes, problems)
+    colours, chosen = palette(plan.get("colors") or {}, source, "colors", changes, problems)
+    second, other = None, {}
+    if "second_theme" in plan:
+        entries = (plan["second_theme"] or {}).get("colors") or {}
+        found = len(problems)
+        # Named after the first theme's opposite. `background` may be missing: that is said already.
+        second = "colors-" + ("light" if "background" in colours and mode_of(colours) == "dark" else "dark")
+        other, more = palette(entries, source, second, changes, problems)
+        chosen |= more
+        if set(entries) != set(plan.get("colors") or {}):
+            odd = sorted(set(entries) ^ set(plan.get("colors") or {}))
+            problems.append(f"second_theme: the two themes need the same roles, and these are in one only: {', '.join(odd)}")
+        elif len(problems) == found and "background" in colours and mode_of(other) == mode_of(colours):
+            problems.append(f"second_theme: both grounds are {mode_of(colours)} ({colours['background']}, {other['background']}). "
+                            "One theme is light and the other dark")
 
     typography, used = {}, {}
     fonts = plan.get("fonts") or {}
@@ -459,9 +485,10 @@ def build_tokens(style, plan, fetch=None):
                                 "nor a dimension")
         ground, ink = (REF.match(str(props.get(k, ""))) for k in ("backgroundColor", "textColor"))
         if ground and ink:
-            ratio = analyze.contrast(colours.get(ink.group(2)), colours.get(ground.group(2)))
-            if ratio is not None and ratio < TEXT_MIN:
-                problems.append(f"components.{name}: its text is {ratio}:1 on its own ground")
+            for where, c in (("", colours), (f" in `{second}`", other)):
+                ratio = analyze.contrast(c.get(ink.group(2)), c.get(ground.group(2)))
+                if ratio is not None and ratio < TEXT_MIN:
+                    problems.append(f"components.{name}: its text is {ratio}:1 on its own ground{where}")
 
     prose = plan.get("prose") or {}
     for key in PROSE:
@@ -481,16 +508,37 @@ def build_tokens(style, plan, fetch=None):
     if problems:
         raise Refused(problems)
     # By value, not by name: a colour written as its hex is used as much as one that is named.
-    moved = [e.get("from") for e in plan["colors"].values() if isinstance(e, dict)]
+    moved = [e.get("from") for c in (plan["colors"], (plan.get("second_theme") or {}).get("colors") or {})
+             for e in c.values() if isinstance(e, dict)]
     unused = [n for n, v in source.items() if v not in chosen and n not in moved]
     order = make_design_md.SPEC_LEVELS.index
     groups["typography"] = {k: typography[k] for k in sorted(typography, key=order)}
+    if second:
+        groups["second"] = {"group": second, "colors": other}
     return {"name": plan["name"], **groups, "components": components, "prose": prose,
             "changes": changes, "contradictions": plan.get("contradictions") or [],
             "departures": plan.get("departures") or [], "unusedColors": unused, "fonts": {f: {"use": fonts[f]["use"], "why": fonts[f].get("why", ""),
                             "alternative": fonts[f].get("alternative") or fonts[f]["use"]}
                       for f in used},
             "unreachable": sorted(set(unreachable))}
+
+
+def themes(t):
+    """`[(group in the tokens, mode, colours)]`: the first theme, and the second when there is one."""
+    out = [("colors", mode_of(t["colors"]), t["colors"])]
+    if t.get("second"):
+        out.append((t["second"]["group"], mode_of(t["second"]["colors"]), t["second"]["colors"]))
+    return out
+
+
+def limits(t):
+    """The rules of each theme; one that holds in both is said once, and one that does not says where."""
+    found = [(mode, text_limits(c) + surface_limits({**t, "colors": c})) for _, mode, c in themes(t)]
+    if len(found) == 1:
+        return found[0][1]
+    (one, first), (two, second) = found
+    return ([rule if rule in second else f"In the {one} theme: {rule}" for rule in first]
+            + [f"In the {two} theme: {rule}" for rule in second if rule not in first])
 
 
 def text_limits(colours):
@@ -539,6 +587,9 @@ def design_md(t):
             lines.append(f"{group}:")
             lines += [f"  {k}: {yaml_scalar(v)}" for k, v in t[group].items()]
         if group == "colors":
+            if t.get("second"):
+                lines.append(f"{t['second']['group']}:")
+                lines += [f"  {k}: {yaml_scalar(v)}" for k, v in t["second"]["colors"].items()]
             lines.append("typography:")
             for level, props in t["typography"].items():
                 lines.append(f"  {level}:")
@@ -551,18 +602,26 @@ def design_md(t):
             lines += [f"    {k}: {yaml_scalar(v)}" for k, v in props.items()]
     lines.append("---")
 
-    c, p = t["colors"], t["prose"]
-    colour_rows = "\n".join(f"| `{k}` | `{v}` |" for k, v in c.items())
-    pair_rows = "\n".join(
-        f"| `{ink}` on `{g}` | {analyze.contrast(c[ink], c[g])} |"
-        for ink, grounds in PAIRS for g in grounds if ink in c and g in c)
+    p = t["prose"]
+    colour_parts = []
+    for group, mode, own in themes(t):
+        rows = "\n".join(f"| `{k}` | `{v}` |" for k, v in own.items())
+        pairs = "\n".join(f"| `{ink}` on `{g}` | {analyze.contrast(own[ink], own[g])} |"
+                          for ink, grounds in PAIRS for g in grounds if ink in own and g in own)
+        title = f"### The {mode} theme (`{group}`)\n\n" if t.get("second") else ""
+        contrast = "#### Contrast" if t.get("second") else "### Contrast"
+        colour_parts.append(f"{title}| Token | Hex |\n|---|---|\n{rows}\n\n{contrast}\n\n| Pair | Ratio |\n|---|---|\n{pairs}")
+    colour_text = "\n\n".join(colour_parts)
+    if t.get("second"):
+        colour_text = ("Two themes, both declared here: neither is derived from the other. A component names a role, "
+                       "and each theme gives it its colour.\n\n" + colour_text)
     type_rows = "\n".join(
         f"| `{k}` | {v['fontFamily']} | {v['fontSize']} | {v['fontWeight']} | "
         f"{v.get('lineHeight', '—')} | {v.get('letterSpacing', '—')} |"
         for k, v in t["typography"].items())
     dos = "\n".join(f"- **Do** {d}" for d in p["do"])
     donts = "\n".join([f"- **Don't** {d}" for d in p["dont"]]
-                      + [f"- {d}" for d in text_limits(c) + surface_limits(t)])
+                      + [f"- {d}" for d in limits(t)])
     return "\n".join(lines) + f"""
 
 # {t['name']}
@@ -577,15 +636,7 @@ partly an interpretation, and were then changed for this project. Every change a
 
 ## Colors
 
-| Token | Hex |
-|---|---|
-{colour_rows}
-
-### Contrast
-
-| Pair | Ratio |
-|---|---|
-{pair_rows}
+{colour_text}
 
 ## Typography
 
@@ -709,8 +760,8 @@ def copied(text, export):
 
 
 def preview(t):
-    """One page the user can judge: both font options on the real colours, then what changed."""
-    c, e = t["colors"], html.escape
+    """One page the user can judge: both font options on the real colours of each theme, then what changed."""
+    e = html.escape
     swap = {v["use"]: v["alternative"] for v in t["fonts"].values()}
     families = sorted(set(swap) | set(swap.values()))
     weights = ";".join(str(w) for w in sorted({v["fontWeight"] for v in t["typography"].values()}))
@@ -726,13 +777,13 @@ def preview(t):
                f"text-transform:{v.get('textTransform', 'none')}")
         return e(css, quote=True)
 
-    def component_css(name, alt):
+    def component_css(name, alt, c):
         """The component as declared, never a stand-in: the user approves what they see here."""
         props = t["components"][name]
 
         def value(key, default):
             ref = REF.match(str(props.get(key, "")))
-            return t[ref.group(1)][ref.group(2)] if ref else props.get(key, default)
+            return (c if ref.group(1) == "colors" else t[ref.group(1)])[ref.group(2)] if ref else props.get(key, default)
         ref = REF.match(str(props.get("typography", "")))
         ground = value("backgroundColor", None)
         return (style_of(ref.group(2) if ref else "body-md", alt)
@@ -740,14 +791,14 @@ def preview(t):
                 f";border:1px solid {ground or value('textColor', c['on-surface'])};border-radius:{value('rounded', '0px')}"
                 f";padding:{value('padding', '12px 20px')}")
 
-    def column(alt):
+    def column(alt, c):
         names = " + ".join(dict.fromkeys(v["alternative" if alt else "use"]
                                          for v in t["fonts"].values()))
         samples = "".join(
             f'<p class="s" style="{style_of(level, alt)}">'
             f'{e(t["name"]) if level.startswith("h") else "The quick brown fox jumps over 0123456789"}'
             f'</p><small>{level}</small>' for level in t["typography"])
-        buttons = "".join(f'<span class="b" style="{component_css(k, alt)}">{e(k)}</span> '
+        buttons = "".join(f'<span class="b" style="{component_css(k, alt, c)}">{e(k)}</span> '
                           for k in t["components"] if k.startswith("button"))
         return (f'<section><h2>{"Alternative" if alt else "Recommended"}: {e(names)}</h2>'
                 f'<div class="card">{samples}<p class="v" style="{style_of("body-md", alt)}">'
@@ -756,31 +807,41 @@ def preview(t):
                 f'<span class="x" style="{style_of("body-md", alt)}">Error message</span>'
                 f'</div><p>{buttons}</p></section>')
 
-    swatches = "".join(f'<li><i style="background:{v}"></i><b>{e(k)}</b> {v}</li>'
-                       for k, v in c.items())
     rows = "".join(f"<tr>{''.join(f'<td>{e(str(x))}</td>' for x in row)}</tr>"
                    for row in t["changes"])
     ref = REF.match(str(t["components"].get("card", {}).get("rounded", "")))
     radius = t["rounded"][ref.group(2)] if ref else "0px"
-    inverse = (f'<div class="inv" style="{style_of("body-md", False)}">Text on the inverted ground</div>'
-               if "inverse-surface" in c else "")
+    def panel(mode, c):
+        ink = {"bg": "background", "ink": "on-surface", "muted": "on-surface-variant", "card": "surface-container",
+               "line": "outline", "bad": "error", "inv": "inverse-surface", "invink": "inverse-on-surface"}
+        style = ";".join(f"--{k}:{c[role]}" for k, role in ink.items() if role in c)
+        swatches = "".join(f'<li><i style="background:{v}"></i><b>{e(k)}</b> {v}</li>'
+                           for k, v in c.items())
+        inverse = (f'<div class="inv" style="{style_of("body-md", False)}">Text on the inverted ground</div>'
+                   if "inverse-surface" in c else "")
+        title = f"<h2>The {mode} theme</h2>" if t.get("second") else ""
+        return (f'<div class="theme" style="{style}">{title}<main>{column(False, c)}{column(True, c)}</main>{inverse}'
+                f"<h2>Colours</h2><ul>{swatches}</ul></div>")
+
+    panels = "".join(panel(mode, c) for _, mode, c in themes(t))
+    first = t["colors"]
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(t['name'])} — style preview</title><link rel="stylesheet" href="{e(link, quote=True)}">
 <style>
-body{{margin:0;padding:32px;background:{c['background']};color:{c['on-surface']};font:16px/1.5 system-ui}}
-h1,h2{{font:600 20px/1.3 system-ui}} small{{color:{c['on-surface-variant']}}}
+body{{margin:0;background:{first['background']};color:{first['on-surface']};font:16px/1.5 system-ui}}
+.theme,.page{{padding:32px}} .theme{{background:var(--bg);color:var(--ink)}}
+h1,h2{{font:600 20px/1.3 system-ui}} small{{color:var(--muted)}}
 main{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}}
-section{{min-width:0}} .card{{background:{c['surface-container']};border:1px solid {c['outline']};border-radius:{radius};padding:24px;overflow:hidden}}
-.s{{margin:16px 0 0;overflow-wrap:anywhere}} .v{{color:{c['on-surface-variant']}}}
+section{{min-width:0}} .card{{background:var(--card);border:1px solid var(--line);border-radius:{radius};padding:24px;overflow:hidden}}
+.s{{margin:16px 0 0;overflow-wrap:anywhere}} .v{{color:var(--muted)}}
 .b{{display:inline-block}}
-.x{{display:block;margin-top:16px;color:{c['error']}}}
-.inv{{margin:24px 0;padding:24px;background:{c.get('inverse-surface', 'none')};color:{c.get('inverse-on-surface', 'inherit')}}}
-ul{{display:flex;flex-wrap:wrap;gap:16px;padding:0;list-style:none}} i{{display:block;width:120px;height:56px;border:1px solid {c['outline']}}}
-li b{{display:block}} .t{{overflow-x:auto}} td,th{{text-align:left;padding:8px 16px 8px 0;border-bottom:1px solid {c['outline']};vertical-align:top}}
-</style><h1>{e(t['name'])}</h1><main>{column(False)}{column(True)}</main>{inverse}
-<h2>Colours</h2><ul>{swatches}</ul>
-<h2>What changed from the source</h2><div class="t"><table><tr><th>Key<th>Source<th>Ours<th>Why</tr>{rows}</table></div></html>
+.x{{display:block;margin-top:16px;color:var(--bad)}}
+.inv{{margin:24px 0;padding:24px;background:var(--inv);color:var(--invink)}}
+ul{{display:flex;flex-wrap:wrap;gap:16px;padding:0;list-style:none}} i{{display:block;width:120px;height:56px;border:1px solid var(--line)}}
+li b{{display:block}} .t{{overflow-x:auto}} td,th{{text-align:left;padding:8px 16px 8px 0;border-bottom:1px solid {first['outline']};vertical-align:top}}
+</style><div class="page"><h1>{e(t['name'])}</h1></div>{panels}
+<div class="page"><h2>What changed from the source</h2><div class="t"><table><tr><th>Key<th>Source<th>Ours<th>Why</tr>{rows}</table></div></div></html>
 """
 
 

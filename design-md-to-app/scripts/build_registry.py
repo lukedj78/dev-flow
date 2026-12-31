@@ -89,6 +89,18 @@ def derive_dark_mode(light: dict[str, str]) -> dict[str, str]:
     return dark
 
 
+def theme_vars_of(colors: dict) -> dict[str, str]:
+    """The CSS variables of one theme."""
+    out = {name: hex_to_hsl(value) for name, value in colors.items() if isinstance(value, str) and value.startswith('#')}
+    # If colors don't include the canonical shadcn pair {background, foreground},
+    # derive sensible defaults so init doesn't fall back to neutral grey.
+    if 'background' not in out and 'surface' in out:
+        out['background'] = out['surface']
+    if 'foreground' not in out and 'on-surface' in out:
+        out['foreground'] = out['on-surface']
+    return out
+
+
 def build_registry(design_md: Path, project_slug: str) -> dict:
     fm, _body = split_frontmatter(design_md.read_text(encoding='utf-8'))
 
@@ -97,18 +109,9 @@ def build_registry(design_md: Path, project_slug: str) -> dict:
     rounded = fm.get('rounded') or {}
     spacing = fm.get('spacing') or {}
 
-    # --- cssVars.light ---
-    light = {}
-    for name, value in colors.items():
-        if isinstance(value, str) and value.startswith('#'):
-            light[name] = hex_to_hsl(value)
-
-    # If colors don't include the canonical shadcn pair {background, foreground},
-    # derive sensible defaults so init doesn't fall back to neutral grey.
-    if 'background' not in light and 'surface' in light:
-        light['background'] = light['surface']
-    if 'foreground' not in light and 'on-surface' in light:
-        light['foreground'] = light['on-surface']
+    # `colors` is the first theme; `colors-light` or `colors-dark` a second one that DESIGN.md declares.
+    first = theme_vars_of(colors)
+    declared = {mode: theme_vars_of(fm.get(f'colors-{mode}') or {}) for mode in ('light', 'dark')}
 
     # --- cssVars.theme (font + radius) ---
     theme_vars = {}
@@ -138,9 +141,11 @@ def build_registry(design_md: Path, project_slug: str) -> dict:
     css_vars = {}
     if theme_vars:
         css_vars['theme'] = theme_vars
-    if light:
-        css_vars['light'] = light
-        css_vars['dark'] = derive_dark_mode(light)
+    if first:
+        if declared['light']:   # then `colors` is the dark one
+            css_vars['light'], css_vars['dark'] = declared['light'], first
+        else:                   # only a theme that nobody declared is derived
+            css_vars['light'], css_vars['dark'] = first, declared['dark'] or derive_dark_mode(first)
 
     item = {
         "name": "design-system",

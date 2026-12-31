@@ -4,6 +4,12 @@
 
 A DESIGN.md typically describes a single visual mode (often dark, sometimes light, rarely both). By default the skill generates **both** modes so the resulting app supports `prefers-color-scheme` / a theme toggle out of the box — **unless the spec explicitly opts out** (see below).
 
+### Two themes declared
+
+A `colors-dark` or `colors-light` block in the frontmatter, beside `colors`, is the second theme, with the same roles (`url-to-design-md/references/from-style.md` writes it).
+**Use its values as they are and derive nothing**: `colors` goes in the mode of its own background, the other block in the other mode. The `components` name roles, so
+each theme gives them its own colours; the literals in the parser's `resolved_components` are those of `colors` only. `scripts/build_registry.py` reads both.
+
 ### Single-mode opt-out
 
 **Before generating both modes, scan the DESIGN.md for an explicit single-mode declaration.** If any section (typically §Known Gaps, §Notes, §Themes, or a body paragraph) says any of:
