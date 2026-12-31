@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -91,7 +92,7 @@ def take(url: str, pages: list[str], widths: str, out: Path) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("pages", nargs="+", help="addresses that begin with /")
-    ap.add_argument("--start", required=True, help="the command that starts what the checks built")
+    ap.add_argument("--start", required=True, help="the command that starts what the checks built, with no shell: variables go in the step's `env`")
     ap.add_argument("--url", required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--base", default="HEAD^1")
@@ -105,7 +106,11 @@ def main(argv: list[str] | None = None) -> int:
     if names is not None and not screens(names):
         print("no screen changed: no photos")
         return 0
-    app = subprocess.Popen(a.start, shell=True, start_new_session=True)
+    try:
+        app = subprocess.Popen(shlex.split(a.start), start_new_session=True)
+    except (OSError, ValueError, IndexError) as e:
+        print(f"--start cannot be run: {e}", file=sys.stderr)
+        return 2
     try:
         if not ready(a.url, app, a.wait):
             print(f"nothing answers at {a.url}: no photos", file=sys.stderr)

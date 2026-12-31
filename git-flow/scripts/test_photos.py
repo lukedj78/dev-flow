@@ -57,7 +57,7 @@ class Photos(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         with mock.patch("builtins.print"):
-            return photos.main(["--start", start or f"{sys.executable} -m http.server {self.port} --bind 127.0.0.1 >/dev/null 2>&1", "--url", f"http://127.0.0.1:{self.port}",
+            return photos.main(["--start", start or f"sh -c '{sys.executable} -m http.server {self.port} --bind 127.0.0.1 >/dev/null 2>&1; true'", "--url", f"http://127.0.0.1:{self.port}",
                                 "--out", str(root / "out"), "--wait", "20", *pages])
 
     def test_no_screen_changed_and_nothing_starts(self):
@@ -67,7 +67,8 @@ class Photos(unittest.TestCase):
 
     def test_an_app_that_stops_or_a_bad_page_is_said(self):
         root = self.repo("cart.html")
-        self.assertEqual(self.go(root, "/", start="exit 1"), 1)
+        self.assertEqual(self.go(root, "/", start="false"), 1)
+        self.assertEqual(self.go(root, "/", start="no-such-command-here"), 2)
         self.assertEqual(self.go(root, "//elsewhere.example"), 2)
 
     @unittest.skipUnless(browser(), "no browser, or no node")
