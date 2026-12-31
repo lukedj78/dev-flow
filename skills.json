@@ -158,7 +158,7 @@
         "triage.py",
         "turns.py"
       ],
-      "skill_md_lines": 217,
+      "skill_md_lines": 218,
       "bundle": "dist/bug-fix.skill"
     },
     {
@@ -190,7 +190,7 @@
         "trackers.py",
         "triage.py"
       ],
-      "skill_md_lines": 265,
+      "skill_md_lines": 266,
       "bundle": "dist/bug-triage.skill"
     },
     {
@@ -259,7 +259,8 @@
         "scripts.md",
         "stack-decisions.md",
         "stack-expo-rn.md",
-        "stack-monorepo.md"
+        "stack-monorepo.md",
+        "telling-the-user.md"
       ],
       "scripts": [
         "asked.py",
@@ -323,14 +324,16 @@
         "test_ui_library_gate.py",
         "test_update_meta.py",
         "test_version_check.py",
+        "test_waiting.py",
         "test_wireframes_gate.py",
         "ui_library.py",
         "ui_library_gate.py",
         "update_meta.py",
         "version_check.py",
+        "waiting.py",
         "wireframes_gate.py"
       ],
-      "skill_md_lines": 372,
+      "skill_md_lines": 380,
       "bundle": "dist/dev-flow.skill"
     },
     {
@@ -367,7 +370,7 @@
         "test_build.py",
         "test_night.py"
       ],
-      "skill_md_lines": 125,
+      "skill_md_lines": 126,
       "bundle": "dist/feature-build.skill"
     },
     {
@@ -412,7 +415,7 @@
         "test_gitflow.py",
         "test_photos.py"
       ],
-      "skill_md_lines": 305,
+      "skill_md_lines": 306,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -615,7 +618,7 @@
         "test_project_page.py",
         "test_scripts.py"
       ],
-      "skill_md_lines": 159,
+      "skill_md_lines": 160,
       "bundle": "dist/scrum.skill"
     },
     {

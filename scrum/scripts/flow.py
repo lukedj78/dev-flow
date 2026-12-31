@@ -862,6 +862,8 @@ The board says what is happening now. Move the issue in the same step as the wor
 - **Then say where it stands**, in one comment on the issue that is rewritten at each step, never a new one{how}: the pull request, what
   is missing, what has to be decided. When a person has to choose, the merge included, also the label `needs decision`; off with the answer.
 {merged}
+- **The user is told in the chat too**, at once and with the link, when something is ready for them, stops or changes direction; and again at the end of each
+  turn until it is settled, because they can forget. The board alone tells nobody. The rule: `dev-flow`'s `references/telling-the-user.md`.
 - **Stopped or dropped**: back to Todo, with a comment that says what is left.
 - **Blocked**: the `blocked` label and a comment, `Waits for: <the issue, or the thing and by when>`.
 
