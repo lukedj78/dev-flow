@@ -19,6 +19,15 @@ Reported by fitness game, 2026-12-31, on version 25.
 - **`finish --by` names the levels** when the one given is not a level: a quick read is `light`.
 - **For a project**: update dev-flow's skills, which is what fixes the reading, and run `gitflow.py setup` (version 26). An agent may merge that update when it is identical.
 
+### Added — a published style can become two themes
+
+Reported by a project built with dev-flow, 2026-12-31: a style for a product with a light and a dark theme gave tokens and a preview for one.
+
+- **`adopt_style.py build` takes a `second_theme`**, with the same roles. Its contrast is corrected apart, DESIGN.md declares it as `colors-light` or `colors-dark`, the preview shows both, and a colour
+  used only there is no longer listed as left out.
+- **`design-md-to-app` uses a declared second theme as it is** and derives only a missing one. `build_registry.py` reads it.
+- **For a project**: nothing to do. A DESIGN.md with one theme gives what it gave before.
+
 ### Fixed — answers the user had already given, two providers for one service, and fields that no script wrote
 
 Reported by a project built with dev-flow, 2026-12-31.

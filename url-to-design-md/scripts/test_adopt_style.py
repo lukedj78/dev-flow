@@ -276,6 +276,44 @@ class Build(Base):
             level["font"] = "Inter"
         self.assertEqual(self.staged()["typography"]["h1"]["fontFamily"], "Inter")
 
+    def test_two_themes(self):
+        """2026-12-31: a product with a light and a dark theme got tokens and a preview for one, and the other's colours were listed as left out."""
+        ours = lambda v: {"value": v, "why": "the source has one theme"}  # noqa: E731
+        self.assertNotIn("The light theme", self.staged() and (self.out / "DESIGN.md").read_text())
+        dark = {"background": "Ink", "surface-container": ours("#2a2422"), "on-surface": "Paper", "on-surface-variant": ours("#5a5452"),
+                "primary": "Paper", "on-primary": "Ink", "outline": ours("#4a4442"), "tertiary": "Ember", "on-tertiary": "Ink",
+                "error": ours("#ff8a80"), "on-error": "Ink"}
+        self.plan["second_theme"] = {"colors": dark}
+        got = self.staged()
+        source = json.loads((self.out / "style.json").read_text())["colors"]
+        self.assertEqual(got["colors"]["background"], source["Paper"]["value"])
+        self.assertEqual(got["colors-dark"]["background"], source["Ink"]["value"])
+        self.assertEqual(set(got["colors"]), set(got["colors-dark"]))
+        for ground in ("background", "surface-container"):
+            self.assertGreaterEqual(analyze.contrast(got["colors-dark"]["on-surface-variant"], got["colors-dark"][ground]), 4.5)
+        text, page = (self.out / "DESIGN.md").read_text(), (self.out / "preview.html").read_text()
+        self.assertIn("### The dark theme (`colors-dark`)", text)
+        self.assertIn("In the light theme: Don't", text)
+        self.assertIn("`colors-dark.on-surface-variant`", (self.out / "design-source.md").read_text())
+        self.assertEqual(page.count('class="theme"'), 2)
+        for ground in ("Paper", "Ink"):
+            self.assertIn(f"--bg:{source[ground]['value']}", page)
+
+        sys.path.insert(0, str(PARSER.parent))
+        import build_registry
+        css = build_registry.build_registry(self.out / "DESIGN.md", "x")["items"][0]["cssVars"]
+        self.assertEqual(css["dark"]["background"], build_registry.hex_to_hsl(source["Ink"]["value"]))
+        self.assertEqual(css["light"]["background"], build_registry.hex_to_hsl(source["Paper"]["value"]))
+
+        self.plan["colors"], self.plan["second_theme"]["colors"] = dark, self.plan["colors"]      # the source is the dark one
+        self.assertIn("colors-light", self.staged())
+        css = build_registry.build_registry(self.out / "DESIGN.md", "x")["items"][0]["cssVars"]
+        self.assertEqual(css["light"]["background"], build_registry.hex_to_hsl(source["Paper"]["value"]))
+        self.plan["second_theme"]["colors"] = dark
+        self.refused("both grounds are dark")
+        self.plan["second_theme"]["colors"] = {k: v for k, v in PLAN["colors"].items() if "tertiary" not in k}
+        self.refused("in one only: on-tertiary, tertiary")
+
     def test_the_variable_file_of_a_free_font_is_that_font(self):
         """2026-12-31: the source said `Inter Variable`, and the free Inter was refused as a brand term."""
         for name in ("Inter Variable", "InterVariable", "Inter Display"):

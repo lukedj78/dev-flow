@@ -68,6 +68,9 @@ so nothing of ours can pass for something that was read.
 - **Colours**: the nine roles above are required. `secondary`, `tertiary` and `inverse-surface` are
   optional and come with their ink. `{"value", "why", "from": "Ash"}` records a source colour you moved.
   A value the source already has counts as the source's, by name or by hex: it is no change.
+- **Two themes**: when the product has a light and a dark one (ask, if nobody has said), add `"second_theme": {"colors": {…}}` with the same roles. An export describes one
+  theme: take from it what it has for the other, and give the rest as `{"value", "why"}`. `build` corrects the contrast of each, writes the second as `colors-light` or
+  `colors-dark`, and shows both in the preview. Without it, `design-md-to-app` derives the other theme by a rule and nobody has approved it.
 - **Components**: declare at least `button-primary` and `card`; the preview draws the buttons you
   declare, on the card and on the page. A button with no `backgroundColor` is an outlined one.
 - **A colour that changes job** (a divider's brown used for muted text) is a departure: record it.
