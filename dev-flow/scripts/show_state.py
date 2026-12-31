@@ -98,7 +98,9 @@ def test_layers_ok(value) -> bool:
         return False
     order = [TEST_LAYERS.index(p) for p in parts]
     return order == sorted(order)
-LINT_VALUES = {'eslint', 'biome', 'eslint+biome'}
+
+
+LINT_VALUES = {'eslint', 'biome', 'eslint+biome', 'oxlint'}
 
 
 def linters_present(root: Path) -> set[str]:
@@ -120,11 +122,22 @@ def linters_present(root: Path) -> set[str]:
                 found.add('eslint')
             if any('biome' in k for k in deps):
                 found.add('biome')
+            if 'oxlint' in deps:
+                found.add('oxlint')
         if any((d / f).exists() for f in ('eslint.config.mjs', 'eslint.config.js', 'eslint.config.ts', '.eslintrc.json')):
             found.add('eslint')
         if any((d / f).exists() for f in ('biome.json', 'biome.jsonc')):
             found.add('biome')
+        if (d / '.oxlintrc.json').exists():
+            found.add('oxlint')
     return found
+
+
+def lint_agrees(lint: str, present: set[str]) -> bool:
+    """Whether the declared value describes the repository. Oxlint often runs beside a Biome that only formats or
+    an ESLint kept for one package, and the contract has no joined value for it: naming any linter that is there is right."""
+    declared = set(lint.split('+'))
+    return declared == present or ('oxlint' in present and declared <= present)
 
 
 PRE_CODE_PHASES = set(phases.before('scaffolded')) | {''}
@@ -860,14 +873,14 @@ def main() -> int:
         if not (isinstance(lint, str) and lint in LINT_VALUES):
             print(f"⚠ stack.lint is {lint!r} — not one of {', '.join(sorted(LINT_VALUES))}")
             print()
-        elif (present := linters_present(root)) and set(lint.split('+')) != present:
+        elif (present := linters_present(root)) and not lint_agrees(lint, present):
             print(f"⚠ stack.lint says {lint}, the repository runs {'+'.join(sorted(present))}")
             print("  The repository is the truth; the key is a cache of it (contracts.md §stack).")
             print()
-    # @shadcn/lint is an ESLint plugin, so a biome-only project cannot run the design lint.
-    if stack.get('design_lint') == 'shadcn-lint' and (present := linters_present(root)) and 'eslint' not in present:
-        print("⚠ design_lint is shadcn-lint but the project has no ESLint — @shadcn/lint is an ESLint")
-        print("  plugin, so the declared design lint cannot run. Add ESLint, or record design_lint")
+    # @shadcn/lint runs on ESLint, and on Oxlint as a JS plugin: a biome-only project cannot run the design lint.
+    if stack.get('design_lint') == 'shadcn-lint' and (present := linters_present(root)) and not present & {'eslint', 'oxlint'}:
+        print("⚠ design_lint is shadcn-lint but the project has neither ESLint nor Oxlint — @shadcn/lint runs on")
+        print("  one of the two, so the declared design lint cannot run. Add one, or record design_lint")
         print("  \"none\" with stack_config.design_lint_reason.")
         print()
 

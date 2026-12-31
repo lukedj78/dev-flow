@@ -579,7 +579,6 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
     flow = p.file(".github/git-flow/config.json")
     door = door_on(p, flow)
     here = bool(root and not door and (flow or {}).get("checks_here") and runs_here(flow, p.base, t.api("GET", f"repos/{t.repo}").get("private") is True))
-    never = False
     own = [] if door else user   # what the door judges with its own rules
     asks = {}                     # what the user's yes settles, by name: the yes is for this commit and for the questions it answered
     answered = set(((door and p.mark("yes")) or {}).get("to") or ())
@@ -703,12 +702,11 @@ def judged(t: tr.Tracker, n: int, b: tr.Tracker | None, private: str | None, awa
             # no runner, a timeout: it says nothing about the code, and changing the code would not help
             why = unstarted(t, r)
             if why and here:
-                never = True
                 continue
             again = (f", but GitHub never started it: {why} Nothing to correct in the code: tell the user, then re-run it" if why else
                      ", it gave no answer: re-run it, once" if r["conclusion"] in NO_ANSWER else "")
             fix.append(f"{name}: {r['conclusion']}{again}")
-    fix += [f"{s['context']}: {s['state']}" for s in tr.statuses(lambda path: t.api("GET", path), t.repo, p.n, p.sha, never) if s["state"] != "success"]
+    fix += [f"{s['context']}: {s['state']}" for s in tr.statuses(lambda path: t.api("GET", path), t.repo, p.n, p.sha) if s["state"] != "success"]
     checked = len(fix)   # up to here GitHub's checks, which the door reads too
     said = security_said(t, n, p.sha)
     if said not in (None, "success"):

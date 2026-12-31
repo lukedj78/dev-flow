@@ -424,7 +424,7 @@ def tried(root: Path, repo: str, n: int, sha: str) -> str | None:
 def checks(board: flow.Board, p: int, sha: str, here: bool = False) -> tuple[list, list, int]:
     """(red, still running, how many passed). The door's own check is not counted: it comes after.
     `here`: the caller runs the project's checks itself, so one that GitHub never started is not red."""
-    red, running, green, never = [], [], 0, False
+    red, running, green = [], [], 0
     page = 1
     while True:
         got = board.call("GET", f"/commits/{sha}/check-runs?per_page=100&page={page}")["check_runs"]
@@ -436,7 +436,6 @@ def checks(board: flow.Board, p: int, sha: str, here: bool = False) -> tuple[lis
             elif r["conclusion"] in BAD:
                 why = unstarted(board, r)
                 if why and here:
-                    never = True
                     continue
                 red.append(r["name"] + (f" (GitHub never started it: {why} Nothing to correct in the code: tell the user, then re-run it)" if why else ""))
             elif r["conclusion"] == "success":
@@ -444,7 +443,7 @@ def checks(board: flow.Board, p: int, sha: str, here: bool = False) -> tuple[lis
         if len(got) < 100:
             break
         page += 1
-    for s in flow.statuses(lambda path: board.api("GET", path), board.repo, p, sha, never):
+    for s in flow.statuses(lambda path: board.api("GET", path), board.repo, p, sha):
         if s["context"] == "door":
             continue
         if s["state"] == "success":

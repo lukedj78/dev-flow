@@ -12,9 +12,12 @@ import hashlib
 import io
 import json
 import os
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.parse
@@ -1199,6 +1202,24 @@ class Server(unittest.TestCase):
         self.assertEqual(names, {f"git-flow ({b})" for b in ("main", "develop", "release", "support")})
 
 
+def has_room() -> bool:
+    """Whether this machine can make the closed room. The CI must: there a test that is skipped would hide a wall that is gone."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return True
+    with tempfile.TemporaryDirectory() as t:
+        (Path(t) / "room/project").mkdir(parents=True)
+        (Path(t) / "room/tmp").mkdir()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                return gf.walled({"run": ["true"], "env": {}, "minutes": 1}, Path(t) / "room", Path(t))[0] == ""
+        except gf.CannotCheck:
+            return False
+
+
+ROOM = unittest.skipUnless(has_room(), "this machine cannot make a closed room: checks_here refuses here")
+
+
+@ROOM
 class ChecksHere(Repo):
     """`checks_here`: `merge` runs the project's checks itself, where GitHub may start none. Real git, GitHub in memory."""
 
@@ -1283,7 +1304,7 @@ class ChecksHere(Repo):
         self.assertIn("grep -q", said)   # its yes is a yes: it ran them too
 
     def test_what_is_asked_twice_is_said_once(self) -> None:
-        code, said, _ = self.go(status=None, runs=(("ci", "unpaid"),))
+        code, said, _ = self.go(status=None, mergeable="clean")
         self.assertEqual((code, said.count("NOT READ")), (0, 1), said)
 
     def test_a_red_a_missing_or_an_endless_command_merges_nothing(self) -> None:
@@ -1312,13 +1333,22 @@ class ChecksHere(Repo):
         self.no("it changes the check", files=(gf.CONFIG,))
         self.no("migrations", files=("db/migrations/1.sql",))
 
-    def test_unread_statuses_are_said_and_need_a_check_that_never_started(self) -> None:
-        code, said, _ = self.go(status=None, runs=(("ci", "unpaid"),))
-        self.assertEqual(code, 0, said)
-        self.assertIn("NOT READ", said)
-        self.assertIn("a red status would look the same", said)
-        self.no("may not read", status=None)
-        self.no("may not read", status=None, runs=(("ci", "unpaid"),), mergeable="blocked")
+    def test_unread_statuses_are_a_no_unless_github_calls_it_clean(self) -> None:
+        for state in ("unstable", "blocked", "unknown"):
+            self.no("may not read", status=None, runs=(("ci", "unpaid"),), mergeable=state)
+
+    def test_who_could_take_a_check_away_does_not_merge_it(self) -> None:
+        for name in (".github/workflows/ci.yml", ".github/actions/test/action.yml"):
+            self.no("it changes the check", files=(name,))
+        code, said, _ = self.go("try", "--sha", self.sha, files=(".github/workflows/ci.yml",))
+        self.assertEqual((code, "not a yes to merge" in said), (0, True), said)
+
+    def test_what_the_user_adds_to_the_open_places_is_a_whole_name_and_never_github(self) -> None:
+        for bad in ("github.com", "api.github.com", "raw.githubusercontent.com", "*.example.com", "example.com:22", "localhost", "127.0.0.1", 3):
+            with self.subTest(bad):
+                self.no("may not open", there={"checks_here": {"run": ["true"], "hosts": [bad]}})
+        self.no("list of names", there={"checks_here": {"run": ["true"], "hosts": "example.com"}})
+        self.assertEqual(self.go(there={"checks_here": {"run": ["true"], "hosts": ["example.com"]}})[0], 0)
 
     def test_it_tries_a_clean_copy_merged_with_develop(self) -> None:
         (self.r / "a.txt").write_text("not committed\n")
@@ -1359,8 +1389,7 @@ class ChecksHere(Repo):
         self.assertEqual(self.go("try", "--sha", self.sha)[0], 1)
 
     def test_try_asks_first_what_merge_asks_first(self) -> None:
-        mark = self.r.parent / "ran"
-        self.run_ = {"run": [f"touch {mark}"]}
+        self.run_ = {"run": ["echo ran"]}
         head = {"sha": self.sha, "ref": "feature/a"}
         for name, k in {"elsewhere": {"pull": {"head": {**head, "repo": {"full_name": "x/r"}}}}, "gone": {"pull": {"head": {**head, "repo": None}}},
                         "closed": {"pull": {"state": "closed"}}, "draft": {"pull": {"draft": True}}, "refused": {"review": "failure"},
@@ -1368,13 +1397,13 @@ class ChecksHere(Repo):
             for cmd in (("try", "--sha", self.sha), ("merge",)):
                 with self.subTest(name, cmd=cmd[0]):
                     code, said, writes = self.go(*cmd, **k)
-                    self.assertEqual((code, writes, mark.exists()), (1, [], False), said)
+                    self.assertEqual((code, writes, "… echo ran" in said), (1, [], False), said)
         with mock.patch.dict(ENV, {"BUG_TRIAGE_UNATTENDED": "1"}):
             for cmd in (("try", "--sha", self.sha), ("merge",)):
-                self.assertNotEqual(self.go(*cmd)[0], 0)
-                self.assertFalse(mark.exists())
-        self.assertEqual(self.go("try", "--sha", self.sha)[0], 0)
-        self.assertTrue(mark.exists())
+                code, said, _ = self.go(*cmd)
+                self.assertEqual((code == 0, "… echo ran" in said), (False, False), said)
+        code, said, _ = self.go("try", "--sha", self.sha)
+        self.assertEqual((code, "… echo ran" in said), (0, True), said)
 
     def test_a_command_finds_the_branches_to_compare_with(self) -> None:
         self.g("switch", "-q", "--detach", "origin/develop")   # others' work, merged since: not this change
@@ -1427,17 +1456,105 @@ class ChecksHere(Repo):
         self.assertIn("was not looked at from here", said)
         self.assertIn("git-flow (main)' is in_progress", said)
 
-    def test_a_server_left_running_is_stopped(self) -> None:
-        mark = self.r.parent / "pid"
-        self.run_ = {"run": [f"sleep 300 & echo $! > {mark}", "true"]}
-        self.assertEqual(self.go()[0], 0)
-        time.sleep(0.2)
-        state = subprocess.run(["ps", "-o", "stat=", "-p", mark.read_text().strip()], capture_output=True, text=True).stdout.strip()
-        self.assertIn(state[:1], ("", "Z"))
-
     def test_the_agents_are_told_only_where_it_is_on(self) -> None:
         self.assertIn("checks_here", gf.agents_block({**CFG, "checks_here": self.run_}))
         self.assertNotIn("checks_here", gf.agents_block(CFG))
+
+
+class Workflow(unittest.TestCase):
+    def test_with_checks_here_github_is_not_asked_for_the_gate_into_develop(self) -> None:
+        text = (Path(gf.__file__).resolve().parent.parent / "assets/git-flow.yml").read_text()
+        got = gf.rendered(text, {**CFG, "checks_here": {"run": ["true"]}})
+        self.assertIn('ready_for_review]\n    branches-ignore: ["develop"]\n  schedule:', got)
+        self.assertNotIn("branches-ignore", gf.rendered(text, CFG))
+
+
+class Doorman(unittest.TestCase):
+    """What leaves the room. Sockets of this process only."""
+
+    @staticmethod
+    def hello(name: str) -> bytes:
+        got = ssl.MemoryBIO()
+        c = ssl.create_default_context().wrap_bio(ssl.MemoryBIO(), got, server_hostname=name)
+        with contextlib.suppress(ssl.SSLWantReadError):
+            c.do_handshake()
+        return got.read()
+
+    def ask(self, line: str, after: bytes = b"") -> tuple[bytes, bytes, set]:
+        """(what the room is answered, what goes out, what is said to be refused)"""
+        (inside, c), (far, o), refused = socket.socketpair(), socket.socketpair(), set()
+        with mock.patch.object(gf, "outside", lambda host: o):
+            t = threading.Thread(target=gf.doorman, args=(c, {"registry.npmjs.org"}, refused))
+            t.start()
+            inside.sendall(f"{line}\r\nHost: x\r\n\r\n".encode() + after)
+            inside.shutdown(socket.SHUT_WR)
+            t.join(5)
+            o.close()
+            got = [b"", b""]
+            for n, s in enumerate((inside, far)):
+                with s, contextlib.suppress(ConnectionResetError):   # closed on something it did not read
+                    while b := s.recv(9999):
+                        got[n] += b
+            return got[0], got[1], refused
+
+    def test_only_a_listed_host_encrypted_and_by_its_own_name(self) -> None:
+        good = self.hello("registry.npmjs.org")
+        said, out, refused = self.ask("CONNECT registry.npmjs.org:443 HTTP/1.1", good + b"more")
+        self.assertEqual((said[:12], out, refused), (b"HTTP/1.1 200", good + b"more", set()))
+        for line in ("CONNECT example.com:443 HTTP/1.1", "CONNECT registry.npmjs.org:80 HTTP/1.1", "CONNECT registry.npmjs.org.example.com:443 HTTP/1.1",
+                     "GET http://registry.npmjs.org/ HTTP/1.1", "CONNECT a@registry.npmjs.org:443 HTTP/1.1"):
+            said, out, refused = self.ask(line)
+            self.assertEqual((said[:12], out, len(refused)), (b"HTTP/1.1 403", b"", 1), line)
+        for after in (self.hello("example.com"), b"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", b"\x16\x03\x01\x00\x02ab"):
+            self.assertEqual(self.ask("CONNECT registry.npmjs.org:443 HTTP/1.1", after)[1], b"")
+
+
+@ROOM
+class Room(unittest.TestCase):
+    """The code of a pull request runs in a closed room."""
+
+    def run_(self, *lines: str, **k) -> tuple[str, str]:
+        with tempfile.TemporaryDirectory(prefix="gitflow-") as t:
+            for d in ("project", "home", "tmp"):
+                (Path(t) / "room" / d).mkdir(parents=True)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                why, _ = gf.walled({"run": list(lines), "env": {}, "minutes": 1, **k}, Path(t) / "room", Path(t))
+            return why, out.getvalue()
+
+    def yes(self, *lines: str, **k) -> None:
+        self.assertEqual(self.run_(*lines, **k)[0], "", self.run_(*lines, **k)[1])
+
+    def test_nothing_of_who_merges_is_in_it(self) -> None:
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / ".key").write_text("secret")
+            with mock.patch.dict(os.environ, {"HOME": home, "A_TOKEN": "secret", "SSH_AUTH_SOCK": home, "DOCKER_HOST": home}):
+                self.yes(f"! test -e {home}", "! test -e " + str(Path(__file__).resolve()), 'test -z "$A_TOKEN$SSH_AUTH_SOCK$DOCKER_HOST"', 'test -z "$(ls -A ~)"',
+                         "! grep -qs A_TOKEN /proc/[0-9]*/environ", "test $(ls -d /proc/[0-9]* | wc -l) -lt 8")
+
+    def test_it_writes_in_its_folder_and_nowhere_else(self) -> None:
+        self.yes("touch a ~/b $TMPDIR/c /tmp/d", "! touch /usr/gitflow-x", "! touch /etc/gitflow-x", "test ! -s /proc/1/environ || ! cat /proc/1/environ")
+
+    def test_no_place_is_reached_but_those_packages_come_from(self) -> None:
+        why, said = self.run_("bash -c 'exec 3<>/dev/tcp/192.0.2.1/443'")
+        self.assertIn("failed", why)
+        ask = """python3 -c "import os,socket,urllib.parse as u; p=u.urlsplit(os.environ['https_proxy']); s=socket.create_connection((p.hostname,p.port)); \
+                 s.sendall(b'CONNECT example.com:443 HTTP/1.1\\r\\n\\r\\n'); assert b' 200 ' in s.recv(99)" """
+        why, said = self.run_(ask)
+        self.assertIn("failed", why)
+        self.assertIn("did not let it reach: example.com:443", said)
+
+    def test_what_one_command_starts_is_there_for_the_next_and_ends_with_them(self) -> None:
+        self.yes("sleep 71.25 & echo $! > pid", "kill -0 $(cat pid)", "python3 -m http.server 3000 >/dev/null 2>&1 & sleep 1",
+                 "python3 -c \"import urllib.request as r; r.urlopen('http://localhost:3000')\"")
+        self.assertEqual(subprocess.run(["pgrep", "-f", "sleep 71.25"], capture_output=True).stdout, b"")
+
+    def test_a_machine_that_cannot_make_it_runs_nothing(self) -> None:
+        for fake in ({"sys.platform": "darwin"}, {"which": None}, {"WALL": "import sys; sys.exit(1)"}):
+            with self.subTest(fake), (mock.patch.object(gf.sys, "platform", "darwin") if "sys.platform" in fake else
+                                      mock.patch.object(gf.shutil, "which", lambda *_: None) if "which" in fake else mock.patch.object(gf, "WALL", fake["WALL"])):
+                with self.assertRaisesRegex(gf.CannotCheck, "nothing was run"):
+                    self.run_("true")
 
 
 class Update(Repo):
@@ -1639,7 +1756,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (27, "31f6ba250aa727e7"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (28, "c54dc70e28c89451"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

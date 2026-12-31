@@ -118,6 +118,10 @@ jobs:
           echo "DESIGN_LINT_NODE_PROJECT=$PWD" >> "$GITHUB_ENV"
           echo "DESIGN_LINT_OXLINT_PROJECT=$PWD" >> "$GITHUB_ENV"
 
+      # git-flow runs a project's checks in a closed environment, and its tests make one. Ubuntu's own setting keeps it from who is not root
+      - name: Let the tests make a closed environment
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       # One step for every suite: run_skill_tests.py discovers each <skill>/scripts/test_*.py tracked
       # by git, fails on a red suite and on one that ran zero tests, and prints the skips. CI used to
       # name the files one by one and ran 4 of 17.
@@ -182,6 +186,10 @@ jobs:
       # which needs YAML. Without it the floor job failed as soon as its runner could start (2026-11-26).
       - name: Install pyyaml
         run: pip install pyyaml
+
+      # git-flow runs a project's checks in a closed environment, and its tests make one. Ubuntu's own setting keeps it from who is not root
+      - name: Let the tests make a closed environment
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Run every skill's test suite on 3.9
         run: python scripts/run_skill_tests.py

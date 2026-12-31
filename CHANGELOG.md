@@ -19,6 +19,24 @@ Reported by mini shop, 2026-12-31: one entry added to the menu put four pages 3 
 - **What it cannot know**: whether the pages were really shown, or whether another difference hides beside the decided one.
 - **For a project**: nothing to migrate. A board replaced without an approval is refused at its next check, and the message says how to go on.
 
+### Security — the project's checks run in a closed environment
+
+Reported by mini shop, 2026-12-31, on version 26.
+
+- **`checks_here` runs the commands in a closed environment**, or not at all: an empty home, one folder to write in, and a network that reaches only the places packages come from. `hosts` adds names. It needs Linux with `unshare` and `setpriv`, as cloud environments have; elsewhere `ready`, `merge` and `try` refuse and run nothing.
+- **With `checks_here`, a pull request that touches a workflow is the user's to merge.**
+- **Commit statuses that cannot be read count as good only when GitHub calls the pull request clean**, in `gitflow.py`, `build.py` and `fix.py`. So that this can happen where GitHub starts no check, `setup` takes the `git-flow` workflow off pull requests into `develop` when `checks_here` is on: `merge` judges the same rules itself.
+- **For a project with `checks_here`**: dev-flow's skills up to date, then `gitflow.py setup` (version 28), before the next `merge`. One that installs Playwright's browser first adds `"hosts": ["storage.googleapis.com"]` to `checks_here`: the user merges that. The others update when they like.
+
+### Fixed — `show_state.py` reported the `oxlint` that dev-flow had written
+
+Reported by fitness game, 2026-12-31.
+
+- **`stack.lint = "oxlint"` is accepted**, as the contract says: `setup_design_lint.py` writes it, and `show_state.py` called it unknown.
+- **`show_state.py` sees Oxlint in a repository**: the comparison with the declared linter, and the note on a design lint that cannot run, knew only ESLint and Biome.
+- **A test keeps the accepted values of `lint` and `test` equal to those in the contract.** The other fields that dev-flow checks were compared too, and agree.
+- **For a project**: nothing to run, only dev-flow's skills up to date.
+
 ### Changed — a verdict names the whole commit
 
 Reported by fitness game, 2026-12-31, on version 26.
