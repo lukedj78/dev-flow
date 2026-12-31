@@ -436,7 +436,7 @@
         "test_scope.py",
         "test_story_lines.py"
       ],
-      "skill_md_lines": 514,
+      "skill_md_lines": 525,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
