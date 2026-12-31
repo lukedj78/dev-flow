@@ -104,6 +104,19 @@ class Measure(unittest.TestCase):
         report = self.run_json("reveal-js.html", "--widths", "1440")
         self.assertEqual({f["id"] for f in report["findings"]}, {"reduced-hidden"}, report["findings"])
 
+    @unittest.skipIf(os.name == "nt", "a shell script stands in for the browser")
+    def test_a_browser_that_starts_and_says_nothing_is_started_once_more(self) -> None:
+        """2026-12-31: in CI Chrome started, never opened its socket, and the whole run was red."""
+        import tempfile
+        real = probe("--find-browser").stdout.strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            seen, fake = Path(tmp) / "seen", Path(tmp) / "chrome"
+            fake.write_text(f'#!/bin/sh\nif [ ! -e "{seen}" ]; then : > "{seen}"; exec sleep 60; fi\nexec "{real}" "$@"\n')
+            fake.chmod(0o755)
+            r = probe((FIXTURES / "clean.html").as_uri(), "--json", "--widths", "390", env={"CHROME_PATH": str(fake)})
+            self.assertTrue(seen.exists())
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_a_fragment_url_loads_both_passes(self) -> None:
         r = probe((FIXTURES / "clean.html").as_uri() + "#pricing", "--json", "--widths", "390", "--timeout", "20")
         self.assertEqual(r.returncode, 0, r.stderr)
