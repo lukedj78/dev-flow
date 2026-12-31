@@ -13,8 +13,10 @@ What a bump means here:
 
 - **`checks_here` in git-flow's `config.json`** (chosen by Luca, 2026-12-31: everything on the free plan). `gitflow.py merge` runs the project's commands itself, on a clean copy of the pull request's commit merged
   with `develop` as it is now, and merges in the same run only if they pass. The commands are read from `develop`; an outcome that somebody wrote down counts for nothing.
-- Only private repositories, only into `develop`. Without the key nothing changes. Releases, the publish job, the door, `bug-fix` and `feature-build` still want GitHub's checks.
-- **For a project**: run `gitflow.py setup` (version 19). To turn it on: `git-flow/references/enforcement.md` §The project's checks, run by `merge` itself.
+- Only private repositories, only into `develop`. Without the key nothing changes. Releases, the publish job, the door and the runs with nobody there still want GitHub's checks.
+- **`bug-fix` and `feature-build` use it too**, through `gitflow.py try`: `fix.py gate` and `merge`, `build.py ready`. For a built issue the user still decides, and their yes goes to `gitflow.py merge`.
+- **`PLAYWRIGHT_BROWSERS_PATH` does not reach the project's commands** (found by fitness game): `playwright install` would have written among the machine's own browsers.
+- **For a project**: run `gitflow.py setup` (version 20). To turn it on: `git-flow/references/enforcement.md` §The project's checks, run by `merge` itself.
 
 ### Added — what to do while GitHub starts no check
 

@@ -1317,6 +1317,20 @@ class ChecksHere(Repo):
         self.no("run this in a clone")
         self.sha = sha
 
+    def test_try_runs_them_for_that_commit_and_merges_nothing(self) -> None:
+        code, said, writes = self.go("try", "--sha", self.sha)
+        self.assertEqual((code, writes), (0, []), said)
+        self.assertIn("passed on", said)
+        self.assertEqual(self.go("try", "--sha", "d" * 40)[0], 2)
+        self.assertEqual(self.go("try", "--sha", self.sha, private=False)[0], 2)
+        self.run_ = {"run": ["false"]}
+        self.assertEqual(self.go("try", "--sha", self.sha)[0], 1)
+
+    def test_the_machines_own_browsers_are_left_alone(self) -> None:
+        self.run_ = {"run": ["test -z \"$PLAYWRIGHT_BROWSERS_PATH\""]}
+        with mock.patch.dict(ENV, {"PLAYWRIGHT_BROWSERS_PATH": "/opt/x"}):
+            self.assertEqual(self.go()[0], 0)
+
     def test_the_gate_is_judged_here_too(self) -> None:
         with mock.patch.object(gf, "gate", lambda *a: ["wrong source"]):
             self.no("wrong source")
@@ -1394,7 +1408,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (19, "3c41e3aacd214cef"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (20, "d66bc26ed13d2dbf"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
