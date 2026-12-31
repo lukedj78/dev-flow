@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -84,6 +85,26 @@ class Routes(Project):
         for sid in ("C1", "D1", "D2"):
             quiet(bc.main, ["waive", str(self.root), "--screen", sid, "--reason", "spike", "--user-said", "ok per ora"])
         self.assertTrue(gate.verify(self.root, self.meta)[0])
+
+    def test_a_comparison_is_postponed_by_the_user_and_comes_back(self) -> None:
+        """2026-12-31, fitness game: the user wanted it before Sprint 3, and it was shown as not done."""
+        put = lambda *a, until="2099-01-18", said="confrontiamo prima dello Sprint 3": quiet(bc.main, [
+            "postpone", str(self.root), "--screens", "C1,D1,D2", "--until", until, "--why", "prima dello Sprint 3", "--user-said", said, *a])
+        for bad in (dict(until="Sprint 3"), dict(until="2020-01-01"), dict(said="ok"), dict(said=" ")):
+            self.assertEqual(put(**bad), 1, bad)
+        self.assertEqual(quiet(bc.main, ["postpone", str(self.root), "--screens", "D9", "--until", "2099-01-18", "--why", "x", "--user-said", "più avanti"]), 1)
+        self.assertFalse(gate.verify(self.root, self.meta)[0])                 # a refusal writes nothing
+        self.assertEqual(put("--asked", "Confrontiamo prima dello Sprint 3?", said="ok"), 0)
+        ok, why = gate.verify(self.root, self.meta)
+        self.assertTrue(ok)
+        self.assertIn("0 built screens match", why)                            # never counted as done
+        self.assertIn("C1 /app — postponed by the user to 2099-01-18 (prima dello Sprint 3)", why)
+        shown = subprocess.run([sys.executable, str(HERE / "show_state.py"), str(self.root)], capture_output=True, text=True).stdout
+        self.assertIn("comparisons the user postponed", shown)
+        with mock.patch.object(bc, "today", return_value="2099-01-18"):
+            ok, why = gate.verify(self.root, self.meta)
+        self.assertFalse(ok)
+        self.assertIn("that day has come", why)
 
     def test_not_applicable_without_approved_wireframes(self) -> None:
         self.assertTrue(gate.verify(self.root, {**self.meta, "wireframes": {"skipped": True, "reason": "x"}})[0])

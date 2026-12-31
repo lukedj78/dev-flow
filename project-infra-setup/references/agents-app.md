@@ -31,6 +31,9 @@ python3 <skills>/project-infra-setup/scripts/agents_app.py decide --root <root> 
     --asked "<the question>" --option yes="<as shown>" --option later="<as shown>" --option no="<as shown>"
 ```
 
+**Already answered on a card with other points**: do not ask again and do not make up the options. `--card "<the whole card, as they read it>" --line "<its point about the night,
+copied>"` replaces `--asked` and `--option`. Then say in one line what was recorded. It starts nothing: the App still needs their click, and the jobs their own yes.
+
 ## Connect it
 
 Both ways run **on the user's computer**, where their browser and their `gh` are signed in. From a session in the cloud, start one there (Remote

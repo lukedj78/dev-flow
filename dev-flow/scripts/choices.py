@@ -17,7 +17,7 @@ scripts (git_flow.py, ui_library.py) and are read from there; this one writes th
 and refuses an answer that differs from it.
 
 No script can tell whether a question was really asked. The user can: that is what the recap is for, and a choice
-recorded or changed after their yes asks for it again. `set-phase` refuses the first phase with code until then
+recorded or changed after their yes asks for it again: that one, the others stay confirmed. `set-phase` refuses the first phase with code until then
 (`verify`), on projects that `init_workflow.py` started with `stack_config.choices`. An older one is only told, until
 the first `record`, `skip` or `keep` puts it on the list too.
 """
@@ -254,22 +254,69 @@ def unprompted(meta: dict) -> list:
 
 def waiting(meta: dict) -> list:
     """Those among them that the user has not confirmed: until then they are the agent's reading of a sentence, not a choice."""
-    ok = part(part(meta, "stack_config"), CONFIRMED)
-    return [] if ok.get("user_said") and ok.get("digest") == digest(meta) else unprompted(meta)
+    fallen = changed(meta) if part(part(meta, "stack_config"), CONFIRMED).get("user_said") else None
+    return unprompted(meta) if fallen is None else [c for c in unprompted(meta) if c in fallen]
+
+
+def rows(meta: dict) -> dict:
+    return {c: {k: v for k, v in r.items() if k != "decided_at"} for c, r in all_records(meta).items() if c != "scaffold"}
+
+
+def short(x: object) -> str:
+    return hashlib.sha256(json.dumps(x, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 def digest(meta: dict) -> str:
-    rows = {c: {k: v for k, v in r.items() if k != "decided_at"} for c, r in all_records(meta).items() if c != "scaffold"}
-    return hashlib.sha256(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+    return short(rows(meta))
+
+
+def marks(meta: dict) -> dict:
+    """One mark for each choice: a yes on the recap falls only for the choices that changed after it."""
+    return {c: short(r) for c, r in rows(meta).items()}
+
+
+def changed(meta: dict) -> list | None:
+    """The choices recorded, changed or taken away after the yes on the recap. None when there is no yes, or it is older than the marks."""
+    ok = part(part(meta, "stack_config"), CONFIRMED)
+    if ok.get("digest") == digest(meta):
+        return []
+    seen, now = part(ok, "seen"), marks(meta)
+    return [c for c in [*now, *(c for c in seen if c not in now)] if now.get(c) != seen.get(c)] if seen else None
+
+
+def carry(path: Path, meta: dict) -> None:
+    """Before `meta` is written over `path`: says which confirmations fall with this change, and keeps the others."""
+    ok = part(part(meta, "stack_config"), CONFIRMED)
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    was = part(part(old, "stack_config"), CONFIRMED)
+    if not ok or ok.get("at") != was.get("at"):   # no yes yet, or a new one
+        return
+    before = changed(old)
+    if before == [] and "seen" not in ok:
+        ok["seen"] = marks(old)
+    fallen = changed(meta)
+    if new := [c for c in fallen or [] if c not in (before or [])]:
+        kept = len([c for c in part(ok, "seen") if c not in fallen])
+        print(f"⚠ The yes on the recap ({ok.get('at')}) does not hold any more for: {', '.join(new)}. It holds for the other {kept}. "
+              "Show the user `choices.py recap`, which puts what changed first, and record their yes with `confirm`", file=sys.stderr)
 
 
 def recap(meta: dict, root: Path) -> str:
-    got, lines, alone = all_records(meta), [], unprompted(meta)
+    got, lines, ok = all_records(meta), [], part(part(meta, "stack_config"), CONFIRMED)
+    fallen = changed(meta) if ok.get("user_said") else None
+    same = [c for c in got if c not in fallen and c != "scaffold"] if fallen else []   # with a yes that still holds: one line each
+    alone, brief = [c for c in unprompted(meta) if c not in same], []
     away = data_residency.outside(meta)
     if value(meta, "residency") in ("eu", "eu-sovereign") and part(records(meta), "services").get("answer") and not part(part(meta, "stack_config"), "service_picks"):
         away.append("services: recorded without where each keeps its data (data_residency.py pick)")
     if away:
         lines += ["## You chose the EU. This data does not stay there, or nobody has checked", "", *(f"- ⚠ {x}" for x in away), ""]
+    if same:
+        lines += [f"## What changed after your yes of {ok.get('at')}: only this needs a new one", ""]
+        lines += [*(f"- No longer among the choices: {c}" for c in fallen if c not in got), ""] if any(c not in got for c in fallen) else []
     if alone:
         lines += ["## Taken from what you wrote, without asking you: check them one by one", ""]
     for c in [*alone, *(x for x in [*CHOICES, *(x for x in got if x not in CHOICES)] if x not in alone)]:
@@ -279,6 +326,9 @@ def recap(meta: dict, root: Path) -> str:
         if not r:
             continue
         what = {"git": "how the project uses Git", "ui": "the component library"}.get(c) or (CHOICES[c][0] if c in CHOICES else c[7:] if c.startswith("other: ") else c)
+        if c in same:
+            brief.append(f"- {what[0].upper()}{what[1:]}: {r.get('answer') or 'not needed'}")
+            continue
         lines.append(f"### {what[0].upper()}{what[1:]}: {r.get('answer') or 'not needed'}")
         if c == "minimum-age" and r.get("answer") == "open":
             lines.append("- ⚠ Still to settle, before anybody can sign up: the age the law asks for changes from country to country")
@@ -307,6 +357,8 @@ def recap(meta: dict, root: Path) -> str:
             if r.get("delegated"):
                 lines.append(f"- ⚠ You left it to the agent, which chose this because: {r['delegated']}")
         lines.append("")
+    if brief:
+        lines += ["## Already confirmed, and not changed", "", *brief, ""]
     left = problems(meta, root)
     if left:
         lines += ["### Still missing", *(f"- {x}" for x in left), ""]
@@ -321,7 +373,8 @@ def verify(root: Path, meta: dict) -> tuple[bool, str]:
         return False, "\n".join(left)
     ok = part(part(meta, "stack_config"), CONFIRMED)
     if ok.get("digest") != digest(meta):
-        return False, ("a choice was recorded or changed after the user confirmed the recap." if ok else
+        which = changed(meta)
+        return False, (f"a choice was recorded or changed after the user confirmed the recap{': ' + ', '.join(which) if which else ''}." if ok else
                        "the user has not seen the recap of their choices.")
     return True, "every choice answered, and the recap confirmed"
 
@@ -363,6 +416,8 @@ def note(meta: dict, root: Path, code: bool) -> str | None:
         if "agent-authority" in applies(meta) and "agent-authority" not in records(meta):
             late.append(f"agent-authority: {CHOICES['agent-authority'][0]} — never asked")
         late += [f"{c}: taken from a sentence of the user, who has not confirmed it — ask it, or show them the recap" for c in waiting(meta)]
+        if (which := changed(meta)) and any(c not in waiting(meta) for c in which):
+            late.append(f"changed after the user's yes on the recap: {', '.join(which)} — show them `choices.py recap`, then `confirm`")
         return "Choices: to ask the user now. Nothing is blocked\n" + "\n".join(f"  ✗ {x}" for x in late) if late else None
     if strict(meta) and verify(root, meta)[0]:
         return None
@@ -380,6 +435,7 @@ def change(root: Path, edit) -> dict:
         meta = meta_io.load_or_exit(path)
         edit(meta, now)
         meta["updated_at"] = now
+        carry(path, meta)
         meta_io.write_json(path, meta)
     return meta
 
@@ -545,11 +601,11 @@ def confirm(a: argparse.Namespace) -> str:
             raise ValueError("the user has answered other questions of this project, so they are there: show them the recap and record their words")
         if left := problems(meta, a.root):
             raise ValueError("not everything is settled:\n  " + "\n  ".join(left))
-        alone, named = unprompted(meta), {x.strip() for x in a.unprompted.split(",") if x.strip()}
-        if set(alone) != named:
+        alone, named = waiting(meta), {x.strip() for x in a.unprompted.split(",") if x.strip()}
+        if set(alone) - named or named - set(unprompted(meta)):
             raise ValueError(f"taken from the user's sentences without asking: {', '.join(alone) or 'none'}. Show them these first, each with its sentence, "
                              f"and pass --unprompted with exactly the ones they confirmed. Ask the others and record the answer")
-        meta.setdefault("stack_config", {})[CONFIRMED] = {**({"user_said": said} if said else {"assumed": assumed}), "digest": digest(meta), "at": now}
+        meta.setdefault("stack_config", {})[CONFIRMED] = {**({"user_said": said} if said else {"assumed": assumed}), "digest": digest(meta), "seen": marks(meta), "at": now}
     change(a.root, edit)
     return "recap " + ("confirmed by the user" if said else "not seen by anybody: show it to the user as soon as they are there")
 

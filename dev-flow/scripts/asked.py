@@ -93,6 +93,17 @@ def shown(asked: str, options: list, chosen: str, keys: tuple, about: str | None
     return {"question": text, "options": rows, **({"outside": out} if out else {})}
 
 
+def on_card(card: str, line: str) -> dict:
+    """{"question", "card"}: a question that stood with others in one card, with one answer for all. `line` is the point the answer is
+    recorded for, `card` the whole text the user read. ValueError when the point was not there."""
+    card, line = question(card), " ".join((line or "").split())
+    if len(line.split()) < 3 or line not in card:
+        raise ValueError(f"--line {line!r}: the point of the card that speaks of this, copied whole from --card. If the card did not have it, they were not asked. {ASK}")
+    if line == card:
+        raise ValueError("--card holds this question alone: record it with --asked and --option")
+    return {"question": line, "card": card}
+
+
 def add_when(p: argparse.ArgumentParser) -> None:
     p.add_argument("--decided-at", default="", metavar="ISO", help="when the user answered, if it was not now: 2026-12-28 or 2026-12-28T15:04:00Z")
 
