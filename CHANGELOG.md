@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a release is checked whole
+
+- **`ci_scope.py` skips the checks of documents only for ordinary work into `develop`**, on a project with git-flow. What goes into `main` or a release, or comes
+  from one, runs everything (reported by mini shop, 2026-12-31).
+- **`gitflow.py ready` wants checks that ran for the branch the pull request goes into**, into `main`, a release or a support line. No check runs once more for it.
+- **For a project**: take `.github/ci_scope.py` again from `module-add/scripts/`; the step in the workflow stays as it is. Run `gitflow.py setup` (version 18).
+
 ### Fixed — each pull request keeps its own review
 
 - **`meta.json#spec_review` is about one branch, and the reviews of the others stay beside it in `earlier`.** With two pull requests open together the second took the findings of the first and

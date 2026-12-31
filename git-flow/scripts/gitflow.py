@@ -66,7 +66,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 17
+VERSION = 18
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1332,6 +1332,26 @@ def statuses(get, repo: str, number: int, sha: str) -> list[dict]:
     return [{"context": f"what this access may not read (commit statuses, HTTP 403; GitHub calls #{number} {state!r}, not clean: look at its page)", "state": "pending"}]
 
 
+def of_another_branch(repo: str, number: int, sha: str, last: dict[str, dict]) -> list[str]:
+    """The green checks that began before the pull request was pointed at the branch it goes into now. A re-run of an old run keeps its old branch, so
+    what counts is when the run was created."""
+    moved, page = "", 1
+    while True:
+        events = gh(f"repos/{repo}/issues/{number}/events?per_page=100&page={page}")
+        moved = max([moved, *(e["created_at"] for e in events if e["event"] in ("base_ref_changed", "automatic_base_change_succeeded"))])
+        if len(events) < 100:
+            break
+        page += 1
+    if not moved:
+        return []
+    runs = gh(f"repos/{repo}/actions/runs?head_sha={sha}&event=pull_request&per_page=100")
+    if runs["total_count"] > len(runs["workflow_runs"]):
+        raise CannotCheck(f"{runs['total_count']} runs on {sha[:7]}: more than one page")
+    old = {r["check_suite_id"] for r in runs["workflow_runs"] if r["created_at"] < moved}
+    return sorted(name for name, r in last.items() if not name.startswith("git-flow") and r.get("conclusion") == "success"
+                  and (r.get("check_suite") or {}).get("id") in old)
+
+
 def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[list[str], str]:
     """(reasons not to merge, the commit they were checked on). A check that is missing or running is a reason."""
     pr = pr or gh(f"repos/{repo}/pulls/{number}")
@@ -1360,6 +1380,10 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[li
         got = last.get(name)
         if got is None or got.get("conclusion") != "success":
             no.append(not_green(repo, name, got, sha))
+    # into develop a stacked pull request arrives by itself, when the one below is merged: its checks stay good
+    if k != "develop" and (old := of_another_branch(repo, number, sha, last)):
+        no.append(f"{', '.join(repr(x) for x in old)} ran before this pull request was pointed at {base}: they answer for another branch, and a re-run would "
+                  "too. Push the next commit, or close the pull request and open it again: they run on this one.")
     v = version(pr["head"].get("ref", "").rpartition("/")[2]) if k in ("main", "support") else None
     if v:
         try:
