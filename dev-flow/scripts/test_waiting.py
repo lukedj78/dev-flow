@@ -63,6 +63,13 @@ class Waiting(unittest.TestCase):
         self.assertFalse(waits)
         self.assertEqual(said, "Other open pull requests: 1 with checks still running, 1 in draft.")
 
+    def test_an_identical_update_of_git_flow_is_listed_with_the_others(self) -> None:
+        gf, api = waiting.git_flow(), github([pull(3)], files={3: [".github/git-flow/gitflow.py"]})
+        for found, root, first in (("only brings", Path("."), "nothing left to run"), (gf.CannotCheck("it differs"), Path("."), "Only the user can merge these"),
+                                   ("only brings", None, "Only the user can merge these")):   # no clone here: it stays the user's
+            with self.subTest(first=first, root=root), mock.patch.object(gf, "only_an_update", side_effect=[found]), mock.patch.object(gf, "load_config", lambda _: {}):
+                self.assertIn(first, waiting.look("o/r", api, NOW, root)[1][0])
+
     def test_what_changes_the_checks_is_the_users_green_or_not(self) -> None:
         files = {3: ["src/a.ts", ".github/workflows/git-flow.yml"]}
         for runs, states in (({}, {}), ({"s3": [{**DONE, "conclusion": "failure"}]}, {}), ({}, {3: "dirty"}), ({}, {3: "unstable"})):

@@ -70,7 +70,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 24
+VERSION = 25
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1423,7 +1423,7 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None, here: bool 
             no.append(not_green(repo, name, r, sha))
     for s in statuses(gh, repo, number, sha, bool(asleep_here)):
         if s["state"] != "success":
-            no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}.")
+            no.append(f"'{s['context']}' is {s['state']} on {sha[:7]}." + (" It has not ended: look again in a minute." if s["state"] == "pending" else ""))
     # A back-merge carries what was already judged on its own pull request; a release is judged by its own checks.
     if kind(pr["head"].get("ref", ""), cfg) in ("topic", "unknown", "hotfix"):
         said = security_said(repo, number, sha)
@@ -1539,6 +1539,122 @@ def gate_here(number: int, pr: dict, cfg: dict, cwd: Path) -> tuple[list[str], s
     return gate(base, pr["head"]["ref"], head, same, cfg, cwd), onto
 
 
+QUIET = ("-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false", "-c", "core.fileMode=true", "-c", "commit.gpgsign=false", "-c", "user.name=git-flow",
+         "-c", "user.email=git-flow@localhost")
+
+
+def merged_in(copy: Path, head: str, base: str, sha: str, onto: str, cwd: Path) -> bool:
+    """A clone of its own, on the pull request's commit merged with the base as it is now. False: they conflict."""
+    git("clone", "-q", "--no-checkout", "--no-hardlinks", str((cwd / git("rev-parse", "--git-common-dir", cwd=cwd)).resolve()), str(copy))
+    git("fetch", "-q", "origin", f"+{head}:{head}", f"+refs/remotes/origin/{base}:refs/gitflow/base", cwd=copy)
+    git(*QUIET, "checkout", "-q", "--detach", onto, cwd=copy)
+    return subprocess.run(["git", *QUIET, "merge", "-q", "--no-ff", "--no-edit", sha], cwd=copy, capture_output=True).returncode == 0
+
+
+# --- an update of git-flow itself --------------------------------------------------------------------------
+
+SOURCE = "https://github.com/lukedj78/dev-flow"   # where the skill comes from: only its main branch counts
+FROM = {"script": "git-flow/scripts/gitflow.py", "workflow": "git-flow/assets/git-flow.yml", "reader": "app-security/scripts/change_review.py"}
+# run by dev-flow's own copy, at a commit of its main branch: what its `setup` writes, on a clean copy of the project
+WRITE = """
+import json, pathlib, sys
+src, root = map(pathlib.Path, sys.argv[1:3])
+sys.path[:0] = [str(src / "git-flow/scripts"), str(src / "app-security/scripts")]
+if sys.argv[3] == "setup":
+    import gitflow as g
+    g.setup(root, {**g.DEFAULTS, "required_checks": [], **json.loads((root / g.CONFIG).read_text(encoding="utf-8"))}, [], src / "git-flow/assets")
+else:
+    import change_review as c
+    path = root / c.READER
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(c.READER_TEXT, encoding="utf-8")
+"""
+
+
+def same_json(a: str, b: str) -> bool:
+    try:
+        return json.dumps(json.loads(a), sort_keys=True) == json.dumps(json.loads(b), sort_keys=True)
+    except ValueError:
+        return False
+
+
+def only_an_update(repo: str, number: int, pr: dict, cfg: dict, cwd: Path) -> str:
+    """What to say of a pull request that brings the project's git-flow up to a newer version of dev-flow's main branch and does nothing else; CannotCheck
+    says why it is not one. Luca's choice, 2026-12-31: an agent may merge identical copies, any difference is the user's. The comparison is made here,
+    on the whole tree: the base as GitHub has it plus what `setup` writes there, taken from dev-flow and never from the pull request."""
+    base, sha, head = pr["base"]["ref"], pr["head"]["sha"], f"refs/gitflow/{number}"
+    if kind(base, cfg) != "develop":
+        raise CannotCheck(f"an update goes into {cfg['develop']}, by itself")
+    if ((pr["head"].get("repo") or {}).get("full_name") or "").lower() != repo.lower():
+        raise CannotCheck("it does not come from this repository")
+    no, onto = gate_here(number, pr, cfg, cwd)
+    if no:
+        raise CannotCheck(no[0])
+
+    def at(where: Path, commit: str, path: str) -> str:
+        r = subprocess.run(["git", "show", f"{commit}:{path}"], cwd=where, capture_output=True)   # its bytes: `git` drops the last line break
+        if r.returncode:
+            raise CannotCheck(f"{path} could not be read: {r.stderr.decode(errors='replace').strip()[-200:]}")
+        return r.stdout.decode()
+
+    def blob(where: Path, commit: str, path: str) -> str:
+        return git("rev-parse", "-q", "--verify", f"{commit}:{path}", cwd=where)
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="gitflow-") as tmp:
+            copy, flow = Path(tmp) / "project", Path(tmp) / "dev-flow.git"
+            if not merged_in(copy, head, base, sha, onto, cwd):
+                raise CannotCheck(f"it does not merge into {base} as it is now")
+            merged = git("rev-parse", "HEAD^{commit}", cwd=copy)
+            want = git("rev-parse", f"{merged}^{{tree}}", cwd=copy)
+            there = json.loads(at(copy, onto, CONFIG))
+            if any({**DEFAULTS, **there}[k] != cfg[k] for k in ("main", "develop")):
+                raise CannotCheck(f"{CONFIG} of this folder is not the one on {base}: update the folder")
+            if not same_json(at(copy, onto, CONFIG), at(copy, merged, CONFIG)):
+                raise CannotCheck(f"it changes {CONFIG}, which is the project's own choice")
+            was, now = blob(copy, onto, SCRIPT), blob(copy, merged, SCRIPT)
+            old, new = (number_of(at(copy, c, SCRIPT)) for c in (onto, merged))
+            if new <= old:
+                raise CannotCheck(f"it brings version {new}, and {base} has {old}")
+            git("init", "-q", "--bare", str(flow), cwd=Path(tmp))
+            git("remote", "add", "origin", SOURCE, cwd=flow)
+            try:
+                git("fetch", "-q", "--filter=blob:none", "origin", "+refs/heads/main:refs/heads/main", cwd=flow)
+            except CannotCheck as e:
+                raise CannotCheck(f"{SOURCE} could not be read from here, so there is nothing to compare with") from e
+            seen: dict[str, list[str]] = {}
+            for c in git("log", "--first-parent", "--format=%H", "refs/heads/main", "--", *FROM.values(), cwd=flow).split():
+                if found := git("ls-tree", "--object-only", c, FROM["script"], cwd=flow):
+                    seen.setdefault(found, []).append(c)
+            if now not in seen:
+                raise CannotCheck(f"its {SCRIPT} is not one that dev-flow's main branch has had")
+            if was not in seen:
+                raise CannotCheck(f"the {SCRIPT} on {base} is not dev-flow's: the project changed it, and an update would undo that")
+            flows = {t for c in seen[was] for t in (at(flow, c, FROM["workflow"]), rendered(at(flow, c, FROM["workflow"]), {**DEFAULTS, **there}))}
+            if at(copy, onto, WORKFLOW) not in flows:
+                raise CannotCheck(f"the {WORKFLOW} on {base} is not dev-flow's: the project changed it, and an update would undo that")
+            env = {"PATH": os.environ.get("PATH", os.defpath)}   # it writes files, and needs nothing else of this machine
+            for n, c in enumerate(seen[now][:5]):   # the same script with another reader's text beside it: rare
+                src = Path(tmp) / f"src{n}"
+                for path in FROM.values():
+                    (src / path).parent.mkdir(parents=True, exist_ok=True)
+                    (src / path).write_text(at(flow, c, path), encoding="utf-8")
+                git(*QUIET, "checkout", "-q", "-f", "--detach", onto, cwd=copy)
+                git("clean", "-q", "-ffdx", cwd=copy)
+                for step in ("setup", "reader"):
+                    r = subprocess.run([sys.executable, "-I", "-c", WRITE, str(src), str(copy), step], env=env, cwd=tmp, capture_output=True, text=True, timeout=60)
+                    if r.returncode:
+                        break
+                    (copy / CONFIG).write_text(at(copy, merged, CONFIG), encoding="utf-8")   # the same choices, compared above: only their order can differ
+                    git(*QUIET, "add", "-A", "-f", cwd=copy)
+                    if git("write-tree", cwd=copy) == want:
+                        return f"it only brings git-flow from version {old} to {new}, identical to dev-flow's main branch at {c[:9]}"
+            raise CannotCheck("it is not exactly what dev-flow's `setup` writes there: something differs, or something else is in it")
+    except (OSError, UnicodeDecodeError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        raise CannotCheck(f"the comparison with dev-flow was not made: {type(e).__name__}") from e
+
+
 def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[list[str], str, str]:
     """(why not, the commit of the base it was tried on, what was run). The commit GitHub has, merged with the base as it is now, in a new folder:
     not this one, with what is written and not committed, nor a result that somebody wrote down."""
@@ -1550,12 +1666,7 @@ def run_here(number: int, pr: dict, here: dict, cfg: dict, cwd: Path) -> tuple[l
     until, done, started = time.monotonic() + here["minutes"] * 60, [], []
     with tempfile.TemporaryDirectory(prefix="gitflow-") as tmp:
         copy, log = Path(tmp) / "project", Path(tmp) / "log"
-        quiet = ("-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "user.name=git-flow", "-c", "user.email=git-flow@localhost")
-        git("clone", "-q", "--no-checkout", "--no-hardlinks", str((cwd / git("rev-parse", "--git-common-dir", cwd=cwd)).resolve()), str(copy))
-        git("fetch", "-q", "origin", f"+{head}:{head}", f"+refs/remotes/origin/{base}:refs/gitflow/base", cwd=copy)
-        git(*quiet, "checkout", "-q", "--detach", onto, cwd=copy)
-        r = subprocess.run(["git", *quiet, "merge", "-q", "--no-ff", "--no-edit", sha], cwd=copy, capture_output=True, text=True)
-        if r.returncode:
+        if not merged_in(copy, head, base, sha, onto, cwd):
             return [f"it does not merge into {base} as it is now: bring {base} into the branch and solve it there."], onto, ""
         git("remote", "remove", "origin", cwd=copy)   # nothing that runs here finds the way back
         for b in dict.fromkeys((base, cfg["main"], cfg["develop"])):   # and yet a command that looks only at what changed finds what to compare with,
@@ -1930,10 +2041,18 @@ def chosen(root: Path, user_said: str, protections: str | None = None) -> dict:
     return {**{k: d[k] for k in ("main", "develop", "user_said") if d.get(k)}, **({"protections": by} if by else {})}
 
 
-def installed_version(script: Path) -> int:
+def number_of(text: str) -> int:
     """The version of a copy of this file; 0 for one older than the numbers."""
-    m = re.search(r"^VERSION = (\d+)", script.read_text(encoding="utf-8"), re.M)
+    m = re.search(r"^VERSION = (\d+)", text, re.M)
     return int(m.group(1)) if m else 0
+
+
+def installed_version(script: Path) -> int:
+    return number_of(script.read_text(encoding="utf-8"))
+
+
+def rendered(workflow: str, cfg: dict) -> str:
+    return workflow.replace('branches: [main, "support/**"]', f'branches: [{json.dumps(cfg["main"])}, "support/**"]')
 
 
 def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
@@ -1964,9 +2083,7 @@ def setup(root: Path, cfg: dict, owners: list[str], assets: Path) -> list[str]:
     if Path(__file__).resolve() != dst.resolve():
         shutil.copyfile(__file__, dst)
     confined(root, CONFIG).write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    flow = (assets / "git-flow.yml").read_text(encoding="utf-8").replace(
-        'branches: [main, "support/**"]', f'branches: [{json.dumps(cfg["main"])}, "support/**"]')
-    confined(root, WORKFLOW).write_text(flow, encoding="utf-8")
+    confined(root, WORKFLOW).write_text(rendered((assets / "git-flow.yml").read_text(encoding="utf-8"), cfg), encoding="utf-8")
 
     review = confined(root, REVIEW)
     if not review.exists():   # the project's own choice, once there, is never touched
@@ -2081,6 +2198,12 @@ def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: bool, cwd: Path | No
     """(reasons not to merge, the commit, the line to write in the pull request) for `ready` and `merge`, with the user's words they were given.
     `cwd`: the project's clone, where the rule of the branches is looked at."""
     no, sha = ready(a.repo, a.pr, cfg, pr, here)
+    if cwd and any(x.startswith(OWN) for x in no):
+        try:
+            print(f"✓ {only_an_update(a.repo, a.pr, pr, cfg, cwd)}")
+            no = [x for x in no if not x.startswith(OWN)]
+        except CannotCheck as e:
+            no = [f"{x} Not an update that an agent may merge: {e}." if x.startswith(OWN) else x for x in no]
     must, look = users_call(a.repo, a.pr, cfg, pr)
     if here or any(NEVER in x for x in no):   # run here; or the user's yes would not help
         must = [m for m in must if m != UNTESTED]
