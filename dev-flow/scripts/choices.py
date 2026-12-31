@@ -269,6 +269,8 @@ def recap(meta: dict, root: Path) -> str:
             if labels:
                 lines.append("- Options shown: " + " · ".join(labels))
             lines.append(f"- Your words: «{r.get('user_said')}»")
+            if shown.get("outside"):
+                lines.append(f"- ⚠ It was not among the options: «{shown['outside']}» was read as this answer. Is it right?")
             if c == "scaffold":
                 lines.append("- What was confirmed: " + " · ".join(f"{k} {scaffold_config.shown(v)}" for k, v in part(r, "given").items()))
             if r.get("delegated"):
@@ -314,6 +316,7 @@ def listing(meta: dict, root: Path) -> str:
             continue
         state = (f"skipped: {r['skipped']}" if r.get("skipped") else
                  f"{r.get('answer')} — " + ("ASSUMED, nobody was asked" if r.get("assumed") else "left to the agent" if r.get("delegated") else
+                                             "asked, and answered outside the options" if part(r, "asked").get("outside") else
                                              "asked" if r.get("asked") else "the user's words, their question was not recorded"))
         lines.append(f"  ✓ {c}: {state}")
     return "\n".join(lines + [f"  ✗ {x}" for x in problems(meta, root)])
@@ -355,7 +358,7 @@ def either(said: str, assumed: str) -> None:
         raise ValueError("give either --user-said (the user's own words) or --assumed (nobody to ask), never both")
 
 
-def shown(question: str, options: list, answers: list, keys: tuple) -> dict:
+def shown(question: str, options: list, answers: list, keys: tuple, out: str = "", said: str = "") -> dict:
     """asked.shown, where one option can hold several answers: email-code,passkey="Code by email, plus a passkey"."""
     joined = lambda k: ",".join(sorted(p.strip() for p in k.split(",")))  # noqa: E731
     options = [joined(k) + eq + label for k, eq, label in (o.partition("=") for o in options)]
@@ -364,15 +367,18 @@ def shown(question: str, options: list, answers: list, keys: tuple) -> dict:
         raise ValueError(f"--option {', '.join(odd)}: one of {', '.join(keys)}, or more than one separated by commas")
     whole = joined(",".join(answers))
     if whole in names:
-        return asked.shown(question, options, whole, tuple(names))
-    return [asked.shown(question, options, x, (*keys, *names)) for x in answers][0]
+        return asked.shown(question, options, whole, tuple(names), out=out, said=said)
+    if out:   # one answer at a time can be missing from the options: the words name that one
+        asked.outside(out, said, all(x in names for x in answers))
+    rows = [asked.shown(question, options, x, (*keys, *names), out="" if x in names else out, said=said) for x in answers]
+    return next((r for r in rows if r.get("outside")), rows[0])
 
 
 def own_words(a: argparse.Namespace, said: str) -> str:
     """Where the user wrote `said` before being asked. ValueError when it cannot stand in for the question."""
     source = a.unprompted.strip()
-    if a.asked or a.option or a.delegated:
-        raise ValueError("--unprompted is for an answer that came before the question: no --asked, --option or --delegated with it")
+    if a.asked or a.option or a.delegated or a.outside:
+        raise ValueError("--unprompted is for an answer that came before the question: no --asked, --option, --delegated or --outside with it")
     if a.choice == "residency":
         raise ValueError("residency is four questions and one sentence does not answer them: data_residency.py decide")
     if a.choice == "scaffold":
@@ -401,18 +407,20 @@ def record(a: argparse.Namespace) -> str:
         raise ValueError("write what they changed in stack, show the configuration again (scaffold_config.py) and record the answer to that one")
     row: dict = {"answer": ", ".join(answers)}
     if assumed:
-        if a.asked or a.option or a.delegated or a.unprompted:
-            raise ValueError("--assumed is for a run where nobody was asked: no --asked, --option, --delegated or --unprompted with it")
+        if a.asked or a.option or a.delegated or a.unprompted or a.outside:
+            raise ValueError("--assumed is for a run where nobody was asked: no --asked, --option, --delegated, --unprompted or --outside with it")
         row["assumed"] = assumed
     elif a.unprompted:
         row.update(unprompted=own_words(a, said), user_said=said)
     else:
         if keys and a.choice != "residency":
-            row["asked"] = shown(a.asked, a.option, answers, keys)
+            row["asked"] = shown(a.asked, a.option, answers, keys, a.outside, said)
         else:   # an open question, or four with a yes or a no: what was shown is kept as it was
             options = [{"key": k.strip(), "label": " ".join(v.split())} for k, _, v in (o.partition("=") for o in a.option)]
             if any(not o["key"] or not o["label"] for o in options):
                 raise ValueError('--option: write KEY="the option as the user read it"')
+            if a.outside:
+                raise ValueError(f"--outside is for a choice with fixed options: {a.choice} takes any answer as it is")
             row["asked"] = {"question": asked.question(a.asked), "options": options}
         row["user_said"] = said
         if a.delegated:
@@ -482,6 +490,7 @@ def main(argv: list[str] | None = None) -> int:
                              help="the user had written the answer before being asked: the link to that message, or the file that holds it")
     c["confirm"].add_argument("--unprompted", default="", metavar="CHOICES", help="the choices taken from their sentences that the user confirmed, separated by commas")
     asked.add_when(c["record"])
+    asked.add_outside(c["record"])
     c["skip"].add_argument("--why", required=True)
     for x in ("record", "confirm"):
         c[x].add_argument("--user-said", default="")

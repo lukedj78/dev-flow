@@ -231,7 +231,7 @@ def cmd_pick(a) -> int:
     try:
         if bool(said) == bool(assumed):
             raise ValueError("give either --user-said (the user's own words) or --assumed (nobody to ask), never both")
-        if assumed and (a.asked or a.option or a.delegated):
+        if assumed and (a.asked or a.option or a.delegated or a.outside):
             raise ValueError("--assumed is for a run where nobody was asked: no --asked, --option or --delegated with it")
         if not name or not service:
             raise ValueError("--service and --name are empty")
@@ -239,7 +239,7 @@ def cmd_pick(a) -> int:
         if (parts := elsewhere(a.also)) is not None:
             row["elsewhere"] = parts
         if said:
-            row["asked"] = asked.shown(a.asked, a.option, name, tuple(o.partition("=")[0].strip() for o in a.option) or (name,))
+            row["asked"] = asked.shown(a.asked, a.option, name, (*(o.partition("=")[0].strip() for o in a.option), name), out=a.outside, said=said)
             row["user_said"] = said
             if a.delegated.strip():
                 row["delegated"] = a.delegated.strip()
@@ -477,6 +477,7 @@ def main(argv: list[str] | None = None) -> int:
     asked.add_when(s)
     s = sub.add_parser("pick"); s.add_argument("root", type=Path)
     asked.add_when(s)
+    asked.add_outside(s)
     s.add_argument("--also", action="append", default=[], metavar="DATA=REGION",
                    help="once for each part of the data that lives outside --region, or `none` when it was checked")
     s.add_argument("--service", required=True, help="hosting, database, ai (the model's provider), email, payments…")
