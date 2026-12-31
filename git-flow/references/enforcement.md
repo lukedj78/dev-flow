@@ -129,6 +129,24 @@ threw the exit code away, and the user had said yes in chat. What holds now, and
 
 So with one shared account this is protection against mistakes, not against an agent that sets out to get past it. Only the last row is a wall.
 
+## GitHub starts no check at all
+
+`ready` says "never started": a payment failed, or the month's included use of Actions is finished. On private repositories with a free plan it can come back every month. With no payment method GitHub
+blocks Actions [until the next billing cycle](https://docs.github.com/en/billing/concepts/product-billing/github-actions) (read 2026-12-31); a failed payment stays until the owner settles it.
+What counts is a check that really started for this commit and ended well, wherever the project runs its checks: the machine can change, this rule does not.
+
+1. **Tell the user once**, not at each pull request: nothing was tested, nothing in the code is wrong, and which of the two it is can be read on `https://github.com/settings/billing` (an organization has
+   its own page). Do not propose a paid plan, nor take for granted that they will pay: with no payment, the wait is until the new cycle, and the points below are for that wait.
+2. **Try the change yourself, on the last commit**: a clean checkout of it, and the same commands that the CI job runs, in its order. Write in the pull request:
+   > GitHub non ha avviato i controlli (pagamento o quota). Questa è una prova dell'agente, non il controllo. Commit `<sha>` · comandi ed esiti: … · non provato: …
+
+   A new commit makes it old: run it again. It tells the user what is known. **It is not a check: `ready` still says no, and so does `merge`.**
+3. **The pull requests stay open and complete**, and you go on with other work. **No agent merges, not even with the user's yes in chat**, documents included.
+4. **The user who does not want to wait can merge, by pressing Merge on the page**, and it is theirs to decide: say that GitHub checked nothing, and give them the link and the comment of point 2. The pull
+   request of the setup is the same: the user merges it anyway. Say it once and do not press: into `main` it also publishes, with nothing tested by GitHub.
+5. **When GitHub starts again**, before any other merge: the checks on `develop` (`gh workflow run <the CI workflow> --ref develop`, or `main` without git-flow) if something was merged meanwhile, and red there
+   comes first. Then bring `develop` into the open pull requests, so that their checks run on what is there now. Nothing merged meanwhile: run again the checks that never started.
+
 ## Fields worth knowing
 
 - `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,
