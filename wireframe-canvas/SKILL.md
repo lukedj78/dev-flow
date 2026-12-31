@@ -212,7 +212,8 @@ A new screen after approval is a new inventory row and a new artboard pair first
 `screenshot-to-page` and `rn-add-screen` take the approved artboard PNG as their input, and verify the page
 against it pixel by pixel; a difference is closed by tuning the primitive, not by editing the artboard. An
 artboard changes only when the user decides to change the design — then re-render its PNG, follow the four steps
-above, and update DESIGN.md if a measure changed.
+above, and update DESIGN.md if a measure changed. A change already built that touches many screens in the same way (a menu entry) needs no redrawing:
+`board_check.py accept` (`screenshot-to-page` Step 6), once the user has seen the pages.
 
 The inventory has one more reader: `app-verification` seeds its feature map from it — one file per story, with
 the screens, routes, roles and states listed here — so a row added here reaches the verification manual on its
