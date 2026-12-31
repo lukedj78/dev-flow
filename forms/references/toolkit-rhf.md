@@ -1,13 +1,15 @@
 # Toolkit reference — react-hook-form + Zod backend
 
-The 7 files of `lib/forms/` when `meta.json#stack.forms = "react-hook-form"`. The **consumer-facing API is identical** to the TanStack backend — same hook names, same `<FormProvider>` / `<FormField>` / `<FormActions>` / `mapFormError`. Only the implementation differs.
+The files of `lib/forms/` when `meta.json#stack.forms = "react-hook-form"`. The **consumer-facing API is identical** to the TanStack backend — same hook names, same `<FormProvider>` / `<FormField>` / `<FormActions>` / `mapFormError`. Only the implementation differs. `messages.ts` and `focusFirstInvalid.ts` are shared with the other backend: `toolkit-shared.md`.
+
+Verified on 2026-12-31 with `react-hook-form` 7.94.0, `@hookform/resolvers` 7.1.2, `zod` 4.6.7 and Next 16.5.3, on the same two apps as `toolkit-tanstack.md`: `tsc`, `next build` and the forms used in a browser.
 
 Dependencies:
 - `react-hook-form` ^7
-- `@hookform/resolvers` ^5
+- `@hookform/resolvers` ^7
 - `zod` ^4
 - shadcn `Field` component installed
-- a toast primitive mounted at the root layout — Base UI `Toast` (`components/ui/toast.tsx`)
+- a toast primitive mounted at the root layout — a `components/ui/toast.tsx` with `toast.add`
   or `sonner`; `scaffold_lib_forms.py` rewrites the two `// forms:toast-*` lines of
   `mapFormError.ts` to match the one installed (see `toolkit-tanstack.md`).
 
@@ -21,14 +23,16 @@ export { useCreateForm } from "./useCreateForm";
 export { FormProvider, useFormContext } from "./FormProvider";
 export { FormField } from "./FormField";
 export { FormActions } from "./FormActions";
+export { focusFirstInvalid } from "./focusFirstInvalid";
 export { mapFormError, type FormErrorContext } from "./mapFormError";
+export { useFormMessages, type FormMessages } from "./messages";
 ```
 
 ---
 
 ## `lib/forms/FormProvider.tsx`
 
-Wraps RHF's `FormProvider` from `react-hook-form` (it already ships one) but with our context shape so the consumer signature stays identical to the TanStack version.
+Wraps RHF's own `FormProvider`, so the consumer signature stays identical to the TanStack version.
 
 ```tsx
 "use client";
@@ -39,18 +43,96 @@ import {
 } from "react-hook-form";
 import { type ReactNode } from "react";
 
+// RHF declares the form's values invariant, so `any` is the only type a shared context can hold.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyRHFForm = UseFormReturn<any, any, any>;
+
+/** What the hooks return: RHF's form, with a `handleSubmit()` that submits when called, as TanStack's does. */
+export type ToolkitForm = Omit<AnyRHFForm, "handleSubmit"> & {
+  handleSubmit: () => Promise<void>;
+};
+
 export function FormProvider({
   form,
   children,
 }: {
-  form: UseFormReturn<never>;
+  form: ToolkitForm;
   children: ReactNode;
 }) {
-  return <RHFProvider {...form}>{children}</RHFProvider>;
+  return <RHFProvider {...(form as unknown as AnyRHFForm)}>{children}</RHFProvider>;
 }
 
-export function useFormContext(): UseFormReturn<never> {
-  return useRHFFormContext<never>();
+export function useFormContext(): ToolkitForm {
+  return useRHFFormContext() as unknown as ToolkitForm;
+}
+```
+
+---
+
+## `lib/forms/useSharedForm.ts`
+
+What the two hooks share: validation, the submit, the abort of an earlier one, the error routing, the
+focus after a failed submit. Not exported from `index.ts`.
+
+⚠️ RHF's `handleSubmit(onValid)` **returns** an event handler and submits nothing until that is called. Our
+consumers call `form.handleSubmit()`, so the hook returns a new object whose `handleSubmit()` runs it. Never
+assign over `form.handleSubmit`: RHF returns the same object on every render, and each render would wrap the
+last wrapper and save once more.
+
+```ts
+"use client";
+import { useRef } from "react";
+import { useForm, type DefaultValues, type FieldValues } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import type { z } from "zod";
+import type { AnyRHFForm, ToolkitForm } from "./FormProvider";
+import { useFocusFirstInvalid } from "./focusFirstInvalid";
+import { mapFormError } from "./mapFormError";
+import { useFormMessages } from "./messages";
+
+export function useSharedForm<T extends FieldValues>(opts: {
+  schema: z.ZodType<unknown, T>;
+  defaultValues: T;
+  onValid: (value: T, ctx: { signal: AbortSignal; form: AnyRHFForm }) => Promise<void>;
+}): ToolkitForm {
+  const inFlight = useRef<AbortController | null>(null);
+  const messages = useFormMessages();
+  const focusInvalid = useFocusFirstInvalid(messages);
+
+  const form = useForm<T, unknown, T>({
+    defaultValues: opts.defaultValues as DefaultValues<T>,
+    // `raw`: the callback gets the form values, as on the TanStack side; the server parses them again.
+    resolver: zodResolver(opts.schema, undefined, { raw: true }),
+    mode: "onChange", // so an error goes away while the user corrects it
+    // RHF focuses through a ref that `<FormField>` does not ask its consumers to pass.
+    shouldFocusError: false,
+  }) as unknown as AnyRHFForm;
+
+  const submit = async (value: T): Promise<void> => {
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
+    try {
+      await opts.onValid(value, { signal: controller.signal, form });
+    } catch (err) {
+      mapFormError(err, { form, messages });
+      throw err; // re-throw so RHF marks the submit as failed
+    } finally {
+      if (inFlight.current === controller) inFlight.current = null;
+    }
+  };
+
+  return {
+    ...form,
+    handleSubmit: async () => {
+      let invalid = false;
+      await form.handleSubmit(submit, () => {
+        invalid = true;
+      })();
+      // After RHF has updated its state, not inside its `onInvalid`, which runs before.
+      if (invalid) focusInvalid();
+    },
+  };
 }
 ```
 
@@ -58,64 +140,30 @@ export function useFormContext(): UseFormReturn<never> {
 
 ## `lib/forms/useEditForm.ts`
 
-Manual-save hook with dirty tracking + baseline reset. RHF tracks dirty out of the box via `formState.isDirty`; the baseline reset uses RHF's `reset(value, { keepDirty: false })`.
+Manual save, dirty tracking (`formState.isDirty`), and the saved value as the new baseline.
 
 ```ts
 "use client";
-import { useRef } from "react";
-import { useForm, type UseFormReturn } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import type { FieldValues } from "react-hook-form";
 import type { z } from "zod";
-import { announce } from "@/lib/a11y/announcer";
-import { mapFormError } from "./mapFormError";
+import type { ToolkitForm } from "./FormProvider";
+import { useSharedForm } from "./useSharedForm";
 
-export interface UseEditFormOptions<T> {
-  schema: z.ZodType;
+export interface UseEditFormOptions<T extends FieldValues> {
+  // Input = the form values; output is free, so transforms and coercions stay allowed.
+  schema: z.ZodType<unknown, T>;
   defaultValues: T;
   save: (value: T, ctx: { signal: AbortSignal }) => Promise<T>;
 }
 
-export function useEditForm<T>(opts: UseEditFormOptions<T>): UseFormReturn<T> {
-  const inFlightRef = useRef<AbortController | null>(null);
-
-  const form = useForm<T>({
-    defaultValues: opts.defaultValues as never,
-    resolver: zodResolver(opts.schema),
-    mode: "onChange", // validate on change so isValid is reactive
+export function useEditForm<T extends FieldValues>(opts: UseEditFormOptions<T>): ToolkitForm {
+  return useSharedForm<T>({
+    schema: opts.schema,
+    defaultValues: opts.defaultValues,
+    onValid: async (value, { signal, form }) => {
+      form.reset(await opts.save(value, { signal }));
+    },
   });
-
-  // Wrap handleSubmit so consumers can call `form.handleSubmit()` directly
-  // and the save side-effects flow through mapFormError.
-  const originalHandleSubmit = form.handleSubmit;
-  form.handleSubmit = ((onValid?: never, onInvalid?: never) =>
-    originalHandleSubmit(
-      async (value: T) => {
-        inFlightRef.current?.abort();
-        inFlightRef.current = new AbortController();
-        try {
-          const saved = await opts.save(value, {
-            signal: inFlightRef.current.signal,
-          });
-          form.reset(saved as never, { keepDirty: false, keepValues: true });
-        } catch (err) {
-          mapFormError(err, { form });
-          throw err;
-        } finally {
-          inFlightRef.current = null;
-        }
-        onValid?.(value as never);
-      },
-      (errors) => {
-        // RHF's `shouldFocusError` (on by default) already moved focus to the first errored
-        // field, which announces that field's own message through `aria-describedby`. The
-        // count is the part focus cannot say, so it is the only part the region says.
-        const count = Object.keys(errors).length;
-        if (count > 1) announce(`${count} fields need attention`);
-        (onInvalid as ((e: typeof errors) => void) | undefined)?.(errors);
-      },
-    )) as never;
-
-  return form;
 }
 ```
 
@@ -127,68 +175,31 @@ Same shape, no baseline reset; on success calls `onSuccess(result)`.
 
 ```ts
 "use client";
-import { useRef } from "react";
-import { useForm, type UseFormReturn } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import type { FieldValues } from "react-hook-form";
 import type { z } from "zod";
-import { announce } from "@/lib/a11y/announcer";
-import { mapFormError } from "./mapFormError";
+import type { ToolkitForm } from "./FormProvider";
+import { useSharedForm } from "./useSharedForm";
 
-export interface UseCreateFormOptions<TInput, TResult> {
-  schema: z.ZodType;
+export interface UseCreateFormOptions<TInput extends FieldValues, TResult> {
+  schema: z.ZodType<unknown, TInput>;
   defaultValues: TInput;
   submit: (value: TInput, ctx: { signal: AbortSignal }) => Promise<TResult>;
   onSuccess?: (result: TResult) => void;
 }
 
-export function useCreateForm<TInput, TResult>(
+export function useCreateForm<TInput extends FieldValues, TResult>(
   opts: UseCreateFormOptions<TInput, TResult>,
-): UseFormReturn<TInput> {
-  const inFlightRef = useRef<AbortController | null>(null);
-
-  const form = useForm<TInput>({
-    defaultValues: opts.defaultValues as never,
-    resolver: zodResolver(opts.schema),
-    mode: "onChange",
+): ToolkitForm {
+  return useSharedForm<TInput>({
+    schema: opts.schema,
+    defaultValues: opts.defaultValues,
+    onValid: async (value, { signal }) => {
+      const result = await opts.submit(value, { signal });
+      opts.onSuccess?.(result);
+    },
   });
-
-  const originalHandleSubmit = form.handleSubmit;
-  form.handleSubmit = ((onValid?: never, onInvalid?: never) =>
-    originalHandleSubmit(
-      async (value: TInput) => {
-        inFlightRef.current?.abort();
-        inFlightRef.current = new AbortController();
-        try {
-          const result = await opts.submit(value, {
-            signal: inFlightRef.current.signal,
-          });
-          opts.onSuccess?.(result);
-        } catch (err) {
-          mapFormError(err, { form });
-          throw err;
-        } finally {
-          inFlightRef.current = null;
-        }
-        onValid?.(value as never);
-      },
-      (errors) => {
-        // RHF's `shouldFocusError` (on by default) already moved focus to the first errored
-        // field, which announces that field's own message through `aria-describedby`. The
-        // count is the part focus cannot say, so it is the only part the region says.
-        const count = Object.keys(errors).length;
-        if (count > 1) announce(`${count} fields need attention`);
-        (onInvalid as ((e: typeof errors) => void) | undefined)?.(errors);
-      },
-    )) as never;
-
-  return form;
 }
 ```
-
-⚠️ **This is the one place the two toolkits are not symmetric, and it is in our favour.** RHF focuses
-the first errored field itself (`shouldFocusError`, default `true`) — do not turn it off, and do not
-add a second focus call on top of it. TanStack has no equivalent, which is why its side ships
-`focusFirstInvalid()`. If a project sets `shouldFocusError: false`, that function is the replacement.
 
 ---
 
@@ -263,7 +274,9 @@ export function FormField({
               errors: fieldState.error?.message ? [fieldState.error.message] : [],
             })}
             {description && <FieldDescription>{description}</FieldDescription>}
-            {shown && <FieldError id={errorId}>{fieldState.error?.message}</FieldError>}
+            {/* `errors`, not children: a UI SDK `FieldError` shows children only when the browser's
+                own validity fails, and the message stays invisible. `errors` shows in both kits. */}
+            {shown && <FieldError id={errorId} errors={[{ message: fieldState.error?.message }]} />}
           </Field>
         );
       }}
@@ -329,11 +342,13 @@ Identical surface to the TanStack version; only the per-field setter changes —
 
 ```ts
 "use client";
-import type { UseFormReturn } from "react-hook-form";
+import type { AnyRHFForm } from "./FormProvider";
+import type { FormMessages } from "./messages";
 import { toast } from "@/components/ui/toast"; // forms:toast-import
 
 export interface FormErrorContext {
-  form: UseFormReturn<never>;
+  form: AnyRHFForm;
+  messages: FormMessages;
 }
 
 function notifyError(message: string): void {
@@ -357,7 +372,7 @@ class ServerProblem extends Error {
   }
 }
 
-export function mapFormError(err: unknown, ctx: FormErrorContext): void {
+export function mapFormError(err: unknown, { form, messages }: FormErrorContext): void {
   if (err instanceof SessionExpiredError) {
     // A full reload on purpose: it drops client state tied to the dead session.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -365,17 +380,14 @@ export function mapFormError(err: unknown, ctx: FormErrorContext): void {
     return;
   }
   if (err instanceof ForbiddenError) {
-    notifyError("You don't have permission to perform this action.");
+    notifyError(messages.forbidden);
     return;
   }
   if (err instanceof ValidationProblem) {
-    for (const [field, msgs] of Object.entries(err.errors)) {
-      ctx.form.setError(field as never, {
-        type: "server",
-        message: msgs[0],
-      });
+    for (const [field, [message]] of Object.entries(err.errors)) {
+      form.setError(field, { type: "server", message });
     }
-    notifyError("Some fields need attention.");
+    notifyError(messages.fields);
     return;
   }
   if (err instanceof ServerProblem) {
@@ -383,10 +395,10 @@ export function mapFormError(err: unknown, ctx: FormErrorContext): void {
     return;
   }
   if (err instanceof TypeError) {
-    notifyError("Network error. Please retry.");
+    notifyError(messages.network);
     return;
   }
-  notifyError("Something went wrong.");
+  notifyError(messages.generic);
 }
 ```
 
@@ -397,10 +409,11 @@ export function mapFormError(err: unknown, ctx: FormErrorContext): void {
 | Concern | TanStack Form | react-hook-form |
 |---|---|---|
 | Dirty tracking | `state.isDirty` (deep equal) | `formState.isDirty` (RHF tracks per field) |
-| Baseline reset | `form.reset(savedValue)` | `form.reset(saved, { keepDirty: false })` |
-| Per-field error from server | `setFieldMeta` + `errorMap.onServer` | `setError(field, { type: "server", message })` |
+| Baseline reset | `form.reset(savedValue)` | `form.reset(savedValue)` |
+| Focus on a failed submit | `onSubmitInvalid` → `useFocusFirstInvalid()` | after `handleSubmit` → `useFocusFirstInvalid()` |
+| Per-field error from server | `setFieldMeta` + `errorMap.onSubmit`: the field must be corrected before the next submit | `setError(field, { type: "server", message })`: a new submit clears it |
 | Subscribe primitive | `form.Subscribe selector={...}` | `useFormState({ control })` |
 | Field render prop | `<form.Field name>` | `<Controller name render={({field, fieldState})}>` |
-| Validation trigger | Pass schema to `validators: {onChange, onBlur}` | `zodResolver(schema)` + `mode: "onChange"` |
+| Validation trigger | Pass schema to `validators: { onChange }` | `zodResolver(schema)` + `mode: "onChange"` |
 
 Consumer code (the components that import `useEditForm` / `useCreateForm` / `FormField` / `FormActions`) is **identical** across both backends. That's the contract.

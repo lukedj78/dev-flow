@@ -77,7 +77,7 @@ app ends up with five that each announce unreliably.
 
 ```tsx
 "use client";
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 // Module-level, so non-React code (a form hook, a service) can announce without a context.
 let setMessage: ((text: string) => void) | null = null;
@@ -89,11 +89,16 @@ export function announce(text: string): void {
 
 export function Announcer() {
   const [message, set] = useState("");
-  setMessage = (text) => {
-    // Re-announce an identical message: a region is read when its text CHANGES, so setting
-    // the same string twice says nothing. The zero-width space makes it a change.
-    set((prev) => (prev === text ? `${text}​` : text));
-  };
+  useEffect(() => {
+    setMessage = (text) => {
+      // Re-announce an identical message: a region is read when its text CHANGES, so setting
+      // the same string twice says nothing. The zero-width space makes it a change.
+      set((prev) => (prev === text ? `${text}\u200b` : text));
+    };
+    return () => {
+      setMessage = null;
+    };
+  }, []);
   return (
     <div
       role="status"
@@ -117,6 +122,22 @@ Mount it next to the `<Toaster>` in `app/layout.tsx`, inside `<ThemeProvider>`:
 </ThemeProvider>
 ```
 
+- ⚠️ **A `components/ui/toast.tsx` without `"use client"`** (ui-agent's, until its registry adds the line)
+  cannot be rendered by the layout, which is a server component: the build stops with *"Functions cannot be
+  passed directly to Client Components"* (Next 16.5.3, 2026-12-31). Render it from a client file, and that
+  one from the layout:
+
+  ```tsx
+  // app/toast-host.tsx
+  "use client";
+  import { Toaster } from "@/components/ui/toast";
+
+  export function ToastHost() {
+    return <Toaster />;
+  }
+  ```
+
+  `check_ui_registry.py` finds every component of the kit in this condition (U7, P9).
 - ⚠️ **The region must be in the DOM from first paint, empty.** A region inserted at the same moment
   as its text is not announced reliably — that is the whole failure mode it exists to avoid.
 - **`sr-only`, not `hidden`.** `display: none` removes it from the accessibility tree and nothing is

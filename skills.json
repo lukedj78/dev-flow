@@ -818,15 +818,17 @@
         "contracts.md",
         "form-actions.md",
         "toolkit-rhf.md",
+        "toolkit-shared.md",
         "toolkit-tanstack.md"
       ],
       "scripts": [
         "check_dates.py",
         "meta_io.py",
         "scaffold_lib_forms.py",
-        "test_check_dates.py"
+        "test_check_dates.py",
+        "test_scaffold_lib_forms.py"
       ],
-      "skill_md_lines": 612,
+      "skill_md_lines": 618,
       "bundle": "dist/forms.skill"
     },
     {
