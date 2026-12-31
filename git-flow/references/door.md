@@ -91,7 +91,8 @@ the page links to it: nobody else can open that link. In a private repository ev
 3. `door.py workflow … --after ci --after git-flow` into `.github/workflows/door.yml`, and `.github/door.json` with `"mode": "watch"`. It is a
    change to the checks: the user merges it. If the project's checks run on push, add `workflow_dispatch` to them and name them in
    `after_merge`: GitHub starts no workflow for a merge made by a workflow. On public code, the private place above comes first.
-4. For the user's ok: *Settings, Environments*, `door`, *Required reviewers*. On a private repository GitHub asks for a paid plan. With no
+4. For the user's ok: *Settings, Environments*, `door`, *Required reviewers*. On a private repository GitHub has it
+   [only above the Team plan](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments): not on Free, Pro or Team. With no
    person named there the door refuses the ok instead of taking it for given.
    The readers' command with `--output-format json` puts on the pull request how many tokens they used.
 5. Some days in `watch`: agents go on merging after `ready`, and the door reads those changes too, also after the merge. Then `"mode": "on"`, and `door` (source: GitHub Actions) among the required checks of the integration branch.
