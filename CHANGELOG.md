@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the project's glossary: one word for one thing
+
+Asked by the user, 2027-01-01, after a comparison with [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): `domain-modeling`.
+
+- **The PRD has a `## Glossary`**: the word the user uses, which is the one on the screens, its one English name in the code, what it is, and what not to call it.
+  `prd-from-idea` writes it from the user's words, and asks only when two of them clash.
+- **`feature-build` takes its names from there**, and `spec-review` reports a new name that goes against it. Planning adds the words that finished work brought.
+- **Nothing to do but update.** A PRD without the section works as before; it gets one when a story is added, or when the user asks.
+
 ### Fixed — a very long text is read at once
 
 Reported by fitness game, 2027-01-01.

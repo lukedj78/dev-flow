@@ -373,7 +373,7 @@
         "test_build.py",
         "test_night.py"
       ],
-      "skill_md_lines": 130,
+      "skill_md_lines": 131,
       "bundle": "dist/feature-build.skill"
     },
     {
@@ -438,7 +438,7 @@
         "test_scope.py",
         "test_story_lines.py"
       ],
-      "skill_md_lines": 562,
+      "skill_md_lines": 574,
       "bundle": "dist/prd-from-idea.skill"
     },
     {
@@ -643,7 +643,7 @@
         "meta_io.py",
         "test_findings.py"
       ],
-      "skill_md_lines": 318,
+      "skill_md_lines": 323,
       "bundle": "dist/spec-review.skill"
     },
     {

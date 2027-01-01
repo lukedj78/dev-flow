@@ -28,6 +28,7 @@ velocity measured already holds the usual share of them; many serious ones at on
    and that nobody has walked (`prd-from-idea` §The questions the answers open): with the user there, its gaps go in the proposal's message, each with your recommendation, and a
    yes to the proposal accepts them; the answers go in the PRD and in its tasks. **With their standing yes, or with nobody there, the planning never waits for this**: the
    story goes in as it is, its gaps and your recommendations go in the report, and only an issue that cannot be built without the answer stops, by itself (`feature-build`).
+   Words that finished work brought and the PRD's `## Glossary` lacks get their row when the repository is next changed here; unattended, they are a line of the report.
 2. **How much fits**: the average of the last sprints that had enough work; before one has finished, the project's guess in `scrum.velocity_target`
    (`scrum-model.md` §Sprint planning).
 3. **What goes in**: a sprint planned ahead keeps its issues up to what fits. **What does not fit moves on**, the lowest priority first and never one
