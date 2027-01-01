@@ -329,6 +329,10 @@ a digest check at hook time would prove nothing — the script verifying its own
 script an attacker replaced. Reopening this needs the user, not a review; the reasons are pinned in
 `test_the_bash_tamper_bypass_is_accepted_and_this_says_why`.
 
+**Reopened by the user on 2027-01-01**, after a project's security reading stopped on it: the narrow version is in, `rewrites_wiring`. It
+was run on the 3,264 shell lines of this repository's documents and scripts, and asked on none. The October figure, 0.96% on real work, is of
+an earlier draft of the same rule.
+
 **The lesson is the measurement, not the gate.** Seven rounds of review found every bypass in it and
 none of them asked what it cost; the cost was found by running it over a project's own commands,
 which takes one script and five minutes. A tightening without that number in the same commit is

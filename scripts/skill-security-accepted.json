@@ -105,7 +105,8 @@
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
   },
   "registry-intake": {
-   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; moved word for word from SKILL.md: examples of the attacks this skill blocks, and the record of its reviews"
+   "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; moved word for word from SKILL.md: examples of the attacks this skill blocks, and the record of its reviews",
+   "2027-01-01": "test data and the hook's own guard: command lines that the tests hand to the hook as text and nobody runs, and a grep on the project's settings that asks if this hook is wired there"
   },
   "release-intelligence": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -402,6 +403,9 @@
    "AR2 references/tester.md 3e75d06edbaf"
   ],
   "registry-intake": [
+   "AS1 scripts/registry_intake.py 86a7527b0b76",
+   "AS1 scripts/test_registry_intake.py 03452ce89063",
+   "AS1 scripts/test_registry_intake.py 0d6e246d268f",
    "AS1 scripts/test_registry_intake.py 3e081d658eb0",
    "AS2 scripts/test_registry_intake.py 38ddc3e55b6c",
    "E2 scripts/skill_scan.py 6010b64ac537",
@@ -414,6 +418,7 @@
    "PE3 scripts/test_registry_intake.py 6dd91d6954b6",
    "PE3 scripts/test_registry_intake.py 75898d1e6d9b",
    "PE3 scripts/test_registry_intake.py 83275b82054a",
+   "PE3 scripts/test_registry_intake.py a13eab6e1ceb",
    "PE3 scripts/test_registry_intake.py ba4203db23ab",
    "PE3 scripts/test_registry_intake.py d27e2be21690",
    "PE3 scripts/test_registry_intake.py d75058bc910b",
@@ -468,6 +473,7 @@
    "TM1 references/hooks-history.md eef2cdc24374",
    "TM1 scripts/registry_intake.py 4bb36e656bd9",
    "TM1 scripts/registry_intake.py db13396c3435",
+   "TM1 scripts/test_registry_intake.py 03452ce89063",
    "TM1 scripts/test_registry_intake.py 06108dd3900b",
    "TM1 scripts/test_registry_intake.py 0708afd8292f",
    "TM1 scripts/test_registry_intake.py 0b6df2040d6e",
@@ -475,24 +481,26 @@
    "TM1 scripts/test_registry_intake.py 1cf63257d171",
    "TM1 scripts/test_registry_intake.py 1e855ea1d41f",
    "TM1 scripts/test_registry_intake.py 21cd8cbcf9c6",
-   "TM1 scripts/test_registry_intake.py 2c8c821cbdc5",
+   "TM1 scripts/test_registry_intake.py 2fa4bc0d4a36",
    "TM1 scripts/test_registry_intake.py 32de02a68a0d",
    "TM1 scripts/test_registry_intake.py 3b479465c3b1",
    "TM1 scripts/test_registry_intake.py 46ae4235b094",
    "TM1 scripts/test_registry_intake.py 5924947fc768",
+   "TM1 scripts/test_registry_intake.py 59882d23a2d1",
    "TM1 scripts/test_registry_intake.py 5e16ce2e62d9",
    "TM1 scripts/test_registry_intake.py 5ece899605f0",
    "TM1 scripts/test_registry_intake.py 63fc5dede27b",
    "TM1 scripts/test_registry_intake.py 699ba8a7f356",
+   "TM1 scripts/test_registry_intake.py 76c489596318",
    "TM1 scripts/test_registry_intake.py 77168955c86d",
    "TM1 scripts/test_registry_intake.py 87c4a102d61b",
    "TM1 scripts/test_registry_intake.py 8df3b61c05fa",
    "TM1 scripts/test_registry_intake.py 8ea26aad8987",
    "TM1 scripts/test_registry_intake.py 91412dae22b6",
    "TM1 scripts/test_registry_intake.py 9e37ec8df14e",
-   "TM1 scripts/test_registry_intake.py 9f91e85e5f93",
    "TM1 scripts/test_registry_intake.py 9fe43d2d08d0",
    "TM1 scripts/test_registry_intake.py b292d7f88296",
+   "TM1 scripts/test_registry_intake.py bc5ae558937b",
    "TM1 scripts/test_registry_intake.py de7584a90795",
    "TM1 scripts/test_registry_intake.py e40edfb0a984",
    "TM1 scripts/test_registry_intake.py e50772d58695",
