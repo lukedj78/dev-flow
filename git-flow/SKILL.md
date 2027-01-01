@@ -255,10 +255,40 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
 - `app-security`'s light review (`app-security/references/change-review.md`) is started on every pull request into `develop` after its last push:
   it says by itself when it is not needed. `ready` refuses the merge without it. **GitHub's own merge button does not ask**: a person
   can still press it, and the red or missing `security-review` on the page is all that tells them.
-- `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate. What `feature-build` built with nobody there waits for the user's yes, one for each pull request.
+- `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate. What `feature-build` built with nobody there waits for the user's yes, one for each pull request: `merge` refuses it without `--yes`, or the permission below.
 - A project that wants a yes for each merge: `"merges": "user"` in `config.json`.
 - A project that wants a program to merge instead of the agent that wrote the code: `references/door.md`. Where `.github/door.json` says
   `"mode": "on"`, never merge into `develop` yourself.
+
+### The user's permission for what was built with nobody there
+
+Only when the user asks to stop approving those pull requests one by one. Ask once, with the limits below in the question, and record the answer, on a branch from `develop`:
+
+```bash
+python3 <skills>/git-flow/scripts/gitflow.py permission <root> --on --user-said "<their words>" --asked "<the question or option they answered>" --said-on <YYYY-MM-DD>
+```
+
+It writes `.github/git-flow/agent-merges.json`. Open a pull request with that file alone: **the user merges it, and that is the permission**. Before that it counts for nothing, and no agent
+may merge it. Never write words they did not say. Git-flow must be at version 36 or later in the project: an update is a pull request of its own, first.
+
+From then on `build.py ready` prints `gitflow.py merge … --by-permission`, which reads the permission on GitHub, from `develop`, and looks at each limit itself:
+
+| An agent merges only | Always the user's |
+|---|---|
+| what `feature-build` built, every commit by the agent, for one issue | the checks: workflows, hooks, settings of the test and lint tools, the scripts they call, a test taken away or turned off |
+| into `develop` | a release, and anything into `main` |
+| finished for `build.py ready`, with every check green | what agents obey: `AGENTS.md`, `CLAUDE.md`, skills, `.claude/` |
+| read by `app-security`, with a yes on the last commit | the product: `.workflow/`, `docs/wireframes/`, a rule that the second agent found |
+| read by a second agent, with a yes on the last commit | work after a stage that has no yes (`scrum/references/planning.md` §Stages) |
+
+Money, personal data, access and the database stop as in the table above. The file holds the words, the question and the date: a limit written there changes nothing, and the file with
+anything else in it counts for nothing. The pages on how to try a feature (`.claude/skills/verify-*/features/`) do not stop a merge: every new feature writes one.
+**What no name shows is still yours to recognise**: a rule of the product in an ordinary file goes to the user.
+
+**A stop that the project decided** is a stage, or the program does not see it: `scrum/scripts/plan.py <root> stage --after <milestone> --question "…"`.
+
+**Taking it back**: `permission <root> --off`, then push the change on the branch `chore/user-merges-again`. While that branch exists the permission does not count, so it stops
+at the push and not at the merge; then the user merges its pull request. The user says stop in chat: no agent merges from that moment, and this is done at once.
 
 ### After the merge, look at `develop`
 

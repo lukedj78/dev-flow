@@ -9,6 +9,19 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the user can let agents merge what was built with nobody there, within limits a program checks
+
+Asked by fitness game, 2027-01-01. Until now every pull request of `feature-build` waited for a yes of its own, also with `"merges": "agent"`. Without the permission that stays so.
+
+- **The permission is the user's merge.** `gitflow.py permission <root> --on` writes their words, the question and the date in `.github/git-flow/agent-merges.json`. It counts once the
+  user has merged that file into `develop`: no agent can, and a limit written there changes nothing.
+- **`gitflow.py merge --by-permission` looks at the limits itself**: built by `feature-build`, every commit by the agent, into `develop`, checks green, the security reading and the second
+  agent's both with a yes on the last commit. The checks, what agents obey, the product's documents, releases and work after a stage without a yes stay with the user.
+- **Taken back at the push**: `permission --off` on the branch `chore/user-merges-again`. While that branch exists the permission does not count.
+- **Without it, `merge` now refuses** what `feature-build` built, unless it has `--yes` with the user's words. It was written in the skills only.
+- git-flow version 36. **For a project**: `gitflow.py setup`, in a pull request with nothing else. Nothing changes until the user gives the permission. A stop of the project's own has to be a stage
+  (`plan.py stage`), or the program does not see it.
+
 ### Fixed — a choice that an issue only proposes is asked before the code, and three smaller frictions
 
 Reported by a project on the first screen of its third sprint, 2027-01-01.
@@ -55,6 +68,11 @@ Reported by Mini Shop, 2027-01-01, on a pull request that changed only versions.
 - **H9 on design-md-to-app's own guard says what to do**: run `check` with the installed skill's script, or install the guard again.
 - **For a project**: update, run `registry_intake.py setup <root>` once, and answer what it asks.
 - **The installed registry hook is compared and not read** by the security reading, like git-flow's script: byte for byte the newest one on dev-flow's main branch.
+
+### Fixed — the signature under an issue is not an address to try
+
+Reported by a project at its first planning with the new step, 2027-01-01. `plan.py` named the `claude.ai/code` link that an agent leaves at the foot of every issue among the addresses
+to try. That link, `claude.com/claude-code` and a session's own link are now left out. **For a project**: update, nothing else to do.
 
 ### Added — what an issue needs from outside is tried at the planning
 
