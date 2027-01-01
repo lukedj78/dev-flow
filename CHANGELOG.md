@@ -9,10 +9,12 @@ What a bump means here:
 
 ## [Unreleased]
 
-### Fixed — `install` of registry-intake takes a short list of shadcn's options
+### Changed — two limits of the permission to merge what was built with nobody there
 
-- After `--` stand `--yes`, `--overwrite`, `--silent`, `--dry-run`, `--path`, `--diff` and `--view`, each written by itself. The folder is the script's own `--cwd`.
-- **For a project**: update, then run `registry_intake.py setup <root>`.
+- **The measures of a screen do not stop a merge.** Every screen that is built writes them in `.workflow/board-checks.json`, so every one waited for the user. Only measures: an exemption, a board that
+  moves or anything unknown still does. It is the same comparison the door makes.
+- **A choice that the issue only proposed**, settled by who built it (`build.py claim --proposals`), leaves the pull request to the user.
+- git-flow version 37. **For a project**: `gitflow.py setup`, in a pull request with nothing else.
 
 ### Added — the user can let agents merge what was built with nobody there, within limits a program checks
 
@@ -40,6 +42,11 @@ Reported by a project on the first screen of its third sprint, 2027-01-01.
   comes or changes, a board that moves or anything unknown is still the user's.
 - **For a project**: update. Issues already written with *Proposta* are refused until settled: answer those of the running sprint together. With a door, update the commit of dev-flow in
   `door.yml`. Run `verify_map.py scaffold <root>` once for the new line in `AGENTS.md`; it overwrites nothing else.
+
+### Fixed — `install` of registry-intake takes a short list of shadcn's options
+
+- After `--` stand `--yes`, `--overwrite`, `--silent`, `--dry-run`, `--path`, `--diff` and `--view`, each written by itself. The folder is the script's own `--cwd`.
+- **For a project**: update, then run `registry_intake.py setup <root>`.
 
 ### Security — registry-intake reads each tool, and installs only what was approved
 
