@@ -9,6 +9,17 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a long file is read for security to its last line
+
+Reported by a project, 2027-01-01: the pull request that installs git-flow could never pass its own security reading.
+
+- **A change too long for one packet is now read in parts**, one reader for each, and it passes only when all have answered. Before, whatever did not fit was left out. git-flow's own
+  script has 2850 lines, the packet stopped at line 1314, and asking for that one file stopped at the same line.
+- **git-flow's script is compared instead of read** when it is byte for byte the newest one on dev-flow's main branch, or a later one than the project had. The copy to compare comes from GitHub
+  at that moment, never from the pull request. Changed, older or not reachable: it is read.
+- **Still never a pass** when something was not read: a part without an answer, or a line longer than a packet. `finish` names it.
+- **For a project**: update, then `start` again on the pull request that was stuck.
+
 ### Added — a library's block becomes a board by itself
 
 Asked for by a project that had to write its own converter, 2027-01-01.

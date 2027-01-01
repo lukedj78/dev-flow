@@ -696,7 +696,7 @@ class Review(Fixture):
                 {"path": "c.ts", "role": "review"}, {"path": "d.md", "role": "low", "missing_lines": 5}]}))
             (self.out / "replies/change.txt").write_text("{}")
             code, text = self.run_it("finish", "--out", str(self.out))
-        self.assertEqual((code, "2 file(s), such as b.ts, a.ts." in text), (1, True), text)
+        self.assertEqual((code, "2 file(s), such as b.ts, a.ts:" in text), (1, True), text)
 
     def test_never_inside_the_repository(self):
         self.commit({"lib/session.ts": "x"})
@@ -877,6 +877,183 @@ class SecondLook(Fixture):
             self.assertEqual(self.run_it("finish", "--out", str(self.out))[0], 0)
             self.run_it("start", "--base", "main", "--because", "x", "--out", str(self.out))
         self.assertFalse((self.out / "replies" / "verify.txt").exists())   # an old verdict does not judge a new commit
+
+
+class Room(Fixture):
+    def setUp(self) -> None:
+        super().setUp()
+        self.theirs = self.root.parent / "theirs"
+        (self.theirs / "diff-review").mkdir(parents=True)
+        (self.theirs / "diff-review/instructions.md").write_text("THEIR RULES")
+        for p in (mock.patch.object(cr, "skill", lambda: self.theirs), mock.patch.object(cr, "node", self.node)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def node(self, script, *args):
+        """Like Cloudflare's: a packet holds 160,000 letters, and of one file no more than half of that when they don't fit."""
+        opt = lambda x: args[args.index(x) + 1]  # noqa: E731
+        if script.name == "gate.cjs":
+            reply, meta = Path(opt("--input")).read_text(), json.loads(Path(opt("--meta")).read_text())
+            found = json.loads(reply)["findings"] if reply else []
+            Path(opt("--json")).write_text(json.dumps({"findings": found}))
+            return subprocess.CompletedProcess([], 2 if not reply else 3 if found else 0 if meta["coverage"]["complete"] else 4, "", "")
+        frm = opt("--base") if "--no-merge-base" in args else self.git("merge-base", opt("--base"), opt("--head"))
+        files, text = [], Path(opt("--instructions")).read_text() if "--instructions" in args else ""
+        for row in self.git("diff", "--numstat", "--no-renames", frm, opt("--head")).splitlines():
+            added, deleted, path = row.split("\t")
+            diff = self.git("diff", "-U8", "--no-renames", frm, opt("--head"), "--", path)
+            files.append({"path": path, "role": "low" if path.endswith(".md") else "review", "added": int(added), "deleted": int(deleted), "ranges": [], "diff": diff})
+        shown = [f for f in files if f["role"] == "review"]
+        fits = sum(len(f["diff"]) + 7 * f["diff"].count("\n") for f in shown) <= 160_000
+        for f in shown:
+            if not fits and len(f["diff"]) > 80_000:
+                f["missing_lines"] = f["added"] + f["deleted"]
+            else:
+                text += "\n" + f["diff"]
+        for f in files:
+            del f["diff"]
+        Path(opt("--out")).write_text(text)
+        Path(opt("--meta")).write_text(json.dumps({"files": files, "merge_base": frm, "threat_model": {"path": "docs/threat-model.md"},
+                                                   "coverage": {"complete": not any(f.get("missing_lines") for f in files)}}))
+        return subprocess.CompletedProcess([], 0 if shown else cr.NOTHING, "", "")
+
+    def packets(self) -> list[str]:
+        return [(self.out / f"packets/{n}.md").read_text() for n in json.loads((self.out / "state.json").read_text())["parts"]]
+
+    def lines(self, sign: str) -> list[str]:
+        return [x[1:] for p in self.packets() for x in p.splitlines() if x.startswith(sign) and not x.startswith(sign * 3)]
+
+    def answer(self, **more) -> tuple[int, str]:
+        for n in json.loads((self.out / "state.json").read_text())["parts"]:
+            (self.out / f"replies/{n}.txt").write_text('{"findings": []}')
+        for n, findings in more.items():
+            path = self.out / f"replies/{n.replace('_', '-')}.txt"
+            path.unlink() if findings is None else path.write_text(json.dumps({"findings": findings}))
+        return self.run_it("finish", "--out", str(self.out))
+
+    LONG = "".join(f"line {i} of a file that is much longer than one packet can hold\n" for i in range(4000))
+
+
+class Parts(Room):
+    """A change that does not fit in one packet is read to its end, by more readers."""
+    def test_a_long_file_is_read_to_its_last_line(self):
+        self.commit({"lib/long.py": self.LONG, "lib/b.py": "b = 1\n"})
+        code, text = self.run_it("start", "--files", "lib/long.py", "lib/b.py", "--out", str(self.out))
+        self.assertEqual(code, 0, text)
+        got = self.packets()
+        self.assertGreater(len(got), 1)
+        self.assertIn(f"{len(got)} parts, a reader for each", text)
+        self.assertEqual(sorted(self.lines("+")), sorted([*self.LONG.splitlines(), "b = 1"]))   # all of it, and nothing twice
+        for k, p in enumerate(got, 1):
+            self.assertTrue(p.startswith("THEIR RULES"))
+            self.assertIn(f"part {k} of {len(got)};", p)
+            self.assertIn(f"packets/change-{k}.md", text)
+        self.assertFalse((self.out / "packets/change.md").exists())
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual(self.answer()[0], 0)
+
+    def test_every_part_has_to_be_answered(self):
+        self.commit({"lib/long.py": self.LONG})
+        self.run_it("start", "--files", "lib/long.py", "--out", str(self.out))
+        code, text = self.answer(change_2=None)
+        self.assertEqual((code, "change-2.md has no answer" in text, "only this" in text), (2, True, False), text)
+        hole = {"severity": "high", "file": "lib/long.py", "line": 3, "cwe": "CWE-862", "title": "Anyone reads it"}
+        code, text = self.answer(change_1=None, change_2=[hole])
+        self.assertEqual((code, "change-1.md has no answer" in text, "Anyone reads it" in text, "verify-2.txt" in text), (1, True, True, True), text)
+        self.assertEqual(self.answer()[0], 0)
+
+    def test_a_long_change_shows_what_it_takes_away_too(self):
+        old = self.LONG.splitlines(True)
+        self.git("checkout", "-q", "main")
+        self.commit({"lib/long.py": self.LONG, "lib/gone.py": self.LONG.replace("line", "gone"), "docs/threat-model.md": "the owners' words"})
+        self.git("checkout", "-q", "-B", "change")
+        new = [x.replace("line", "new") if i % 3 else x for i, x in enumerate(old) if not 900 < i < 950]
+        (self.root / "lib/gone.py").unlink()
+        self.commit({"lib/long.py": "".join(new), "docs/threat-model.md": "the author's words"})
+        code, text = self.run_it("start", "--base", "main", "--out", str(self.out))
+        self.assertEqual(code, 0, text)
+        self.assertEqual(sorted(self.lines("+")), sorted(x.rstrip("\n") for x in new if x.startswith("new")))
+        gone = [x for i, x in enumerate(old) if i % 3 or 900 < i < 950] + self.LONG.replace("line", "gone").splitlines(True)
+        self.assertEqual(sorted(self.lines("-")), sorted(x.rstrip("\n") for x in gone))
+        for k in range(1, len(self.packets()) + 1):   # the next packet reads their threat model on the commit it starts from
+            at = json.loads((self.out / f"meta-{k}.json").read_text())["merge_base"]
+            self.assertEqual(self.git("show", f"{at}:docs/threat-model.md"), "the owners' words")
+        self.assertEqual(self.answer()[0], 0)
+
+    def test_a_line_longer_than_a_packet_is_never_a_pass(self):
+        self.commit({"lib/one.js": "x=1;" * 60_000, "lib/long.py": self.LONG})
+        self.run_it("start", "--files", "lib/one.js", "lib/long.py", "--out", str(self.out))
+        code, text = self.answer()
+        self.assertEqual((code, "NOT read whole: 1 file(s), such as lib/one.js" in text), (4, True), text)
+
+    def test_what_fits_stays_one_packet(self):
+        self.commit({"lib/long.py": self.LONG})
+        self.run_it("start", "--files", "lib/long.py", "--out", str(self.out))   # the parts of this one must not stay there
+        self.commit({"lib/b.py": "b = 1\n"})
+        self.run_it("start", "--files", "lib/b.py", "--out", str(self.out))
+        self.assertEqual([p.name for p in (self.out / "packets").iterdir()], ["change.md"])
+
+
+class DevFlows(Room):
+    """git-flow's own script, installed as it is, is compared with dev-flow's main branch and not read."""
+    FILE = ".github/git-flow/gitflow.py"
+
+    def setUp(self) -> None:
+        super().setUp()
+        project, self.root = self.root, self.root.parent / "dev-flow"
+        self.root.mkdir()
+        self.git("init", "-q", "-b", "main")
+        for n in (1, 2, 3):
+            self.commit({cr.OURS[self.FILE]: f"VERSION = {n}\n" + self.LONG})
+        self.git("checkout", "-q", "-b", "other")
+        self.commit({cr.OURS[self.FILE]: "VERSION = 4\n"})
+        self.flow, self.root = self.root, project
+        p = mock.patch.object(cr, "DEV_FLOW", str(self.flow))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def begin(self, text: str, **more) -> tuple[str, list[str]]:
+        self.commit({self.FILE: text, **more})
+        code, said = self.run_it("start", "--base", "main", "--out", str(self.out))
+        self.assertIn(code, (0, cr.NOTHING), said)
+        return said, [x["path"] for x in cr.packet_files(self.out)] if code == 0 else []
+
+    def test_identical_to_the_newest_is_not_read_and_the_rest_is(self):
+        said, files = self.begin(f"VERSION = 3\n{self.LONG}", **{".github/git-flow/config.json": "{}"})
+        self.assertIn("byte for byte as on its main branch", said)
+        self.assertEqual(files, [".github/git-flow/config.json"])
+        self.assertEqual(self.answer()[0], 0)
+
+    def test_alone_there_is_nothing_else_to_read(self):
+        self.assertIn("nothing else to read", self.begin(f"VERSION = 3\n{self.LONG}")[0])
+
+    def test_anything_else_is_read(self):
+        for text in (f"VERSION = 3\n{self.LONG}#", f"VERSION = 1\n{self.LONG}", "VERSION = 4\n"):   # changed, older, and on a branch that is not main
+            said, files = self.begin(text)
+            self.assertEqual(files, [self.FILE], said[:300])
+            self.assertIn("read like the rest", said)
+
+    def test_from_one_version_to_a_later_one_and_never_back(self):
+        self.git("checkout", "-q", "main")
+        self.commit({self.FILE: f"VERSION = 1\n{self.LONG}"})
+        self.git("checkout", "-q", "-B", "change")
+        self.assertIn("nothing else to read", self.begin(f"VERSION = 2\n{self.LONG}")[0])
+        self.git("checkout", "-q", "main")
+        self.commit({self.FILE: f"VERSION = 3\n{self.LONG}"})
+        self.git("checkout", "-q", "-B", "change")
+        self.assertEqual(self.begin(f"VERSION = 2\n{self.LONG}")[1], [self.FILE])
+
+    def test_without_the_network_it_is_read(self):
+        with mock.patch.object(cr, "DEV_FLOW", str(self.flow / "nowhere")):
+            said, files = self.begin(f"VERSION = 3\n{self.LONG}")
+        self.assertEqual((files, "could not be reached" in said), ([self.FILE], True))
+
+    def test_a_link_in_its_place_is_read(self):
+        (self.root / self.FILE).parent.mkdir(parents=True)
+        (self.root / self.FILE).symlink_to("x")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "x")
+        self.assertEqual(cr.from_dev_flow(self.root, "main", "HEAD"), {})
 
 
 class Files(Fixture):

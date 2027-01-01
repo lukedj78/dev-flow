@@ -8,6 +8,8 @@
     change_review.py accept --repo O/N --pr 12 --user-said "…"           the user merges without it, or in spite of it
     change_review.py check  --repo O/N --pr 12                           is the last commit covered? exit 0 yes, 1 no
 
+A change too long for one packet is cut into parts, DIR/packets/change-1.md and on: one reader for each, and none of them left out.
+
 Two agents that did not write the code answer DIR/packets/quick-1.md and quick-2.md at the same time, `finish`; when one of them has
 a doubt, another answers DIR/packets/change.md, `finish` again (references/change-review.md). The second prompt and its verdict are Cloudflare's security-audit skill, from a
 pinned copy (references/full-audit.md §2). With --repo the outcome is one comment on the pull request, with the exact commit:
@@ -88,6 +90,9 @@ CJS = {f"{n}-cjs": n for n in ("string-width", "strip-ansi", "wrap-ansi")}   # a
 PNPM_LINE = re.compile(r" *(?:('[^'\n]+'|[^\s'\"#&*!|>%@`?{}\[\],-](?:[^\s'\":]|:(?! )| (?!#))*):(?: ('[^'\n]*'|\{\}|[^\s'\"#&*!|>%@`{}\[\]](?:[^\n#]|(?<! )#)*))?|- [^\n]*)")
 REGISTRY = re.compile(r"https://registry\.(?:npmjs\.org|yarnpkg\.com)/((?:@[\w.-]+(?:/|%2[fF]))?[\w.-]+)/-/([\w.+-]+)\.tgz(?:#\w+)?")
 QUICK_BYTES = 80_000   # about one read of an agent's tool. Above, it goes to the review, which knows how to say what it left out
+PART_BYTES, PIECE_BYTES = 150_000, 20_000   # a part stays under what Cloudflare's packet holds whole (160,000); a longer file is cut in pieces of this size
+DEV_FLOW = "https://github.com/lukedj78/dev-flow"   # only its main branch counts, as for git-flow's `merge`
+OURS = {".github/git-flow/gitflow.py": "git-flow/scripts/gitflow.py"}   # what its `setup` copies as it is: the workflow is filled in, so it is read
 LINE = 1500   # and a longer line would be cut by the same tool
 QUICK = """You sort changes for a security reviewer. Below the line `{marker}` there is one change to a program. Answer one question:
 does the reviewer have to look at it? You do not prove a hole: you read this file once, to its last line, and answer.
@@ -117,6 +122,14 @@ Reply with one JSON object and no other text:
 {{"end": "<the word on the last line of this file>", "answer": "clear" or "doubt", "findings": [{{"file": "<path>", "why": "<who obtains what, in one short sentence>"}}]}}
 
 {marker}
+"""
+PART = """
+
+## One part of a longer change
+
+The change is too long for one packet. You have part {k} of {n}; other reviewers have the rest, at the same time. So code that this packet does not show as
+changed can be new too: open the files at head, and do not drop a candidate because the other half of it looks like older code. Report each
+defect whose path starts, passes or ends in your part. Where your part starts or stops inside a function, read that function whole.
 """
 
 
@@ -633,16 +646,58 @@ def without(root: Path, head: str, files: list[str]) -> str:
     missing = [f for f in files if f not in there]
     if missing:
         raise CannotRun(f"not in {head}: {', '.join(missing)} (paths start from the repository's root)")
+    return commit_like(root, head, dict.fromkeys(files))
+
+
+def commit_like(root: Path, head: str, entries: dict[str, tuple[str, str] | None]) -> str:
+    """A commit equal to `head` but for these files: {path: (mode, blob), or None where it must not be}."""
     who = {f"GIT_{x}_{y}": z for x in ("AUTHOR", "COMMITTER") for y, z in (("NAME", "review"), ("EMAIL", "review@localhost"))}
+    none = "0" * len(git(root, "rev-parse", head).strip())
+    rows = [f"0 {none}\t{f}\0" for f, e in entries.items() if not e] + [f"{e[0]} {e[1]}\t{f}\0" for f, e in entries.items() if e]
     with tempfile.TemporaryDirectory() as d:
         env = {**os.environ, **who, "GIT_INDEX_FILE": str(Path(d) / "index")}
         sha = ""
-        for args in (["read-tree", head], ["rm", "-q", "-f", "--cached", "--", *(f":(top,literal){f}" for f in files)], ["write-tree"], None):
-            got = subprocess.run(["git", "-C", str(root), *(args or ["commit-tree", sha, "-m", "review"])], env=env, capture_output=True, text=True)
+        for args in (["read-tree", head], ["update-index", "-z", "--add", "--replace", "--index-info"], ["write-tree"], None):
+            got = subprocess.run(["git", "-C", str(root), *(args or ["commit-tree", sha, "-m", "review"])], env=env, capture_output=True,
+                                 input="".join(rows).encode() if args and args[0] == "update-index" else b"")
             if got.returncode:
-                raise CannotRun(f"git {(args or ['commit-tree'])[0]}: {got.stderr.strip()[:300]}")
-            sha = got.stdout.strip()
+                raise CannotRun(f"git {(args or ['commit-tree'])[0]}: {got.stderr.decode(errors='replace').strip()[:300]}")
+            sha = got.stdout.decode().strip()
     return sha
+
+
+def entries(root: Path, commit: str) -> dict[str, tuple[str, str]]:
+    """{path: (mode, blob)} of a commit."""
+    rows = (row.split("\t", 1) for row in git(root, "ls-tree", "-r", "-z", "--full-tree", commit).split("\0") if row)
+    return {path: (meta.split()[0], meta.split()[2]) for meta, path in rows}
+
+
+def from_dev_flow(root: Path, base: str, head: str) -> dict[str, tuple[str, str]]:
+    """The files of this change that dev-flow's `setup` copied as they are, {path: (mode, blob)}. Compared with dev-flow's main branch on GitHub, fetched now, never
+    with anything that the change or this project holds. Equal to the newest one, or to one that came after the one on the base: an older one could bring back a hole
+    that was closed since. Whatever can't be compared is read like the rest."""
+    here, before, out = entries(root, head), entries(root, git(root, "merge-base", base, head).strip()), {}
+    touched_ = [f for f in OURS if f in here and here[f][0] in ("100644", "100755") and here[f] != before.get(f)]
+    if not touched_:
+        return out
+    with tempfile.TemporaryDirectory(prefix="dev-flow-") as tmp:
+        try:
+            for args in (["init", "-q", "--bare"], ["fetch", "-q", "--no-tags", "--filter=blob:none", DEV_FLOW, "+refs/heads/main:refs/heads/main"]):
+                subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True, timeout=60)
+            for f in touched_:
+                had = []   # newest first
+                for c in git(Path(tmp), "log", "--first-parent", "--format=%H", "refs/heads/main", "--", OURS[f]).split():
+                    row = git(Path(tmp), "ls-tree", "--full-tree", c, "--", OURS[f]).split()
+                    had += row[2:3]
+                newer = had[:had.index(before[f][1])] if f in before and before[f][1] in had else had[:1]
+                if here[f][1] in newer:
+                    out[f] = here[f]
+                    print(f"{f} is dev-flow's own, byte for byte as on its main branch: compared, not read")
+                else:
+                    print(f"{f} is not the one that dev-flow's main branch has now: read like the rest")
+        except (subprocess.SubprocessError, CannotRun, OSError):
+            print(f"{', '.join(touched_)}: dev-flow's main branch could not be reached to compare it, so it is read like the rest")
+    return out
 
 
 def start(root: Path, base: str | None, head: str, out: Path, night: bool = False, pr: str | None = None,
@@ -674,6 +729,8 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     cfg = config(root, base if night else chosen)
     every = [] if night or files else touched(root, base, head)
     code = [] if night or files else changed(root, base, head, cfg["also"])
+    ours = {} if files else from_dev_flow(root, base, head)
+    code = [f for f in code if f not in ours]
     same, odd = only_copies(root, base, head, cfg, every, code) if any(copy_of(cfg, f) for f in code) else ([], [])
     if same:
         print(f"{len(same)} archive(s) hold exactly their sources, compared by a rule and not read: {', '.join(same[:5])}{' …' if len(same) > 5 else ''}")
@@ -697,16 +754,20 @@ def start(root: Path, base: str | None, head: str, out: Path, night: bool = Fals
     off = cfg["review"] == "off" and not files   # whole files are read because someone asked for exactly those
     if off or not (night or files or reasons or code):
         mark(repo, pr, sha, "success", "not needed for this change")
-        print("switched off by the project" if off else "only documents, tests or pictures: nothing to read")
+        print("switched off by the project" if off else "nothing else to read" if ours else "only documents, tests or pictures: nothing to read")
         return NOTHING
     for d in ("packets", "replies"):
         (out / d).mkdir(parents=True, exist_ok=True, mode=0o700)
-    for x in (*(f"packets/{n}.md" for n in (*READERS, "change", "verify")), *(f"replies/{n}.txt" for n in (*READERS, "change", "verify")),
-              "report.md", "result.json"):
-        (out / x).unlink(missing_ok=True)
+    for where, names in (("packets", "quick change verify"), ("replies", "quick change verify"), (".", "change-reply report result")):
+        for x in (out / where).iterdir():   # of an earlier review in the same folder
+            if x.is_file() and re.fullmatch(rf"({names.replace(' ', '|')})(-\d+)?\.(md|txt|json)", x.name):
+                x.unlink()
     skill()   # missing or changed: said now, not after the quick read
-    state = {"kind": "night" if night else "files" if files else "change", "pr": pr, "base": git(root, "rev-parse", base).strip(),
-             "head": sha, "repo": repo, "why": reasons, "whole": bool(files), "started": time.time(), "stage": "review", "files": every, "code": code, "same": same}
+    onto = git(root, "rev-parse", base).strip()
+    if ours:   # as if they were on the base already: the packet shows the rest
+        onto = commit_like(root, git(root, "merge-base", base, head).strip(), ours)
+    state = {"kind": "night" if night else "files" if files else "change", "pr": pr, "base": onto, "exact": bool(files or ours),
+             "head": sha, "repo": repo, "why": reasons, "whole": bool(files), "started": time.time(), "stage": "review", "files": every, "code": code, "same": [*same, *ours]}
     if code:
         text, state["end"], state["rule"] = quick_packet(root, base, head, code)
         if text and not reasons:
@@ -757,7 +818,7 @@ def say_why(reasons: dict[str, list[str]]) -> None:
 def runs(root: Path, state: dict) -> list[str]:
     """The files that a program can be, by their name or because they may be run, tests left out. Their folder does not count: Cloudflare's packet leaves out
     whatever is under `fixtures/`, `testing/` or `docs/`, and a script there runs like any other. Files asked for by name are all here."""
-    names = [f for f in git(root, "diff", "--name-only", "--no-renames", "-z", f"{state['base']}{'..' if state['whole'] else '...'}{state['head']}").split("\0") if f]
+    names = [f for f in git(root, "diff", "--name-only", "--no-renames", "-z", f"{state['base']}{'..' if state['exact'] else '...'}{state['head']}").split("\0") if f]
     if state["whole"]:
         return names
     here = (row.split("\t", 1) for row in git(root, "ls-tree", "-r", "--full-tree", "-z", state["head"]).split("\0") if row)
@@ -766,21 +827,148 @@ def runs(root: Path, state: dict) -> list[str]:
 
 
 def review_packet(root: Path, out: Path, state: dict) -> bool:
-    """Cloudflare's packet for this change. False: it holds nothing that their review reads."""
-    shown_too = out / "shown.json"
-    shown_too.write_text(json.dumps(runs(root, state)), encoding="utf-8")
-    got = node(Path(__file__).resolve().parent / "build-packet.cjs", str(skill() / "diff-review" / "build-packet.cjs"), str(shown_too), "--repo", str(root), "--base", state["base"], "--head", state["head"],
-               "--out", str(out / "packets" / "change.md"), "--meta", str(out / "meta.json"), *(["--no-merge-base"] if state["whole"] else []))
+    """Cloudflare's packet for this change, or one for each part of it when one does not hold it whole. False: it holds nothing that their review reads."""
+    (out / "shown.json").write_text(json.dumps(runs(root, state)), encoding="utf-8")
+    state["parts"] = ["change"]
+    if not build(root, out, state["base"], state["head"], "change", out / "meta.json", state["exact"]):
+        return False
+    if left_out(out):
+        in_parts(root, out, state)
+    return True
+
+
+def build(root: Path, out: Path, base: str, head: str, name: str, meta: Path, exact: bool, *more: str) -> bool:
+    got = node(Path(__file__).resolve().parent / "build-packet.cjs", str(skill() / "diff-review" / "build-packet.cjs"), str(out / "shown.json"), "--repo", str(root), "--base", base, "--head", head,
+               "--out", str(out / "packets" / f"{name}.md"), "--meta", str(meta), *(["--no-merge-base"] if exact else []), *more)
     if got.returncode not in (0, NOTHING):
         raise CannotRun(f"build-packet: {(got.stderr or got.stdout).strip()[:500]}")
     return got.returncode == 0
 
 
+def blob(root: Path, oid: str) -> list[bytes]:
+    """Its lines, each with its own end."""
+    got = subprocess.run(["git", "-C", str(root), "cat-file", "blob", oid], capture_output=True)
+    if got.returncode:
+        raise CannotRun(f"git cat-file: {got.stderr.decode(errors='replace').strip()[:300]}")
+    return re.findall(rb"[^\n]*\n|[^\n]+$", got.stdout)
+
+
+def weight(lines: list[bytes]) -> int:
+    """At most how much a packet needs for these lines: their number, and six letters for one that is not seen."""
+    return sum(len(x) + 9 for x in lines) + 5 * len(UNSEEN.findall(b"".join(lines).decode("utf-8", errors="replace").replace("\n", "")))
+
+
+Hunk = "tuple[int, int, int, int]"   # lines a to b of the old file became lines c to d of the new one
+
+
+def pieces(old: list[bytes], new: list[bytes], hunk: Hunk) -> list[Hunk]:
+    """The hunk, cut in halves until each is short enough. One very long line stays whole."""
+    a, b, c, d = hunk
+    if weight(old[a:b]) + weight(new[c:d]) <= PIECE_BYTES or (b - a < 2 and d - c < 2):
+        return [hunk]
+    x, y = (a + b) // 2, (c + d) // 2
+    return pieces(old, new, (a, x, c, y)) + pieces(old, new, (x, b, y, d))
+
+
+def in_parts(root: Path, out: Path, state: dict) -> None:
+    """One packet for each part, and in meta.json what is left out after that. Cloudflare's builder shows the difference between two commits, so a part is the distance from the
+    reviewed commit to one that is equal to it but for that part: the lines keep the numbers they have there. What their review does not open goes back to the base in
+    every part: it costs a line, and their threat model is read from there, not from the change."""
+    whole = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+    head, was, now = state["head"], entries(root, whole["merge_base"]), entries(root, state["head"])
+    todo = [f for f in whole["files"] if f.get("role") == "review"]
+    always = {p: was.get(p) for f in whole["files"] if f.get("role") != "review" for p in (f["path"], f.get("old_path")) if p}
+    always |= {p: was.get(p) for p in ((whole.get("threat_model") or {}).get("path"), ".security-audit/context.md") if p and was.get(p) != now.get(p)}
+    units: list[tuple[int, str, str, Hunk | None]] = []   # (weight, the file of the review, path, its piece; None: all of it)
+    texts: dict[str, tuple[list[bytes], list[bytes], str]] = {}
+    for f in todo:
+        path, before = f["path"], f.get("old_path") or f["path"]
+        sides = [e for e in (was.get(before), now.get(path)) if e]
+        if not all(mode.startswith("100") for mode, _ in sides):   # a link, another repository
+            units.append((1000, path, path, None))
+            continue
+        # one that also moved, when it is too long to go whole: all of the new one is read, and all of what went away
+        ways = [(path, was.get(before), now.get(path))], [(path, None, now.get(path)), (before, was.get(before), None)]
+        for way in ways[:1 if before == path else 2]:
+            got = []
+            for p, a, b in way:
+                old, new = blob(root, a[1]) if a else [], blob(root, b[1]) if b else []
+                texts[p] = old, new, (a or b)[0]
+                if a and b:
+                    rows = git(root, "diff", "-U0", "--text", "--no-ext-diff", "--no-textconv", "--no-color", a[1], b[1]) if a[1] != b[1] else ""
+                    hunks = []
+                    for x, n, y, m in re.findall(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", rows, re.M):
+                        n, m = int(n or 1), int(m or 1)
+                        x, y = int(x) - (n > 0), int(y) - (m > 0)   # git names the line before, where a side is empty
+                        hunks.append((x, x + n, y, y + m))
+                else:
+                    hunks = [(0, len(old), 0, len(new))]
+                end = 0
+                for h in (i for hunk in hunks for i in pieces(old, new, hunk)):   # eight lines around each, counted once where two are near
+                    near = [*new[max(end, h[2] - 8):h[2]], *new[max(0, end):min(end + 8, h[2])]]
+                    got.append((weight([*old[h[0]:h[1]], *new[h[2]:h[3]], *near]) + (200 if h[2] - end > 16 or not end else 0), path, p, h))
+                    end = h[3]
+            size = sum(u[0] for u in got) + 2 * len(path) + 200
+            if size <= PART_BYTES:
+                got = [(size, path, path, None)]
+                break
+        units += got
+    parts: list[list] = [[]]
+    for u in units:
+        if parts[-1] and sum(x[0] for x in parts[-1]) + u[0] > PART_BYTES:
+            parts.append([])
+        parts[-1].append(u)
+    if len(parts) < 2:   # one line longer than a packet: cutting does not help
+        return
+    moved = {f["path"]: f.get("old_path") for f in todo}
+    instructions, missing = out / "instructions.md", {}
+    theirs = (skill() / "diff-review" / "instructions.md").read_text(encoding="utf-8")
+    names = [f"change-{k}" for k in range(1, len(parts) + 1)]
+    for k, (name, part) in enumerate(zip(names, parts), 1):
+        back, cuts = dict(always), {}
+        for _, path, p, h in part:
+            if h:
+                cuts.setdefault((path, p), []).append(h)
+                continue
+            back[path] = was.get(path)
+            if moved[path]:
+                back[moved[path]] = was.get(moved[path])
+        for (_, p), some in cuts.items():
+            old, new, mode = texts[p]
+            text = list(new)
+            for a, b, c, d in sorted(some, key=lambda h: (h[2], h[0]), reverse=True):
+                text[c:d] = old[a:b]
+            oid = subprocess.run(["git", "-C", str(root), "hash-object", "-w", "--stdin"], input=b"".join(text), capture_output=True, check=True).stdout.decode().strip()
+            back[p] = (mode, oid) if text or p in was and p not in now else None
+        instructions.write_text(theirs + PART.format(k=k, n=len(parts)), encoding="utf-8")
+        meta = out / f"meta-{k}.json"
+        there = build(root, out, commit_like(root, head, back), head, name, meta, True, "--instructions", str(instructions))
+        got = {f["path"]: f for f in json.loads(meta.read_text(encoding="utf-8"))["files"]} if there else {}
+        for path, p in dict.fromkeys((u[1], u[2]) for u in part):
+            if back.get(p) == now.get(p) and not moved[path]:   # the same lines on both sides
+                continue
+            f = got.get(p, {})
+            if (f.get("role") != "review" and p == path) or f.get("missing_lines"):   # the old name of one that moved can be a test, say
+                missing[path] = missing.get(path, 0) + (f.get("missing_lines") or 1)
+    for f in todo:
+        for key in ("missing", "missing_lines"):
+            f.pop(key, None)
+        f["included"] = "full"   # the gate looks at this word too
+        if f["path"] in missing:
+            f |= {"included": "partial", "missing_lines": missing[f["path"]], "missing": f["ranges"]}
+    whole["coverage"] = {"complete": not missing, "missing_files": len(missing), "missing_lines": sum(missing.values())}
+    (out / "meta.json").write_text(json.dumps(whole, indent=2), encoding="utf-8")
+    (out / "packets" / "change.md").unlink(missing_ok=True)
+    state["parts"] = names
+
+
 def ask(root: Path, out: Path, state: dict, names: tuple[str, ...] = READERS) -> None:
     quick = state["stage"] == "quick"
-    names = names if quick else ("change",)
+    names = names if quick else tuple(state["parts"])
     print(f"expected: {expected('quick' if quick else state['kind'])}")
-    if len(names) > 1:
+    if not quick and len(names) > 1:
+        print(f"too long for one packet: {len(names)} parts, a reader for each, started together. The review is done when all have answered")
+    elif len(names) > 1:
         print("two readers, started together: neither sees the other's answer")
     for n in names:
         print(f"packet: {out / 'packets' / f'{n}.md'}")
@@ -925,26 +1113,13 @@ def finish(root: Path, out: Path, by: str | None = None, took: float | None = No
         return 0
     if state["stage"] == "quick":
         return finish_quick(root, out, state, by, took)
-    reply = out / "replies" / "change.txt"
-    seconds = took or (reply.stat().st_mtime if reply.is_file() else time.time()) - state["started"]
-    reply.parent.mkdir(parents=True, exist_ok=True)
-    reply.touch()   # an empty answer makes the gate say that the review did not run
-    verdict, check = out / "replies" / "verify.txt", out / "packets" / "verify.md"
-    second = ["--verdicts", str(verdict)] if verdict.is_file() else ["--check-packet", str(check), "--packet", str(out / "packets" / "change.md")]
-    given = out / "change-reply.txt"
-    given.write_text(from_root(root, reply.read_text(encoding="utf-8", errors="replace")), encoding="utf-8")
-    got = node(skill() / "diff-review" / "gate.cjs", "--input", str(given), "--meta", str(out / "meta.json"), "--repo", str(root),
-               "--markdown", str(out / "report.md"), "--json", str(out / "result.json"), *second)
-    code = {0: 0, 1: 1, 3: 1, 4: 4}.get(got.returncode, 2)
-    try:
-        result = json.loads((out / "result.json").read_text(encoding="utf-8")) if code != 2 else {}
-    except (OSError, ValueError):
-        result = {}
-    if code != 2 and "findings" not in result:   # nothing says what was found
-        code = 2
-    nowhere = lost(result.get("findings") or [])
-    if nowhere:
-        code = 1
+    parts = state.get("parts") or ["change"]
+    judged = [judge(root, out, n) for n in parts]
+    replies = [out / "replies" / f"{n}.txt" for n in parts]
+    seconds = took or (max(p.stat().st_mtime for p in replies) if all(p.is_file() for p in replies) else time.time()) - state["started"]
+    codes = [j["code"] for j in judged]
+    code = next((c for c in (1, 2, 4) if c in codes), 0)   # found by one and not answered by another: both are said, and neither is a pass
+    nowhere = [f for j in judged for f in j["nowhere"]]
     unopened = state.get("unopened") or []
     if code == 0 and unopened:
         code = 4
@@ -961,9 +1136,10 @@ def finish(root: Path, out: Path, by: str | None = None, took: float | None = No
     print(f"took: {spoken(seconds)} ({round(seconds)} s)" + (f", by {by}" if by else ""))
     print(f"for a public pull request, only this: {line}" if code == 0 else
           "for a public pull request: nothing yet. Even \"it found something\" tells a stranger where to look")
-    print(f"details, private: {out / 'report.md'}")
+    last = f" to {judged[-1]['report'].name}" if len(judged) > 1 else ""
+    print(f"details, private: {judged[0]['report']}{last}")
     # the gate keeps a low one that the reader is not sure of out of the report: said here, or nobody would know of it
-    sure, unsure = result.get("findings") or [], result.get("hidden") or []
+    sure, unsure = ([f for j in judged for f in j["result"].get(x) or []] for x in ("findings", "hidden"))
     for k, (key, f) in enumerate(keyed([*sure, *unsure])):
         print(f"  {f['severity']:<8} {key}  {f['file']}:{f['line']}  {f['title']}" + (" (the reader is not sure; not in the report)" if k >= len(sure) else ""))
     missing = left_out(out) if code != 2 else []
@@ -971,19 +1147,46 @@ def finish(root: Path, out: Path, by: str | None = None, took: float | None = No
         print(f"NOT judged: {', '.join(unopened[:5])}{f' and {len(unopened) - 5} more' if len(unopened) > 5 else ''}: files that the review does not open. "
               "Read them yourself, then change them or ask the user")
     if missing:   # said next to a finding too: one hole found does not mean that the rest was read
-        print(f"NOT read, too much for one packet: {len(missing)} file(s), such as {', '.join(missing[:5])}. Read them with "
-              f"`start --files <up to ten of them>`, a new --out each time. All of them: {out / 'meta.json'}")
+        print(f"NOT read whole: {len(missing)} file(s), such as {', '.join(missing[:5])}: a line longer than a packet, or a file that the review does not open. "
+              f"Read them yourself, then change them or ask the user. All of them: {out / 'meta.json'}")
     if nowhere:
         print(f"{len(nowhere)} of them name{'s' if len(nowhere) == 1 else ''} a file or a line that is not in this checkout, and count{'s' if len(nowhere) == 1 else ''} all the same, whatever the report says. "
               "Is this the checkout of the change? Then ask that reader where it is: the path from the project's root and a line that is there now, also for code that was "
-              f"taken away. Its whole reply goes in {reply}, then `finish` again")
-    if got.returncode in (1, 3) and not verdict.is_file():
-        print(f"a false alarm? Not for the author to say: a second agent answers {check}, its reply goes in {verdict}, then `finish` again\n"
-              f"without sub-agents: {runner(root, out, '=== FINDINGS TO CHECK ===')}")
+              f"taken away. Its whole reply goes in {', '.join(str(j['reply']) for j in judged if j['nowhere'])}, then `finish` again")
+    for j in judged if len(judged) > 1 else []:
+        if j["code"] == 2:
+            print(f"NOT read: {j['packet']} has no answer that can be used. Ask a new agent, its whole reply goes in {j['reply']}, then `finish` again")
+    alarms = [j for j in judged if j["alarm"]]
+    for j in alarms:
+        print(f"a false alarm? Not for the author to say: a second agent answers {j['check']}, its reply goes in {j['verdict']}, then `finish` again")
+    if alarms:
+        print(f"without sub-agents: {runner(root, out, '=== FINDINGS TO CHECK ===')}")
     mark(state.get("repo"), state.get("pr"), state["head"], "success" if code == 0 else "failure", "completed" if code == 0 else "")
     if code == 2:
-        print((got.stderr or got.stdout).strip()[:500], file=sys.stderr)
+        print("\n".join(j["error"] for j in judged if j["code"] == 2), file=sys.stderr)
     return code
+
+
+def judge(root: Path, out: Path, name: str) -> dict:
+    """The gate's verdict on the reply of one reader. The facts of the change are those of all its parts: a finding in another reader's part counts the same."""
+    of = name.removeprefix("change")   # "" or "-2"
+    reply, packet = out / "replies" / f"{name}.txt", out / "packets" / f"{name}.md"
+    verdict, check = out / "replies" / f"verify{of}.txt", out / "packets" / f"verify{of}.md"
+    second = ["--verdicts", str(verdict)] if verdict.is_file() else ["--check-packet", str(check), "--packet", str(packet)]
+    given = out / f"change-reply{of}.txt"   # an empty answer makes the gate say that the review did not run
+    given.write_text(from_root(root, reply.read_text(encoding="utf-8", errors="replace") if reply.is_file() else ""), encoding="utf-8")
+    got = node(skill() / "diff-review" / "gate.cjs", "--input", str(given), "--meta", str(out / "meta.json"), "--repo", str(root),
+               "--markdown", str(out / f"report{of}.md"), "--json", str(out / f"result{of}.json"), *second)
+    code = {0: 0, 1: 1, 3: 1, 4: 4}.get(got.returncode, 2)
+    try:
+        result = json.loads((out / f"result{of}.json").read_text(encoding="utf-8")) if code != 2 else {}
+    except (OSError, ValueError):
+        result = {}
+    if code != 2 and "findings" not in result:   # nothing says what was found
+        code = 2
+    nowhere = lost(result.get("findings") or [])
+    return {"code": 1 if nowhere else code, "result": result, "nowhere": nowhere, "reply": reply, "packet": packet, "report": out / f"report{of}.md", "check": check,
+            "verdict": verdict, "alarm": got.returncode in (1, 3) and not verdict.is_file(), "error": (got.stderr or got.stdout).strip()[:500]}
 
 
 def keyed(findings: list) -> list[tuple[str, dict]]:
