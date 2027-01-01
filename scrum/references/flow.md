@@ -16,7 +16,7 @@ tracker; each adapter (`linear.md`, `jira.md`, `github.md`) has its own way to m
 | In testing, and it works | Done | the tester writes what it tried and closes it (`qa-testing` §One finished issue). Nobody else does |
 | In testing or Done, and the tester finds a criterion that fails | Todo | the same step does it, with what was seen in a comment. The first to take back. No bug is opened |
 | Merged, but it was a part (`Refs`) | stays In Progress | |
-| The pull request with its requirements and screens (`Refs`, from a `docs/` branch), open or merged | unchanged | nobody has begun the work yet |
+| The pull request with its requirements and screens (`Refs`, from a `docs/` branch or with changes only in `docs/` and `.workflow/`), open or merged | unchanged | nobody has begun the work yet |
 | Pull request closed unmerged, or work dropped | Todo | a comment: what was tried, what is left |
 | A person has to choose, the merge included | unchanged, plus the `needs decision` label | the question, in the status comment (§Where it stands) |
 | Waiting on something | unchanged, plus the `blocked` label | a comment, `Waits for: …` (§Blocked). The label goes when it arrives |

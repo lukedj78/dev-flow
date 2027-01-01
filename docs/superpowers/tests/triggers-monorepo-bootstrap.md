@@ -17,7 +17,7 @@
 4. Re-running with --patch on already-patched configs → reports "already wired" and skips.
 
 ## End-state after success
-1. Root: `pnpm-workspace.yaml`, `turbo.json`, `package.json`, `packages/typescript-config/`, `.gitignore`, `.npmrc`, `README.md`.
+1. Root: `pnpm-workspace.yaml`, `turbo.json`, `package.json`, `packages/typescript-config/`, `.gitignore`, `README.md`.
 2. `apps/web/` scaffolded by design-md-to-app, tailwind preset wired.
 3. `apps/mobile/` scaffolded by rn-bootstrap, tailwind + metro configs wired.
 4. `packages/{shared,design,api}/` skeletons.
