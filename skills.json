@@ -280,6 +280,7 @@
         "design_lint_gate.py",
         "eve_integrations.py",
         "eve_integrations_gate.py",
+        "eve_security.py",
         "founder_gate.py",
         "git_flow.py",
         "git_flow_gate.py",
@@ -307,6 +308,7 @@
         "test_debt_audit.py",
         "test_design_lint_gate.py",
         "test_eve_integrations.py",
+        "test_eve_security.py",
         "test_founder_gate.py",
         "test_gate_doors.py",
         "test_git_flow_gate.py",
@@ -1127,6 +1129,7 @@
         "eve-evals.md",
         "eve-patterns.md",
         "eve-scaffold.md",
+        "eve-security.md",
         "eve-templates.md",
         "eve-web-integration.md",
         "integrations-tour.md",
@@ -1135,9 +1138,10 @@
       "scripts": [
         "check_capability.py",
         "check_eve_state.py",
+        "eve_security.py",
         "test_check_eve_state.py"
       ],
-      "skill_md_lines": 217,
+      "skill_md_lines": 219,
       "bundle": "dist/eve-agent.skill"
     },
     {

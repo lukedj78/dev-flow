@@ -22,6 +22,18 @@ What a bump means here:
 - **For a project**: update, run `registry_intake.py setup <root>` once, and answer what it asks.
 - **The installed registry hook is compared and not read** by the security reading, like git-flow's script: byte for byte the newest one on dev-flow's main branch.
 
+### Security — a project on an eve older than 1.34.0 is told at the start of every job
+
+eve's maintainers published five advisories on 2027-01-01, after one on 2026-12-18: two critical (remote code execution), one high, three moderate. Only 1.34.0 closes them all.
+
+- **`show_state.py` and `check_eve_state.py` say it first**, reading the lockfile, every `package.json` and the recorded pin. `pnpm audit` did not know them yet.
+- **`eve-agent/references/eve-security.md`**: which projects each advisory concerns, how to update a live agent, how to check it from outside.
+- **Our own instructions exposed too much on Postgres.** They forwarded all of `/.well-known/workflow/`; there only the webhooks need to be public, and only if the agent uses them.
+  The local world still needs the whole prefix.
+- **A new agent never starts below the floor**, whatever version the project had recorded.
+- **For a project with an eve agent**: set eve to 1.34.0 and `stack_config.eve_version` with it, install, deploy again. Self-hosted, sessions in progress do not resume on a new version:
+  choose the moment. Without eve: nothing to do.
+
 ### Fixed — four small things a project met
 
 Reported by a project, 2027-01-01. None of them stopped it.

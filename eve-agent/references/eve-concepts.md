@@ -139,8 +139,10 @@ sits behind `experimental` fields, which carry no semver promise even after 1.0.
   run the agent yourself instead, serve it under `servicePrefix` (`/_eve_internal/eve`) and set
   `EVE_NEXT_PRODUCTION_ORIGIN`, which turns automatic startup off. `eve/vercel` (Vercel services) is
   ignored off Vercel.
-- **Proxy both prefixes, unrewritten:** `/eve/` and `/.well-known/workflow/`. Forward only `/eve/`
-  and sessions start, then stall, because the workflow callback can't reach eve.
+- **What to proxy, unrewritten, depends on the world** (`eve-security.md`). Local: `/eve/` and
+  `/.well-known/workflow/`; with only `/eve/` sessions start, then stall, because the workflow callback
+  can't reach eve. Postgres: `/eve/` only, plus `/.well-known/workflow/v1/webhook/` if the agent calls
+  `createWebhook()`. Never its `v1/flow`: below eve 1.34.0 anyone could start workflows through it.
 - **Route auth:** never `vercelOidc()` alone. Use `httpBasic`, `jwtHmac`/`jwtEcdsa`, generic
   `oidc` or a custom `AuthFn`.
 - **Workflow world — the durability backend:**
@@ -168,8 +170,8 @@ sits behind `experimental` fields, which carry no semver promise even after 1.0.
   - **Pool size:** at least worker concurrency + 2, so `52` with the default concurrency of 50.
     Size the database's connection limit for every replica.
   - **Workflow SDK caveats** (workflow-sdk.dev/worlds/postgres): it calls itself a *reference
-    implementation*, "not optimized for scale, speed, or security". Block the unauthenticated
-    `POST /.well-known/workflow/v1/flow` at the edge. Payloads sit in the database **unencrypted**.
+    implementation*, "not optimized for scale, speed, or security". Block
+    `POST /.well-known/workflow/v1/flow` at the edge: eve 1.34.0 answers 404 there, older ones may run it. Payloads sit in the database **unencrypted**.
   - **Majors must match:** the world's `@workflow/*` major has to match eve's (`5.x` today), and eve
     checks it at startup.
 - **Upgrades strand sessions.** A self-hosted world serves one eve version at a time.
@@ -188,7 +190,8 @@ sits behind `experimental` fields, which carry no semver promise even after 1.0.
     for different output** — workers sharing an ID claim each other's jobs. Runs created *before*
     routing was on are unpinned and are not moved: finish or end them first. So "upgrades strand
     sessions" is now the default on Postgres, not a law; on the local world it still is.
-  - With eve releasing every 1–3 days, pin it exactly and **drain before you upgrade**.
+  - With eve releasing every 1–3 days, pin it exactly and **drain before you upgrade**. A version below the
+    security floor (`eve-security.md`) is the exception to waiting: tell the user and update now.
 - **Replicas:**
   - Run schedules on one replica only (the others get `eve start --no-schedules` or
     `EVE_SCHEDULES_DISABLED=1`).

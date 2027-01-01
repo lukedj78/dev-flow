@@ -303,7 +303,8 @@ Without these, an autonomous loop drifts. In priority order:
   - **Vercel:** `eve link` (pulls AI Gateway creds) + `eve deploy`; or
   - **Self-host on Hetzner:** `eve build` + `eve start` (Node ≥ 24), `.workflow-data` on
     persistent storage, and a reverse proxy that forwards **both** `/eve/` **and**
-    `/.well-known/workflow/`. Replace `placeholderAuth()` in `agent/channels/eve.ts` with
+    `/.well-known/workflow/` (on the Postgres world only its `v1/webhook/`, never `v1/flow`), on eve 1.34.0 or later
+    (`eve-agent/references/eve-security.md`). Replace `placeholderAuth()` in `agent/channels/eve.ts` with
     real auth — eve fails closed in production.
 
 Keep deploy **behind a human or a separate gated job**, not inside the autonomous loop.
