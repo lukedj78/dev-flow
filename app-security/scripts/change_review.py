@@ -882,7 +882,8 @@ def packet_files(out: Path) -> list[dict]:
 
 
 def not_opened(out: Path, files: list[str]) -> list[str]:
-    opened = {f["path"] for f in packet_files(out) if f.get("role") == "review"}
+    # a file that moved is one in their packet, under its new name, with what was taken away from the old one
+    opened = {n for f in packet_files(out) if f.get("role") == "review" for n in (f["path"], f.get("old_path"))}
     return [f for f in files if f not in opened]
 
 
