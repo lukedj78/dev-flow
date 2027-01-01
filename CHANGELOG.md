@@ -23,6 +23,11 @@ What a bump means here:
 - **For a project**: update, run `registry_intake.py setup <root>` once, and answer what it asks.
 - **The installed registry hook is compared and not read** by the security reading, like git-flow's script: byte for byte the newest one on dev-flow's main branch.
 
+### Fixed — the signature under an issue is not an address to try
+
+Reported by a project at its first planning with the new step, 2027-01-01. `plan.py` named the `claude.ai/code` link that an agent leaves at the foot of every issue among the addresses
+to try. That link, `claude.com/claude-code` and a session's own link are now left out. **For a project**: update, nothing else to do.
+
 ### Added — what an issue needs from outside is tried at the planning
 
 Reported by a project after its second sprint: an archive's page opened, its file was behind a check against robots, and the issue stopped halfway through the sprint with the one after it.

@@ -130,11 +130,12 @@ LINK = re.compile(r"https?://[^\s<>\"'`\\|]+")
 
 def links(board: flow.Board, issue: dict) -> list[str]:
     """The addresses outside the project that an issue names, for the agent to try before it is planned (references/planning.md §What comes
-    from outside). Not those a stranger wrote: nobody opens them."""
+    from outside). Not those a stranger wrote: nobody opens them. Not the signature that Claude Code leaves under a text."""
     if not ready.can_write(board, issue):
         return []
     found = (x.rstrip(".,;:!?*_)]}") if "(" not in x else x.rstrip(".,;:!?*_]}") for x in LINK.findall(issue.get("body") or ""))
-    inside = re.compile(rf"https?://(?:github\.com/{re.escape(board.repo)}(?:[/#?]|$)|localhost\b|127\.0\.0\.1\b)", re.I)
+    inside = re.compile(rf"https?://(?:github\.com/{re.escape(board.repo)}(?:[/#?]|$)|localhost\b|127\.0\.0\.1\b"
+                        r"|claude\.ai/code(?:[/#?]|$)|claude\.com/claude-code(?:[/#?]|$))", re.I)
     return [x for x in dict.fromkeys(found) if not inside.match(x)]
 
 
