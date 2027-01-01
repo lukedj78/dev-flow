@@ -476,8 +476,8 @@ def ready(board: flow.Board, p: int, root: Path | None = None) -> str:
     # The door merges only into the branch the work goes to: elsewhere a draft is just unfinished.
     door = (flow.at_default(board, DOOR).get("mode") == "on"
             and pr["base"]["ref"] == flow.at_default(board, ".github/git-flow/config.json").get("develop", "develop"))
-    git_flow = flow.at_default(board, ".github/git-flow/config.json") if root and not door else {}
-    here = bool(git_flow.get("checks_here")) and runs_here(git_flow, pr["base"]["ref"], board.call("GET", "").get("private") is True)
+    git_flow = flow.at_default(board, ".github/git-flow/config.json") if not door else {}
+    here = bool(root and git_flow.get("checks_here")) and runs_here(git_flow, pr["base"]["ref"], board.call("GET", "").get("private") is True)
     if pr["base"]["ref"] not in {board.call("GET", "")["default_branch"], "develop"}:
         left.append(f"it goes into {pr['base']['ref']}, not where the work goes")
     if pr.get("draft") and not door:
@@ -517,11 +517,14 @@ def ready(board: flow.Board, p: int, root: Path | None = None) -> str:
                 "Do not merge it, take the next issue")
     if door:
         return f"finished. The door judges and merges pull request {p}: do not merge it, take the next issue"
+    # two rules that look like one: git-flow's is for work done with the user there
+    why = " git-flow lets an agent merge (`\"merges\": \"agent\"`), but not this: nobody was there while it was built." if (
+        git_flow and git_flow.get("merges", "agent") == "agent") else ""
     if here:
-        return (f"finished: its checks passed here, and GitHub ran none. The user decides on pull request {p}: give them the link and one line on what it does. After their yes to "
+        return (f"finished: its checks passed here, and GitHub ran none. The user decides on pull request {p}.{why} Give them the link and one line on what it does. After their yes to "
                 f"this one: `python3 .github/git-flow/gitflow.py merge --repo {board.repo} --pr {p} --yes \"<their words>\"`, which runs the checks again on what is there then. "
                 "The Merge button on the page checks nothing: say so. Do not wait: take the next issue")
-    return (f"finished. The user merges pull request {p}: give them the link and one line on what it does. Do not merge it, "
+    return (f"finished. The user merges pull request {p}.{why} Give them the link and one line on what it does. Do not merge it, "
             "and do not wait: take the next issue")
 
 

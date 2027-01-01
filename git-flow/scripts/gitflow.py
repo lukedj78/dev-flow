@@ -73,7 +73,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 34
+VERSION = 35
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1833,7 +1833,11 @@ def walled(here: dict, room: Path, tmp: Path) -> tuple[str, list[str]]:
                     return
                 threading.Thread(target=doorman, args=(c, hosts, refused), daemon=True).start()
         threading.Thread(target=answer, daemon=True).start()
-        given = json.dumps({"root": str(tmp / "root"), "room": str(room), "log": str(log), "system": [*SYSTEM, *(x for n in OF_ETC for x in sorted(glob.glob(f"/etc/{n}")))], "tools": tools(), "env": env, "own": here["env"],
+        # what is under the machine's own /tmp cannot be shown: the room has its own there, for the commands to write in
+        there = {at: any(Path(x) in Path(at).parents for x in ("/tmp", "/var/tmp")) for at in tools()}
+        if away := [at for at, hidden in there.items() if hidden]:
+            print(f"Not in the closed environment, where /tmp starts empty: {', '.join(away)}. A command that needs one puts it there itself, or it is kept outside /tmp")
+        given = json.dumps({"root": str(tmp / "root"), "room": str(room), "log": str(log), "system": [*SYSTEM, *(x for n in OF_ETC for x in sorted(glob.glob(f"/etc/{n}")))], "tools": [at for at, hidden in there.items() if not hidden], "env": env, "own": here["env"],
                             "run": here["run"], "caps": CAPS})
         until, why, heard = time.monotonic() + here["minutes"] * 60, "", None
         for way in ([], *WAYS) if os.geteuid() == 0 else WAYS:

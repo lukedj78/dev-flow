@@ -93,11 +93,15 @@ OUT = {
     "en": {"blocked": "blocked", "question": "waits for the user's answer to a question", "size": "too big, {} points: to split first", "criteria": "no acceptance criteria", "estimate": "no estimate",
            "undecided": "not in `tasks.md`: nobody has decided it",
            "outside": "written by somebody who cannot write to the repository", "untriaged": "a bug nobody has judged yet", "minor": "a minor bug (S4)",
-           "after": "comes after {}, which is not in", "full": "does not fit: {} points"},
+           "after": "comes after {}, which is not in", "full": "does not fit: {} points",
+           "asks": "waits for the user's answer, so it takes no room. If the running sprint closes first, it comes along and goes on waiting",
+           "stuck": "blocked, so it takes no room. If the running sprint closes first, it comes along and goes on waiting"},
     "it": {"blocked": "bloccata", "question": "aspetta una risposta a una domanda", "size": "troppo grande, {} punti: prima va divisa", "criteria": "senza criteri di accettazione", "estimate": "senza stima",
            "undecided": "non è in `tasks.md`: nessuno l'ha ancora decisa",
            "outside": "scritta da chi non può scrivere nel progetto", "untriaged": "un bug che nessuno ha ancora giudicato", "minor": "un bug minore (S4)",
-           "after": "viene dopo {}, che non entra", "full": "non ci sta: {} punti"}}
+           "after": "viene dopo {}, che non entra", "full": "non ci sta: {} punti",
+           "asks": "aspetta una tua risposta, quindi non prende posto. Se lo sprint in corso si chiude prima, passa a questo e continua ad aspettare",
+           "stuck": "bloccata, quindi non prende posto. Se lo sprint in corso si chiude prima, passa a questo e continua ad aspettare"}}
 
 
 def capacity(history: dict, given: int | None, guess: int | None = None) -> tuple[float, tuple]:
@@ -162,11 +166,21 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
     def leave(i: dict, *why) -> None:
         out.append({"issue": i["number"], "title": title(i), "why": why, "planned": group.get(i["number"]) == 0})
 
+    def awaits(i: dict) -> tuple | None:
+        """Work of the running sprint that cannot go on by itself: it needs the user's answer, or something outside the plan (`flow.held`)."""
+        if flow.in_testing(i):
+            return None
+        return ("asks",) if flow.DECIDE[0] in names(i) else ("stuck",) if i["number"] in stuck else None
+
+    running = [i["number"] for i in open_ones.values() if current is not None and (i.get("milestone") or {}).get("number") == current]
+    stuck = flow.held(board, running, blocked) if any(blocked in names(open_ones[n]) for n in running) else {}
     for i in open_ones.values():
         parts = (i.get("sub_issues_summary") or {}).get("total")
         held = (i.get("milestone") or {}).get("number")
         if held == current and current is not None:
-            if not parts:
+            if not parts and (why := awaits(i)):
+                leave(i, *why)
+            elif not parts:
                 take(i, ("carried",), counts=not flow.in_testing(i))   # merged: only the trial is left
         elif held == planned and planned is not None and not parts:
             if board.state(i) != "todo":

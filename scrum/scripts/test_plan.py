@@ -74,6 +74,20 @@ class Propose(Case):
         self.assertEqual(out, {6: "full", 7: "criteria", 8: "size", 9: "estimate", 10: "blocked", 11: "untriaged", 12: "minor", 13: "outside", 15: "question"})
         self.assertEqual(self.hub.writes, [])
 
+    def test_unfinished_work_that_waits_takes_no_room(self) -> None:
+        now = {"milestone": {"number": 1}}
+        self.work(2, "estimate: 3", "blocked", "needs decision", **now)   # feature-build stopped with a question
+        self.work(3, "estimate: 3", "blocked", **now)                     # waits for work outside the plan
+        self.work(4, "estimate: 2", "blocked", **now)                     # waits for planned work that goes on
+        self.work(5, "estimate: 2", **now)
+        self.work(6, "estimate: 1", "status: in testing", "needs decision", **now)   # merged: only the trial is left
+        self.work(7, "priority: P1", "estimate: 4")
+        self.work(8, "priority: P1", "estimate: 1")
+        self.work(9, "priority: P1", "estimate: 20")
+        self.hub.blocked_by = {3: [9], 4: [5], 8: [2]}
+        self.assertEqual(self.chosen(), ([4, 5, 6, 7], {2: "asks", 3: "stuck", 8: "after", 9: "size"}))
+        self.assertIn("goes on waiting", self.run_it("propose", "--goal", "Pay")[1])
+
     def test_what_it_waits_for_comes_first_or_neither_does(self) -> None:
         self.work(3, "priority: P1", "estimate: 3")
         self.work(4, "priority: P3", "estimate: 2")

@@ -72,7 +72,7 @@ No sprints here? One book per release is enough. How to write a case: `reference
 
 ```bash
 rounds="python3 <skills>/qa-testing/scripts/rounds.py"
-$rounds waiting --repo O/N --since <the sprint's first day>     # merged, and not tried yet
+$rounds waiting --repo O/N --since <the sprint's first day>     # merged, and not tried yet; closed before the test book is done
 $rounds tried 31 --repo O/N --works --commit <sha> --started <second> --text-file seen.md      # or --fails, --nothing-to-see
 $rounds times --repo O/N --since <the sprint's first day>
 ```
@@ -143,7 +143,8 @@ one: say so, and do not run it in its place unless the user accepts that.
 3. **What fails** is filed through `bug-triage` §Report, with the key `test-book/<case id>` and **no severity**: a tester that
    judges its own finding is judged by nobody. It works on the project's tracker, whichever it is.
 4. **Then it explores**, off the book: empty cart, back button, wrong data, double tap, small phone. Areas and limits are in
-   `references/tester.md`. What it finds is filed the same way.
+   `references/tester.md`. What it finds is filed the same way. What it only *noticed*, with no rule that says what is right, is not a bug: put it to the user with the report, one
+   line each; a yes becomes a task or a line of `PRD.md`, a no ends there.
 5. **The answer** is `book.py ready <name>`: exit 0, or what is missing.
 
 Then triage what was filed, in the same sitting: what the exploration found is listed by `ready` but judged only there. Commit
