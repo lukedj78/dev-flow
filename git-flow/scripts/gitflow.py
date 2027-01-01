@@ -78,7 +78,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 37
+VERSION = 38
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1315,7 +1315,7 @@ OFF = re.compile(r"^\+.*(\b(it|test|describe)\.(skip|only|todo|fixme)\b|\bx(it|d
 
 # bug-fix/scripts/outcome.py, word for word, because this file stands alone in a project: a test keeps the two equal
 BOARD_CHECKS, BOARDS = ".workflow/board-checks.json", "docs/wireframes/png/"
-SHAPES = {"sha": r"[0-9a-f]{64}", "at": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "issue": r"\d{1,9}|[A-Z][A-Z0-9_]*-\d{1,9}", "page": r"[\w./()\[\]@-]{1,200}"}
+SHAPES = {"sha": r"[0-9a-f]{64}", "at": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "issue": r"\d{1,9}|[A-Z][A-Z0-9_]*-\d{1,9}", "page": r"(?:[\w.()\[\]@-]+/)*page\.(?:tsx?|jsx?|mdx)"}
 
 
 def measured(before, after, files: list) -> bool:
@@ -1410,9 +1410,15 @@ def built(repo: str, number: int, pr: dict) -> dict | None:
 
 
 def json_at(repo: str, path: str, ref: str) -> dict | None:
-    """A JSON object on GitHub at that commit or branch; None when it is not there."""
+    """A JSON object on GitHub at that commit or branch, each name in it once; None when it is not there."""
+    def once(pairs: list) -> dict:
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("a name is there twice")
+        return dict(pairs)
     try:
-        out = json.loads(base64.b64decode(gh(f"repos/{repo}/contents/{path}?ref={urllib.parse.quote(ref, safe='')}")["content"]))
+        out = json.loads(base64.b64decode(gh(f"repos/{repo}/contents/{path}?ref={urllib.parse.quote(ref, safe='')}")["content"]), object_pairs_hook=once)
+    except (ValueError, RecursionError) as e:
+        raise CannotCheck(f"{path} cannot be read: {e}") from e
     except CannotCheck as e:
         if "404" in str(e):
             return None

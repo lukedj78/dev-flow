@@ -1260,7 +1260,7 @@ class Permission(unittest.TestCase):
             got = self.given if name == gf.PERMISSION and ref == "develop" else self.at.get((name, ref))
             if got is None:
                 raise gf.CannotCheck("HTTP 404")
-            return {"content": base64.b64encode(json.dumps(got).encode()).decode()}
+            return {"content": base64.b64encode((got if isinstance(got, str) else json.dumps(got)).encode()).decode()}
         if tail.startswith("/git/ref/heads/"):
             if self.suspended:
                 return {}
@@ -1379,6 +1379,12 @@ class Permission(unittest.TestCase):
         key = (gf.BOARD_CHECKS, self.sha)
         self.at = {key: {"screens": {"A1": built}, "boards": {"A1": board}}}
         self.assertEqual(self.ask("--by-permission")[0], 0, self.ask("--by-permission")[1])
+        text = json.dumps(self.at[key])
+        for odd in (text.replace('{"screens"', '{"screens": {"note": "x"}, "screens"', 1), text.replace('"threshold"', '"threshold": "x", "threshold"', 1), "{", "[" * 100_000):
+            self.at[key] = odd
+            code, out = self.ask("--by-permission")
+            self.assertNotEqual(code, 0, odd[:60])
+            self.assertIn("cannot be read", out)
         self.at[key] = {"screens": {"A1": {"waived": {"why": "x"}}}, "boards": {}}
         self.refused("the product")
         del self.at[key]
@@ -2103,7 +2109,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (37, "bb82409086fd89ae"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (38, "94f4ae0580372326"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
