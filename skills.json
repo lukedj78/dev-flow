@@ -373,7 +373,7 @@
         "test_build.py",
         "test_night.py"
       ],
-      "skill_md_lines": 127,
+      "skill_md_lines": 130,
       "bundle": "dist/feature-build.skill"
     },
     {
@@ -419,7 +419,7 @@
         "test_gitflow.py",
         "test_photos.py"
       ],
-      "skill_md_lines": 331,
+      "skill_md_lines": 332,
       "bundle": "dist/git-flow.skill"
     },
     {
@@ -948,7 +948,7 @@
       "scripts": [
         "visual_diff.py"
       ],
-      "skill_md_lines": 315,
+      "skill_md_lines": 317,
       "bundle": "dist/screenshot-to-page.skill"
     },
     {

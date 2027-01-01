@@ -325,6 +325,7 @@ class Packets(Door):
         for wanted in ("It should open", "-export const grid = 1\n+export const grid = 2", "Not changed, but it uses what changed: app/page.tsx", "## renamed: new name.ts", "## removed: gone.ts",
                        "## added: logo.png\n(no lines to show)"):
             self.assertIn(wanted, text)
+        self.assertLess(text.index("Look for the same defect in everything you are shown"), text.index(reading.DATA))   # an instruction, not part of the data
         for unwanted in ("TRUST ME", "of today", "forgotten", "after the change: pack.zip"):
             self.assertNotIn(unwanted, text)
         with contextlib.redirect_stdout(said):

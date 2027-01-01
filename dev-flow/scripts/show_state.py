@@ -833,7 +833,8 @@ def main() -> int:
         if passed and "⏳" in why:
             print("⏳ Page = board — comparisons the user postponed:")
             for line in why.splitlines()[1:]:
-                print(f"  {line[2:]}")
+                if line.startswith("⏳"):
+                    print(f"  {line[2:]}")
             print()
         passed, why = data_residency_gate.verify(root, meta)
         if passed and ("⚠" in why or "⚑" in why):
