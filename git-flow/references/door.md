@@ -84,6 +84,9 @@ the page links to it: nobody else can open that link. In a private repository ev
 
 - **In doubt it is private**: a reader who does not say whether it is about security, an answer that cannot be read, and any reading of a change to the
   checks, to the agents' instructions or to an issue with the label `security` or `kind: security`.
+- **When it is the change that makes it quiet, the page says that**: the checks, the agents' instructions (`.workflow/meta.json` is among them, so each new version recorded there too) or a secret.
+  The doubt can then be about anything. It never says whether the reader spoke of security.
+- **The private place is missing: every reading says so from the first one**, also on a change that goes in. Tell the user then, with the steps below: later, a doubt stops a change and its reason is lost.
 - **No private place, or it cannot be reached**: the door says so and does not let the change in, not even with the user's ok. A doubt then stops the change where it is and does not
   go back to the author, who would not know what to put right; a "no" that a second reader did not refute does go back. When the place is there, run the job `read` again, or push.
 - The author, an agent too, needs access to that repository to read why. What it answers on the pull request says nothing of it.
@@ -91,7 +94,7 @@ the page links to it: nobody else can open that link. In a private repository ev
   ask. It is another reading, not the same words. Its answers stay off GitHub.
 - **What was already published stays readable** in the history of an edited comment and in the logs and files of old runs: with the user's yes, delete them.
 
-**The private place, once.** The user creates `security-reports` (private; another name: the repository variable `BUG_SECURITY_REPO`, `owner/name`), then a
+**The private place, once.** The user creates `security-reports` (`https://github.com/new?owner=<owner>&name=security-reports&visibility=private`; another name: the repository variable `BUG_SECURITY_REPO`, `owner/name`), then a
 [fine-grained token](https://github.com/settings/personal-access-tokens/new) for that repository alone, with *Issues: read and write*, and saves it as the secret
 `DOOR_REPORTS_TOKEN` of the project. You never see it. Only the step after the reader has it.
 

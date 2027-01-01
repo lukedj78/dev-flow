@@ -727,6 +727,30 @@ class Public(Door):
             _, public, _ = self.through(self.hub(), {"harm": no})
             self.assertNotIn(NO["why"], public)
 
+    def test_a_doubt_kept_quiet_for_the_files_is_not_called_one_about_security(self):
+        """Mini Shop's pull request 306 changed a version, also in `.workflow/meta.json`, and was told of a doubt about security that nobody had."""
+        no = {"verdict": "no", "why": self.HOLE, "security": False}
+        for own, want, never in (({"language": "it"}, "un dubbio ferma l'unione. Di qualunque cosa parli", "riguardare la sicurezza"),
+                                 ({}, door.UNQUOTED, "may concern security")):
+            for flag in (False, True):   # the page is the same whether the reader spoke of security or not
+                hub = self.hub(changed(".workflow/meta.json"), **own)
+                what, public, private = self.through(hub, {"harm": {**no, "security": flag}, "request": OK}, quiet=True)
+                self.assertEqual(what, "fix")
+                self.assertIn(want, public)
+                self.assertNotIn(never, public)
+                self.assertNotIn("THIRD-GATE", public)
+                self.assertIn("THIRD-GATE", private[0]["body"])
+
+    def test_a_missing_private_place_is_said_before_a_doubt_needs_it(self):
+        fine = {"harm": {**OK, "security": False}}
+        for vault in ("missing", "public"):
+            what, public, _ = self.through(self.hub(language="it"), fine, vault)
+            self.assertEqual(what, "merge")
+            self.assertIn("Il posto privato per ciò che non va pubblicato non è pronto", public)
+            self.assertIn(door.HOW, public)
+        self.assertNotIn(door.UNREADY, self.through(self.hub(), fine)[1])
+        self.assertNotIn(door.UNREADY, self.through(Hub(), fine, "missing", everyone=False)[1])
+
     def test_what_has_nothing_to_do_with_security_is_still_said_to_its_author(self):
         what, public, private = self.through(self.hub(), {"harm": {**NO, "security": False}})
         self.assertEqual((what, private), ("fix", []))
