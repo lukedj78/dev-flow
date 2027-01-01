@@ -22,6 +22,19 @@ What a bump means here:
 - **For a project**: update, run `registry_intake.py setup <root>` once, and answer what it asks.
 - **The installed registry hook is compared and not read** by the security reading, like git-flow's script: byte for byte the newest one on dev-flow's main branch.
 
+### Fixed — four small things a project met
+
+Reported by a project, 2027-01-01. None of them stopped it.
+
+- **The tenant check takes the project's own column**: `module-add`'s `check_rls.py --tenant organization_id=app.organization`, repeated when some tables carry one column
+  and some another. Until now it knew only `workspace_id` and `app.workspace`, which stay the default.
+- **The configuration of the app is read as a person writes it.** The user's yes was refused unless the question held the exact text `ui-sdk`. Now `UI SDK`, `Material UI` and
+  `Base UI` count too, and so does the name of the project's own registry, which `scaffold_config.py` now shows next to the library.
+- **A new monorepo has no `.npmrc`.** pnpm 11 ignores the three settings written there, and they were pnpm's defaults anyway: the same install with and without, on pnpm 9 and 11.
+- **Requirements, screens and the plan do not move an issue, whatever the branch is called.** `flow.py check` knew them only by a `docs/` branch, and a cloud session works on
+  `claude/…`: an issue in review went back to in progress after a merge that changed only `.workflow/meta.json`. A pull request with `Refs` that changes only `docs/` and `.workflow/` now says nothing of the state.
+- **For a project**: update. An `.npmrc` with only `auto-install-peers`, `node-linker` and `shamefully-hoist` can be deleted; an issue already moved by mistake goes back by hand.
+
 ### Security — a registry is allowed only by a person, and the gate that checks it is harder to lose
 
 Reported by a project, 2027-01-01. In `registry-intake`:

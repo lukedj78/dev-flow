@@ -3,14 +3,18 @@
 
 Usage:
     python3 check_rls.py [--url <app-role URL>] [--psql-cmd "<command that runs psql>"]
-                         [--allow <table,...>] [--root <repo>]
+                         [--tenant <column>=<setting> ...] [--allow <table,...>] [--root <repo>]
 
     --url        the URL the APP uses (the NOSUPERUSER NOBYPASSRLS login role), not the owner's. Default:
                  $DATABASE_URL. The password is taken OUT of the URL and handed to psql in PGPASSWORD, so it
                  never appears in the process list. With --psql-cmd "docker exec …", pass it on with
                  `docker exec -e PGPASSWORD …` (the variable is set for the command).
     --psql-cmd   how to run psql; default "psql". Always run with -X (no ~/.psqlrc) and no PGOPTIONS, so
-                 nothing local can SET ROLE or set app.workspace behind the check's back.
+                 nothing local can SET ROLE or set the tenant behind the check's back.
+    --tenant     the column that carries the tenant and the setting its policies filter on. Default:
+                 workspace_id=app.workspace. Repeat it when some tables are keyed by another one
+                 (--tenant workspace_id=app.workspace --tenant organization_id=app.organization): a table is
+                 judged by the first column of the list that it has. Given once, it replaces the default.
     --allow      tables the app may read WITHOUT tenant isolation, by design (comma-separated, `schema.table`
                  or `table`): auth tables keyed by organization, the migrations journal. Everything else the
                  app role can touch must be isolated.
@@ -19,11 +23,11 @@ Usage:
 
 Checks (each one line, PASS or FAIL; exit 1 on any FAIL, 2 when the database cannot be reached):
   1. role      — the current role, and every role it is a member of, is neither SUPERUSER nor BYPASSRLS;
-  2. coverage  — every table the app role has privileges on either carries `workspace_id` or is in --allow;
-  3. flags     — every table with `workspace_id` has relrowsecurity AND relforcerowsecurity, at least one
-                 policy, and EVERY policy that applies to the app role filters on app.workspace in USING and
+  2. coverage  — every table the app role has privileges on either carries a tenant column or is in --allow;
+  3. flags     — every table with a tenant column has relrowsecurity AND relforcerowsecurity, at least one
+                 policy, and EVERY policy that applies to the app role filters on its setting in USING and
                  in WITH CHECK (a single permissive `USING (true)` beside a good policy opens the table);
-  4. empty     — with no app.workspace set, each of those tables returns zero rows;
+  4. empty     — with no tenant set, each of those tables returns zero rows;
   5. driver    — with --root: no `@neondatabase/serverless` or Neon drizzle driver outside node_modules.
 Pure standard library; the SQL runs through psql.
 """
@@ -40,6 +44,8 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 
 SKIP_DIRS = {"node_modules", ".next", ".turbo", "dist", "build", ".output", ".eve", ".git"}
 NEON = re.compile(r"""["'](@neondatabase/serverless|drizzle-orm/neon-http|drizzle-orm/neon-serverless)["']""")
+TENANT = re.compile(r"([A-Za-z_]\w*)=([A-Za-z_][\w.]*)")
+DEFAULT_TENANT = "workspace_id=app.workspace"
 DEFAULT_ALLOW = {"__drizzle_migrations", "drizzle.__drizzle_migrations"}
 
 
@@ -76,20 +82,27 @@ def ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def filters_tenant(expr: str | None) -> bool:
-    return bool(expr) and "app.workspace" in expr
+def filters_tenant(expr: str | None, setting: str) -> bool:
+    return bool(expr) and setting in expr
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Check tenant isolation (RLS) as the application role.")
     ap.add_argument("--url", default=os.environ.get("DATABASE_URL"))
     ap.add_argument("--psql-cmd", default="psql")
+    ap.add_argument("--tenant", action="append", metavar="COLUMN=SETTING")
     ap.add_argument("--allow", default="")
     ap.add_argument("--root")
     a = ap.parse_args()
     if not a.url:
         print("error: pass --url or set DATABASE_URL (the application role's URL)")
         return 2
+    pairs = [TENANT.fullmatch(t.strip()) for t in a.tenant or [DEFAULT_TENANT]]
+    if not all(pairs):
+        print("error: --tenant is <column>=<setting>, for example organization_id=app.organization")
+        return 2
+    tenants = [(m[1], m[2]) for m in pairs]
+    columns = " or ".join(c for c, _ in tenants)
     run_sql = make_runner(shlex.split(a.psql_cmd), a.url)
     allow = DEFAULT_ALLOW | {t.strip() for t in a.allow.split(",") if t.strip()}
     fails = 0
@@ -109,7 +122,7 @@ def main() -> int:
         member_of = {r[0] for r in run_sql("select r.rolname from pg_roles r where pg_has_role(current_user, r.oid, 'member')")}
         tables = run_sql(
             "select n.nspname, c.relname, c.relrowsecurity, c.relforcerowsecurity, "
-            "exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'workspace_id' and not a.attisdropped) "
+            + ", ".join(f"exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = '{col}' and not a.attisdropped)" for col, _ in tenants) + " "
             "from pg_class c join pg_namespace n on n.oid = c.relnamespace "
             "where c.relkind in ('r', 'p') and not c.relispartition "
             "and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_toast%' "
@@ -122,14 +135,15 @@ def main() -> int:
         return 2
 
     tenant = []
-    for schema, table, rls, force, has_ws in tables:
+    for schema, table, rls, force, *has in tables:
         name = f"{schema}.{table}"
-        if has_ws != "t":
+        setting = next((s for (_, s), yes in zip(tenants, has) if yes == "t"), None)
+        if setting is None:
             report(name in allow or table in allow,
                    f"coverage: {name} is reachable by {user} " + ("(allowed: not tenant data)" if name in allow or table in allow
-                                                                   else "with no workspace_id and no RLS — isolate it, or --allow it with a reason"))
+                                                                   else f"with no {columns} and no RLS — isolate it, name its column with --tenant, or --allow it with a reason"))
             continue
-        tenant.append((schema, table))
+        tenant.append((schema, table, setting))
         try:
             policies = run_sql(f"select policyname, roles::text, qual, with_check from pg_policies "
                                f"where schemaname = '{schema}' and tablename = '{table}'")
@@ -138,16 +152,16 @@ def main() -> int:
             continue
         applicable = [p for p in policies
                       if "public" in p[1].strip("{}").split(",") or member_of & set(p[1].strip("{}").split(","))]
-        weak = [p[0] for p in applicable if not filters_tenant(p[2]) or (p[3] and not filters_tenant(p[3]))]
+        weak = [p[0] for p in applicable if not filters_tenant(p[2], setting) or (p[3] and not filters_tenant(p[3], setting))]
         ok = rls == "t" and force == "t" and bool(applicable) and not weak
         report(ok, f"flags: {name} relrowsecurity={rls} relforcerowsecurity={force} policies={len(applicable)}"
-                   + (f", not filtering on app.workspace: {', '.join(weak)}" if weak else ""))
+                   + (f", not filtering on {setting}: {', '.join(weak)}" if weak else ""))
     if not tenant:
-        report(False, "flags: no table has a workspace_id column — nothing is tenant-scoped yet")
-    for schema, table in tenant:
+        report(False, f"flags: no table has a {columns} column — nothing is tenant-scoped yet")
+    for schema, table, setting in tenant:
         try:
             n = run_sql(f"select count(*) from {ident(schema)}.{ident(table)}")[0][0]
-            report(n == "0", f"empty: {schema}.{table} returns {n} row(s) with no app.workspace set")
+            report(n == "0", f"empty: {schema}.{table} returns {n} row(s) with no {setting} set")
         except Unreachable as exc:
             report(False, f"empty: {schema}.{table} cannot be read by {user}: {exc}")
 

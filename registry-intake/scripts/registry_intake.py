@@ -4626,7 +4626,8 @@ def hook_ask(payload: dict) -> str | None:
         calls = []
     for verb, args, computed in calls:
         if args is None:
-            asks.append(f"run `{verb or 'a command of registry intake'}` with arguments that could not be read{"" if "--by" in command else ", and nobody named"}. Read the command itself before you answer")
+            nobody = "" if "--by" in command else ", and nobody named"
+            asks.append(f"run `{verb or 'a command of registry intake'}` with arguments that could not be read{nobody}. Read the command itself before you answer")
             continue
         who = f"recorded as decided by {plain(args.by)}"
         if verb == "hook-approve":
