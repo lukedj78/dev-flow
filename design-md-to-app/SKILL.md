@@ -356,8 +356,7 @@ python3 <skills>/registry-intake/scripts/registry_intake.py setup <project-root>
 It writes `registry-lock.json`, the PreToolUse hook in `.claude/settings.json` and an `AGENTS.md`
 block, and records `stack.registry_intake = "enforced"`. From here on a component from any registry
 other than shadcn's own (pdfcn, emailcn, ogimagecn, mcpcn…) goes through `review → approve → install`
-— see `registry-intake`. It exits `1` while a registry of `components.json`
-(with `stack.ui = "coss"`, `@coss`) has no yes: show the user its address, ask, and run the `allow` command that it prints, with their name.
+— see `registry-intake`. While a registry of `components.json` (`@coss` too) has no yes it exits `1`: show the user its address, ask, and run the `allow` it prints with their name.
 
 **In a monorepo, `monorepo-bootstrap` runs this at its Step 8**, after `pnpm install --recursive` —
 here in Step 4 the workspace is not installed yet. Skip it when invoked from `monorepo-bootstrap`.

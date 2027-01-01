@@ -795,7 +795,7 @@
         "test_skill_layout.py",
         "test_templates.py"
       ],
-      "skill_md_lines": 501,
+      "skill_md_lines": 500,
       "bundle": "dist/design-md-to-app.skill"
     },
     {
