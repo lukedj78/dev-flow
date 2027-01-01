@@ -107,7 +107,7 @@
   },
   "registry-intake": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git; moved word for word from SKILL.md: examples of the attacks this skill blocks, and the record of its reviews",
-   "2027-01-01": "test data and the hook's own guard: command lines that the tests hand to the hook as text and nobody runs, and a grep on the project's settings that asks if this hook is wired there"
+   "2027-01-01": "test data and the hook's own guard: command lines that the tests hand to the hook as text and nobody runs, and a grep on the project's settings that asks if this hook is wired there; strings in tests of the check: shell commands that are never run, only read by rewrites_wiring"
   },
   "release-intelligence": {
    "2026-12-28": "first pass, every distinct line read: tests and fixtures that quote attacks, warnings about a risk, names of env files and tokens, our own scripts running git"
@@ -406,9 +406,11 @@
   ],
   "registry-intake": [
    "AS1 scripts/registry_intake.py 86a7527b0b76",
-   "AS1 scripts/test_registry_intake.py 03452ce89063",
    "AS1 scripts/test_registry_intake.py 0d6e246d268f",
+   "AS1 scripts/test_registry_intake.py 1e6ba25b01b3",
    "AS1 scripts/test_registry_intake.py 3e081d658eb0",
+   "AS1 scripts/test_registry_intake.py 42ca7f48dc43",
+   "AS1 scripts/test_registry_intake.py a2f0d2ccaca8",
    "AS2 scripts/test_registry_intake.py 38ddc3e55b6c",
    "E2 scripts/skill_scan.py 6010b64ac537",
    "E2 scripts/skill_scan.py 9a5b281dda28",
@@ -475,17 +477,18 @@
    "TM1 references/hooks-history.md eef2cdc24374",
    "TM1 scripts/registry_intake.py 4bb36e656bd9",
    "TM1 scripts/registry_intake.py db13396c3435",
-   "TM1 scripts/test_registry_intake.py 03452ce89063",
    "TM1 scripts/test_registry_intake.py 06108dd3900b",
    "TM1 scripts/test_registry_intake.py 0708afd8292f",
    "TM1 scripts/test_registry_intake.py 0b6df2040d6e",
    "TM1 scripts/test_registry_intake.py 14b9892bb303",
    "TM1 scripts/test_registry_intake.py 1cf63257d171",
+   "TM1 scripts/test_registry_intake.py 1e6ba25b01b3",
    "TM1 scripts/test_registry_intake.py 1e855ea1d41f",
    "TM1 scripts/test_registry_intake.py 21cd8cbcf9c6",
    "TM1 scripts/test_registry_intake.py 2fa4bc0d4a36",
    "TM1 scripts/test_registry_intake.py 32de02a68a0d",
    "TM1 scripts/test_registry_intake.py 3b479465c3b1",
+   "TM1 scripts/test_registry_intake.py 42ca7f48dc43",
    "TM1 scripts/test_registry_intake.py 46ae4235b094",
    "TM1 scripts/test_registry_intake.py 5924947fc768",
    "TM1 scripts/test_registry_intake.py 59882d23a2d1",
@@ -495,6 +498,7 @@
    "TM1 scripts/test_registry_intake.py 699ba8a7f356",
    "TM1 scripts/test_registry_intake.py 76c489596318",
    "TM1 scripts/test_registry_intake.py 77168955c86d",
+   "TM1 scripts/test_registry_intake.py 876e7c815de2",
    "TM1 scripts/test_registry_intake.py 87c4a102d61b",
    "TM1 scripts/test_registry_intake.py 8df3b61c05fa",
    "TM1 scripts/test_registry_intake.py 8ea26aad8987",
