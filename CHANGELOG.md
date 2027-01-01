@@ -18,6 +18,19 @@ Reported by a project, 2027-01-01.
 - **It does not open a way around the first screen.** It wants the words of the request, which cannot be the same as the yes to the result, and it is refused where a screen did come first.
 - **For a project**: update, then record the areas that were waiting.
 
+### Fixed — five snags from closing a sprint
+
+Reported by fitness game, 2027-01-01, at the end of its second sprint.
+
+- **The next sprint no longer counts work that waits for the user.** `plan.py propose` took everything unfinished of the running sprint, also what was stopped with a question. That
+  work now stays out with its reason and takes no room, and so does what comes after it. What waits only for planned work still goes in.
+- **`rounds.py waiting` and `times` leave out what was closed before the project had its test book**, as `flow.py check` does, and the sprint proposals, which are questions.
+- **`gitflow.py merge` no longer stops when `PLAYWRIGHT_BROWSERS_PATH`, or `PATH`, names a folder under `/tmp`.** It said that the machine cannot make a closed environment. The
+  room has its own `/tmp`: what is left out is now named, and the checks run. git-flow is at version 35.
+- **`build.py ready` says why the user merges also where git-flow has `"merges": "agent"`**: what was built with nobody there waits for their yes. The rule is the same as before.
+- **The tester knows a bug from something it noticed** when no document says what to expect: an error, a loss or a contradiction is filed; the rest goes to the user as a question.
+- **For a project**: `gitflow.py setup` brings version 35, in a pull request with nothing else. A sprint proposal still open and not answered is made again with `plan.py propose --post`.
+
 ### Added — the boards are counted, and the library's blocks looked through, before a screen is drawn
 
 - **`wireframes.py coverage` counts the files the canvas will hold** and says when they are more than a Design canvas takes (512), with the ways out to ask the user: more canvases, or the second theme on one screen for each area. 118 screens in two widths and two themes are 472 boards before any state.

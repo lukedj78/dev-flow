@@ -509,7 +509,7 @@
         "test_book.py",
         "test_rounds.py"
       ],
-      "skill_md_lines": 201,
+      "skill_md_lines": 202,
       "bundle": "dist/qa-testing.skill"
     },
     {

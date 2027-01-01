@@ -38,6 +38,7 @@ DAYS = 14
 TRACE = "full-test-run"
 EVERY = re.compile(r"^Full run: *(?:every (\d+) days?\b.*|(never)\b.*)$", re.M | re.I)
 SEEN = ("tried", "reopened")
+PLANS = ("sprint plan", "stage")   # a question to the user, not work: PLAN_LABEL and STAGE_LABEL of scrum/scripts/flow.py
 STATUS = re.compile(r"\A(<!-- dev-flow:status \{.*?\} -->)\n\*\*[^*\n]+\*\*( · #\d+)?")
 
 
@@ -68,13 +69,29 @@ def tried_since_closed(t, i: dict) -> bool:
 
 def finished(t, i: dict) -> bool:
     """Closed because the work was done: not dropped, not a duplicate, not a question that got its answer."""
-    return (i.get("state_reason") not in ("not_planned", "duplicate") and "duplicate" not in tr.names_of(i)
+    return (i.get("state_reason") not in ("not_planned", "duplicate") and not {"duplicate", *PLANS} & set(tr.names_of(i))
             and not tr.is_question(t, i))
 
 
+def book_since(t) -> datetime | None:
+    """When the project got its test book. What was closed before is done, as for `scrum/scripts/flow.py`: nobody was there to try it."""
+    first, page = None, 1
+    while True:
+        try:
+            got = (t.api or tr.gh_api)("GET", f"repos/{t.code}/commits?path={book.DIR}&per_page=100&page={page}")
+        except RuntimeError as e:
+            if "404" not in str(e) and "409" not in str(e):   # 409: a repository with no commit
+                raise
+            return None
+        first = got[-1]["commit"]["committer"]["date"] if got else first
+        if len(got) < 100:
+            return tr.when(first) if first else None
+        page += 1
+
+
 def waiting(t, since: str) -> list:
-    """What shipped was tried with its release: only what came after it waits."""
-    out = tr.released_at(t)
+    """What shipped was tried with its release, and what was closed before the test book is done: only what came after waits."""
+    out = max(filter(None, (tr.released_at(t), book_since(t))), default=None)
     merged = [i for i in t.open_issues() if tr.TESTING in tr.names_of(i)]   # it stays open until somebody tries it, however long
     start = max(tr.when(since), out) if out else tr.when(since)
     return merged + [i for i in t.closed_issues(since) if i.get("closed_at") and tr.when(i["closed_at"]) >= start

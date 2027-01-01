@@ -255,7 +255,7 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
 - `app-security`'s light review (`app-security/references/change-review.md`) is started on every pull request into `develop` after its last push:
   it says by itself when it is not needed. `ready` refuses the merge without it. **GitHub's own merge button does not ask**: a person
   can still press it, and the red or missing `security-review` on the page is all that tells them.
-- `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate.
+- `spec-review` still runs before the merge; its open questions follow the table above. `bug-fix` keeps its own, stricter gate. What `feature-build` built with nobody there waits for the user's yes, one for each pull request.
 - A project that wants a yes for each merge: `"merges": "user"` in `config.json`.
 - A project that wants a program to merge instead of the agent that wrote the code: `references/door.md`. Where `.github/door.json` says
   `"mode": "on"`, never merge into `develop` yourself.

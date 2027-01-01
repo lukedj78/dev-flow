@@ -515,6 +515,16 @@ class Finished(Case):
             code, out = self.run_it("ready", 40)
             self.assertEqual((code, "the test says why" in out), (3, True), out)
 
+    def test_who_merges_is_the_user_also_where_git_flow_says_the_agent(self):
+        self.read(40, "ok")
+        self.hub.pull(40, 2)
+        for config, told in (({"develop": "develop"}, True), ({"merges": "agent"}, True), ({"merges": "user"}, False)):
+            for here in ({}, {"checks_here": {"run": ["x"]}}):
+                self.hub.file(".github/git-flow/config.json", {**config, **here})
+                with mock.patch.object(build, "tried", return_value=None):
+                    code, out = self.run_it("ready", 40)
+                self.assertEqual((code, "nobody was there" in out, "The user" in out), (0, told, True), out)
+
     def test_a_project_without_git_flows_copy_is_never_a_yes(self):
         self.assertIn("is not there", build.tried(self.root, "o/r", 40, "a" * 40))
 

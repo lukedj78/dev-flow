@@ -1648,6 +1648,15 @@ class Room(unittest.TestCase):
                 self.yes("test $(pnpm) = here", "test $(node) = here", *(f"test -s {t}/{x}" for x in ("node/lib/node_modules/npm/x", "shots/chromium-12/chrome")),
                          *(f"! test -e {t}/{x}" for x in ("kit/key", "node/notes", "shots/key")))
 
+    def test_what_the_machine_keeps_in_its_tmp_stops_nothing(self) -> None:
+        with tempfile.TemporaryDirectory(dir="/tmp") as t:
+            (Path(t) / "chromium-12").mkdir()
+            with mock.patch.dict(os.environ, {"PLAYWRIGHT_BROWSERS_PATH": t}):
+                why, said = self.run_(f"! test -e {t}", f"mkdir -p {t}/mine")
+            self.assertEqual(why, "", said)
+            self.assertIn(f"/tmp starts empty: {t}/chromium-12.", said)
+            self.assertFalse((Path(t) / "mine").exists())
+
     def test_settings_reached_by_a_link_are_there(self) -> None:
         with tempfile.TemporaryDirectory(dir=Path.home()) as t:
             (Path(t) / "deep").mkdir()
@@ -1887,7 +1896,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (34, "025f5d1ebf711e3c"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (35, "e133c1d6114802e0"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
