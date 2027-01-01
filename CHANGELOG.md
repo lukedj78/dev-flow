@@ -9,6 +9,18 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — the interview follows the answers, and a task is a slice that can be tried
+
+Asked by the user, 2027-01-01, after a comparison with [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): `grilling` and `to-tickets`.
+
+- **`prd-from-idea` asks what the answers leave open.** The list of questions was fixed, and forbade any other. Now a vague answer gets its follow-up, and before the PRD
+  is drafted each MVP story is walked with a concrete case: who may do it, what happens when it fails or is done twice, the limits, what is kept. What a user would
+  notice is asked, with a recommendation; a fact is looked up. The user can stop at any time. A new idea gets the same walk before it becomes a story.
+- **`prd-to-tasks` cuts a story in slices, never in layers.** It listed data, server, screen and tests as steps, while `scrum` said "never one part per layer".
+  Each task now leaves something to try, with its tests inside.
+- **`After:` in `tasks.md`** names the tasks that one cannot be built without. `scrum` writes it in the issue's dependencies, which `feature-build` already reads.
+- **Nothing to do but update.** Plans already made stay as they are.
+
 ### Fixed — a file that moves no longer fails the light security review
 
 Reported by Dieta, 2027-01-01.
