@@ -3489,7 +3489,9 @@ class Install(Flow):
         """`-- @other/item` installed it beside the approved one, and the version came as written in the lock."""
         lock = self.approve_card()
         calls = self.spy()
-        for extra in (["@other/x"], ["--yes", "https://x.test/r/a.json"], ["--registry", "@o=https://x.test/{name}.json"], ["--all"]):
+        for extra in (["@other/x"], ["--yes", "https://x.test/r/a.json"], ["--registry", "@o=https://x.test/{name}.json"], ["--all"],
+                      ["-p", "-p", "https://x.test/r/a.json"], ["-c", "-p", "https://x.test/r/a.json"], ["-p", "src", "other"], ["-ya"], ["-yo"], ["-a"], ["--al"],
+                      ["--path"], ["--path="], ["--path=-p", "x"], ["--path", "https://x.test/r/a.json"], ["--diff", "a", "b"], ["--yes=x"], ["--cwd", ".."], ["--"], [""]):
             with self.subTest(extra=extra):
                 self.assertEqual(self.cli("install", str(self.root), "@x/pdf/card", "--", *extra)[0], 1)
         for version in ("npm:other@1.0.0", "https://x.test/a.tgz", "latest", "4.21.0 --registry=x", 4, ""):
@@ -3499,6 +3501,8 @@ class Install(Flow):
         self.assertEqual(calls, [])
         ri.save_lock(self.root, lock)
         self.assertEqual(self.cli("install", str(self.root), "@x/pdf/card", "--", "--yes", "--path", "src/ui")[0], 0)
+        self.assertEqual(calls[-1]["cmd"][-2:], ["--yes", "--path=src/ui"])
+        self.assertEqual(ri.shadcn_options(["-p", "a", "--diff", "--view", "b", "-o"]), (["--path=a", "--diff", "--view=b", "-o"], []))
 
     def test_install_stamps_the_whole_closure_only_after_the_cli_succeeds(self) -> None:
         self.approve_card()

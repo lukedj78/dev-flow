@@ -9,6 +9,11 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — `install` of registry-intake takes a short list of shadcn's options
+
+- After `--` stand `--yes`, `--overwrite`, `--silent`, `--dry-run`, `--path`, `--diff` and `--view`, each written by itself. The folder is the script's own `--cwd`.
+- **For a project**: update, then run `registry_intake.py setup <root>`.
+
 ### Fixed — a choice that an issue only proposes is asked before the code, and three smaller frictions
 
 Reported by a project on the first screen of its third sprint, 2027-01-01.
