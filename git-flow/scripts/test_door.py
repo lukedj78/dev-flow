@@ -182,7 +182,7 @@ class Weight(Door):
         fine = {"screens": {"A1": built(), "B1": {"waived": user}, "D1": built(), "A2": later()}, "boards": {"D1": board, "A1": board}}
 
         def asks(after, was=before, *more) -> bool:
-            files = door.mark_measures([changed(".workflow/board-checks.json"), *more], lambda which: was if which == "before" else after)
+            files = door.mark_measures([changed(".workflow/board-checks.json"), *more], lambda which: json.dumps(was if which == "before" else after))
             return bool(self.weigh(*files)[2])
         put = lambda sid, entry, **boards: {"screens": {**fine["screens"], sid: entry}, "boards": {**fine["boards"], **boards}}  # noqa: E731
         self.assertFalse(asks(fine))
@@ -193,6 +193,15 @@ class Weight(Door):
                             "a board that moves": put("D1", built(desktop=side("e")), D1={**board, "desktop": "e" * 64}), "no board": {"screens": fine["screens"], "boards": {"D1": board}},
                             "built, now unbuilt": put("D1", later()), "not an object": []}.items():
             self.assertTrue(asks(after), name)
+        whole = json.dumps(fine)
+        for text, want in ((whole, False), (whole.replace('{"screens"', '{"screens": {"note": "x"}, "screens"', 1), True), (whole.replace('"issue"', '"issue": "x", "issue"', 1), True), ("", True),
+                           ("[" * 100_000, True)):
+            files = door.mark_measures([changed(".workflow/board-checks.json")], lambda which: json.dumps(before) if which == "before" else text)
+            self.assertEqual(bool(self.weigh(*files)[2]), want, text[:60])
+            hub = Hub([changed(".workflow/board-checks.json")])
+            with self.on(hub), mock.patch.object(door, "text_at", lambda repo, path, ref: text if ref == SHA else json.dumps(before)):
+                self.assertEqual(door.judge("O/N", 12, CFG)["next"], "user" if want else "read", text[:60])
+        self.assertTrue(asks(put("A2", later(page="words/for-an-agent"))))
         self.assertTrue(asks(fine, before, changed("docs/wireframes/png/A1-desktop.png", None)))   # the drawing it was measured against changes too
         self.assertTrue(self.weigh(changed(".workflow/board-checks.json"))[2])                       # nobody read the two versions
 

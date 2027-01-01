@@ -109,7 +109,16 @@ COMPARES = re.compile(r"\b(?:toHaveURL|waitForURL)(?=\(\s*/)")
 
 
 BOARD_CHECKS, BOARDS = ".workflow/board-checks.json", "docs/wireframes/png/"
-SHAPES = {"sha": r"[0-9a-f]{64}", "at": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "issue": r"\d{1,9}|[A-Z][A-Z0-9_]*-\d{1,9}", "page": r"[\w./()\[\]@-]{1,200}"}
+SHAPES = {"sha": r"[0-9a-f]{64}", "at": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "issue": r"\d{1,9}|[A-Z][A-Z0-9_]*-\d{1,9}", "page": r"(?:[\w.()\[\]@-]+/)*page\.(?:tsx?|jsx?|mdx)"}
+
+
+def checks_of(text: str) -> dict:
+    """board-checks.json as it is written: each name once."""
+    def once(pairs: list) -> dict:
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("a name is there twice")
+        return dict(pairs)
+    return json.loads(text, object_pairs_hook=once)
 
 
 def measured(before, after, files: list) -> bool:

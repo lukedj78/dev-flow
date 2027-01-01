@@ -14,7 +14,7 @@ What a bump means here:
 - **The measures of a screen do not stop a merge.** Every screen that is built writes them in `.workflow/board-checks.json`, so every one waited for the user. Only measures: an exemption, a board that
   moves or anything unknown still does. It is the same comparison the door makes.
 - **A choice that the issue only proposed**, settled by who built it (`build.py claim --proposals`), leaves the pull request to the user.
-- git-flow version 37. **For a project**: `gitflow.py setup`, in a pull request with nothing else.
+- git-flow version 38, which also reads the JSON files it judges strictly. **For a project**: `gitflow.py setup`, in a pull request with nothing else.
 
 ### Added — the user can let agents merge what was built with nobody there, within limits a program checks
 
@@ -39,7 +39,7 @@ Reported by a project on the first screen of its third sprint, 2027-01-01.
 - **`board_check.py unbuilt` accepts a placeholder with the app's own header**, which may keep a state (a language menu). What another route shows too counts only with a form or data in it.
 - **The verification manual that is still a template gets filled** by whoever first proves a feature, in a pull request of its own, and the instruction in `AGENTS.md` says what to do until then.
 - **A newly measured screen no longer counts as a change to the agents' instructions** in `before.py` and the door, when `board-checks.json` gained only numbers, sums and dates. An exemption that
-  comes or changes, a board that moves or anything unknown is still the user's.
+  comes or changes, a board that moves or anything unknown is still the user's. The file is read strictly, as `board_check.py` writes it.
 - **For a project**: update. Issues already written with *Proposta* are refused until settled: answer those of the running sprint together. With a door, update the commit of dev-flow in
   `door.yml`. Run `verify_map.py scaffold <root>` once for the new line in `AGENTS.md`; it overwrites nothing else.
 

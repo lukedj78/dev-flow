@@ -187,12 +187,12 @@ def file_at(repo: str, path: str, ref: str) -> dict:
 
 
 def mark_measures(files: list, read) -> list:
-    """`read(which)` gives board-checks.json `before` or `after` the change. One that only holds new measures of a screen is no instruction to an agent."""
+    """`read(which)` gives the text of board-checks.json `before` or `after` the change. One that only holds new measures of a screen is no instruction to an agent."""
     for f in files:
         if f["filename"] == outcome.BOARD_CHECKS and f["status"] in ("added", "modified"):
             try:
-                f["measured"] = outcome.measured(read("before"), read("after"), files)
-            except (gf.CannotCheck, ValueError):
+                f["measured"] = outcome.measured(outcome.checks_of(read("before") or "{}"), outcome.checks_of(read("after")), files)
+            except (gf.CannotCheck, ValueError, RecursionError):
                 f["measured"] = False   # it cannot be read: the user looks
     return files
 
@@ -328,7 +328,8 @@ def judge(repo: str, n: int, cfg: dict, replay: bool = False, watch: bool = Fals
         return {**out, "next": "skip", "why": ["it is closed, or a draft"]}
     files, asked = gf.changed(repo, {"number": n, **pr}), requests(repo, pr)
     labels = {x["name"].lower() for i in [pr, *asked] for x in i["labels"]}
-    mark_measures(files, lambda which: file_at(repo, outcome.BOARD_CHECKS, out["sha"] if which == "after" else cfg["develop"]))
+    new = any(f["filename"] == outcome.BOARD_CHECKS and f["status"] == "added" for f in files)
+    mark_measures(files, lambda which: "" if which == "before" and new else text_at(repo, outcome.BOARD_CHECKS, out["sha"] if which == "after" else cfg["develop"]))
     out["weight"], out["why"], out["user"] = weigh(files, labels)
     # on these whatever a reader says is about security, also when they do not say so
     out["files"] = any("the checks themselves" in x or "instructions agents follow" in x or "a secret" in x for x in [*out["user"], *out["why"]])
