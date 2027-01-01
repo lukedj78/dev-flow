@@ -11,6 +11,7 @@ before. Apart from door.py, so that a change here is not one more version of the
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -56,6 +57,9 @@ def on_branch(repo: str, tree: Path, to: str) -> tuple[str, list]:
         print(f"Not text, so nobody reads them: {', '.join(packed[:5])}{'…' if len(packed) > 5 else ''}")
     if not files:
         raise CannotCheck(f"this branch changes nothing in {to}")
+    there = {f["filename"]: f["status"] for f in files}.get(door.outcome.BOARD_CHECKS)
+    door.mark_measures(files, lambda which: {} if which == "before" and there == "added" else
+                       json.loads(git(tree, "show", f"{merged if which == 'after' else base}:{door.outcome.BOARD_CHECKS}")))
     return merged, files
 
 

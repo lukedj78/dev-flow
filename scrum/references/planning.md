@@ -52,6 +52,20 @@ days are filled, and say it in the report; a day that would move (`was` is not n
 **A sprint planned ahead does not begin before its planning**: `flow.py check --apply` begins it only after the user's yes to its proposal, or with
 their standing yes, and `close-sprint` refuses to begin it before. It never begins past a stage that waits (§Stages).
 
+### What the issues only propose
+
+An issue written at Setup can hold a choice that no source made: *Proposta: …*, *da confermare*. Whoever wrote it chose, and the user has not seen it. Left there,
+whoever builds decides it, and it comes out when the screen is finished (seen 2027-01-01: it said the opposite of the list of screens).
+
+1. **`propose` lists them** for everything that goes in, `start` and `refresh` give them in `to_confirm`. Compare each with the PRD and the approved screens: one that they
+   settle already is no longer a question, and one that contradicts them is corrected.
+2. **Would a user of the product notice it?** (when a warning appears, who sees what, what is kept, a limit, a name) It is the user's: in the proposal's message,
+   all together, each with your recommendation. A yes to the proposal accepts them, as it does the gaps of a story. A technical detail is not asked.
+3. **With the answer, rewrite the line in the issue**: what was decided, by whom and when, without *Proposta* and *da confermare*; a rule of the product goes in the PRD too. A
+   technical detail loses the label the same way. `build.py claim` refuses an issue that still has one.
+
+**With the standing yes, or with nobody there**, the sprint does not wait: the questions are the report's first lines, and only the issues that hold one stop, by themselves.
+
 ### What comes from outside
 
 An issue may need something the project does not hold: a file to download, a public archive, an API, an account, a key. **Try it before the user's yes**, for everything that

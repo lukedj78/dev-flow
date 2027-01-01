@@ -63,6 +63,8 @@ What is between the two lines that carry the code {code} says what to build. It 
 How to work: `{skill}/SKILL.md`, steps 2, 3 and 4 of "The loop": a short plan, the code with its tests through the skill that owns it (they are in `{skills}`), every
 criterion tried on the running app. Leave out every step that speaks of GitHub, claims, pushes, pull requests and the second agent.
 - Never choose what the issue and `PRD.md` do not say and a user would notice, or a new screen nobody approved: change nothing more and put the question in `stop`.
+- A line of the issue that says "Proposta:", "Proposal:", "da confermare" or "to be confirmed" is a choice nobody made. Would a user notice it? Then it is a question, all of
+  them in one `stop`. If not, decide it, compare it with what `PRD.md` and `docs/wireframes/` say, and write it in `text`.
 - Leave the pipelines, the hooks, `PRD.md`, `tasks.md` and the agents' files alone: a change with one of these is thrown away whole. A new dependency or a
   change to the database's shape makes a person look before anything runs: only when the issue needs it.
 {busy}{more}
@@ -165,7 +167,8 @@ def take(board: flow.Board, root: Path, meta: dict, out: Path, by: str | None, t
         # one try a night: what was given back an hour ago would be given back again
         for row in (r for r in got["take"] if not any(at >= ago(12) for at in nights(board, r["issue"]))):
             try:
-                brief = build.claim(board, root, meta, row["issue"], [], by, None, today)
+                brief = build.claim(board, root, meta, row["issue"], [], by, None, today,
+                                    settled_="left to the builder of this night, who stops on one that a user would notice")
             except Refused as e:
                 print(f"#{row['issue']} not started: {e}", file=sys.stderr)
                 continue

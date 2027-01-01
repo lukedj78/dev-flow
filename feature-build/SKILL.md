@@ -71,6 +71,9 @@ With several agents, one session hands out the numbers, each agent in its own wo
    with no row gets the name you choose, said in the pull request under *Left out*, and its row at the next planning. Then
    `files N --files …`, without those that every change adds lines to (the texts, the test book, an index), which git puts together;
    refused means another build is on them, or its pull request waits: `drop N` and take the next.
+   **What the issue only proposes** (*Proposta: …*, *da confermare*) is not decided: `next` lists it and `claim` refuses the issue until it is settled. Compare each one with the PRD and
+   the approved screens. One that a user would notice: `stop N --not-begun --waits-for "<all of them in one question, with your recommendation>"`, and with the answer rewrite those lines in the issue
+   as decided. Only details: `claim N --proposals "<each one, and what you chose>"`, which writes it on the issue.
    **A new screen, or one that changes its look, is approved before the code** (`wireframe-canvas`). Approved already: the issue or
    `docs/wireframes/` says where. Not yet: draw it, on the desktop and on a phone, then `stop N --waits-for "Do these screens work for you? <link>"`
    and take the next issue. Shown after the code, a no costs the whole build.
@@ -79,7 +82,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
 3. **Build** on `feature/N-slug` from the integration branch (`git-flow`; without it, the default branch), through the skill that owns the code (`module-add`,
    `screenshot-to-page`, `forms`, `data-fetching`, `rn-*`, `eve-agent`…), with the tests in the same pull request (`write-tests`). Only this issue.
    The requirements were settled when it was planned: do not touch `PRD.md` or `tasks.md` here. If the work needs that, it is a question (`stop`).
-4. **Try every criterion** on the running app (`app-verification`), or with its command, and keep the output or the picture. One that
+4. **Try every criterion** on the running app (`app-verification`), or with its command, and keep the output or the picture. The manual is still a template (`<fill: …>`): use the project's
+   browser tests, and fill it after this issue (`app-verification` §A manual still to fill). A criterion that
    fails is unfinished work. One only a person can judge is named as such, never claimed. **It changes how a page looks**: that page at 1440, 768, 390 and
    320 px, with the text at its normal size and at twice that (`app-verification/scripts/render_probe.mjs`, then with `--text 32`), and look at the pictures.
 5. **Read before the push** (`git-flow` §Before the push, somebody else reads it, where that skill is installed), then the **pull request**, with `Closes #N`, one issue only: what a user gets, the plan, each criterion with how it went, what needs an eye. **Where the door is on**

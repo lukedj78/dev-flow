@@ -108,6 +108,55 @@ PLACE = re.compile(r"\bprocess\.env\.(?!\w*(?:KEY|CERT|AUTH|COOKIE|SESSION|TOKEN
 COMPARES = re.compile(r"\b(?:toHaveURL|waitForURL)(?=\(\s*/)")
 
 
+BOARD_CHECKS, BOARDS = ".workflow/board-checks.json", "docs/wireframes/png/"
+SHAPES = {"sha": r"[0-9a-f]{64}", "at": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "issue": r"\d{1,9}|[A-Z][A-Z0-9_]*-\d{1,9}", "page": r"[\w./()\[\]@-]{1,200}"}
+
+
+def measured(before, after, files: list) -> bool:
+    """Is a change to board-checks.json only what `board_check.py record` and `unbuilt` write for a screen: numbers, sums of files, dates? That file lies with
+    the agents' instructions and holds none, and every screen that is built changes it. What the user decided (`waived`, `postponed`, `accepted`) may go when the
+    screen is compared, and never come or change here; a board never moves. Anything this does not know is a no, and the user looks as before.
+    The caller reads the two versions: a difference shows a few lines, and the screen that an exemption belongs to can be outside them."""
+    def fits(x, shape: str) -> bool:
+        return isinstance(x, str) and bool(re.fullmatch(SHAPES[shape], x, re.ASCII))
+
+    def side(x) -> bool:
+        return (isinstance(x, dict) and set(x) == {"board_sha256", "render_sha256", "delta_pct", "passed"} and fits(x["board_sha256"], "sha") and fits(x["render_sha256"], "sha")
+                and type(x["delta_pct"]) in (int, float) and 0 <= x["delta_pct"] <= 100 and type(x["passed"]) is bool)
+
+    def compared(x: dict) -> bool:
+        return (set(x) == {"threshold", "checked_at", "desktop", "phone"} and type(x["threshold"]) in (int, float) and 0 <= x["threshold"] <= 2 and fits(x["checked_at"], "at")
+                and all(side(x[v]) and (not x[v]["passed"] or x[v]["delta_pct"] <= x["threshold"] + 0.01) for v in ("desktop", "phone")))
+
+    def later(x) -> bool:
+        return (isinstance(x, dict) and set(x) - {"seal"} == {"issue", "page", "recorded_at"} and fits(x["issue"], "issue") and fits(x["page"], "page")
+                and fits(x["recorded_at"], "at") and fits(x.get("seal", "0" * 64), "sha"))
+
+    parts = [x.get(k, {}) if isinstance(x, dict) else None for x in (before, after) for k in ("screens", "boards")]
+    if not all(isinstance(p, dict) and all(isinstance(e, dict) for e in p.values()) for p in parts) or any(f["filename"].startswith(BOARDS) for f in files):
+        return False
+    was, had, now, have = parts
+    if {k: v for k, v in before.items() if k not in ("screens", "boards")} != {k: v for k, v in after.items() if k not in ("screens", "boards")}:
+        return False
+    for sid in {*was, *now, *had, *have}:
+        old, new, board = was.get(sid, {}), now.get(sid, {}), have.get(sid)
+        if not re.fullmatch(r"[A-Z]{1,3}\d{1,3}[a-z]?", sid, re.ASCII):
+            return False
+        if new != old:
+            rest = {k: v for k, v in new.items() if k not in ("postponed", "waived", "unbuilt")}
+            if any(k in new and new[k] != old.get(k) for k in ("postponed", "waived")) or rest and not compared(rest):
+                return False
+            if "unbuilt" in new and new["unbuilt"] != old.get("unbuilt") and (not later(new["unbuilt"]) or sid in had or "desktop" in old):
+                return False
+        known = had.get(sid) or ({v: old[v].get("board_sha256") for v in ("desktop", "phone")} if all(isinstance(old.get(v), dict) for v in ("desktop", "phone")) else None)
+        if board != had.get(sid) and not (board and set(board) == {"desktop", "phone", "at"} and fits(board["at"], "at") and all(
+                fits(board[v], "sha") and board[v] == (new.get(v) or {}).get("board_sha256") and (not known or known.get(v) == board[v]) for v in ("desktop", "phone"))):
+            return False
+        if "desktop" in new and new != old and not board:
+            return False
+    return True
+
+
 def danger(files: list) -> list:
     """Why the user has to look, whatever the issue said and whoever wrote it. `files` as GitHub lists them."""
     out: dict = {}
@@ -116,7 +165,7 @@ def danger(files: list) -> list:
         for x in filter(None, (name, f.get("previous_filename"))):
             if MACHINE.search(x):
                 out.setdefault("touches what is installed, built or run", []).append(x)
-            if AGENTS.search(x):
+            if AGENTS.search(x) and not (x == BOARD_CHECKS and f.get("measured")):   # the caller's word, after `measured`: GitHub has no such field
                 out.setdefault("touches the instructions agents follow", []).append(x)
         if re.search(r"(^|/)(migrations?|drizzle|prisma)/|\.sql$", name, re.I):
             out.setdefault("changes the database itself", []).append(name)

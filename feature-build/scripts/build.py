@@ -4,6 +4,7 @@
     build.py <root> next                                  what can be built now, in order, and why the rest cannot (reads only)
     build.py <root> claim 12 [--files F …] [--by …]       take it: the lock, the board, and the brief to work from
     build.py <root> claim 12 --user-asked "…" --past-stage 66      the user, told that the stage #66 has no yes yet, wants it anyway
+    build.py <root> claim 12 --proposals "…"              the issue still holds proposals: how each one was settled
     build.py <root> files 12 --files F …                  what the work is going to change: refused when another build is on it
     build.py <root> review 40 --sha C --verdict ok|no|rules --text-file F    the second agent's reading of commit C
     build.py <root> ready 40                              is the pull request finished, and who merges it; then its place is free
@@ -38,7 +39,7 @@ try:
     import flow
     import meta_io
     from backlog import TOO_BIG, tag
-    from ready import can_write, has_criteria, waits_for
+    from ready import can_write, has_criteria, proposals, waits_for
 except ImportError as e:
     sys.exit(f"feature-build works on the board of the `scrum` skill, not installed next to this one ({e})")
 
@@ -235,7 +236,8 @@ def queue(board: flow.Board, root: Path, meta: dict, today: str) -> dict:
         why = why_not(board, i, open_ones, meta)
         # An author who cannot write can change the title at any time, and whoever reads this list has a shell: they get the number only.
         row = {"issue": i["number"], "title": i["title"] if can_write(board, i) else None, "priority": tag(i, "priority"), "risk": (tag(i, "risk") or "").lower() or None}
-        (skipped if why else take).append({**row, **({"why": why} if why else {})})
+        open_ = [] if why else proposals(i.get("body") or "")
+        (skipped if why else take).append({**row, **({"why": why} if why else {}), **({"proposals": open_} if open_ else {})})
     late, stage = sprint["due_on"][:10] < today, flow.stage_before(board, sprint["number"])
     return {"mode": "on" if cfg["on"] else "off", "sprint": sprint["title"],
             **({"sprint_is_over": "close it with `scrum` before taking new work"} if late else {}),
@@ -266,7 +268,8 @@ def settled(board: flow.Board, n: int) -> tuple[list[dict], dict | None]:
     return after, next((c for c in after if c["issue"] == n), None)
 
 
-def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: str | None, asked: str | None, today: str, told: int | None = None) -> dict:
+def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: str | None, asked: str | None, today: str, told: int | None = None,
+          settled_: str | None = None) -> dict:
     cfg = config(board)
     if unattended() and asked is not None:
         raise Refused("--user-asked in a run with nobody there (BUG_TRIAGE_UNATTENDED): it takes what `next` gives")
@@ -286,6 +289,10 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
     passed = told if told and flow.past_stage(board, issue) else None
     if why := why_not(board, issue, open_issues(board), meta, told):
         raise Refused(f"#{n}: {why}")
+    if (open_ := proposals(issue.get("body") or "")) and not (settled_ or "").strip():
+        raise Refused(f"#{n} holds choices that are only proposed:" + "".join(f"\n  - {x}" for x in open_) + "\nOne that a user would notice is the user's: "
+                      f"`stop {n} --not-begun --waits-for \"<all of them in one question, with your recommendation>\"`. Nobody would notice any of them, or the user has "
+                      "answered: `claim` again with --proposals \"<for each one, whose choice it is and what it is>\"")
     working = at_work(board)
     if stop := full(board, cfg, working):
         raise Refused(stop)
@@ -298,8 +305,9 @@ def claim(board: flow.Board, root: Path, meta: dict, n: int, files: list, by: st
     token = uuid.uuid4().hex[:12]
     say(board, n, {"kind": "claim", "token": token, "after": said[-1][0]["id"] if said else 0, "files": sorted(set(files)),
                    **({"by": by} if by else {}), **({"night": True} if unattended() else {}),
-                   **({"asked": asked.strip()} if asked else {}), **({"past_stage": passed} if passed else {})},
-        "Being built by an agent." + (f" The user asked for it before the answer to the stage #{passed}." if passed else "") + (f"\n\n_{by}_" if by else ""))
+                   **({"proposals": settled_.strip()} if open_ else {}), **({"asked": asked.strip()} if asked else {}), **({"past_stage": passed} if passed else {})},
+        "Being built by an agent." + (f" The user asked for it before the answer to the stage #{passed}." if passed else "")
+        + (f"\n\nWhat the issue only proposed: {settled_.strip()}" if open_ else "") + (f"\n\n_{by}_" if by else ""))
     # two agents may have asked together: the comments written first keep the places
     after, mine = settled(board, n)
     first = [c["token"] for c in places(after)[:cfg["at_once"]]]
@@ -324,6 +332,7 @@ def brief(board: flow.Board, issue: dict, branch: str | None) -> dict:
     ours = [c for c in comments if can_write(board, c) and not MARK.match(c.get("body") or "") and not flow.STATUS.match(c.get("body") or "")]
     return {"issue": issue["number"], "title": issue["title"], "risk": (tag(issue, "risk") or "").lower() or None,
             "body": issue.get("body") or "", "comments": [{"by": c["user"]["login"], "text": c["body"]} for c in ours],
+            **({"proposals": open_} if (open_ := proposals(issue.get("body") or "")) else {}),
             "left_out": sum(not can_write(board, c) for c in comments), "go_on_from_branch": branch}
 
 
@@ -553,6 +562,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
     c["claim"].add_argument("--files", nargs="+", default=[])
     c["claim"].add_argument("--user-asked", help="their words, when they asked for this issue by number")
     c["claim"].add_argument("--past-stage", type=int, metavar="N", help="with --user-asked: the stage they were told of, and want this issue anyway")
+    c["claim"].add_argument("--proposals", metavar="TEXT", help="how each choice that the issue only proposes was settled: a detail nobody would notice, or the user's answer")
     c["files"].add_argument("--files", nargs="+", required=True)
     c["review"].add_argument("--sha", required=True)
     c["review"].add_argument("--verdict", choices=("ok", "no", "rules"), required=True)
@@ -582,7 +592,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         if a.op == "next":
             out: object = queue(board, a.root, meta, today)
         elif a.op == "claim":
-            out = claim(board, a.root, meta, a.number, a.files, a.by, a.user_asked, today, a.past_stage)
+            out = claim(board, a.root, meta, a.number, a.files, a.by, a.user_asked, today, a.past_stage, a.proposals)
         elif a.op == "files":
             out = add_files(board, a.number, a.files)
         elif a.op == "review":

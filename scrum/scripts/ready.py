@@ -19,6 +19,16 @@ def has_criteria(body: str) -> bool:
     return bool(m and re.search(r"^[^\S\n]*[-*]\s*(?:\[[ xX]\]\s*)?\S", m.group(1), re.M) or ACCEPTANCE.search(body))
 
 
+
+PROPOSAL = re.compile(r"\b(?:Proposta|Proposal)\b[*_ ]*:|\b(?:[Dd]a confermare|[Tt]o be confirmed)\b")   # issue-standard.md, point 3
+
+
+def proposals(body: str) -> list[str]:
+    """The choices an issue only proposes: written by whoever wrote the issue, and the user has not seen them. One line each."""
+    lines = (re.sub(r"\]\([^)\s]*\)", "]", x).strip(" \t-*").replace("**", "") for x in body.replace("\r\n", "\n").split("\n") if PROPOSAL.search(x))
+    return [x if len(x) <= 300 else x[:299] + "…" for x in lines]
+
+
 def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> list[int]:
     """The open issues this one comes after: GitHub's own `blocked by`, and what its Dependencies section names, by number or title.
     By title only one the project wrote: anybody can open an issue with the title of another and hold it."""
