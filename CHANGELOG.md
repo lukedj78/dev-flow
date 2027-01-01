@@ -9,6 +9,16 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — the door says why it does not quote a doubt, and says early that it has nowhere to put it
+
+Reported by Mini Shop, 2027-01-01, on a pull request that changed only versions. On public code the reason stays private by choice: that does not change.
+
+- **A doubt is no longer called one about security when it is the change that keeps it quiet.** On the checks, the agents' instructions (`.workflow/meta.json` too) or a secret nothing is
+  quoted, whatever it is about. The page now says that, and still not whether the reader spoke of security.
+- **A missing private place is said from the first reading**, with the link to the steps. Until now it came out with the first doubt, when its reason was already lost.
+- **For a project with a door on public code**: update the commit of dev-flow in `door.yml`. If the line appears, the user creates `security-reports` and the secret
+  `DOOR_REPORTS_TOKEN` (`git-flow/references/door.md` §What it says in public), then the job `read` is run again.
+
 ### Fixed — smaller defects of registry-intake, reported by two projects, 2027-01-01
 
 - **`setup` no longer undoes the exclusions of a shared Biome configuration.** A `biome.json` that only extends a base got a list of its own, and Biome lets the nearest list replace the

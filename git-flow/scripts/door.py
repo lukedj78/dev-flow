@@ -319,7 +319,8 @@ def judge(repo: str, n: int, cfg: dict, replay: bool = False, watch: bool = Fals
     labels = {x["name"].lower() for i in [pr, *asked] for x in i["labels"]}
     out["weight"], out["why"], out["user"] = weigh(files, labels)
     # on these whatever a reader says is about security, also when they do not say so
-    out["quiet"] = any("the checks themselves" in x or "instructions agents follow" in x or "a secret" in x for x in [*out["user"], *out["why"]]) or any(
+    out["files"] = any("the checks themselves" in x or "instructions agents follow" in x or "a secret" in x for x in [*out["user"], *out["why"]])
+    out["quiet"] = out["files"] or any(
         x == "security" or fix.tr.tag(x) == ("kind", "security") for x in labels)
     if (pr["head"]["repo"] or {}).get("full_name", "").lower() != repo.lower():
         out["user"].append("it comes from a fork: somebody else's code")
@@ -630,7 +631,8 @@ def said(out: Path, n: int, role: str, verdicts: tuple = FIRST) -> dict:
     except guard.Unreadable:   # who does not say whether it is about security is taken for a yes
         got = {**guard.answer_of(file, keys), "security": True}
     kept = run.get("kept") if isinstance(run, dict) and isinstance(run.get("kept"), dict) else None
-    return {**got, "tokens": tokens, **({"kept": kept} if kept else {})}
+    unready = isinstance(run, dict) and run.get("unready") is True
+    return {**got, "tokens": tokens, **({"kept": kept} if kept else {}), **({"unready": True} if unready else {})}
 
 
 # --- what may be read by everyone ---------------------------------------------------------------------------------
@@ -648,15 +650,28 @@ def open_to_all(repo: str) -> bool:
     return True
 
 
+def private_place(repo: str) -> str:
+    """The owner's private repository, when this step's token opens it. Asked each time: it can be made public later."""
+    vault = os.environ.get("BUG_SECURITY_REPO") or f"{repo.split('/')[0]}/security-reports"
+    if gh(f"repos/{vault}")["private"] is not True:
+        raise gf.CannotCheck("not private")
+    return vault
+
+
+def ready(repo: str) -> bool:
+    try:
+        return bool(private_place(repo))
+    except (gf.CannotCheck, KeyError, TypeError, ValueError):
+        return False
+
+
 def told_apart(repo: str, n: int, role: str, sha: str, answers: dict) -> str | None:
     """The readers' words in an issue of the owner's private repository, the one of `bug-triage/references/security.md`. None when there is no such
     place or it can't be written: whoever calls says so. The token is this step's own, and opens nothing else."""
-    vault = os.environ.get("BUG_SECURITY_REPO") or f"{repo.split('/')[0]}/security-reports"
     title = f"door: {repo}#{n}, {role}"
     text = "\n\n".join([f"The door on https://github.com/{repo}/pull/{n}, commit {sha}.", *(f"**{name}: {a['verdict']}**\n\n{safe(a['why'], repo)}" for name, a in answers.items())])
     try:
-        if gh(f"repos/{vault}")["private"] is not True:   # asked each time: it can be opened later
-            raise gf.CannotCheck("not private")
+        vault = private_place(repo)
         old = next((i for i in pages(f"repos/{vault}/issues?state=all") if i["title"] == title and "pull_request" not in i), None)
         if old:
             gh(f"repos/{vault}/issues/{old['number']}/comments", "POST", {"body": text})
@@ -684,20 +699,22 @@ def keep(repo: str, out: Path, to: Path, n: int, role: str, sha: str, quiet: boo
     everyone = open_to_all(repo)
     hidden = everyone and (quiet or any(a["security"] for a in answers.values()))
     at = told_apart(repo, n, role, sha, answers) if hidden and answers[role]["verdict"] != "ok" else None
+    unready = everyone and not at and not ready(repo)   # said from the first reading, not when a doubt already has nowhere to go
     for name, a in answers.items():
         words = {"verdict": a["verdict"], "why": "not published" if hidden else a["why"], "security": hidden or a["security"]}
         read, wrote = a["tokens"] or (0, 0)
         (to / f"{n}.{name}.answer").write_text(json.dumps({
             "type": "result", "result": json.dumps(words), **({"usage": {"input_tokens": read, "output_tokens": wrote}} if a["tokens"] else {}),
-            **({"kept": {"at": at}} if hidden else {})}), encoding="utf-8")
+            **({"kept": {"at": at}} if hidden else {}), **({"unready": True} if unready else {})}), encoding="utf-8")
 
 
-def for_everyone(answers: dict) -> tuple[dict, list[str], bool]:
-    """(the answers without a word of the readers, the lines that say where those are, whether something that stops the merge is written nowhere)."""
+def for_everyone(answers: dict, files: bool = False) -> tuple[dict, list[str], bool]:
+    """(the answers without a word of the readers, the lines that say where those are, whether something that stops the merge is written nowhere).
+    `files`: nothing is quoted because of what the change touches. The page says so, or a doubt about anything else looks like one about security."""
     out, places, lost = {}, [], False
     for role, a in answers.items():
         stops = weighed(a) != "ok"
-        words = "a doubt that may concern security stops the merge" if stops else "nothing that stops the merge"
+        words = (UNQUOTED if files else DOUBT) if stops else NOTHING
         out[role] = {**a, "why": words, **({"second": {**a["second"], "why": words}} if a.get("second") else {})}
         if stops:
             at = (a.get("kept") or {}).get("at")
@@ -708,7 +725,11 @@ def for_everyone(answers: dict) -> tuple[dict, list[str], bool]:
     return out, [f"The details are private: {x}" for x in places] + [NOWHERE] * lost, lost
 
 
-NOWHERE = "The details are written nowhere: the door found no private place for them. It does not go in until there is one, and the change is read again"
+DOUBT, NOTHING = "a doubt that may concern security stops the merge", "nothing that stops the merge"
+UNQUOTED = "a doubt stops the merge. Whatever it is about, it is not quoted here, because this change touches the checks, the agents' instructions or a secret"
+HOW = "https://github.com/lukedj78/dev-flow/blob/main/git-flow/references/door.md#what-it-says-in-public"
+UNREADY = f"The private place for what must not be published is not ready: the first doubt of that kind will stop its change with the reason written nowhere. To make it, once: {HOW}"
+NOWHERE = "The details are written nowhere: the door found no private place for them. It does not go in until there is one, and the change is read again. To make it, once: " + HOW
 ALONE = "To know why without publishing it, read it again on your own computer: `door.py packet --repo {} --pr {} --out DIR` says how. What comes out does not go on GitHub"
 SECRETS = re.compile(r"(it (?:holds something shaped like a secret|writes a secret where others can read it)): .*")   # not in which file
 
@@ -870,9 +891,11 @@ ITALIAN = {
     r"^no answer from who reads for: ": "non ha risposto chi legge per ", r"It is asked again in the next run": "Si riprova al prossimo giro",
     r"^To know why without publishing it, read it again on your own computer: (`[^`]+`) says how\. What comes out does not go on GitHub":
         r"Per sapere il motivo senza pubblicarlo, rileggila sul tuo computer: \1 dice come. Quello che esce non va su GitHub",
-    r"a doubt that may concern security stops the merge": "un dubbio che può riguardare la sicurezza ferma l'unione",
-    r"nothing that stops the merge": "niente che fermi l'unione", r"^The details are private: ": "I dettagli sono in un posto privato: ",
-    "^" + re.escape(NOWHERE): "I dettagli non sono scritti da nessuna parte: la porta non ha trovato un posto privato dove metterli. Non entra finché non c'è, e finché la modifica non viene riletta",
+    re.escape(UNQUOTED): "un dubbio ferma l'unione. Di qualunque cosa parli non si cita qui, perché la modifica tocca i controlli, le istruzioni degli agenti o una chiave segreta",
+    "^" + re.escape(UNREADY): "Il posto privato per ciò che non va pubblicato non è pronto: il primo dubbio di quel tipo fermerà la sua modifica senza che il motivo sia scritto da nessuna parte. Per crearlo, una volta sola: " + HOW,
+    DOUBT: "un dubbio che può riguardare la sicurezza ferma l'unione",
+    NOTHING: "niente che fermi l'unione", r"^The details are private: ": "I dettagli sono in un posto privato: ",
+    "^" + re.escape(NOWHERE): "I dettagli non sono scritti da nessuna parte: la porta non ha trovato un posto privato dove metterli. Non entra finché non c'è, e finché la modifica non viene riletta. Per crearlo, una volta sola: " + HOW,
     r"legge per harm, request": "legge per danni e richiesta", r"legge per harm": "legge per i danni", r"legge per request": "legge per la richiesta",
 }
 
@@ -884,8 +907,8 @@ def said_in(text: str, language: str | None) -> str:
             text = re.sub(a, b, text)
     elif language == "it":
         text = re.sub("^harm", "Danni", re.sub("^request", "Richiesta", text))
-        for x in ("a doubt that may concern security stops the merge", "nothing that stops the merge"):
-            text = text.replace(x, ITALIAN[x])
+        for x in (DOUBT, NOTHING, UNQUOTED):
+            text = text.replace(x, ITALIAN[re.escape(x) if x is UNQUOTED else x])
     return text
 
 
@@ -955,7 +978,7 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
             pass
     everyone, places, lost = gh(f"repos/{repo}")["private"] is not True, [], False
     if everyone and (j.get("quiet", True) or any(a["security"] or a.get("kept") or (a.get("second") or {}).get("security") for a in answers.values())):
-        answers, places, lost = for_everyone(answers)
+        answers, places, lost = for_everyone(answers, j.get("files", False))
     what, why = verdict(j, answers, back, user_ok, own.get("high", "user"), open_ := set(kept.get("open", [])))
     if everyone:
         why = [SECRETS.sub(r"\1", x) for x in why]
@@ -965,6 +988,8 @@ def decide(repo: str, n: int, sha: str, out: Path, cfg: dict, user_ok: bool = Fa
         return "wait", f"#{n}: the user was asked about this commit already"
     if lost:
         places.append(ALONE.format(repo, n))
+    elif everyone and any(a.get("unready") for a in answers.values()):
+        places.append(UNREADY)
     if lost and not any(weighed(a) == "no" for a in answers.values()):   # nobody can say yes to words that nobody can read, nor put right what they say
         what = "shut"
     why += places
