@@ -345,8 +345,8 @@ material change.
    `.workflow/debt/reviewed.json` — `confirmed`, `false_positive` or `accepted`, with a reason **and the row's
    `hash`** from `.workflow/debt/findings.json`. A dismissed verdict lapses when the file changes (its hash differs),
    and the finding comes back to confirm.
-3. **Run the prose recipes** worth running (`state-discipline`, `data-fetching`, `forms` audit recipes) and write
-   their violations to `.workflow/debt/manual.json` in the same shape; then `collect` again.
+3. **Run the prose recipes** worth running (`state-discipline`, `data-fetching`, `forms` audit recipes, and
+   `references/structure-check.md`: is the code still easy to change?) and write their violations to `.workflow/debt/manual.json` in the same shape; then `collect` again.
 4. **Report** to the user in their language: the before-release band first, then what was not checked.
 5. **Propose the before-release band as tasks.** With a yes, `prd-to-tasks` revise mode adds them, each citing
    `debt:<id>`; the project's tracker receives them through `scrum` Sync.

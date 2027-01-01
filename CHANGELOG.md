@@ -16,6 +16,15 @@ What a bump means here:
 - **`wireframes.py blocks` lists the ready-made blocks nearest to each screen**, from the library the user chose (a registry, or shadcn), also when the inventory is in Italian. The inventory gains a `Block` column: the block a screen starts from, or why none fits. `area` refuses an area where nobody said it. Service pages had been composed by hand on a project whose library had them.
 - **For a project**: nothing to run. An area the user has already reviewed is not asked for its blocks; the next ones are, where the library has a list. `coverage` again before drawing says whether the rest fits.
 
+### Added — the structure check: is the code still easy to change?
+
+Asked by the user, 2027-01-01, after a comparison with [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): `improve-codebase-architecture`.
+
+- **Every three sprints, and in the debt audit, somebody looks at the whole code**, where the work passes most: one rule in several files, parts that only pass things
+  along, features that always touch the same many files. Until now every review saw one change at a time.
+- **It changes no code.** It brings three proposals at most, with numbers and in words for who does not read code. A yes becomes a task for a later planning.
+- **Nothing to do but update.** The recipe is `dev-flow/references/structure-check.md`.
+
 ### Added — the project's glossary: one word for one thing
 
 Asked by the user, 2027-01-01, after a comparison with [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): `domain-modeling`.

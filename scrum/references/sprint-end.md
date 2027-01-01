@@ -57,6 +57,9 @@ Then **three proposals at most**, the ones that cost the most time or trust. Eac
 links, and what to change, where. Causes are in the way of working, never in a person. Nothing slowed the work: one line
 says so, and that is a good retrospective. Do not look for a problem to fill it.
 
+**Every three sprints, the structure of the code too**: `dev-flow/references/structure-check.md`, when its last line in `.workflow/sprints.md` is three sprints old or there is none and three
+sprints with code have ended. Its proposals come beside these, with their own limit of three, and nothing waits for it.
+
 First read the last retrospective in `.workflow/sprints.md`: what was changed then, did it help? One that did not is said,
 and undone or replaced, before anything new is added.
 

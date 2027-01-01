@@ -73,7 +73,7 @@ out, and not when it moved to *kept on purpose*.
   means a legal decision is still owed.
 
 **`.workflow/debt/manual.json`** — what the prose recipes found (`state-discipline/references/audit-recipe.md`,
-`data-fetching/references/audit-recipe.md`, `forms/references/audit-recipe.md`), one object per violation:
+`data-fetching/references/audit-recipe.md`, `forms/references/audit-recipe.md`, and `structure-check.md` here), one object per violation:
 
 ```json
 [
