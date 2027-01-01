@@ -13,6 +13,7 @@
                                                        the user agreed to draw somewhere else
     wireframes.py area     <root> --area B --first B1 --user-said "<their words>"    one screen shown, before the others of its area
     wireframes.py area     <root> --area B --user-said "<their words>"               the whole area, reviewed by the user
+                           [--together "<their words>"]  no first screen: the user had asked for all of them at once, and saw them so
                            [--no-blocks "<reason>"]    the list of the library's blocks cannot be read from here
     wireframes.py approve  <root> --canvas-url <url> [--canvas-url <second canvas>] --user-said "<their words>" [--artboards N]
                            [--no-argument "<reason>"]  public screens need docs/wireframes/page-argument.md
@@ -522,9 +523,19 @@ def cmd_area(a: argparse.Namespace) -> int:
         return refuse("--user-said must quote what the user said of it. Another agent's opinion is not their yes.")
     if strict(meta) and not wf.get("like"):
         return refuse("ask the user first what the sign-in, error and empty pages start from: `like`.")
+    before = (wf.get("areas") or {}).get(a.area) or {}
+    if a.together is not None:
+        bare = lambda text: " ".join(re.findall(r"\w+", text.lower()))
+        if first or before.get("first"):
+            return refuse(f"the user saw {(first or {}).get('id') or before['first']['screen']} before the others: --together is for an area where no screen came first.")
+        if not bare(a.together):
+            return refuse("--together must quote the words with which the user asked for all the screens at once. Without such a request, show one screen first.")
+        if bare(a.together) == bare(a.user_said):
+            return refuse("--together and --user-said are the same words. One is the user asking, before the drawing, for all the screens at once; the other is "
+                          "what they said after seeing them. A yes to the result is not that request.")
     if gaps := canvas_gaps(a.root, wf, [first] if first else rows):
         return refuse("the canvas does not hold what the user is said to have reviewed.", gaps)
-    entry = dict((wf.get("areas") or {}).get(a.area) or {})
+    entry = dict(before)
     if a.no_blocks.strip():
         entry["no_blocks"] = a.no_blocks.strip()
     # an area the user has already reviewed is not asked for it: it was drawn before this was
@@ -534,9 +545,12 @@ def cmd_area(a: argparse.Namespace) -> int:
     said = {"user_said": a.user_said.strip(), "at": now_iso()}
     if first:
         entry["first"] = {"screen": first["id"], **said}
-    elif strict(meta) and len(rows) > SMALL_AREA and not entry.get("first"):
-        return refuse(f"area {a.area} has {len(rows)} screens, and the user never saw one before the others: show one, then `area --area {a.area} --first <ID>`.")
+    elif strict(meta) and len(rows) > SMALL_AREA and not entry.get("first") and not entry.get("together") and a.together is None:
+        return refuse(f"area {a.area} has {len(rows)} screens, and the user never saw one before the others: show one, then `area --area {a.area} --first <ID>`. "
+                      "Only if the user themselves had asked to have them all drawn at once: `--together \"<the words they asked it with>\"`.")
     else:
+        if a.together is not None:
+            entry["together"] = {"user_said": a.together.strip(), "at": now_iso()}
         entry.update(said, screens=[r["id"] for r in rows])
     wf.setdefault("areas", {})[a.area] = entry
     save(path, meta)
@@ -1030,6 +1044,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "area":
             p.add_argument("--area", required=True, help="the letters its IDs begin with, e.g. B")
             p.add_argument("--first", default="", metavar="ID", help="the one screen the user saw before the others")
+            p.add_argument("--together", metavar="WORDS", help="the words with which the user asked, before the drawing, for all the screens at once; never yours to choose")
             p.add_argument("--no-blocks", default="", metavar="REASON", help="the list of the library's blocks cannot be read from here, and why")
         if name in ("like", "canvas", "area"):
             p.add_argument("--user-said", default="", help="the user's words, quoted")

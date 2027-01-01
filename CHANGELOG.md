@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — an area drawn all at once, because the user asked for it, can be recorded as it went
+
+Reported by a project, 2027-01-01.
+
+- **`wireframes.py area --together "<words>"`**, beside `--user-said`: the user had asked to have all the screens drawn at once and reviewed them together. Until now an area of more
+  than two screens could only be recorded by saying that one screen had been seen before the others, which was not true.
+- **It does not open a way around the first screen.** It wants the words of the request, which cannot be the same as the yes to the result, and it is refused where a screen did come first.
+- **For a project**: update, then record the areas that were waiting.
+
 ### Added — the boards are counted, and the library's blocks looked through, before a screen is drawn
 
 - **`wireframes.py coverage` counts the files the canvas will hold** and says when they are more than a Design canvas takes (512), with the ways out to ask the user: more canvases, or the second theme on one screen for each area. 118 screens in two widths and two themes are 472 boards before any state.

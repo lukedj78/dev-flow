@@ -136,7 +136,9 @@ Show it to the user with the inventory; the public area is drawn from it, sectio
    only after the user's yes: `wireframes.py area <root> --area B --first B1 --user-said "<their words>"`. Then finish the area, give the user the canvas link and the page, and stop for
    their review. Before handing over a **public** area, put its artboards through the eight questions in
    `references/page-argument.md` §Reviewing a public area and fix what fails — questions, not a score. Apply the changes; move on only when they say the area is right, and record it:
-   `wireframes.py area <root> --area B --user-said "<their words>"`. A second agent can find faults; its approval is never the user's.
+   `wireframes.py area <root> --area B --user-said "<their words>"`. **When the user asks to have all the screens drawn at once** (a night's work, say) no screen comes
+   first, and the record must not say that one did: after they have looked at the whole area, `area --area B --together "<the words they asked it with>" --user-said "<their words
+   after seeing it>"`. Only their own request opens this way; never propose it to save a step. A second agent can find faults; its approval is never the user's.
 
 ## Step 3 — Approval
 
