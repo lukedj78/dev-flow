@@ -9,6 +9,17 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — a library's block becomes a board by itself
+
+Asked for by a project that had to write its own converter, 2027-01-01.
+
+- **`wireframe-canvas/scripts/page_to_board.mjs`** opens running pages and writes their Design boards: desktop and phone, light and dark. Words, boxes and icons stay editable on the
+  canvas; only 3D, video and embedded frames become pictures. Links between the pages become links between the boards.
+- **`--check` compares each board with its page**, pixel by pixel, and names the ones to look at. On seven public blocks, 28 boards took 55 seconds, and the 3D ones and a dashboard
+  with a chart and a table came out with less than 0.1% of pixels different.
+- **Only what changed is published again**: a board is written only when it differs, and the last line lists those.
+- **Nothing to do but update.** It needs Node 22 and an installed Chrome, as the render probe does. Boards already drawn stay as they are.
+
 ### Fixed — an area drawn all at once, because the user asked for it, can be recorded as it went
 
 Reported by a project, 2027-01-01.

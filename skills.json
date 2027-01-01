@@ -661,11 +661,13 @@
         "asked.py",
         "blocks.py",
         "meta_io.py",
+        "page_to_board.mjs",
         "task_lines.py",
+        "test_page_to_board.py",
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 245,
+      "skill_md_lines": 258,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {
