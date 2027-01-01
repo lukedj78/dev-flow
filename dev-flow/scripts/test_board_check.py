@@ -143,6 +143,24 @@ class Routes(Project):
             bc.save_checks(self.root, data)
             self.assertEqual(put("D1"), 1)                                     # measured once: it was built
 
+    def test_a_placeholder_may_wear_the_apps_header(self) -> None:
+        """2027-01-01, fitness game: the header keeps the state of its language menu, and the placeholders had to lose it."""
+        app = self.root / "apps/web/app/[locale]/(app)"
+        page, header = app / "app/page.tsx", app / "_components/header.tsx"
+        header.parent.mkdir()
+        header.write_text("export function Header() { const [open] = useState(false); return <select /> }\n")
+        page.write_text("// placeholder\nimport { Header } from '../_components/header'\nexport default Header\n")
+        routes = bc.app_routes(self.root)
+        mine = str(page.relative_to(self.root))
+        self.assertEqual([f.name for f in bc.works(self.root, mine, routes)], ["header.tsx"])   # nobody else shows it: it is this screen's
+        other = next(self.root / p for p in routes.values() if p != mine)
+        up = "../" * (len(other.relative_to(app).parts) - 1) if other.is_relative_to(app) else None
+        self.assertIsNotNone(up)
+        other.write_text(f"import {{ Header }} from '{up or './'}_components/header'\nexport default Header\n")
+        self.assertEqual(bc.works(self.root, mine, routes), [])
+        header.write_text("export function Header() { return <form /> }\n")
+        self.assertEqual([f.name for f in bc.works(self.root, mine, routes)], ["header.tsx"])
+
     def test_two_screens_of_one_route_are_built_one_at_a_time(self) -> None:
         inventory = self.root / "docs/wireframes/screen-inventory.md"
         inventory.write_text(inventory.read_text() + "| E1 | Dashboard, later | `/app` | owner | R2 | — | — | — |\n")

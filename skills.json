@@ -134,7 +134,7 @@
         "test_verify_map.py",
         "verify_map.py"
       ],
-      "skill_md_lines": 232,
+      "skill_md_lines": 239,
       "bundle": "dist/app-verification.skill"
     },
     {
@@ -376,7 +376,7 @@
         "test_build.py",
         "test_night.py"
       ],
-      "skill_md_lines": 133,
+      "skill_md_lines": 137,
       "bundle": "dist/feature-build.skill"
     },
     {

@@ -345,6 +345,8 @@ def _note(names: list[str]) -> str:
             f"{manuals}. Follow its Launch, Doctor, Drive, Evidence and Cleanup, then report what you did and where the "
             f"evidence is. A journey that cannot be driven is reported as such, with the reason, never proven through a "
             f"neighbouring one. Never drive or stop an instance you did not start.\n\n"
+            f"A manual that still holds `<fill: …>` is a draft: prove the feature with the project's own browser tests or by hand, say so, and then "
+            f"fill the manual from what you did (`app-verification` §A manual still to fill).\n\n"
             f"A bug you find, by any road, goes through the `bug-triage` skill (`triage.py file`), never opened by hand on the "
             f"tracker: that is where its origin, its screenshot and its severity come from.\n{NOTE_END}\n")
 

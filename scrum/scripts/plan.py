@@ -142,6 +142,11 @@ def to_try(rows: list) -> list[dict]:
     return [{"issue": f"#{r['issue']}", "links": r["links"]} for r in rows if r["links"]]
 
 
+def to_confirm(rows: list) -> list[dict]:
+    """What these issues only propose, for the user to hear now and not when the work is done (references/planning.md §What the issues only propose)."""
+    return [{"issue": f"#{r['issue']}", "proposals": r["proposals"]} for r in rows if r["proposals"]]
+
+
 def written_order(root: Path) -> dict[int, int]:
     text = sprints_md(root)
     return {int(x): k for k, x in reversed(list(enumerate(re.findall(r"(?<![\w/])#(\d+)\b", text))))}
@@ -178,7 +183,8 @@ def choose(board: flow.Board, root: Path, meta: dict, current: int | None, targe
         nonlocal used
         used += weight(i) if counts else 0
         taken[i["number"]] = {"issue": i["number"], "title": title(i), "points": weight(i) if counts else 0, "why": why,
-                             "links": [] if flow.in_testing(i) else links(board, i), "bug": bug_label in names(i) or level(i) is not None}
+                             "links": [] if flow.in_testing(i) else links(board, i),
+                             "proposals": ready.proposals(i.get("body") or "") if board.state(i) == "todo" and ready.can_write(board, i) else [], "bug": bug_label in names(i) or level(i) is not None}
 
     def leave(i: dict, *why) -> None:
         out.append({"issue": i["number"], "title": title(i), "why": why, "planned": group.get(i["number"]) == 0})
@@ -308,7 +314,7 @@ def refresh(board: flow.Board, root: Path, meta: dict, sprint: dict, later: dict
     unit = TEXT["en"]["points" if history["unit"] == "points" else "issues"]
     return {"fits": f"{target:g} {unit}, {TEXT['en'][source[0]].format(*source[1:])}", "added": [f"#{n}" for n in added],
             "moved_later": [{"issue": f"#{o['issue']}", "to": later["title"] if later else "the backlog", "why": OUT["en"][o["why"][0]].format(*o["why"][1:])}
-                            for o in moved], "to_try": to_try(rows), "rest": rest}
+                            for o in moved], "to_try": to_try(rows), "to_confirm": to_confirm(rows), "rest": rest}
 
 
 def open_bugs(board: flow.Board, meta: dict, lang: str) -> str:
@@ -545,7 +551,7 @@ def propose(board: flow.Board, root: Path, meta: dict, today: date, goal: str | 
                 if nxt else {})}
     room = target - sum(r["points"] for r in rows)
     return {"title": t["idea_title"].format(last["title"]) if alone and last else t["title"].format(name), "state": state, "body": body,
-            "to_try": to_try(rows), "goes_in": bool(rows),
+            "to_try": to_try(rows), "to_confirm": to_confirm(rows), "goes_in": bool(rows),
             "room": f"{room:g} {TEXT['en']['points' if by_points else 'issues']} of {target:g} are free" if room >= target / 4 else ""}
 
 
@@ -659,7 +665,7 @@ def start(board: flow.Board, root: Path, meta: dict, today: date, goal: str, giv
     if got["sprint"] and last["state"] == "open" and flow.finished(board, last):
         got["closed"] = flow.close_sprint(board, last["number"], got["milestone"])
         got["next"] = got["next"].split("; then ")[-1]
-    return {**got, "to_try": plan["to_try"], "room": plan["room"]}
+    return {**got, "to_try": plan["to_try"], "to_confirm": plan["to_confirm"], "room": plan["room"]}
 
 
 SPOKEN = {"it": re.compile(r"\b(?:che|della|delle|degli|dei|dello|nella|nel|alla|gli|sono|è|di)\b", re.I),   # wireframe-canvas reads them the same way
@@ -1119,6 +1125,9 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
             print("Before the user's yes, try what these issues need from outside, the file or the endpoint and not only its page: "
                   f"{named or 'no issue names an address'}. Read the others too: one may need something it gives no address for "
                   "(references/planning.md §What comes from outside)", file=sys.stderr)
+        if plan["to_confirm"]:
+            print("These issues only propose a choice, and nobody has asked the user. Those a user would notice go in this proposal's message, with your recommendation "
+                  "(references/planning.md §What the issues only propose):" + "".join(f"\n  {x['issue']} {y}" for x in plan["to_confirm"] for y in x["proposals"]), file=sys.stderr)
         if plan["room"] and not a.ideas_file:
             print(f"{plan['room']}: ideas for the user to approve, --ideas-file (references/planning.md)", file=sys.stderr)
     except flow.Refused as err:

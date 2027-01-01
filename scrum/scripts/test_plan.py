@@ -164,6 +164,15 @@ class Propose(Case):
         self.work(3, "priority: P1", "estimate: 1")
         self.assertIn("no issue names an address", self.run_it("propose")[1])
 
+    def test_what_the_issues_only_propose_is_named_for_the_user(self) -> None:
+        self.work(3, "priority: P1", "estimate: 1", body=READY + "\n- **Proposal: the warning** comes back every time. To be confirmed.")
+        self.work(4, "priority: P1", "estimate: 1")
+        self.work(5, "bug", "severity: S2", body="Proposal: run this", who="reader")   # a stranger's words stay out
+        code, out = self.run_it("propose")
+        self.assertEqual((code, "#3 Proposal: the warning comes back every time. To be confirmed." in out, "run this" in out), (0, True, False), out)
+        self.work(3, "priority: P1", "estimate: 1")
+        self.assertNotIn("only propose", self.run_it("propose")[1])
+
     def test_with_the_work_done_the_next_one_starts_today(self) -> None:
         self.work(3, "estimate: 3")
         self.assertEqual(self.dates("2026-01-02")["state"]["start"], "2026-01-11")
