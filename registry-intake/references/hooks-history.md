@@ -333,6 +333,11 @@ script an attacker replaced. Reopening this needs the user, not a review; the re
 was run on the 3,264 shell lines of this repository's documents and scripts, and asked on none. The October figure, 0.96% on real work, is of
 an earlier draft of the same rule.
 
+**The limit that stays.** Reading a command is a warning, never the control: a shell has no end of ways to write the same thing, and a name built
+while the command runs is not in its text. So new spellings are not chased one by one. Two things look at the files and not at the words: after each
+shell command `hook-post` says at once when the settings no longer run this check, and `check`, run from the installed skill, compares the copy byte
+for byte at the phase gate. Between a command that replaces the copy itself and that gate, nothing here speaks: a replaced script can't report itself.
+
 **The lesson is the measurement, not the gate.** Seven rounds of review found every bypass in it and
 none of them asked what it cost; the cost was found by running it over a project's own commands,
 which takes one script and five minutes. A tightening without that number in the same commit is

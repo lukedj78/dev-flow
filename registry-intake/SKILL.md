@@ -79,7 +79,7 @@ The hook backs this rule: it asks the user on `allow`, `approve`, `skill-approve
 sessions out of three (`references/why.md`).
 
 0. **`setup` allows nothing by itself.** For each registry that `components.json` names, the one of the UI system included, it prints
-   the question and the `allow` command, and exits `1` until they are answered: show the address, ask, then run it with their name.
+   the question and the `allow` command, and exits `1` until they are answered, those that a version before 2027-01-01 allowed by itself too: show the address, ask, then run it with their name.
 1. The user wants a component from a registry → `review` it (with `--registry` if the namespace is not
    allowlisted yet). Show the report: files and targets, npm packages with licences, findings.
 2. **Stop and ask.** A new registry: *"allowlist @ns → url, reason …?"*, then `allow` with the reason and

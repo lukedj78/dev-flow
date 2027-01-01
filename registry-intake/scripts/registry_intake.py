@@ -39,11 +39,13 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import datetime as dt
 import difflib
 import fnmatch
 import hashlib
 import importlib.util
+import io
 import json
 import re
 import shlex
@@ -1047,6 +1049,15 @@ def post_hook_installed(root: Path) -> bool:
     return any(h.get("command") == HOOK_POST_COMMAND for m in post for h in m.get("hooks") or [])
 
 
+def wiring_problems(root: Path) -> list[str]:
+    """Is this check still switched on? Asked of the files, so it does not matter how a command was written."""
+    if not hook_installed(root):
+        return [f".claude/settings.json has no registry-intake PreToolUse hook running {HOOK_COPY}"]
+    if not post_hook_installed(root):
+        return [f".claude/settings.json has no registry-intake PostToolUse hook running {HOOK_COPY} hook-post"]
+    return []
+
+
 # The effect of a shell command, checked right after it (AUDIT.md P1-34). The PreToolUse hook reads the
 # command's text, and a text can always be written another way. What the command changed cannot: a registry
 # added to components.json, a snapshot edited after approval. `check` finds those too, but at the phase gate,
@@ -1095,7 +1106,7 @@ def hook_pre_snapshot(payload: dict) -> None:
         if path is not None:
             path.write_text(json.dumps(
                 {"root": str(root), "cwd": str(Path(payload.get("cwd") or ".").resolve()),
-                 "problems": registry_problems(root, lock), "lock": sha256(lock_path(root))}))
+                 "problems": registry_problems(root, lock) + wiring_problems(root), "lock": sha256(lock_path(root))}))
 
 
 def _one_project_report(root: Path, before: set[str] | None, before_lock: str | None) -> str | None:
@@ -1112,7 +1123,7 @@ def _one_project_report(root: Path, before: set[str] | None, before_lock: str | 
     lock = load_lock(root)
     if lock is None:
         return None
-    now = registry_problems(root, lock)
+    now = registry_problems(root, lock) + (wiring_problems(root) if before is not None else [])
     new = now if before is None else [p for p in now if p not in before]
     if before_lock is not None and sha256(lock_path(root)) != before_lock:
         return (f"{LOCK} changed while that command ran, in {root}. It records what a person "
@@ -1214,11 +1225,9 @@ def check(root: Path) -> tuple[bool, list[str]]:
         if base is not None and cap > base:
             problems.append(f"{unit}: lint --max-warnings rose {base} → {cap}; fix the new warnings, or record why "
                             "with `registry_intake.py caps <root> --reason ... --by <who agreed>`")
-    if not hook_installed(root):
-        problems.append(f".claude/settings.json has no registry-intake PreToolUse hook running {HOOK_COPY}")
-    elif not post_hook_installed(root):
-        problems.append(f".claude/settings.json has no registry-intake PostToolUse hook running {HOOK_COPY} hook-post")
-    else:
+    off = wiring_problems(root)
+    problems += off
+    if not off:
         here, copy = Path(__file__).resolve(), (root / HOOK_COPY).resolve()
         if here != copy and copy.read_bytes() != here.read_bytes():
             problems.append(f"{HOOK_COPY} differs from the installed skill — rerun `registry_intake.py setup`")
@@ -3038,6 +3047,19 @@ def guard_presets(script: Path, root: Path) -> list[Path] | None:
     return [node_join(root, p) for p in presets]
 
 
+def guard_way_out(script: Path, root: Path) -> str:
+    """Why design-md-to-app's own guard was not recognised, and what to do about it: the finding alone reads like a fault of dev-flow."""
+    if script.resolve() != (root / GUARD_DIR / "primitives-guard.mjs").resolve():
+        return ""
+    asset = GUARD_ASSETS / script.name
+    if GUARD_ASSETS.resolve().is_relative_to(root.resolve()) or not asset.is_file():
+        return (". This copy of registry_intake.py has no design-md-to-app beside it to compare the guard with: "
+                "run `check` with the installed skill's script, not with the one in .claude/hooks")
+    if script.read_bytes() != asset.read_bytes():
+        return ". It differs from the guard that design-md-to-app installs: run setup_primitives_guard.py again, then `check`"
+    return ""
+
+
 def guard_edges(script: Path, root: Path) -> list[Path]:
     """What a trusted guard loads besides its static imports: guard.json, and each preset inside the
     project with what the preset imports. One helper for the files `review_hooks` reads and the
@@ -3326,7 +3348,7 @@ def review_hooks(root: Path, lock: dict | None = None) -> list[Finding]:
                 # JS and shell have no parser here, so they keep the pattern — and keep its known
                 # limit, which the SKILL records rather than implies.
                 found.append(Finding("H9", "block", event,
-                                     HOOK_CODES["H9"] + " — and it computes that at run time",
+                                     HOOK_CODES["H9"] + " — and it computes that at run time" + guard_way_out(script, root),
                                      f"{where}: {script.name}: {m.group(0).strip()}"))
             # BOTH, never one instead of the other. Replacing the patterns with the tree removed a
             # control: the tree sees a decision that is a NODE, and `print('{"permissionDecision":
@@ -3529,8 +3551,10 @@ def cmd_setup(args) -> int:
     # A registry goes on the allowlist only with a person's yes. `setup` used to copy the ones of components.json into the lock, the
     # one of meta.json's UI system as live: two files that an agent, or a pull request, can write.
     for ns, (url, p) in registries_in_components(root).items():
-        if (lock["registries"].get(ns) or {}).get("url") == url:
+        known = lock["registries"].get(ns) or {}
+        if known.get("url") == url and known.get("allowed_by") != "setup":
             continue
+        ok = False
         live = ns == live_ui_registry(root)
         print(f"ASK THE USER, then run it with their name: {ns} → {url}"
               + (f", the registry of the UI system in meta.json (stack.ui = {stack_ui(root)}): its components install live, without a review of each" if live
@@ -3539,7 +3563,8 @@ def cmd_setup(args) -> int:
               + ' --reason "<why>" --by <who said yes>')
     unasked = [ns for ns, r in lock["registries"].items() if r.get("allowed_by") == "setup"]
     if unasked:
-        print(f"note: an earlier setup allowed {', '.join(unasked)} without asking anyone. Show them to the user; `allow` with their name records the yes")
+        ok = False
+        print(f"note: an earlier setup allowed {', '.join(unasked)} without asking anyone. Show them to the user: `allow` with their name records the yes, `deny` takes it off")
     return 0 if ok else 1
 
 
@@ -4323,32 +4348,48 @@ def hook_decision(payload: dict) -> str | None:
     return None
 
 
-# `registry_intake.py allow|approve`, called by path or through a variable holding it (`python3 $S approve`)
-DECISION_CALL = re.compile(r"""(?:\S*registry_intake\.py["']?|["']?\$\{?\w+\}?["']?)\s+(skill-approve|mcp-approve|allow|approve)\s+(?:\S+\s+)?(\S+)""")
+DECISIONS = ("allow", "approve", "skill-approve", "mcp-approve", "hook-approve")
+# The same calls by their words, for a command that the parser below can't follow. It only says THAT there is one, never which.
+DECISION_CALL = re.compile(r"""(?:\S*registry_intake\.py["']?|["']?\$\{?\w+\}?["']?)\s+(skill-approve|mcp-approve|hook-approve|allow|approve)\b""")
 
 
-def approve_targets(command: str, cwd: Path | None) -> tuple[list[str], Path | None, str]:
+def plain(text: object) -> str:
+    """A value of the command, as the question shows it: nothing in it can hide, or look like the question's own words on a new line."""
+    return "".join(c if c.isprintable() else "\N{REPLACEMENT CHARACTER}" for c in str(text))
+
+
+def decision_calls(command: str) -> list[tuple[str, argparse.Namespace | None, list[str]]]:
+    """(verb, its arguments, the words that the shell still replaces) for each decision that this command records.
+
+    Read by the parser that will run them. The question used to search the whole text for a name, an address and `--trust live`: it could show
+    an address that stood elsewhere in the command, and miss one written in a form that only the parser knew."""
+    out = []
+    for seg in shell_segments(command):
+        for i, w in enumerate(seg[:-1]):
+            verb = str(seg[i + 1])
+            script = Path(w).name.casefold() == "registry_intake.py"
+            if not script and not w.startswith("$"):
+                continue
+            if script and getattr(seg[i + 1], "expand", False):
+                out.append(("", None, [verb]))
+            if verb not in DECISIONS:
+                continue
+            args = None
+            try:
+                with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                    args = command_line().parse_args([str(x) for x in seg[i + 1:]])
+            except SystemExit:
+                pass
+            out.append((verb, args, [str(x) for x in seg[i + 2:] if getattr(x, "expand", False)]))
+    return out
+
+
+def approve_targets(given: Path | None, only: str | None, cwd: Path | None) -> tuple[list[str], Path | None, str]:
     """(the commands this `hook-approve` would cover, the project it would write, a caveat).
 
-    Parsed, not matched. Re-reading argv with regexes took `root` from the payload's cwd while the
-    command named a different project, so the prompt listed one project's hooks and the approval
-    wrote another's — a prompt that names the wrong thing is worse than one that names nothing."""
-    try:
-        tokens = shlex.split(command)
-    except ValueError:
-        return [], None, "its quoting does not parse, so what it approves could not be read"
-    if "hook-approve" not in tokens:
-        return [], None, ""
-    rest = tokens[tokens.index("hook-approve") + 1:]
-    ap = argparse.ArgumentParser(add_help=False)
-    ap.add_argument("root", nargs="?", type=Path)
-    ap.add_argument("--by")
-    ap.add_argument("--only")
-    try:
-        args, _unknown = ap.parse_known_args(rest)
-    except SystemExit:
-        return [], None, "its arguments could not be parsed"
-    root = (args.root or cwd or Path(".")).resolve()
+    From the command's own root, never the payload's cwd: the prompt once listed one project's hooks while the approval
+    wrote another's, and a prompt that names the wrong thing is worse than one that names nothing."""
+    root = ((cwd or Path(".")) / (given or ".")).resolve()
     found = find_root(root)
     if found is None:
         return [], root, f"no registry intake project at {root}"
@@ -4358,7 +4399,7 @@ def approve_targets(command: str, cwd: Path | None) -> tuple[list[str], Path | N
         targets = [f"{event}: {cmd}" for _rel, event, cmd in entries
                    if cmd not in (HOOK_COMMAND, HOOK_POST_COMMAND)
                    and reviewable_shape(found, cmd) is not None
-                   and (not args.only or args.only in cmd)]
+                   and (not only or only in cmd)]
     except Exception:  # noqa: BLE001 — an unnamed ask beats no ask
         return [], found, "the hook list could not be read"
     return targets, found, caveat
@@ -4378,8 +4419,8 @@ def rewrites_wiring(command: str, cwd: Path) -> str | None:
 
     Only a verb that writes, on one of those three files or on a folder that holds them. NOT any mention of `.claude`: that gate asked
     on one command in five and was deleted (references/hooks-history.md). What it can't see, `check` finds at the phase gate."""
-    flat = command.casefold()
-    if ".claude" not in flat and ".claude" not in cwd.as_posix().casefold() and not re.search(r"\.[a-z*?\[]*[*?\[]", flat):
+    flat = re.sub(r"[\"'\\]", "", command).casefold()   # as the shell reads the name, not as it is spelled
+    if ".claude" not in flat and ".claude" not in cwd.as_posix().casefold() and not re.search(r"\.[a-z*?\[]*[*?\[]|\bfind\b.*\s-(?:delete|exec)", flat, re.S):
         return None   # almost every command ends here
 
     def at(word: str, here: Path | None) -> Path | None:
@@ -4423,6 +4464,29 @@ def rewrites_wiring(command: str, cwd: Path) -> str | None:
                 return hit
         return None
 
+    def found_by(rest: list[str], starts: list[str], here: Path | None) -> str | None:
+        """The governed file that this `find` reaches: under one of its folders, and not left out by the names it asks for.
+        `find . -name '*.map' -delete` is everyday work; `find . -delete` is not."""
+        filters = [(f.lstrip("-").removeprefix("i"), v.casefold()) for f, v in zip(rest, rest[1:])
+                   if f in ("-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename")]
+        for start in starts:
+            p = at(start, here)
+            if p is None:
+                continue
+            root = find_root(p) or find_root(here or cwd)
+            for w in WIRING if root else ():
+                whole = Path(os.path.realpath(root / w))
+                top = Path(os.path.realpath(p))
+                if whole != top and top not in whole.parents:
+                    continue
+                inside = [x for x in (whole, *whole.parents) if x == top or top in x.parents]   # the file, and the folders that go with it
+                fits = [any(fnmatch.fnmatchcase(x.name.casefold(), v) if kind == "name" else
+                            fnmatch.fnmatchcase(f"{str(start).rstrip('/')}/{x.relative_to(top).as_posix()}".casefold(), v) for x in inside)
+                        for kind, v in filters]
+                if not fits or (any(fits) if "-o" in rest or "-or" in rest else all(fits)):
+                    return w
+        return None
+
     if hit := writes_into(command, cwd):
         return hit
     here: Path | None = cwd
@@ -4438,9 +4502,14 @@ def rewrites_wiring(command: str, cwd: Path) -> str | None:
         flags = [w for w in rest if w.startswith("-")]
         place = here
         if program == "git":
-            if "-C" in rest and rest.index("-C") + 1 < len(rest):
-                place = at(rest[rest.index("-C") + 1], here)
-                words = [w for k, w in enumerate(rest) if not w.startswith("-") and rest[k - 1:k] != ["-C"]]
+            k = 0
+            while k < len(rest) and rest[k].startswith("-"):   # git's own options stand before its verb, and some take a value
+                if rest[k] in ("-C", "--work-tree") and k + 1 < len(rest):
+                    place = at(rest[k + 1], place)
+                elif rest[k].startswith("--work-tree="):
+                    place = at(rest[k].split("=", 1)[1], place)
+                k += 2 if rest[k] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env") else 1
+            words, flags = [w for w in rest[k:] if not w.startswith("-")], [w for w in rest[k:] if w.startswith("-")]
             if not words or words[0] not in _GIT_CHANGES or "--staged" in flags and "--worktree" not in flags or "--cached" in flags:
                 continue
             words = words[1:]
@@ -4450,7 +4519,15 @@ def rewrites_wiring(command: str, cwd: Path) -> str | None:
         elif program == "find":
             if not {"-delete", "-exec", "-execdir"} & set(rest) or "-delete" not in rest and not any(w in _CHANGES for w in rest):
                 continue
-            words = words[:1]
+            starts = []
+            for w in rest:
+                if w.startswith("-") and w not in ("-H", "-L", "-P") or w in ("(", "!"):
+                    break
+                if not w.startswith("-"):
+                    starts.append(w)
+            if hit := found_by(rest, starts or [Word(".")], place):
+                return hit
+            continue
         elif program == "dd":
             words = [Word(w[3:]) for w in words if w.startswith("of=")]
         elif program in _COPIES:
@@ -4543,31 +4620,39 @@ def hook_ask(payload: dict) -> str | None:
             and not re.search(r"\bpython3?\b[^\n]*\b(?:skill-approve|mcp-approve|allow|approve)\b", flat)):
         return generic
     asks = []
-    if re.search(r"\bhook-approve\b", flat):
-        by = re.search(r"--by[= ]+(\"[^\"]*\"|'[^']*'|\S+)", command)
-        who = by.group(1).strip("\"'") if by else "nobody named"
-        # NAME them, and name them from the command's OWN root. The first version asked about "a
-        # hook command" — singular, unnamed — while `hook-approve` with no `--only` covers every
-        # unreadable shape in the project at once.
-        cwd = Path(payload["cwd"]).resolve() if payload.get("cwd") else None
-        targets, where, caveat = approve_targets(command, cwd)
-        shown = "; ".join(targets[:3]) + (f"; and {len(targets) - 3} more" if len(targets) > 3 else "")
-        asks.append(f"record that {who} READ "
-                    + (f"{len(targets)} hook command(s) a machine cannot" + (f" {caveat}" if caveat else "")
-                       + f" — {shown}" if targets else
+    try:
+        calls = decision_calls(command)
+    except (Unparsable, ValueError, RecursionError):
+        calls = []
+    for verb, args, computed in calls:
+        if args is None:
+            asks.append(f"run `{verb or 'a command of registry intake'}` with arguments that could not be read{"" if "--by" in command else ", and nobody named"}. Read the command itself before you answer")
+            continue
+        who = f"recorded as decided by {plain(args.by)}"
+        if verb == "hook-approve":
+            # NAME them, and from the command's OWN root. The first version asked about "a hook command" — singular, unnamed — while
+            # `hook-approve` with no `--only` covers every unreadable shape in the project at once.
+            targets, _where, caveat = approve_targets(args.root, args.only, here)
+            shown = "; ".join(targets[:3]) + (f"; and {len(targets) - 3} more" if len(targets) > 3 else "")
+            what = (f"record that {plain(args.by)} READ "
+                    + (f"{len(targets)} hook command(s) a machine cannot" + (f" {caveat}" if caveat else "") + f" — {shown}" if targets else
                        f"a hook command a machine cannot ({caveat})" if caveat else
                        "a hook command a machine cannot")
                     + " — hooks being the one thing that runs without the agent choosing to")
-    for verb, target in DECISION_CALL.findall(flat):
-        by = re.search(r"--by[= ]+(\"[^\"]*\"|'[^']*'|\S+)", command)
-        who = by.group(1).strip("\"'") if by else "nobody named"
-        url = re.search(re.escape(target) + r"[\"']?\s+[\"']?(https?://[^\s\"']+)", command, re.I)
-        what = (f"allowlist the registry {target}" + (f" → {url.group(1)}" if url else "")
-                + (", LIVE: its items install with no review of each" if re.search(r"--trust[= ]+live", flat) else "") if verb == "allow" else
-                f"record the third-party skill {target} as reviewed" if verb == "skill-approve" else
-                f"record the MCP server {target} as reviewed" if verb == "mcp-approve" else
-                f"approve {target} into a snapshot")
-        asks.append(f"{what}, recorded as decided by {who}")
+        elif verb == "allow":
+            what = (f"allowlist the registry {plain(args.ns)} → {plain(args.url)}"
+                    + (", LIVE: its items install with no review of each" if args.trust == "live" else "") + f", {who}")
+        elif verb == "skill-approve":
+            what = f"record the third-party skill {plain(args.skill)} as reviewed, {who}"
+        elif verb == "mcp-approve":
+            what = f"record the MCP server {plain(args.name)} as reviewed, {who}"
+        else:
+            what = f"approve {plain(args.item)} into a snapshot, {who}"
+        asks.append(what + (f" (the shell still replaces {', '.join(f'`{plain(c)}`' for c in computed)}: what is recorded can differ from this)" if computed else ""))
+    # A decision that the words show and the parser did not find: said as it is, never with a name taken from the text.
+    spelled = len(DECISION_CALL.findall(flat)) or bool(re.search(r"\bhook-approve\b", flat))
+    if spelled > len(calls):
+        asks.append("record a decision in a form that could not be read. Read the command itself before you answer")
     if not asks:
         return generic
     # Both, when both apply. Returning only the decision hid the tamper warning for a command that
@@ -4739,32 +4824,47 @@ def cmd_hook_post(_args) -> int:
 # ---------------------------------------------------------------------------------------------
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+class Parser(argparse.ArgumentParser):
+    """Options by their whole name only: `--tru live` worked, and the question about it did not say LIVE. Subcommands inherit this class."""
+
+    def __init__(self, **kw):
+        super().__init__(**{"allow_abbrev": False, **kw})
+
+
+def person(text: str) -> str:
+    """The name in `--by`: the lock is the record of who said yes."""
+    name = text.strip()
+    if not name or name.casefold() == "setup" or re.fullmatch(r"<.*>", name):
+        raise argparse.ArgumentTypeError("the name of the person who said yes")
+    return name
+
+
+def command_line() -> argparse.ArgumentParser:
+    ap = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("setup"); s.add_argument("root", type=Path)
     s = sub.add_parser("allow"); s.add_argument("root", type=Path); s.add_argument("ns"); s.add_argument("url")
-    s.add_argument("--reason", required=True); s.add_argument("--by", required=True, help="the person who said yes — not the agent")
+    s.add_argument("--reason", required=True); s.add_argument("--by", type=person, required=True, help="the person who said yes — not the agent")
     s.add_argument("--trust", choices=["snapshot", "live"], default="snapshot")
     s = sub.add_parser("deny"); s.add_argument("root", type=Path); s.add_argument("ns")
     s = sub.add_parser("review"); s.add_argument("root", type=Path); s.add_argument("item"); s.add_argument("--json", action="store_true")
     s.add_argument("--registry", action="append", default=[], metavar="@ns=URL",
                    help="resolve a namespace that is not allowlisted yet (review only)")
-    s = sub.add_parser("approve"); s.add_argument("root", type=Path); s.add_argument("item"); s.add_argument("--by", required=True)
+    s = sub.add_parser("approve"); s.add_argument("root", type=Path); s.add_argument("item"); s.add_argument("--by", type=person, required=True)
     s.add_argument("--accept", action="append"); s.add_argument("--note")
     s = sub.add_parser("skill-review"); s.add_argument("root", type=Path); s.add_argument("skill")
     s.add_argument("--json", action="store_true"); s.add_argument("--name"); s.add_argument("--source")
     s = sub.add_parser("skill-approve"); s.add_argument("root", type=Path); s.add_argument("skill")
-    s.add_argument("--by", required=True); s.add_argument("--accept", action="append")
+    s.add_argument("--by", type=person, required=True); s.add_argument("--accept", action="append")
     s.add_argument("--source"); s.add_argument("--note")
     s = sub.add_parser("hook-review"); s.add_argument("root", type=Path); s.add_argument("--json", action="store_true")
     s = sub.add_parser("hook-approve"); s.add_argument("root", type=Path)
-    s.add_argument("--by", required=True, help="the person who read the command — not the agent")
+    s.add_argument("--by", type=person, required=True, help="the person who read the command — not the agent")
     s.add_argument("--only", help="approve just the commands containing this text")
     s = sub.add_parser("mcp-review"); s.add_argument("root", type=Path); s.add_argument("name", nargs="?")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("mcp-approve"); s.add_argument("root", type=Path); s.add_argument("name")
-    s.add_argument("--by", required=True); s.add_argument("--accept", action="append"); s.add_argument("--note")
+    s.add_argument("--by", type=person, required=True); s.add_argument("--accept", action="append"); s.add_argument("--note")
     s.add_argument("--file", help=f"which registration, when the name is in more than one of {', '.join(MCP_FILES)}")
     s = sub.add_parser("install"); s.add_argument("root", type=Path); s.add_argument("item"); s.add_argument("--cwd")
     # NOT REMAINDER. REMAINDER starts at the first token after `item` and swallows everything,
@@ -4781,9 +4881,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("check"); s.add_argument("root", type=Path)
     s = sub.add_parser("caps"); s.add_argument("root", type=Path); s.add_argument("--reason", required=True)
-    s.add_argument("--by", required=True, help="the person who agreed to the higher limit — not the agent")
+    s.add_argument("--by", type=person, required=True, help="the person who agreed to the higher limit — not the agent")
     sub.add_parser("hook")
     sub.add_parser("hook-post")
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = command_line()
     # What follows `--` goes to shadcn untouched. Split it off before argparse: on Python 3.9 — macOS's own, the
     # floor these scripts target — argparse refuses a `--` after positionals ("unrecognized arguments: -- --yes"),
     # so the order SKILL.md documents failed there while 3.10+ accepted it (measured 2026-11-26).
