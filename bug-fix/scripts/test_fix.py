@@ -964,6 +964,18 @@ class Elsewhere(tr.Tracker):
         self.moves.append((n, step))
 
 
+class LongText(unittest.TestCase):
+    def test_a_long_text_is_read_at_once(self) -> None:
+        from outcome import CLOSES
+        began = time.monotonic()
+        for text in ("\n" * 65_536, "fix" + "\n" * 65_000, "a" * 65_536, "!" * 65_536):
+            self.assertIsNone(fix.MUTES.search(text) or CLOSES.search(text) or tr.EMAIL.search(text))
+        self.assertEqual(fix.guard.clean("!" * 65_536, "o/r"), "!" * 65_536)
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertEqual(fix.guard.clean("!![a](b) wow!", "o/r"), "[a](‹link›) wow!")
+        self.assertEqual(CLOSES.sub("x ", "Fixes : #1, closes\n#2"), "x #1, x #2")
+
+
 class AnotherTracker(unittest.TestCase):
     def setUp(self):
         self.hub = Hub()

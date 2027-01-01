@@ -113,7 +113,7 @@ SHOTS = re.compile(r"\A<!-- dev-flow:screenshots [0-9a-f]+ -->")
 PICTURE = re.compile(r"!\[[^\]]*\]\(\s*[^)\s]|<img\b[^>]*\bsrc=|https://github\.com/user-attachments/assets/", re.I)
 ATTACH = Path(__file__).resolve().parents[2] / "app-verification" / "scripts" / "attach.py"
 # an address that can be somebody's: the domains reserved for examples (RFC 2606) belong to nobody
-EMAIL = re.compile(r"[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.(?:example|test|invalid))(?![\w-]|\.\w))"
+EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.(?:example|test|invalid))(?![\w-]|\.\w))"
                    r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.I)
 TRIED = re.compile(r"([\w./+-]+):(broken|works)")
 JOBS, OLD_JOBS = ".github/jobs.json", ".github/bug-jobs.json"   # what runs by itself here: dev-flow/scripts/jobs.py writes it

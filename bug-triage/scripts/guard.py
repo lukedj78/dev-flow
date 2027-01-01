@@ -369,7 +369,7 @@ def tried(t: tr.Tracker, kept: dict, meta: dict, why: str | None = None) -> str:
 def answer_of(path: Path, keys: dict) -> dict:
     """One JSON object with these keys and no other. `keys`: name -> test."""
     text = path.read_text(encoding="utf-8", errors="replace").strip()
-    text = re.sub(r"\A```(?:json)?\s*\n(.*)\n```\Z", r"\1", text, flags=re.S)
+    text = re.sub(r"\A```(?:json)?[^\S\n]*\n(.*)\n```\Z", r"\1", text, flags=re.S)
     try:
         got = json.loads(text)
     except (ValueError, RecursionError) as e:
@@ -500,7 +500,7 @@ def clean(text: str, repo: str) -> str:
         raise Refused("the text holds an email address")
     if SECRET.search(text) or any(carries(text, v) for v in kept_here()):
         raise Refused("the text holds something shaped like a secret: nothing is written")
-    text = re.sub(r"!+(?=\s*\[)", "", text)
+    text = re.sub(r"(?<!!)!+(?=\s*\[)", "", text)
     text = re.sub(r"<(?=/?[a-z!])", "&lt;", text, flags=re.I)
     ours = re.compile(r"https://github\.com/" + re.escape(repo) + r"(?![\w.-])[\w./#?=&%-]*", re.I)
     text = re.sub(r"(?:https?:|[\\/]{2}|\bwww\.)[^\s)>\"']+", lambda m: m.group() if ours.fullmatch(m.group().rstrip("`*_,;:]")) and not re.search(r"/(?:\.|%2e){1,2}(?:[/?#]|$|%2f)", m.group(), re.I) else "‹link›", text, flags=re.I)
@@ -550,7 +550,7 @@ def hush(out: Path, repo: str, meta: dict) -> list:
         if path.name.endswith(".kept.json"):
             continue
         try:
-            got = json.loads(re.sub(r"\A```(?:json)?\s*\n(.*)\n```\Z", r"\1", path.read_text(encoding="utf-8", errors="replace").strip(), flags=re.S))
+            got = json.loads(re.sub(r"\A```(?:json)?[^\S\n]*\n(.*)\n```\Z", r"\1", path.read_text(encoding="utf-8", errors="replace").strip(), flags=re.S))
         except (ValueError, RecursionError):
             got = None
         if isinstance(got, dict) and not isinstance(got.get("do"), str):
@@ -585,7 +585,7 @@ RIGHT = one_of("broken", "works")
 
 def decision(path: Path, flow: bool) -> dict:
     try:
-        do = json.loads(re.sub(r"\A```(?:json)?\s*\n(.*)\n```\Z", r"\1", path.read_text(encoding="utf-8").strip(), flags=re.S)).get("do")
+        do = json.loads(re.sub(r"\A```(?:json)?[^\S\n]*\n(.*)\n```\Z", r"\1", path.read_text(encoding="utf-8").strip(), flags=re.S)).get("do")
     except (ValueError, AttributeError, RecursionError) as e:
         raise Unreadable(f"{path.name} is not one JSON object: that agent has to answer again") from e
     if do == "apply":

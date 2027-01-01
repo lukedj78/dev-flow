@@ -9,14 +9,14 @@ from flow import can_write
 
 SECTION = r"^#+[ \t]*(?:%s)[^\n]*\n(.*?)(?=^#+[ \t]|\Z)"
 CRITERIA = re.compile(SECTION % "criteri di accettazione|acceptance criteria", re.I | re.M | re.S)
-ACCEPTANCE = re.compile(r"^\s*[-*]\s*(?:acceptance|accettazione):\s*\S", re.I | re.M)
+ACCEPTANCE = re.compile(r"^[^\S\n]*[-*]\s*(?:acceptance|accettazione):\s*\S", re.I | re.M)
 DEPENDS = re.compile(SECTION % "dipendenze|dependencies", re.I | re.M | re.S)
 BEFORE = re.compile(r"\b(?:prima|before)\s*:(.*?)(?=\b(?:dopo|after)\s*:|\Z)", re.I | re.S)
 
 
 def has_criteria(body: str) -> bool:
     m = CRITERIA.search(body)
-    return bool(m and re.search(r"^\s*[-*]\s*(?:\[[ xX]\]\s*)?\S", m.group(1), re.M) or ACCEPTANCE.search(body))
+    return bool(m and re.search(r"^[^\S\n]*[-*]\s*(?:\[[ xX]\]\s*)?\S", m.group(1), re.M) or ACCEPTANCE.search(body))
 
 
 def waits_for(board: flow.Board, issue: dict, open_ones: dict[int, dict]) -> list[int]:

@@ -154,7 +154,7 @@ def exported_bindings(text: str) -> list[tuple[str, str]]:
 
 def has_directive(text: str, which: str) -> bool:
     """`"use server"` / `"use client"` as the file's first statement — not one inside a function."""
-    return re.match(rf"(?:\s|//[^\n]*\n|/\*[\s\S]*?\*/)*['\"]use {which}['\"]", text) is not None
+    return re.match(rf"(?:\s|//[^\n]*\n|/\*(?:(?!\*/)[\s\S])*\*/)*['\"]use {which}['\"]", text) is not None
 
 
 INLINE_ACTION = re.compile(r"(?:async\s+function\s+(\w+)\s*\([^)]*\)|(?:const|let)\s+(\w+)\s*=\s*async\s*(?:\([^)]*\)|\w+)\s*=>)"

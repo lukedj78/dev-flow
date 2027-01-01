@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -103,6 +104,15 @@ export async function approveMediaAction(input: unknown) {
         self.next_app()
         self.write("app/actions.ts", '"use server"\nexport async function create(v: V) {\n  const u = await getCurrentUserId()\n  return await db.insert(x).values(v).returning()\n}\n')
         self.assertEqual(self.find("action-returns-row").status, ss.FOUND)
+
+
+class Directive(unittest.TestCase):
+    def test_a_long_head_is_read_at_once(self) -> None:
+        began = time.monotonic()
+        self.assertFalse(ss.has_directive("/**/" * 24 + "x", "server"))
+        self.assertLess(time.monotonic() - began, .5)
+        self.assertTrue(ss.has_directive("/* a * b */\n// c\n/**/ 'use server'\n", "server"))
+        self.assertFalse(ss.has_directive("/* 'use server' */ x", "server"))
 
 
 class RouteHandlers(Fixture):
