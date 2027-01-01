@@ -1863,7 +1863,7 @@ def walled(here: dict, room: Path, tmp: Path) -> tuple[str, list[str]]:
                     if log.exists():
                         print(tail(log))
                     if refused:
-                        print(f"The closed environment did not let it reach: {', '.join(sorted(re.sub(r'[^!-~ ]', '?', x)[:100] for x in refused)[:10])}. A place that packages come from is added by the user, "
+                        print(f"The closed environment did not let it reach: {', '.join(sorted(re.sub(r'[^!-~ ]', '?', x)[:100] for x in list(refused))[:10])}. A place that packages come from is added by the user, "
                               f"in \"hosts\" of checks_here ({CONFIG})")
                     late = time.monotonic() >= until
                     return (f"`{line}` " + (f"did not end within the {here['minutes']} minutes of checks_here" if late else

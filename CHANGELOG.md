@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a file that moves no longer fails the light security review
+
+Reported by Dieta, 2027-01-01.
+
+- **`change_review.py` took the old place of a moved file for one that nobody had read**, and the review ended with "only part of the change was read". The reader gets the file under its new name, with the lines taken away.
+- `gitflow.py`: with `checks_here`, the list of the places that were refused is copied before it is printed, as a connection can still add to it.
+- Nothing to do but update dev-flow's skills.
+
 ### Fixed — an edit of a pull request's text could leave it blocked with every check green
 
 Reported by mini shop, 2027-01-01. Where a rule requires git-flow's check, GitHub waited for it when the last run on the commit was the one skipped for an edit of the text.

@@ -256,6 +256,12 @@ class Quick(Fixture):
             self.assertEqual(self.reply(self.CLEAR, self.CLEAR)[0], cr.GO_ON)
             self.assertEqual(json.loads((self.out / "state.json").read_text())["unopened"], ["package-lock.json"])
 
+    def test_a_file_that_moved_was_read_at_its_new_place(self):
+        self.out.mkdir(exist_ok=True)
+        for role, left in (("review", []), ("low", ["lib/old.ts"])):   # where it went decides whether anybody reads it
+            (self.out / "meta.json").write_text(json.dumps({"files": [{"path": "lib/new.ts", "old_path": "lib/old.ts", "status": "renamed", "role": role}, {"path": "b.ts", "role": "review"}]}))
+            self.assertEqual(cr.not_opened(self.out, ["b.ts", "lib/old.ts"]), left)
+
     def test_without_a_quick_read_what_the_review_skips_is_said(self):
         self.begin({"vendor/a.js": "x" * 1000, "lib/x.ts": "\n".join(["x" * 1000] * 90)})
         self.assertIn("vendor/a.js", json.loads((self.out / "state.json").read_text())["unopened"])
