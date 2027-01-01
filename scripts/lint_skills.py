@@ -775,6 +775,8 @@ VENDORED_SOURCE = [
     # What a project is made of (web, mobile, agent, api, cli, other). One answer for every skill: app-security
     # had its own Next/Expo detection and missed Expo configured by app.config.ts (2026-10-18).
     *(("dev-flow/scripts/surfaces.py", f"{skill}/scripts/surfaces.py") for skill in ("app-security", "app-verification", "module-add")),
+    # The oldest eve without a published advisory: one number, read by show_state.py and by check_eve_state.py.
+    ("dev-flow/scripts/eve_security.py", "eve-agent/scripts/eve_security.py"),
     # The RN version pins. refresh_stack_defaults.py rewrites both tables; the prose around them drifted
     # by hand (rn-bootstrap's still said NativeWind had no v5 when rn-fundamentals had it in preview).
     ("rn-fundamentals/references/stack-defaults.md", "rn-bootstrap/references/stack-defaults.md"),

@@ -357,7 +357,7 @@ bundler does not capture `execute: someFn` and it fails on replay.
 * Deploy with `eve link` (pulls Vercel AI Gateway credentials) + `eve deploy`, or
   `vercel deploy` (not `--prebuilt` when skipping prewarming).
 * When `apps/web` fronts the agent, the proxy/rewrites must forward **both** `/eve/` **and**
-  `/.well-known/workflow/`.
+  `/.well-known/workflow/` (on the Postgres world only its `v1/webhook/`: `eve-security.md`).
 * Model credentials via env, three options (per `docs/getting-started.mdx`; `/docs/installation` before 1.0): `AI_GATEWAY_API_KEY`
   (gateway, the default path), **`VERCEL_OIDC_TOKEN`** (when running against a linked Vercel
   project — what `eve link` sets up), or a direct provider key (`ANTHROPIC_API_KEY`, …) plus the

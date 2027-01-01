@@ -18,6 +18,8 @@ import re
 import sys
 from pathlib import Path
 
+import eve_security
+
 # Where the agent's `agent/` folder can live, in the order SKILL.md lists the layouts.
 CANDIDATES = (
     ("apps/agent", "B — monorepo, apps/agent"),
@@ -100,6 +102,10 @@ def main() -> int:
     print("agent        : " + (f"scaffolded in {where}/agent  [{layout}]" if app else "NOT scaffolded"))
     print("=" * 64)
 
+    if note := eve_security.note(root):
+        print(note)
+        print("-" * 64)
+
     tour = stack_config.get("eve_integrations")
     if not tour:
         print("FIRST: the integrations tour — look at what already exists, show the user the list, record the answer "
@@ -153,7 +159,11 @@ def main() -> int:
         warnings.append("stack_config.eve_version is unset — record the exact version (Scaffold step 12).")
     if layout.startswith("A") and (app / "next.config.ts").is_file():
         cfg = (app / "next.config.ts").read_text(encoding="utf-8")
-        if "withEve" in cfg and ".well-known/workflow" not in cfg:
+        if "world-postgres" in agent_src:   # its queued work never travels over HTTP: only webhooks need a public path
+            if re.search(r"\.well-known/workflow/(?!v1/webhook\b)", cfg):
+                warnings.append("next.config.ts forwards more of /.well-known/workflow/ than the webhooks: on the Postgres world "
+                                "v1/flow must not be public (eve-security.md §Which workflow paths to expose).")
+        elif "withEve" in cfg and ".well-known/workflow" not in cfg:
             warnings.append("next.config.ts uses withEve but does not forward /.well-known/workflow/* "
                             "(eve-web-integration.md §Workflow callbacks).")
 

@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import eve_security  # noqa: E402 — is the project's eve below the last security fix
 import meta_io  # noqa: E402 — reads meta.json, refusing an invalid one with exit 2
 import surfaces  # noqa: E402 — what the project is made of, the one place that decides it
 import phases  # noqa: E402 — the phase enum and its aliases, shared with update_meta.py
@@ -781,6 +782,9 @@ def main() -> int:
     if meta.get('founder') is not None:  # absent or null: the direct path, as founder.py and the gate read it
         print(f"Founder:  {founder_line(meta['founder'])}")
     print()
+    if (note := eve_security.note(root)):
+        print(note)
+        print()
 
     files = []
     for f in ('PROJECT.md', 'PRD.md', 'tasks.md', 'DESIGN.md'):
