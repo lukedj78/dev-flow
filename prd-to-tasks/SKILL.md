@@ -55,9 +55,9 @@ first is found at the end.
    do it; the screen with its loading, empty and error states; what is logged; the tests. Skip what it does not touch.
 3. **Write what it comes after** (`After:`), only where it could not be built without the other. Two slices that can go together are left free: more agents can take them.
 
-**Three exceptions**, which are tasks of their own: the **Setup** (scaffold, modules, accounts); a product with **no screen**, where the slice ends at what its user
-calls or reads (an endpoint, a message, a file); and a **change that touches everything** (a column renamed in a hundred places), in three steps that each
-leave the project working: add the new form beside the old, move the uses over in groups, remove the old.
+**Where there is no screen**, the slice ends at what its user calls or reads: an endpoint, a message, a file. **Two kinds of work are not slices**: the **Setup** (scaffold,
+modules, accounts), and a **change that touches everything** (a column renamed in a hundred places), done in three steps that each leave the project working: add the
+new form beside the old, move the uses over in groups, remove the old.
 
 **Sizing target**: each task ≈ 2–8 hours of focused work. If a task feels bigger, split. If a task is < 1 hour, merge with a sibling.
 

@@ -24,7 +24,8 @@ velocity measured already holds the usual share of them; many serious ones at on
 **What it does**, the same with a sprint planned ahead or none:
 
 1. **The backlog in order** (`backlog.md`): the issues in no sprint, and those of the next `scrum.refine_ahead` sprints planned already (`backlog.py`
-   gives both). Too big, no criteria, no estimate, a priority that changed: fixed now, not when the sprint has begun.
+   gives both). Too big, no criteria, no estimate, a priority that changed: fixed now, not when the sprint has begun. **A story that the plan only forecast**
+   is walked with the user first, like the first version's (`prd-from-idea` §The questions the answers open): its answers go in the PRD and in its tasks.
 2. **How much fits**: the average of the last sprints that had enough work; before one has finished, the project's guess in `scrum.velocity_target`
    (`scrum-model.md` §Sprint planning).
 3. **What goes in**: a sprint planned ahead keeps its issues up to what fits. **What does not fit moves on**, the lowest priority first and never one
