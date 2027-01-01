@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Ordini</title>
+<style>
+:root { --ground: oklch(0.985 0 0); --ink: oklch(0.2 0 0); --card: #fff; }
+.dark { --ground: #111111; --ink: #fafafa; --card: #222222; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 sans-serif; background: var(--ground); color: var(--ink); }
+header { position: sticky; top: 0; display: flex; align-items: center; gap: 16px; height: 64px; padding: 0 24px; background: var(--card); border-bottom: 1px solid #ddd; }
+header .badge { position: relative; }
+header .badge::after { content: "3"; position: absolute; top: -8px; right: -14px; width: 16px; height: 16px; border-radius: 9999px; background: #c2410c; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+main { max-width: 900px; margin: 0 auto; padding: 32px 24px 120px; }
+h1 { font-size: 40px; line-height: 1.1; background: linear-gradient(90deg, #c2410c, #1d4ed8); -webkit-background-clip: text; background-clip: text; color: transparent; width: max-content; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.card { position: relative; padding: 16px; border-radius: 12px; background: var(--card); box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
+.centre { position: absolute; top: 50%; right: 16px; transform: translateY(-50%); }
+.tile { height: 60px; background: url(tile.svg) 0 0 / 20px; }
+.cut { width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; } td, th { padding: 8px; border-bottom: 1px solid #ddd; text-align: left; }
+input::placeholder { color: #b91c1c; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+nav.bar { position: fixed; left: 0; right: 0; bottom: 0; height: 56px; display: flex; justify-content: space-around; align-items: center; background: var(--card); border-top: 1px solid #ddd; }
+.gone { display: none; } .tall { height: 700px; }
+</style>
+</head>
+<body>
+<header><strong>Bottega</strong><a href="other.html">Listino</a><a class="badge" href="https://example.com/">Avvisi</a>
+  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/></svg></header>
+<main>
+  <h1>Ordini di oggi</h1>
+  <p>Ciao {{name}} &amp; <em>tutti</em>.</p><span class="sr">solo per lo screen reader</span><p class="gone">nascosto</p>
+  <div class="grid">
+    <div class="card">Da spedire <b class="centre">12</b></div>
+    <div class="card" id="count" style="display:flex"></div>
+    <div class="card"><div class="tile"></div></div>
+    <div class="card"><canvas width="100" height="50" aria-label="Andamento"></canvas></div>
+  </div>
+  <p class="cut">Un nome molto lungo che non ci sta</p>
+  <table><thead><tr><th>Cliente</th><th>Totale</th></tr></thead><tbody><tr><td>Rossi</td><td>120 €</td></tr></tbody></table>
+  <label for="q">Cerca</label> <input id="q" placeholder="Numero o cliente"> <input type="checkbox" checked aria-label="Solo aperti">
+  <button>Salva</button><div class="tall"></div>
+  <p>Fine</p>
+</main>
+<nav class="bar"><a href="#">Oggi</a><a href="#">Ordini</a></nav>
+<script>
+document.getElementById("count").append("Pagina ", "1", " ", "di", " ", "7");
+const c = document.querySelector("canvas").getContext("2d"); c.fillStyle = "#1d4ed8"; c.fillRect(0, 0, 50, 50);
+setTimeout(() => { window.ready = true; }, 300);
+</script>
+</body>
+</html>
