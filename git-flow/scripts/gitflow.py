@@ -73,7 +73,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 33
+VERSION = 34
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1294,7 +1294,7 @@ def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tup
 
 OWN = "it changes the check that judges it"
 ON_GITHUB = (".github/workflows/", ".github/actions/")
-SKIPS = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^\s*skip-checks\s*:\s*true", re.I | re.M)   # GitHub's own words for it
+SKIPS = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^[^\S\n]*skip-checks\s*:\s*true", re.I | re.M)   # GitHub's own words for it
 UNTESTED = "no check has tested this code: the gate only reads branches."
 NEVER = "never started on"
 UNSTARTED = re.compile(r"The job was not started because\b")

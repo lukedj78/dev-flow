@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a very long text is read at once
+
+Reported by fitness game, 2027-01-01.
+
+- **The scripts that read a pull request, an issue, a comment or a file of code take no longer on an unusual text than on a common one.** They recognise what they did before.
+- A `"use server"` inside a comment no longer counts as one in the debt report.
+- Nothing to do but update dev-flow's skills, and git-flow (version 34) when convenient.
+
 ### Fixed — a file that moves no longer fails the light security review
 
 Reported by Dieta, 2027-01-01.

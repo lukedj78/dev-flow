@@ -1362,6 +1362,15 @@ class ChecksHere(Repo):
         code, said, _ = self.go()
         self.assertEqual((code, said.count("'ci' is not on GitHub")), (0, 1), said)
 
+    def test_a_long_text_is_read_at_once(self) -> None:
+        """The longest text that GitHub takes."""
+        began = time.monotonic()
+        for text in ("\n" * 65_536, " \n" * 32_768, " " * 65_536):
+            self.assertIsNone(gf.SKIPS.search(text))
+        self.assertLess(time.monotonic() - began, 3)
+        for text in ("x\n\n\n  skip-checks: true", "x\r\n\r\nSkip-Checks:true\r\n", "\tskip-checks : true"):
+            self.assertIsNotNone(gf.SKIPS.search(text), text)
+
     def test_the_title_does_not_stop_the_checks_of_the_branch(self) -> None:
         self.assertNotIn("commit_title", self.go(pull={"title": "Add a page", "body": "x"})[2][0][2])
         self.assertEqual(self.go(pull={"title": "Add a page", "body": "x\n[no ci]"})[2][0][2]["commit_message"], "#3")
@@ -1878,7 +1887,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (33, "28ba22d825bef2c0"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (34, "025f5d1ebf711e3c"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
