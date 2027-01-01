@@ -43,6 +43,11 @@ Reported by a project on the first screen of its third sprint, 2027-01-01.
 - **For a project**: update. Issues already written with *Proposta* are refused until settled: answer those of the running sprint together. With a door, update the commit of dev-flow in
   `door.yml`. Run `verify_map.py scaffold <root>` once for the new line in `AGENTS.md`; it overwrites nothing else.
 
+### Fixed — `install` of registry-intake takes a short list of shadcn's options
+
+- After `--` stand `--yes`, `--overwrite`, `--silent`, `--dry-run`, `--path`, `--diff` and `--view`, each written by itself. The folder is the script's own `--cwd`.
+- **For a project**: update, then run `registry_intake.py setup <root>`.
+
 ### Security — registry-intake reads each tool, and installs only what was approved
 
 Reported by a project, 2027-01-01.

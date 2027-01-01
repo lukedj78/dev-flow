@@ -968,6 +968,34 @@ def plain_version(text: object) -> bool:
     return isinstance(text, str) and bool(re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?", text))
 
 
+# What `shadcn add --help` lists (4.21.0), less `--all` and `--cwd`. A list of what may pass, not of what may not.
+SHADCN_FLAGS = ("-y", "--yes", "-o", "--overwrite", "-s", "--silent", "--dry-run")
+SHADCN_VALUES = ("-p", "--path", "--diff", "--view")   # the last two also stand alone
+
+
+def shadcn_options(words: list[str]) -> tuple[list[str], list[str]]:
+    """(the options to hand over, the words refused). Read in order, each value once, and handed over as `--name=value`, so that shadcn
+    can't pair the words in another way than this did."""
+    options, refused, i = [], [], 0
+    while i < len(words):
+        name, eq, value = words[i].partition("=")
+        i += 1
+        if name in SHADCN_FLAGS and not eq:
+            options.append(name)
+        elif name in SHADCN_VALUES and not (eq and name == "-p"):
+            if not eq and i < len(words) and not words[i].startswith("-"):
+                value, i = words[i], i + 1
+            if value and not value.startswith(("-", "@")) and "://" not in value:
+                options.append(f"{'--path' if name == '-p' else name}={value}")
+            elif not value and not eq and name in ("--diff", "--view"):
+                options.append(name)
+            else:
+                refused.append(f"{name} {value}".strip())
+        else:
+            refused.append(words[i - 1])
+    return options, refused
+
+
 def cmd_install(args) -> int:
     root = args.root.resolve()
     lock = load_lock(root)
@@ -986,16 +1014,16 @@ def cmd_install(args) -> int:
     if not plain_version(version):
         print(f"refused: {LOCK} names shadcn version {plain(version)!r}, which is not a version number. Put back {SHADCN_VERSION}", file=sys.stderr)
         return 1
-    if extra := [a for i, a in enumerate(args.shadcn_args) if not a.startswith("-") and args.shadcn_args[i - 1:i] not in (["-p"], ["--path"])
-                 or a.split("=")[0] in ("--registry", "--all", "-a")]:
-        print(f"refused: after `--` only shadcn's options can stand, and {', '.join(map(plain, extra))} would add something that nobody reviewed. "
-              "Review and approve it, then install it by itself", file=sys.stderr)
+    options, extra = shadcn_options(args.shadcn_args)
+    if extra:
+        print(f"refused: after `--` only these options of shadcn can stand: {', '.join([*SHADCN_FLAGS, *SHADCN_VALUES])}. "
+              f"Not {', '.join(map(plain, extra))}. Another item is reviewed, approved and installed by itself; the folder is this script's own --cwd", file=sys.stderr)
         return 1
     before = lint_caps(root)
     # registryDependencies in a snapshot are root-relative ("./vendor/registry/..."), and the shadcn
     # CLI resolves local paths against its process working directory — so it always runs from the
     # lock's root, and a monorepo target (packages/ui) is reached with --cwd.
-    cmd = ["npx", "--yes", f"shadcn@{version}", "add", "./" + entry["snapshot"], *args.shadcn_args]
+    cmd = ["npx", "--yes", f"shadcn@{version}", "add", "./" + entry["snapshot"], *options]
     if args.cwd:
         cmd += ["--cwd", str((root / args.cwd).resolve())]
     print("$ " + " ".join(cmd), flush=True)
