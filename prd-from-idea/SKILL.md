@@ -289,7 +289,7 @@ page"), and look for what nobody has said:
 - the limits and the amounts: how many, how long, how much, and what happens past them;
 - what is kept, what can be undone, what disappears with what it belongs to;
 - the first time, when there is nothing yet;
-- one word used for two things, or two words for the same one.
+- one word used for two things, or two words for the same one: settle it, and write it in the PRD's `## Glossary`.
 
 Each gap goes one of three ways:
 
@@ -503,6 +503,14 @@ right one.
 
 - **After <US-2, or version 0.1.0>**: <the question, e.g. "Do people order a second time, enough to build the rest?"> — decides: <the user, or who>
 
+## Glossary
+
+<The words of this product that could be read in two ways, or that the code must name. Not general terms (login, page, error).>
+
+| Word | In the code | What it is | Not to be called |
+|---|---|---|---|
+| Prenotazione | `booking` | One hour that a customer has taken with one barber | appuntamento, `reservation`, `appointment` |
+
 ## Technical constraints
 
 <Anything that constrains the engineering choices: required tech, compliance, integration deadlines.
@@ -553,6 +561,10 @@ Do **not** silently invoke the next skill. The user (or the orchestrator) decide
 - **Don't pad.** The PRD's value is being decision-forcing, not exhaustive. A 2-page PRD that names the wedge clearly is better than a 10-page PRD full of platitudes.
 - **One h1 only.** The h1 is the project name. Sub-sections are h2.
 - **Don't number user stories with backend IDs** (no `JIRA-123`-style). Use `US-1, US-2, ...` so they survive renaming.
+- **One word for one thing.** `## Glossary` holds the word the user uses, which is the one on the screens, and its one English name in the code: with a product in
+  Italian and code in English, each agent would otherwise translate its own way, and the same thing ends with three names. Take the words from what the user says, never
+  from a list of yours; ask only when two of theirs clash. Usually five to fifteen rows, no technical detail, and none when the product has no words of its own.
+  A story added later brings its new words with it. A word that changes is corrected in its row, and the code that has the old name becomes a task.
 - **Scope is decided, not drifted into.** A story added or removed after the PRD exists passes the scope check and is recorded with `scripts/scope.py record`: see `references/scope-check.md`.
 
 ## Reference files

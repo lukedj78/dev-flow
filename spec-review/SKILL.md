@@ -157,6 +157,11 @@ Example finding, in the report's shape:
 > `button.tsx` if the board wants it) and `Badge variant="success"`; if `badge.tsx` has no success variant,
 > add it — DESIGN.md first, then the `cva` — not a span.
 
+#### The project's words
+
+When `PRD.md` has a `## Glossary`: a new name in the code, or a word on a screen, that is in the *Not to be called* column, or that gives a second name to something the table
+already names. Cite the row. A thing with no row is not a violation: say that it needs one. Names the diff did not add are out of this review.
+
 #### The smell baseline — twelve smells, selected (Fowler, *Refactoring* 2nd ed., ch. 3)
 
 The chapter catalogues more than these; the twelve below are the ones that show up in a *diff*, which is
