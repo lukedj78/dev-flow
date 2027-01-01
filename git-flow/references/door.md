@@ -23,7 +23,10 @@ holds it is a rule it follows. With it the merge needs a check, `door`, that a G
 - A reader's "no" goes back to the author. After two refused commits only a scheduled run
   reads it again, by day. A missing answer is not a yes, nor a try.
 - A "no" is looked at by a second reader before it counts: confirmed, it goes back; refuted, it falls. When reading cannot tell, the author
-  shows it with a test or a try on the running app; the second time it is the user's.
+  shows it with a test or a try on the running app; the second time it is the user's. When the change is the user's anyway, the doubt goes to them at once.
+- **A change that moves the commit of a program** (dev-flow, in `door.yml` or in the checks): the readers get what is new in it between the two commits, in the folders that the
+  project's file names, and the names of the rest.
+- What the product takes away, skips or refuses without telling who uses it is a "no", unless the request wants it silent.
 - It starts once for each commit, when the project's checks end green, and when a draft becomes ready (git-flow's own workflow, version 13 or later, tells it by the title of its run,
   which GitHub writes in the run's `name` too: who looks for those runs goes by the file, not by the name `git-flow`). On red checks it says nothing:
   GitHub shows them already. A check that ends just after waits for it two minutes at most.
@@ -81,7 +84,8 @@ the page links to it: nobody else can open that link. In a private repository ev
 
 - **In doubt it is private**: a reader who does not say whether it is about security, an answer that cannot be read, and any reading of a change to the
   checks, to the agents' instructions or to an issue with the label `security` or `kind: security`.
-- **No private place, or it cannot be reached**: the door says so and does not let the change in, not even with the user's ok. When the place is there, run the job `read` again, or push.
+- **No private place, or it cannot be reached**: the door says so and does not let the change in, not even with the user's ok. A doubt then stops the change where it is and does not
+  go back to the author, who would not know what to put right; a "no" that a second reader did not refute does go back. When the place is there, run the job `read` again, or push.
 - The author, an agent too, needs access to that repository to read why. What it answers on the pull request says nothing of it.
 - **Without the private place** the author can read the change again on their own computer: `door.py packet --repo O/N --pr 12 --out DIR` writes the texts that the readers got and says how to
   ask. It is another reading, not the same words. Its answers stay off GitHub.

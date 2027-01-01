@@ -73,7 +73,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 31
+VERSION = 32
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1515,7 +1515,7 @@ NEVER_OPEN = re.compile(r"(^|\.)(github\.com|githubusercontent\.com|ghcr\.io|git
 CAPS = "-all,+chown,+dac_override,+fowner,+fsetid,+kill,+setgid,+setuid,+net_bind_service"
 WAYS = (["--user", "--map-root-user"],)   # the kernel's own room for who is not root; root of a cloud machine makes it without
 WALL = r'''
-import fcntl, json, os, re, resource, socket, struct, subprocess, sys, threading, time
+import ctypes, fcntl, json, os, re, resource, socket, struct, subprocess, sys, threading, time
 a = json.loads(sys.argv[1])
 new, room, say, log = a["root"], a["room"], os.fdopen(os.dup(1), "w", buffering=1), os.open(a["log"], os.O_WRONLY | os.O_CREAT, 0o600)
 def run(*c): subprocess.run(c, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -1531,6 +1531,15 @@ def shown(path):   # to read, at its own place, with whatever is mounted below i
     run("mount", "--rbind", path, at)
     for p, had in reversed(list(mounted(at))):
         run("mount", "-o", ",".join(["remount", "bind", "ro", *(o for o in had if o in ("nosuid", "nodev", "noexec", "noatime", "nodiratime", "relatime"))]), p)
+def no_keys():   # the kernel keeps keys of its own for a person, and they belong to no folder: whatever starts from here cannot ask for them
+    (native, a1, a3), (older, b1, b3) = {"x86_64": ((0xC000003E, 248, 250), (0x40000003, 286, 288)), "aarch64": ((0xC00000B7, 217, 219), (0x40000028, 309, 311))}[os.uname().machine]
+    LD, AND, EQ, GE, GT, RET = 0x20, 0x54, 0x15, 0x35, 0x25, 0x06
+    steps = [(LD, 0, 0, 4), (EQ, 0, 4, native), (LD, 0, 0, 0), (AND, 0, 0, 0xBFFFFFFF), (GE, 0, 5, a1), (GT, 4, 5, a3),
+             (EQ, 0, 4, older), (LD, 0, 0, 0), (GE, 0, 1, b1), (GT, 0, 1, b3), (RET, 0, 0, 0x7FFF0000), (RET, 0, 0, 0x50000 | 38)]
+    code = ctypes.create_string_buffer(b"".join(struct.pack("=HBBI", *s) for s in steps))
+    prog = ctypes.create_string_buffer(struct.pack("@HP", len(steps), ctypes.addressof(code)))
+    if ctypes.CDLL(None, use_errno=True).prctl(22, ctypes.c_ulong(2), prog, 0, 0):
+        raise OSError(ctypes.get_errno(), "the kernel's keys cannot be closed off")
 try:
     run("mount", "--make-rprivate", "/")
     run("mount", "-t", "tmpfs", "-o", "mode=755,size=64m", "tmpfs", new)
@@ -1576,6 +1585,7 @@ try:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:   # its own network has only this machine's address, still off
         fcntl.ioctl(s, 0x8914, struct.pack("16sH14x", b"lo", 0x41))
     door = socket.create_server(("127.0.0.1", 0), backlog=128)
+    no_keys()
 except Exception as e:
     err = getattr(e, "stderr", None)
     say.write(json.dumps({"no": (err.decode(errors="replace").strip() if err else "") or str(e)}) + "\n")

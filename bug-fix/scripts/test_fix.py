@@ -847,6 +847,8 @@ class Gate(unittest.TestCase):
         for state, verdict in (({"sha": "abc", "said": "fix", "back": ["abc"]}, "review"), ({"sha": "abc", "said": "stop", "back": ["abc", "old"]}, "review"),
                                ({"sha": "abc", "said": "fix", "back": [], "open": ["abc"]}, "review"), ({"sha": "abc", "said": "merge", "back": ["old"]}, "merge"),
                                ({"sha": "abc", "said": "user", "back": []}, "merge"),
+                               ({"sha": "abc", "said": "user", "back": [], "doubt": True}, "review"), ({"sha": "abc", "said": "shut", "back": []}, "review"),
+                               ({"sha": "old", "said": "shut", "back": []}, "merge"),
                                ({"sha": "abc", "said": "user", "back": [], "open": ["old"]}, "review"), ({"sha": "abc", "said": "fix", "back": []}, "merge")):
             with self.subTest(state=state):
                 self.hub.say(9, "door " + json.dumps(state))

@@ -23,6 +23,24 @@ Reported by fitness game, 2027-01-01.
   the author of any correction and the readers of `before.py` have it now.
 - **For a project**: with a placeholder on a route of the inventory, run `unbuilt` for its screens and commit `.workflow/board-checks.json`. Nothing else to install.
 
+### Security — the closed environment has no way to the kernel's own keys
+
+Read by mini shop, 2026-12-31, on version 30.
+
+- **What runs with `checks_here` can no longer ask the kernel for the keys it keeps for a person.** Nothing in a project's checks needs them.
+- **For a project with `checks_here`**: dev-flow's skills up to date, then `gitflow.py setup` (version 32), when convenient. The others have nothing to do.
+
+### Changed — the door on a new version of dev-flow, and on a doubt nobody can answer
+
+Reported by mini shop, 2026-12-31, from the door's own comments on trial.
+
+- **A change that moves the commit of dev-flow is read with what is new in it.** The readers saw only the number: on four pull requests they wrote that they could not tell.
+- **A doubt on a change that is the user's anyway goes to the user**, no longer first to an author who has nothing to prove.
+- **A doubt whose details have no private place to go stops the change and says what is missing.** It is not sent back to the author. A confirmed fault still is.
+- **What the product takes away or skips without telling who uses it is a fault for the readers**, unless the request wants it silent.
+- `bug-fix`'s gate still has a second agent answer these doubts while the door is on trial.
+- **For a project with the door**: move the commit of dev-flow that `door.yml` names, and update dev-flow's skills. The others have nothing to do.
+
 ### Security — the words that make GitHub skip the checks stay out of every merge
 
 Read by mini shop, 2026-12-31, on version 30.

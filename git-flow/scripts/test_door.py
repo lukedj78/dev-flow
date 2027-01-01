@@ -578,6 +578,33 @@ class Decide(Door):
         self.assertEqual(second("maybe")[0], "fix")   # not an answer: the refusal stands
         self.assertEqual(self.decide(Hub(), {"harm": OK, "harm.second": {"verdict": "true", "why": "x"}}), "merge")
 
+    def test_what_is_the_users_goes_to_them_with_the_doubt_in_it(self):
+        unsure = {"verdict": "unsure", "why": "the new version is not here"}
+        hub = Hub([changed("package.json")])
+        self.assertEqual(self.decide(hub, {"harm": unsure, "request": OK}), "user")
+        self.assertIn('"doubt": true', hub.sent[0][2]["body"])   # `bug-fix` reads it: on trial nobody asks the user
+        self.assertIn("reading was not enough to tell\\n- harm: the new version is not here", json.dumps(hub.sent[0][2]["body"]))
+        self.assertEqual(self.decide(Hub([changed("package.json")]), {"harm": NO, "request": unsure}), "fix")   # what is seen wrong is the author's
+
+    def test_the_reader_sees_what_is_new_in_a_program_named_by_its_commit(self):
+        old, new, line = "1" * 40, "2" * 40, "x: git fetch https://github.com/o/tools {} && python3 run/scripts/door.py"
+        file = {**changed(".github/workflows/door.yml"), "patch": f"@@\n-{line.format(old)}\n+{line.format(new)}"}
+        self.assertEqual(door.moved([{**file, "patch": f"+{line.format(new)}"}, changed("a.ts")], str), "")
+
+        def tools(path, *_):
+            self.assertIn(f"repos/o/tools/compare/{old}...{new}", path)
+            return {"status": "diverged", "commits": [{"commit": {"message": "Ask by day\n\nmore"}}], "files": [
+                {"filename": "run/scripts/door.py", "patch": "+asks()"}, {"filename": "run/scripts/big.py"}, {"filename": "else/x.py", "patch": "+far()"},
+                {"filename": "run/scripts/test_door.py", "patch": "+tests()"}]}
+        with self.on(tools):
+            said = door.moved([file], lambda name: line.format(new))
+        for x in ("- Ask by day\n", "+asks()", "does not come after the old one: diverged", "not shown: run/scripts/big.py, else/x.py"):
+            self.assertIn(x, said)
+        self.assertNotIn("far()", said)
+        self.assertNotIn("tests()", said)
+        with self.on(mock.Mock(side_effect=gf.CannotCheck("HTTP 404"))):
+            self.assertIn("could not be compared", door.moved([file], str))
+
     def test_the_installed_versions_come_from_the_lock_file(self):
         files = {"FETCH_HEAD:package.json": '{"dependencies": {"next": "^16"}}',
                  "FETCH_HEAD:pnpm-lock.yaml": "importers:\n\n  .:\n    dependencies:\n      '@a/b':\n        specifier: ^1\n        version: 1.2.3(next@16.5.3)\n"
@@ -720,7 +747,8 @@ class Public(Door):
                 hub.reviewers = [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}]
                 for ok in (False, True):
                     what, public, private = self.through(hub, {"harm": {"verdict": verdict, "why": self.HOLE, "security": True}}, vault, user_ok=ok)
-                    self.assertEqual((what, private, hub.merged()), ("fix", [], []), (vault, verdict))
+                    self.assertEqual((what, private, hub.merged()), ("fix" if verdict == "no" else "shut", [], []), (vault, verdict))   # the author has nothing to put right
+                    self.assertNotIn('"open"', hub.sent[0][2]["body"])
                     self.assertIn("written nowhere", public)
                     self.assertIn("`door.py packet --repo O/N --pr 12 --out DIR`", public)
                     self.assertNotIn("THIRD-GATE", public)
