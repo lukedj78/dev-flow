@@ -41,16 +41,24 @@ Group tasks into epics when there are 3+ user stories. With fewer stories, keep 
 
 ### Step 2 — Decompose each user story into tasks
 
-For each user story, ask: *"What must exist for the acceptance criteria to be true?"* Walk down from there:
+**A task is a slice, never a layer.** Each one goes through everything it needs, from the data to the screen, with its tests, and when it is merged there is something
+to try. "The tables", then "the server actions", then "the page" is the same work cut the wrong way: nothing can be tried until the last one, and a wrong idea in the
+first is found at the end. **Who tries it is an agent**: its tests, then the criteria on the running app, then the tester. No task waits for the user to try it, and none is written so that it
+must, unless a criterion is one that only a person can judge.
 
-1. **Data layer** — DB schemas, migrations, seed data.
-2. **API / server logic** — endpoints, server actions, validation, auth checks.
-3. **UI** — pages/routes, components, states (loading/empty/error).
-4. **Auth & permissions** — who can access this, what guards exist.
-5. **Telemetry & error handling** — logging, error boundaries, user-visible errors.
-6. **Tests** — unit + integration where applicable; explicit task even if "smoke test only".
+| Cut by layer: no | Cut in slices: yes |
+|---|---|
+| Add the bookings tables · Write the booking actions · Build the booking page · Test the bookings | Book a free hour · Refuse an hour that is taken · Cancel a booking up to the day before |
 
-Skip layers the story doesn't actually need. A purely UI story doesn't need a DB task.
+1. **Start from the acceptance criteria**: which is the smallest part of the story that somebody can already use? That is the first task. Each of the others
+   adds one or more criteria to it. Every criterion is in one task, and none is left out.
+2. **Then check that each slice has what it needs**, as sub-bullets or in its body, never as tasks of their own: data and migrations; server logic and validation; who may
+   do it; the screen with its loading, empty and error states; what is logged; the tests. Skip what it does not touch.
+3. **Write what it comes after** (`After:`), only where it could not be built without the other. Two slices that can go together are left free: more agents can take them.
+
+**Where there is no screen**, the slice ends at what its user calls or reads: an endpoint, a message, a file. **Two kinds of work are not slices**: the **Setup** (scaffold,
+modules, accounts), and a **change that touches everything** (a column renamed in a hundred places), done in three steps that each leave the project working: add the
+new form beside the old, move the uses over in groups, remove the old.
 
 **Sizing target**: each task ≈ 2–8 hours of focused work. If a task feels bigger, split. If a task is < 1 hour, merge with a sibling.
 
@@ -78,6 +86,7 @@ Use this exact format:
 - [ ] **<Imperative title>** — <one-sentence body>
   - Acceptance: <bulleted criteria pulled from PRD>
   - Files likely touched: `<best-guess paths>`
+  - After: <the exact titles of the tasks it cannot be built without; leave the line out when there are none>
   - Estimated: <1|2|3|5|8> — <what makes it hard or uncertain>
   - Priority: <P1|P2|P3> — <why, in a few words>
   - Area: <one of meta.json#scrum.areas, or none>
@@ -106,6 +115,8 @@ Rules:
 - Order: **Setup first** (foundation), then epics in priority order from the PRD.
 - `Estimated:` on every task: Fibonacci points for how hard and uncertain it is, **never hours** (the table is in `scrum/references/scrum-model.md` §Estimates). Agents do the work, and how long it takes is measured, not guessed. 13 means split it.
 - `Priority:` on every task — **P1** what the first release cannot ship without (Setup and the MVP's must-have stories), **P2** the rest of the MVP, **P3** what can slip past it. `scrum` turns it into the tracker's priority (on GitHub the `priority: Pn` label, the user's rule) and packs the sprints by it. The reason is part of it: *P1, nobody can book without it*. When nearly everything is P1 the order says nothing: ask of each one "would the release wait for this alone?".
+- `After:` only for a real need, with the titles copied exactly: `scrum` turns it into the issue's dependencies, which decide what can be built now. It is part of the task's text, so
+  adding it to a task that has an issue already counts as a change of that issue: tasks already planned are not rewritten for it.
 - `Area:` and `Risk:` on every task: the part of the app, and what happens if it is built wrong (`scrum/references/scrum-model.md` §Risk says which is which). A task for the whole app, setup for example, has `Area: none`. No list of areas yet: write it in `meta.json#scrum.areas` from the PRD's pages, in English, about ten. These hints are not requirements: changing one does not reopen the issue's text.
 - Don't enumerate `[ ]` checkboxes for sub-bullets — they're details, not actionable items.
 - **The `- [ ] **<Title>** — <body>` format (with the em-dash ` — ` separator) is load-bearing.** `scrum/scripts/task_key.py` parses each task line with `split(" — ")[0]` to derive the title it hashes for dedup (`meta.json#tracker.issue_map`). Do not swap the em-dash for a hyphen, colon, or any other separator — doing so breaks re-run idempotency in `scrum`.
