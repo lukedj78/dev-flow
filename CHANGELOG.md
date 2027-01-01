@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security — registry-intake reads each tool, and installs only what was approved
+
+Reported by a project, 2027-01-01.
+
+- **V2 reads the approval of each eve tool**, and no longer of the whole file, with the comments left out.
+- **`install` passes to shadcn only options after `--`**, never another item or registry, and only a version number as its version.
+- **An answer over 20 MB is refused.**
+- **For a project**: update, then run `registry_intake.py setup <root>`. An item approved before is not read again: `review` it if it holds an eve tool with a side effect.
+
 ### Fixed — the door says why it does not quote a doubt, and says early that it has nowhere to put it
 
 Reported by Mini Shop, 2027-01-01, on a pull request that changed only versions. On public code the reason stays private by choice: that does not change.
