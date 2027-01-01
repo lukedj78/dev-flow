@@ -91,7 +91,7 @@ Scaffold with `create-next-app@16` as the rest of this skill does (App Router, T
   switch on the `.dark` class, stayed light. `tsc` and `next build` were green throughout.
 - **`noUncheckedIndexedAccess: true`** in `tsconfig.json`: the registry compiles under it (0 errors measured),
   and it is the strictness the project should keep.
-- **`registry_intake.py setup <root>`**: it records `stack.ui_registry.namespace` as `trust: "live"`.
+- **`registry_intake.py setup <root>`**: it prints the `allow … --trust live` for `stack.ui_registry.namespace`. Show the user the address, ask, and run it with their name: without it the first install is refused.
 
 **Done when** `pnpm install` passes, `components.json` names the registry, and `globals.css` is those two lines.
 

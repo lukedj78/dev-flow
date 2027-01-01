@@ -536,7 +536,7 @@
         "test_skill_layout.py",
         "test_skill_scan.py"
       ],
-      "skill_md_lines": 226,
+      "skill_md_lines": 228,
       "bundle": "dist/registry-intake.skill"
     },
     {
@@ -795,7 +795,7 @@
         "test_skill_layout.py",
         "test_templates.py"
       ],
-      "skill_md_lines": 500,
+      "skill_md_lines": 501,
       "bundle": "dist/design-md-to-app.skill"
     },
     {
@@ -1476,7 +1476,7 @@
         "test_scaffold_contract.py",
         "verify.ts"
       ],
-      "skill_md_lines": 252,
+      "skill_md_lines": 255,
       "bundle": "dist/monorepo-bootstrap.skill"
     },
     {

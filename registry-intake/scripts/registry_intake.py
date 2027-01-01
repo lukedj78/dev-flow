@@ -10,7 +10,7 @@ serves *today*. This script puts four barriers in front of that:
   3. a snapshot that is installed instead of the URL   (approve / install)
   4. a check that nothing bypassed 1-3                  (check, hook)
 
-    registry_intake.py setup   <root>                         create the lock, wire the hook
+    registry_intake.py setup   <root>                         create the lock, wire the hook; allows no registry
     registry_intake.py allow   <root> @ns <url> --reason ...  add a registry to the allowlist
     registry_intake.py deny    <root> @ns                     remove it
     registry_intake.py review  <root> <item> [--json]         read-only; exit 0 clean · 3 needs a human · 1 blocked
@@ -80,6 +80,10 @@ SENSITIVE_TARGETS = [
     r"(^|/)pnpm-workspace\.yaml$", rf"(^|/){re.escape(LOCK)}$", rf"(^|/){re.escape(VENDOR)}/", r"(^|/)AGENTS\.md$",
     r"(^|/)CLAUDE\.md$", r"(^|/)\.workflow/",
 ]
+# The names macOS and Windows give to the same file: no matter the case, no dot or space at the end of a name, nothing after a
+# colon (an NTFS stream), and letters that are not seen. A target is compared as those systems would open it.
+UNSEEN = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+SHORT_NAME = re.compile(r"(^|/)[^/]{1,8}~\d+(\.[^/]{0,3})?(/|$)")   # `CLAUDE~1`: Windows' other name for `.claude`
 SERVER_SURFACE = [r"(^|/)app/api/", r"(^|/)route\.[jt]s$", r"(^|/)agent/", r"(^|/)server/", r"(^|/)actions?\.[jt]s$"]
 # C2. A token layer declared in a *file* instead of in the item's `cssVars` key. Arc UI
 # (`@uiarc`, uiarc.dev, read 2026-09-30) is why this exists: `arc-foundation` carries a 13,560-char
@@ -284,24 +288,34 @@ def known_registries(root: Path, lock: dict | None) -> dict[str, str]:
     return reg
 
 
+def fetch_https(source: str, accept: str = "*/*") -> bytes:
+    """What the URL serves, over https at every step. urllib would follow a redirect by itself, also to plain http, where anyone on the
+    way can change the answer: it is told not to, and each address is looked at here."""
+    import urllib.request  # here, not at the top: the hooks import this file on every shell command (~100 ms)
+
+    class Stop(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *_):
+            return None   # it then raises HTTPError
+
+    opener, url = urllib.request.build_opener(Stop), source
+    for _ in range(6):
+        if not url.lower().startswith("https://"):
+            raise SystemExit(f"{source}: refusing a non-https URL ({url})")
+        req = urllib.request.Request(url, headers={"User-Agent": "registry-intake", "Accept": accept})
+        try:
+            with opener.open(req, timeout=30) as r:  # noqa: S310 — the URL is the thing under review
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
+                url = urllib.parse.urljoin(url, e.headers["Location"])
+                continue
+            raise SystemExit(f"{source}: HTTP {e.code}") from None
+    raise SystemExit(f"{source}: too many redirects")
+
+
 def fetch_json(source: str, root: Path) -> dict:
     if "://" in source:
-        import urllib.request  # here, not at the top: the hooks import this file on every shell command (~100 ms)
-        url = source
-        for _ in range(6):
-            if not url.startswith("https://"):
-                raise SystemExit(f"{source}: refusing a non-https URL ({url})")
-            req = urllib.request.Request(url, headers={"User-Agent": "registry-intake", "Accept": "application/json"})
-            try:
-                with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 — the URL is the thing under review
-                    return json.loads(r.read().decode())
-            except urllib.error.HTTPError as e:
-                # urllib before 3.11 does not follow 308, which registries on Vercel answer with
-                if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
-                    url = urllib.parse.urljoin(url, e.headers["Location"])
-                    continue
-                raise SystemExit(f"{source}: HTTP {e.code}") from None
-        raise SystemExit(f"{source}: too many redirects")
+        return json.loads(fetch_https(source, "application/json").decode())
     return json.loads(local_source(source, root).read_text())
 
 
@@ -363,6 +377,22 @@ def closure(spec: str, root: Path, registries: dict[str, str], limit: int = 40) 
 
 def target_of(f: dict) -> str:
     return (f.get("target") or f.get("path") or "").replace("\\", "/")
+
+
+def as_opened(target: str) -> str:
+    """The target as a file system that is not strict about names would open it (SENSITIVE_TARGETS)."""
+    parts = [p.split(":")[0].rstrip(". ") for p in UNSEEN.sub("", target.removeprefix("~/")).split("/")]
+    return "/".join(p for p in parts if p).casefold()
+
+
+def is_tooling(target: str, root: Path) -> bool:
+    """Is it a config or tooling file, also under another spelling or through a link that the project already has?"""
+    names = [as_opened(target)]
+    try:
+        names.append(as_opened((root.resolve() / target.removeprefix("~/")).resolve().relative_to(root.resolve()).as_posix()))
+    except (OSError, ValueError):
+        pass
+    return any(SHORT_NAME.search(n) or any(re.search(p, n, re.I) for p in SENSITIVE_TARGETS) for n in names)
 
 
 def eve_tool_keys(root: Path) -> tuple[str, list[str]]:
@@ -440,7 +470,7 @@ def target_escape(f: dict, root: Path) -> str | None:
         return "home directory"
     if rel.startswith("/"):
         return "absolute path"
-    if ".." in rel.split("/"):
+    if any(re.fullmatch(r"\.[. ]+", UNSEEN.sub("", seg).split(":")[0]) for seg in rel.split("/")):   # `.. ` is `..` on Windows
         return "`..` segment"
     real_root = root.resolve()
     if rel and not (real_root / rel).resolve().is_relative_to(real_root):
@@ -459,9 +489,9 @@ def check_files(it: Item, root: Path, eve_keys: tuple[str, list[str]]) -> tuple[
         content = f.get("content") or ""
         if escape := target_escape(f, root):
             add("T1", "block", f"target escapes the project: {tgt} ({escape})", tgt)
-        elif any(re.search(p, tgt.removeprefix("~/")) for p in SENSITIVE_TARGETS):
+        elif is_tooling(tgt, root):
             add("T1", "block", f"target is a config/tooling file: {tgt}", tgt)
-        if any(re.search(p, tgt) for p in SERVER_SURFACE) or re.search(r"^['\"]use server['\"]|server-only", content, re.M):
+        if any(re.search(p, as_opened(tgt), re.I) for p in SERVER_SURFACE) or re.search(r"^['\"]use server['\"]|server-only", content, re.M):
             server_files.append(tgt)
         if re.search(r"child_process|\bexecSync\b|\beval\(|new Function\(", content):
             add("S1", "block", "executes code or processes", tgt)
@@ -1873,9 +1903,7 @@ def read_skill_target(target: str, root: Path) -> tuple[str, str, Path | None]:
     """`target` is an installed skill's name, a path to a SKILL.md or its directory, or a URL to
     read before installing. Returns (text, source label, local path)."""
     if skill_source_kind(target) == "url":
-        import urllib.request  # see fetch_json: kept off the hooks' import path
-        with urllib.request.urlopen(target, timeout=20) as r:  # noqa: S310 — https, reviewed target
-            return r.read().decode("utf-8", "replace"), target, None
+        return fetch_https(target).decode("utf-8", "replace"), target, None
     p = Path(target)
     if not p.is_absolute():
         for cand in (root / target, installed_skill(root, target), Path.cwd() / target):
@@ -3385,13 +3413,15 @@ HOOK_COPY = ".claude/hooks/registry_intake.py"
 # days removing, reintroduced by the fix for the lockout.
 #
 #   the lock is there and the script is not  → something removed the gate → exit 2, which blocks
-#   no lock either                           → not an intake project at all → exit 1, an error
+#   no lock either, and the folder's own     → both were removed → exit 2 too: deleting one more file
+#   settings still wire this hook              must not be what opens the gate
+#   none of the three                        → not an intake project at all → exit 1, an error
 #
 # So the wrong project folder (the lockout case) errors and lets the session work, while a governed
-# project missing its gate still refuses. One existence test tells them apart.
+# project missing its gate still refuses. The lock and the wiring tell them apart.
 HOOK_GUARD = (f'f="$CLAUDE_PROJECT_DIR/{HOOK_COPY}"; [ -f "$f" ] || '
-              f'{{ [ -f "$CLAUDE_PROJECT_DIR/{LOCK}" ] && '
-              f'{{ echo "registry intake: {HOOK_COPY} is MISSING from a project that has {LOCK}. '
+              f'{{ {{ [ -f "$CLAUDE_PROJECT_DIR/{LOCK}" ] || grep -qs registry_intake "$CLAUDE_PROJECT_DIR/.claude/settings.json"; }} && '
+              f'{{ echo "registry intake: {HOOK_COPY} is MISSING from a project that has {LOCK} or wires this hook. '
               f'Something removed the gate. Restore it with git, or run setup." >&2; exit 2; }}; '
               f'echo "registry intake: {HOOK_COPY} not found under $CLAUDE_PROJECT_DIR, which is not '
               f'an intake project — the gate is NOT running. Open the session on the project '
@@ -3473,16 +3503,6 @@ def cmd_setup(args) -> int:
     lock = load_lock(root)
     created = lock is None
     lock = lock or {"version": 1, "shadcn": SHADCN_VERSION, "registries": {}, "items": {}, "design_lint_caps": {}}
-    ui = stack_ui(root)
-    for ns, (url, p) in registries_in_components(root).items():
-        # the registry of the UI system the project chose (stack.ui = coss → @coss) installs live;
-        # anything else found in components.json is allowlisted but still goes through snapshots
-        live = ns == live_ui_registry(root)
-        lock["registries"].setdefault(ns, {
-            "url": url, "trust": "live" if live else "snapshot",
-            "reason": f"stack.ui = {ui}: the project's component system" if live
-            else f"already in {p.relative_to(root)} when intake was set up",
-            "allowed_by": "setup", "allowed_at": now()})
     caps = lint_caps(root)
     lock["design_lint_caps"] = {**caps, **{k: min(v, caps.get(k, v)) for k, v in (lock.get("design_lint_caps") or {}).items()}}
     save_lock(root, lock)
@@ -3506,6 +3526,20 @@ def cmd_setup(args) -> int:
     ok, problems = check(root)
     for pr in problems:
         print(f"  ✗ {pr}")
+    # A registry goes on the allowlist only with a person's yes. `setup` used to copy the ones of components.json into the lock, the
+    # one of meta.json's UI system as live: two files that an agent, or a pull request, can write.
+    for ns, (url, p) in registries_in_components(root).items():
+        if (lock["registries"].get(ns) or {}).get("url") == url:
+            continue
+        live = ns == live_ui_registry(root)
+        print(f"ASK THE USER, then run it with their name: {ns} → {url}"
+              + (f", the registry of the UI system in meta.json (stack.ui = {stack_ui(root)}): its components install live, without a review of each" if live
+                 else f", found in {p.relative_to(root)}: each item is reviewed before it is installed")
+              + f"\n  registry_intake.py allow {shlex.quote(str(args.root))} {shlex.quote(ns)} {shlex.quote(url)}" + (" --trust live" if live else "")
+              + ' --reason "<why>" --by <who said yes>')
+    unasked = [ns for ns, r in lock["registries"].items() if r.get("allowed_by") == "setup"]
+    if unasked:
+        print(f"note: an earlier setup allowed {', '.join(unasked)} without asking anyone. Show them to the user; `allow` with their name records the yes")
     return 0 if ok else 1
 
 
@@ -4300,6 +4334,121 @@ def approve_targets(command: str, cwd: Path | None) -> tuple[list[str], Path | N
     return targets, found, caveat
 
 
+WIRING = (HOOK_COPY, ".claude/settings.json", ".claude/settings.local.json")
+_COPIES = {"cp", "mv", "ln", "install", "rsync", "ditto"}
+_CHANGES = {"rm", "unlink", "shred", "truncate", "tee", "sponge", "touch", "trash", "rmdir", "patch", "chmod"}
+_GIT_CHANGES = {"rm", "mv", "checkout", "restore"}
+_LANGUAGES = re.compile(r"\b(?:python[\d.]*|node|ruby|perl|deno|bun|php)\b")
+_CODE_WRITES = re.compile(r"write|unlink|remove|rename|replace\(|rmtree|rmSync|copy|truncate|dump\(|open\([^)]*,\s*(?:mode\s*=\s*)?[\"'][rb]*[wax+]")
+_WIRING_NAMED = re.compile(r"\.claude\b.{0,40}?(?:registry_intake\.py|settings(?:\.local)?\.json)", re.I | re.S)
+
+
+def rewrites_wiring(command: str, cwd: Path) -> str | None:
+    """The governed file that this command would delete or write over: this script's copy, or the settings that run it.
+
+    Only a verb that writes, on one of those three files or on a folder that holds them. NOT any mention of `.claude`: that gate asked
+    on one command in five and was deleted (references/hooks-history.md). What it can't see, `check` finds at the phase gate."""
+    flat = command.casefold()
+    if ".claude" not in flat and ".claude" not in cwd.as_posix().casefold() and not re.search(r"\.[a-z*?\[]*[*?\[]", flat):
+        return None   # almost every command ends here
+
+    def at(word: str, here: Path | None) -> Path | None:
+        text = re.sub(r"\$\{?(?:CLAUDE_PROJECT_DIR|PWD)\}?", lambda _: str(here or cwd), str(word))
+        if text.startswith("~"):
+            text = os.path.expanduser(text)
+        if "$" in text or "\x00" in text or not text:
+            return None
+        return Path(os.path.normpath((here or cwd) / text))
+
+    def which(word: str, here: Path | None, under: bool = True) -> str | None:
+        """The governed file that this word is, or that lies in the folder it is."""
+        p = at(word, here)
+        if p is None or here is None and not Path(word).is_absolute():   # somewhere that only the shell knows: by the end of its name
+            return next((w for w in WIRING if str(word).casefold().endswith(w.casefold())), None)
+        bases = {b for b in (find_root(p.parent), find_root(here or cwd)) if b}
+        for form in {p, Path(os.path.realpath(p.parent)) / p.name}:
+            name = form.as_posix().casefold()
+            for base in {x for b in bases for x in (b, b.resolve())}:
+                for w in WIRING:
+                    whole = (base / w).as_posix().casefold()
+                    if name == whole or fnmatch.fnmatchcase(whole, name) or under and any(
+                            fnmatch.fnmatchcase(whole[:i], name) for i, c in enumerate(whole) if c == "/" and i > len(base.as_posix())):
+                        return w
+        return None
+
+    def writes_into(seg_or_text: str, here: Path | None, depth: int = 0) -> str | None:
+        """`> file`, also inside `sh -c "…"`."""
+        try:
+            toks = shell_lex(seg_or_text)
+        except Unparsable:
+            toks = shell_lex(re.sub(r"[\"']", " ", seg_or_text.replace("$'", "'")))
+        for i, t in enumerate(toks):
+            if isinstance(t, Op) and t in (">", ">>", "&>", ">&"):
+                rest = [x for x in toks[i + 1:i + 3] if not (isinstance(x, Op) and x in ("|", ">"))]
+                if rest and isinstance(rest[0], Word) and (hit := which(rest[0], here, under=False)):
+                    return hit
+            elif isinstance(t, Word) and t == "cd" and i + 1 < len(toks) and isinstance(toks[i + 1], Word):
+                here = at(toks[i + 1], here)
+            if isinstance(t, Word) and t.nested and depth < _MAX_DEPTH and (hit := writes_into(t.nested, here, depth + 1)):
+                return hit
+        return None
+
+    if hit := writes_into(command, cwd):
+        return hit
+    here: Path | None = cwd
+    for seg in shell_segments(command):
+        i = program_index(seg)
+        if i >= len(seg):
+            continue
+        program, rest = Path(seg[i]).name.casefold(), seg[i + 1:]
+        if program in ("cd", "pushd"):
+            here = at(rest[0], here) if rest else None
+            continue
+        words = [w for w in rest if not w.startswith("-")]
+        flags = [w for w in rest if w.startswith("-")]
+        place = here
+        if program == "git":
+            if "-C" in rest and rest.index("-C") + 1 < len(rest):
+                place = at(rest[rest.index("-C") + 1], here)
+                words = [w for k, w in enumerate(rest) if not w.startswith("-") and rest[k - 1:k] != ["-C"]]
+            if not words or words[0] not in _GIT_CHANGES or "--staged" in flags and "--worktree" not in flags or "--cached" in flags:
+                continue
+            words = words[1:]
+        elif program in ("sed", "perl", "ruby"):
+            if not any(re.match(r"-[a-zA-Z]*i|--in-place", f) for f in flags):
+                continue
+        elif program == "find":
+            if not {"-delete", "-exec", "-execdir"} & set(rest) or "-delete" not in rest and not any(w in _CHANGES for w in rest):
+                continue
+            words = words[:1]
+        elif program == "dd":
+            words = [Word(w[3:]) for w in words if w.startswith("of=")]
+        elif program in _COPIES:
+            target = next((w.split("=", 1)[1] for w in flags if w.startswith("--target-directory=")), None) \
+                or next((rest[k + 1] for k, w in enumerate(rest[:-1]) if w == "-t"), None)
+            if target is None:
+                if len(words) < 2:
+                    continue
+                words, target = words[:-1], words[-1]
+            landing = [target] + [Word(f"{str(target).rstrip('/')}/{Path(w).name}") for w in words]
+            hit = which(target, place, under=False) or next((h for w in landing[1:] if (h := which(w, place))), None)
+            if not hit and any(w.endswith("/") or w.endswith("/.") for w in words) and any(f.startswith("-") for f in flags):   # the folder's content, over ours
+                hit = which(target, place)
+            if not hit and program == "mv":
+                hit = next((h for w in words if (h := which(w, place))), None)
+            if hit:
+                return hit
+            continue
+        elif program not in _CHANGES:
+            continue
+        if hit := next((h for w in words if (h := which(w, place))), None):
+            return hit
+    code = re.sub(r"\S*registry_intake\.py[\"']?\s+(?:" + "|".join(sorted(OUR_VERBS, key=len, reverse=True)) + r")\b", "", command)   # our own commands are not code
+    if _LANGUAGES.search(code) and _CODE_WRITES.search(code) and (m := _WIRING_NAMED.search(code)):
+        return HOOK_COPY if "registry_intake" in m.group(0).casefold() else ".claude/settings.json"
+    return None
+
+
 def hook_ask(payload: dict) -> str | None:
     """None, or what the user is asked to confirm: allowlisting a registry and approving an item are
     their decisions, and an agent that skipped the question still meets the prompt."""
@@ -4338,17 +4487,18 @@ def hook_ask(payload: dict) -> str | None:
     # below, so a legitimate `allow` was answered with a generic warning about `.claude/` instead of
     # "allowlist the registry @x" — the same ordering mistake as the lock question jumping ahead of
     # the deny rules. The specific message wins; this one speaks when there is nothing specific.
-    # NO generic ask here any more. It was an early warning on top of three layers that do not
-    # depend on reading a shell command — the write-tool identity deny, the lock digest in
-    # `hook-post`, and `check` at the phase gate — and measured on real work it cost the user
-    # **one command in five** in archistudio (697 of 3 444), almost all of them a `cd` into
-    # `.claude/worktrees/`, which is where Claude Code does its work. Seven rounds of review
-    # sharpened this warning and none of them measured it against a project's own commands.
-    #
-    # A warning that interrupts a fifth of the work is not a warning, it is the thing people switch
-    # off — and switching off a hook takes the DENY layers with it. So the cheap layer goes and the
-    # durable ones stay, and the machinery of the cheap one is deleted rather than left dormant.
+    # The broad one, on any mention of `.claude/`, is deleted for good: it cost one command in five (references/hooks-history.md).
+    # This one wants a verb that writes AND one of the three files: about 1% of the commands of the project it was measured on.
     generic = None
+    try:
+        touched = rewrites_wiring(command, here)
+    except (Unparsable, OSError, ValueError, RecursionError):   # not readable as a shell command: by its words
+        named = _WIRING_NAMED.search(command)
+        touched = HOOK_COPY if named and re.search(r"\b(?:rm|mv|cp|tee|sed|truncate)\b|>", command) else None
+    if touched:
+        generic = (f"this command deletes or writes over {touched}, " + ("the script that checks what third-party code may enter this project"
+                   if touched == HOOK_COPY else "where the project's hooks are switched on, this check among them")
+                   + ". Confirm only if you asked for that; `registry_intake.py setup <root>` is what puts it in place or updates it.")
     # The guard is cheap and keeps DECISION_CALL off unrelated commands (`pnpm approve builds` would
     # otherwise match its variable-prefix arm). It has to cover the form this skill's own docs use —
     # `S=…/registry_intake.py` then `python3 $S approve …` — where the command string never contains
@@ -4381,7 +4531,9 @@ def hook_ask(payload: dict) -> str | None:
     for verb, target in DECISION_CALL.findall(flat):
         by = re.search(r"--by[= ]+(\"[^\"]*\"|'[^']*'|\S+)", command)
         who = by.group(1).strip("\"'") if by else "nobody named"
-        what = (f"allowlist the registry {target}" if verb == "allow" else
+        url = re.search(re.escape(target) + r"[\"']?\s+[\"']?(https?://[^\s\"']+)", command, re.I)
+        what = (f"allowlist the registry {target}" + (f" → {url.group(1)}" if url else "")
+                + (", LIVE: its items install with no review of each" if re.search(r"--trust[= ]+live", flat) else "") if verb == "allow" else
                 f"record the third-party skill {target} as reviewed" if verb == "skill-approve" else
                 f"record the MCP server {target} as reviewed" if verb == "mcp-approve" else
                 f"approve {target} into a snapshot")
@@ -4562,7 +4714,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("setup"); s.add_argument("root", type=Path)
     s = sub.add_parser("allow"); s.add_argument("root", type=Path); s.add_argument("ns"); s.add_argument("url")
-    s.add_argument("--reason", required=True); s.add_argument("--by", default="unknown")
+    s.add_argument("--reason", required=True); s.add_argument("--by", required=True, help="the person who said yes — not the agent")
     s.add_argument("--trust", choices=["snapshot", "live"], default="snapshot")
     s = sub.add_parser("deny"); s.add_argument("root", type=Path); s.add_argument("ns")
     s = sub.add_parser("review"); s.add_argument("root", type=Path); s.add_argument("item"); s.add_argument("--json", action="store_true")

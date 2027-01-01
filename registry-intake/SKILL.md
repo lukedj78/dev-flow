@@ -49,7 +49,7 @@ past a refusal; rewrite a command only the way the refusal itself asks. What it 
 
 ```bash
 S=registry-intake/scripts/registry_intake.py
-python3 $S setup   <root>                                   # lock + hook + AGENTS.md section + formatter exclusion; idempotent
+python3 $S setup   <root>                                   # lock + hook + AGENTS.md section + formatter exclusion; idempotent. It allows no registry
 python3 $S review  <root> @pdfcn/takumi/card --registry '@pdfcn=https://pdfcn.dev/r/{name}.json'   # before allowing
 python3 $S allow   <root> @pdfcn 'https://pdfcn.dev/r/{name}.json' --reason "PDF export of tender documents" --by <name>
 python3 $S approve <root> @pdfcn/takumi/card --by <name> [--accept CODE="why" ...] [--note ...]
@@ -75,9 +75,11 @@ registry or item. It is never the OS login or the agent, and never someone who w
 an autonomous run (dev-flow §Autonomous runs), the run stops at the review with *"needs a human:
 allowlist @ns / approve @ns/item"* and delivers the report.
 
-The hook backs this rule: it asks the user on `allow`, `approve`, `skill-approve`, `mcp-approve` and `hook-approve`. Measured without it, the agent decided alone in two
+The hook backs this rule: it asks the user on `allow`, `approve`, `skill-approve`, `mcp-approve` and `hook-approve`, and before a command rewrites the hook itself or the settings that run it. Measured without it, the agent decided alone in two
 sessions out of three (`references/why.md`).
 
+0. **`setup` allows nothing by itself.** For each registry that `components.json` names, the one of the UI system included, it prints
+   the question and the `allow` command, and exits `1` until they are answered: show the address, ask, then run it with their name.
 1. The user wants a component from a registry → `review` it (with `--registry` if the namespace is not
    allowlisted yet). Show the report: files and targets, npm packages with licences, findings.
 2. **Stop and ask.** A new registry: *"allowlist @ns → url, reason …?"*, then `allow` with the reason and
@@ -100,7 +102,7 @@ code, or any T1 finding. High tier always needs a human, even with no findings.
 
 | Code | Level | Finding |
 |---|---|---|
-| T1 | block | target is a config/tooling/env file (`next.config`, `package.json`, lockfiles, `.env*`, `.github/`, `.claude/`, `proxy.ts`, `components.json`, `eslint.config`, `vendor/registry/`…) or escapes the project |
+| T1 | block | target is a config/tooling/env file, in any spelling that macOS or Windows opens as the same (`next.config`, `package.json`, lockfiles, `.env*`, `.github/`, `.claude/`, `proxy.ts`, `components.json`, `eslint.config`, `vendor/registry/`…) or escapes the project |
 | T2 | review | server-side surface → high tier |
 | S1 | block | `child_process`, `eval(`, `new Function(` |
 | S2 | block | minified/obfuscated lines or a large encoded blob |
@@ -133,8 +135,8 @@ distinctive first word before calling the port clean. Details: `references/sweep
 ## Trust levels
 
 Every allowlisted registry is `trust: "snapshot"`. The one exception is the registry of the UI system the project chose:
-`@coss` with `stack.ui = "coss"`, or `stack.ui_registry.namespace` with `stack.ui = "ui-sdk"`. `setup` records it as
-`live`, and `allow --trust live` is refused for any other. Live trusts **the URL in the lock**, not the name: a moved URL is
+`@coss` with `stack.ui = "coss"`, or `stack.ui_registry.namespace` with `stack.ui = "ui-sdk"`. The user's yes to
+`allow --trust live` records it, and it is refused for any other. Live trusts **the URL in the lock**, not the name: a moved URL is
 a new registry. A theme or kit for UI SDK from another registry is governed like any other. Live is not
 unreviewed: an update is its own pull request, and a live install runs alone. `references/trust-levels.md`.
 
@@ -212,8 +214,8 @@ those import. Codes H1–H13 are in `references/hooks.md`.
 - `npx skills use <repo>@<skill>` prints a third-party prompt **without installing it**, so nothing
   lands for a hash to pin and the hook does not deny it. The text still reaches the agent: read it
   with `skill-review <url>` first.
-- Items already in a project before `setup` are not retro-reviewed; their registries are allowlisted
-  with the reason "already in components.json when intake was set up" so the decision is visible.
+- Items already in a project before `setup` are not retro-reviewed. Before 2027-01-01 `setup` allowed the registries of `components.json`
+  by itself: run again, it names the ones that nobody was asked about.
 
 ## Files
 

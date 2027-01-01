@@ -33,7 +33,8 @@ the project chose**, which is the project's component library rather than third-
   system registry (G1; `@ui-agent` on Agentic Factory), installed into a single app's `components/ui/` or a
   monorepo's `packages/ui` by `design-md-to-app/references/ui-sdk-registry.md`.
 
-`setup` records that one registry as `trust: "live"` and the hook lets installs from that namespace through.
+`setup` finds that one registry, asks for the user's yes, and prints the `allow … --trust live` that records it (it used to record it by itself,
+from two files that any pull request can write). Then the hook lets installs from that namespace through.
 `allow --trust live` is refused for any other namespace — a second registry in a UI SDK project still goes
 through snapshots. Live is not unreviewed: an update of the design system is its own pull request.
 

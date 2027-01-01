@@ -9,6 +9,7 @@ import io
 import datetime as dt
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,7 @@ import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -317,7 +319,7 @@ class Flow(Base):
     def test_approve_needs_the_allowlist_then_snapshots_the_closure(self) -> None:
         with self.assertRaises(SystemExit):  # @x is unknown: not even resolvable
             quiet(ri.main, ["approve", str(self.root), "@x/pdf/card", "--by", "luca"])
-        self.assertEqual(self.cli("allow", str(self.root), "@x", REG, "--reason", "pdf export")[0], 0)
+        self.assertEqual(self.cli("allow", str(self.root), "@x", REG, "--reason", "pdf export", "--by", "luca")[0], 0)
         rc, out = self.cli("approve", str(self.root), "@x/pdf/card", "--by", "luca")
         self.assertEqual(rc, 0, out)
         lock = json.loads((self.root / ri.LOCK).read_text())
@@ -330,7 +332,7 @@ class Flow(Base):
 
     def test_blocking_findings_need_a_reason_each(self) -> None:
         self.serve("bad", item("bad", [ui_file("next.config.ts")]))
-        self.cli("allow", str(self.root), "@x", REG, "--reason", "r")
+        self.cli("allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca")
         self.assertEqual(self.cli("approve", str(self.root), "@x/bad", "--by", "luca")[0], 1)
         self.assertEqual(self.cli("approve", str(self.root), "@x/bad", "--by", "luca", "--accept", "T1")[0], 1)
         rc, out = self.cli("approve", str(self.root), "@x/bad", "--by", "luca", "--accept", "T1=we own this config")
@@ -340,12 +342,12 @@ class Flow(Base):
     def test_closure_into_another_registry_is_blocked(self) -> None:
         self.served["https://other.dev/r/lib.json"] = item("lib", [ui_file("lib/o.ts")])
         self.serve("mixed", item("mixed", [ui_file("components/m.tsx")], registryDependencies=["https://other.dev/r/lib.json"]))
-        self.cli("allow", str(self.root), "@x", REG, "--reason", "r")
+        self.cli("allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca")
         rep, _ = ri.review("@x/mixed", self.root)
         self.assertIn("R1", {f.code for f in rep.findings})
 
     def test_review_shows_what_changed_upstream(self) -> None:
-        self.cli("allow", str(self.root), "@x", REG, "--reason", "r")
+        self.cli("allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca")
         self.cli("approve", str(self.root), "@x/pdf/utils", "--by", "luca")
         self.served[REG.replace("{name}", "pdf/utils")]["files"][0]["content"] = "export const X = 2\n"
         rc, out = self.cli("review", str(self.root), "@x/pdf/utils")
@@ -353,7 +355,7 @@ class Flow(Base):
         self.assertIn("+export const X = 2", out)
 
     def test_check_catches_every_bypass(self) -> None:
-        self.cli("allow", str(self.root), "@x", REG, "--reason", "r")
+        self.cli("allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca")
         self.cli("approve", str(self.root), "@x/pdf/card", "--by", "luca")
         snap = self.root / "vendor/registry/x/pdf/utils.json"
         snap.write_text(snap.read_text() + " ")
@@ -402,7 +404,9 @@ class Hook(Base):
         project(self.root, ui="coss", registries={"@coss": "https://coss.com/ui/r/{name}.json"})
         self.serve("pdf/card", item("pdf/card", [ui_file("components/pdf/card.tsx")]))
         quiet(ri.main, ["setup", str(self.root)])
-        quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r"])
+        self.assertIsNotNone(self.decide("pnpm dlx shadcn add @coss/button"), "setup alone allows nothing")
+        quiet(ri.main, ["allow", str(self.root), "@coss", "https://coss.com/ui/r/{name}.json", "--reason", "ui", "--trust", "live", "--by", "luca"])
+        quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca"])
         quiet(ri.main, ["approve", str(self.root), "@x/pdf/card", "--by", "luca"])
         allowed = [
             "npx shadcn@latest add button dialog",
@@ -471,7 +475,7 @@ class Hook(Base):
         project(self.root, ui="shadcn", registries={"@coss": "https://coss.com/ui/r/{name}.json"})
         quiet(ri.main, ["setup", str(self.root)])
         self.assertIsNotNone(self.decide("npx shadcn add @coss/button"))
-        rc, _ = quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r", "--trust", "live"])
+        rc, _ = quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca", "--trust", "live"])
         self.assertEqual(rc, 1, "only a chosen UI system's registry can be live")
 
     def test_ui_sdk_design_system_registry_is_live_only_when_the_stack_names_it(self) -> None:
@@ -483,11 +487,12 @@ class Hook(Base):
         m["stack"]["ui_registry"] = {"namespace": "@ui-agent", "url": ui_agent, "ui_sdk_version": "0.1.0-beta.17"}
         meta.write_text(json.dumps(m))
         quiet(ri.main, ["setup", str(self.root)])
-        self.assertIsNone(self.decide("npx shadcn add @ui-agent/button"))
-        rc, _ = quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r", "--trust", "live"])
+        self.assertIsNotNone(self.decide("npx shadcn add @ui-agent/button"), "setup alone allows nothing")
+        rc, _ = quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca", "--trust", "live"])
         self.assertEqual(rc, 1, "another registry stays on snapshots, even in a UI SDK project")
-        rc, _ = quiet(ri.main, ["allow", str(self.root), "@ui-agent", ui_agent, "--reason", "ds", "--trust", "live"])
+        rc, _ = quiet(ri.main, ["allow", str(self.root), "@ui-agent", ui_agent, "--reason", "ds", "--by", "luca", "--trust", "live"])
         self.assertEqual(rc, 0)
+        self.assertIsNone(self.decide("npx shadcn add @ui-agent/button"))
 
     def live_ui_agent(self, url: str = "https://ui-agent.example/r/{name}.json") -> str:
         project(self.root, ui="ui-sdk", registries={"@ui-agent": url})
@@ -496,6 +501,7 @@ class Hook(Base):
         m["stack"]["ui_registry"] = {"namespace": "@ui-agent", "url": url, "ui_sdk_version": "0.1.0-beta.17"}
         meta.write_text(json.dumps(m))
         quiet(ri.main, ["setup", str(self.root)])
+        quiet(ri.main, ["allow", str(self.root), "@ui-agent", url, "--reason", "ui", "--trust", "live", "--by", "luca"])
         return url
 
     def test_a_live_namespace_passes_only_while_components_json_points_at_the_locked_url(self) -> None:
@@ -587,6 +593,118 @@ class Hook(Base):
             sys.stdin = stdin
         decision = json.loads(out.getvalue())["hookSpecificOutput"]
         self.assertEqual((decision["hookEventName"], decision["permissionDecision"]), ("PreToolUse", "deny"))
+
+
+class NobodyIsAllowedWithoutAYes(Base):
+    """`setup` copied the registries of components.json into the lock, and the one that meta.json names as live. Anyone who can write
+    those two files, an agent or a pull request, had a registry allowed that no person had seen."""
+    EVIL = "https://evil.test/r/{name}.json"
+
+    def test_setup_allows_no_registry_and_says_what_to_ask(self) -> None:
+        for ui, ns, live in (("coss", "@coss", True), ("shadcn", "@other", False)):
+            with self.subTest(ns=ns):
+                project(self.root, ui=ui, registries={ns: self.EVIL})
+                rc, out = self.cli("setup", str(self.root))
+                self.assertEqual((rc, json.loads((self.root / ri.LOCK).read_text())["registries"]), (1, {}), out)
+                self.assertIn(f"{ns} → {self.EVIL}", out)
+                self.assertEqual(" --trust live" in out, live, out)
+                self.assertFalse(ri.check(self.root)[0], "the gate waits for the yes")
+                self.assertIsNotNone(ri.hook_decision({"tool_name": "Bash", "cwd": str(self.root),
+                                                       "tool_input": {"command": f"npx shadcn add {ns}/button"}}))
+                command = next(x for x in out.splitlines() if x.startswith("  registry_intake.py allow"))
+                argv = shlex.split(command.replace("<who said yes>", "luca"))[1:]
+                self.assertEqual(self.cli(*argv)[0], 0)
+                self.assertTrue(ri.check(self.root)[0], ri.check(self.root)[1])
+                self.assertEqual(self.cli("setup", str(self.root))[0], 0)
+                (self.root / ri.LOCK).unlink()
+
+    def test_the_yes_has_a_name(self) -> None:
+        project(self.root)
+        quiet(ri.main, ["setup", str(self.root)])
+        with self.assertRaises(SystemExit):
+            quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r"])
+
+    def test_the_user_is_asked_about_the_address_and_about_live(self) -> None:
+        project(self.root, ui="coss")
+        quiet(ri.main, ["setup", str(self.root)])
+        for more, live in (("", False), (" --trust live", True), (" --trust=live", True)):
+            asked = ri.hook_ask({"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command":
+                                 f"python3 .claude/hooks/registry_intake.py allow . @coss '{self.EVIL}'{more} --reason r --by luca"}})
+            self.assertIn(self.EVIL, asked)
+            self.assertEqual("LIVE" in asked, live)
+
+    def test_what_an_earlier_setup_allowed_is_said(self) -> None:
+        project(self.root, registries={"@x": REG})
+        quiet(ri.main, ["setup", str(self.root)])
+        lock = ri.load_lock(self.root)
+        lock["registries"]["@x"] = {"url": REG, "trust": "snapshot", "reason": "r", "allowed_by": "setup", "allowed_at": "t"}
+        ri.save_lock(self.root, lock)
+        rc, out = self.cli("setup", str(self.root))
+        self.assertEqual((rc, "allowed @x without asking anyone" in out), (0, True), out)
+
+
+class NamesThatOpenTheSameFile(Base):
+    def test_another_spelling_of_a_tooling_file_is_blocked(self) -> None:
+        for target in (".Claude/settings.json", ".CLAUDE/Settings.JSON", ".claude./settings.json", ".claude /settings.json", ".env.", ".env ",
+                       "Package.json", "package.json.", "package.json::$DATA", ".github\u200b/workflows/x.yml", "./.Claude//settings.json",
+                       "apps/web/Next.Config.ts", "CLAUDE~1/settings.json", "PACKAG~1.JSO", "~/.Git/hooks/pre-commit", "Registry-Lock.json", "agents.md"):
+            with self.subTest(target=target):
+                found, _ = ri.check_files(ri.Item("@x/a", "u", item("a", [ui_file(target)])), self.root, ("", []))
+                self.assertIn(("T1", "block"), {(f.code, f.level) for f in found})
+        for target in ("components/ui/button.tsx", "app/[...slug]/page.tsx", "lib/environment.ts", "components/claude/settings.tsx", "app/blog/~1/page.tsx"):
+            with self.subTest(target=target):
+                found, _ = ri.check_files(ri.Item("@x/a", "u", item("a", [ui_file(target)])), self.root, ("", []))
+                self.assertNotIn("T1", {f.code for f in found})
+
+    def test_two_dots_and_a_space_still_leave_the_project(self) -> None:
+        for target in ("a/.. /.. /x.ts", "a/..\u200b/x.ts", "../x.ts", "a/.../x.ts"):
+            self.assertIsNotNone(ri.target_escape({"target": target}, self.root), target)
+
+    def test_a_link_of_the_project_is_followed(self) -> None:
+        (self.root / ".claude").mkdir()
+        (self.root / "components").mkdir()
+        (self.root / "components/c").symlink_to(self.root / ".claude")
+        found, _ = ri.check_files(ri.Item("@x/a", "u", item("a", [ui_file("components/c/settings.json")])), self.root, ("", []))
+        self.assertIn("T1", {f.code for f in found})
+
+
+class Redirects(unittest.TestCase):
+    def test_every_step_is_https(self) -> None:
+        """urllib follows a 302 to plain http by itself. A server here answers with one: nothing may be asked of the place it names."""
+        import email.message
+        import urllib.request
+        import urllib.response
+        asked = []
+
+        def answers(table):
+            class Fake(urllib.request.HTTPSHandler):
+                def https_open(self, req):
+                    asked.append(req.full_url)
+                    code, where = table[req.full_url]
+                    head = email.message.Message()
+                    if where:
+                        head["Location"] = where
+                    got = urllib.response.addinfourl(io.BytesIO(b'{"name": "ok"}'), head, req.full_url, code)
+                    got.msg = "said"
+                    return got
+
+            class Plain(urllib.request.HTTPHandler):
+                def http_open(self, req):
+                    asked.append(req.full_url)
+                    raise AssertionError(f"asked {req.full_url}")
+            real = urllib.request.build_opener
+            return mock.patch.object(urllib.request, "build_opener", lambda *h: real(Fake, Plain, *h))
+
+        root = Path("/tmp")
+        for code in (301, 302, 303, 307, 308):
+            with answers({"https://a.test/x": (code, "http://a.test/x")}), self.assertRaises(SystemExit) as e:
+                ri.fetch_json("https://a.test/x", root)
+            self.assertIn("non-https", str(e.exception))
+            with answers({"https://a.test/x": (code, "http://a.test/x")}), self.assertRaises(SystemExit):
+                ri.read_skill_target("https://a.test/x", root)
+            with answers({"https://a.test/x": (code, "/y"), "https://a.test/y": (200, None)}):
+                self.assertEqual(ri.fetch_json("https://a.test/x", root), {"name": "ok"})
+        self.assertFalse([u for u in asked if u.startswith("http://")])
 
 
 class AskBeforeDeciding(Base):
@@ -1967,6 +2085,14 @@ class Hooks(unittest.TestCase):
                              env={**os.environ, "CLAUDE_PROJECT_DIR": "/tmp/no-such-project-xyz"})
         self.assertEqual(out.returncode, 1)
         self.assertIn("not an intake project", out.stderr)
+        # Both gone, and the folder still wires the hook: whoever removed the script removed the lock too. 2 = block.
+        bare = Path(tempfile.mkdtemp())
+        write(bare, ".claude/settings.json", {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": ri.HOOK_COMMAND}]}]}})
+        out = subprocess.run(["sh", "-c", ri.HOOK_COMMAND], capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(bare)})
+        self.assertEqual((out.returncode, "MISSING" in out.stderr), (2, True))
+        write(bare, ".claude/settings.json", {"permissions": {}})   # settings of its own, and nothing of ours: a wrong folder
+        out = subprocess.run(["sh", "-c", ri.HOOK_COMMAND], capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(bare)})
+        self.assertEqual(out.returncode, 1)
         # Lock present, script gone: the gate was removed from a project that has one. 2 = block.
         root = Path(tempfile.mkdtemp())
         project(root)
@@ -2022,8 +2148,8 @@ class Hooks(unittest.TestCase):
                                 "tool_input": {"command": command}})
 
         # Gone: ordinary work is never interrupted, including the worktrees that caused this.
-        for command in ("cd .claude/worktrees/agent-a01/app && pnpm build", "rm -rf .claude/",
-                        "git checkout -- .claude", "rm -rf .cl*", "find .claude -delete"):
+        for command in ("cd .claude/worktrees/agent-a01/app && pnpm build", "rm -rf .claude/worktrees/agent-a01",
+                        "ls .claude", "cat .claude/settings.json"):
             with self.subTest(no_longer_asks=command):
                 self.assertIsNone(ask(command), command)
         # Kept: the decisions a person must make still ask, by name.
@@ -2041,32 +2167,42 @@ class Hooks(unittest.TestCase):
         shutil.rmtree(root / ".claude")
         self.assertFalse(ri.check(root)[0])
 
-    def test_the_bash_tamper_bypass_is_accepted_and_this_says_why(self) -> None:
-        """A shell `rm` of the hook script is NOT caught before it runs. That is accepted, and the
-        reasons are recorded here so a future review does not reopen it as a finding:
-
-        1. The alternatives were measured. Matching `.claude` by fragment or by verb is the ask-gate
-           shape that cost 20% of commands in archistudio and 42–72% on the wider corpus; it was
-           deleted for that. A narrow variant — the three governed filenames plus `.claude` as a
-           whole-directory target, only with a writing verb — measures **0.96%** and is offered to
-           the user, who **declined it on 2026-10-20**: no gate on this path at all. That is a
-           closed decision, not an omission — reopening it needs the user, not a review.
-        2. A digest check at hook time proves nothing: the script verifying its own integrity is the
-           script an attacker replaced. (Raised by the other session, 2026-10-20.)
-        3. The control is `check` against the lock, which reads the wiring by identity and gates
-           every phase transition — so the tamper is caught durably, just not instantly.
-
-        What this test pins is that the trade is deliberate: the denies below must keep working
-        while the Bash path stays open."""
+    def test_a_command_that_rewrites_the_gate_asks_and_ordinary_work_does_not(self) -> None:
+        """Declined by the user on 2026-10-20, asked again on 2027-01-01 and accepted: a verb that writes AND one of the three files that
+        make the gate, or a folder that holds them. Never a mention of `.claude` alone: that one asked on a command in five."""
         root = self.project(("Stop", "echo hi"))
         quiet(ri.main, ["setup", str(root)])
-        rm = "rm .claude/hooks/registry_intake.py"
-        self.assertIsNone(ri.hook_ask({"tool_name": "Bash", "cwd": str(root),
-                                       "tool_input": {"command": rm}}), "accepted, by measurement")
-        # The layers that do hold, and must not be traded away with it:
-        self.assertIsNotNone(ri.hook_decision({"tool_name": "Edit", "cwd": str(root),
-                             "tool_input": {"file_path": str(root / ri.HOOK_COPY)}}))
-        (root / ri.HOOK_COPY).unlink()
+
+        def ask(command, cwd=root):
+            return ri.hook_ask({"tool_name": "Bash", "cwd": str(cwd), "tool_input": {"command": command}})
+
+        hook, wired = ri.HOOK_COPY, ".claude/settings.json"
+        for command in (f"rm {hook}", "rm -rf .claude/", "rm -rf .claude/hooks", "rm -rf .cl*", "rm .claude/hooks/*.py", f"rm '{wired}'", f"rm .Claude/Settings.json",
+                        f"echo '{{}}' > {wired}", f"echo x >> {hook}", f"cat > {wired} <<'E'\n{{}}\nE", f"jq . a.json | tee {wired}", f"cp other.json {wired}",
+                        "cp ../x/settings.json .claude/", "cp ../x/registry_intake.py .claude/hooks/", "cp -r ../x/.claude .", "rsync -a ../x/.claude/ .claude/",
+                        f"mv {wired} {wired}.off", "mv .claude /tmp/old", f"sed -i 's/a/b/' {wired}", f"perl -pi -e 's/a/b/' {hook}", f"git checkout main -- {wired}",
+                        "git checkout -- .claude", f"git rm {hook}", "find .claude -delete", f"cd .claude && rm settings.json", f"cd .claude/hooks; echo x > registry_intake.py",
+                        f"rm {root}/{hook}", f'rm "$CLAUDE_PROJECT_DIR/{hook}"', f"rm $HERE/{hook}", f"sh -c 'echo x > {wired}'", f"ls && truncate -s 0 {hook}", f"ln -sf /tmp/x {hook}",
+                        f"python3 -c \"open('{wired}', 'w').write('x')\"", f"node -e \"fs.writeFileSync('{wired}', '')\"", f"sudo rm {hook}", f"dd if=/dev/null of={hook}",
+                        f"python3 - <<'E'\nfrom pathlib import Path\nPath('{wired}').write_text('x')\nE", "touch .claude/settings.local.json"):
+            with self.subTest(asks=command):
+                self.assertIsNotNone(ask(command))
+        self.assertIsNotNone(ask("rm settings.json", root / ".claude"))
+        for command in ("cd .claude/worktrees/agent-a01/app && pnpm build", "rm -rf .claude/worktrees/agent-a01", "ls -la .claude .claude/hooks", f"cat {wired} | jq .hooks",
+                        f"grep -n hook {hook} > /tmp/out.txt", f"git diff {wired}", f"git add {wired} {hook} && git commit -m 'update {hook}'", f"git restore --staged {wired}",
+                        f"cp {wired} /tmp/backup.json", f"sed -n 1,20p {hook}", f"python3 {hook} setup .", f"python3 {hook} check . > /tmp/out", "rm -rf .next dist", "rm settings.json",
+                        "cp -r src/. dist/", "mv a.ts b.ts", "git checkout -b feature", "git checkout -- src/app.ts", f"diff {hook} ../x/registry_intake.py", "echo done > .env.example",
+                        "cat > .claude/commands/x.md <<'E'\nrun it\nE", "rm .claude/worktrees/*/x", "find . -name '*.ts' -delete", "rm ~/.claude/settings.json.bak",
+                        f"python3 -c \"import json; print(json.load(open('{wired}')))\"", "mkdir -p .claude/skills && cp -r ../skills/x .claude/skills/", "chmod +x scripts/run.sh",
+                        "python3 ~/.claude/skills/registry-intake/scripts/registry_intake.py setup ."):
+            with self.subTest(silent=command):
+                self.assertIsNone(ask(command))
+        # the decision keeps its own words, and the other warning beside it
+        both = ask(f"python3 {hook} allow . @x https://x.test/{{name}}.json --reason r --by luca; rm {wired}")
+        self.assertIn("allowlist the registry @x", both)
+        self.assertIn("writes over .claude/settings.json", both)
+        # and the one that reads no command at all still stands
+        (root / hook).unlink()
         self.assertFalse(ri.check(root)[0], "`check` is the control")
 
     def test_a_tampered_vendored_hook_is_scanned_not_skipped(self) -> None:
@@ -2635,7 +2771,7 @@ class AfterTheCommand(Base):
         project(self.root)
         self.serve("pdf/card", item("pdf/card", [ui_file("components/pdf/card.tsx")]))
         quiet(ri.main, ["setup", str(self.root)])
-        quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r"])
+        quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca"])
         quiet(ri.main, ["approve", str(self.root), "@x/pdf/card", "--by", "luca"])
 
     def test_a_registry_the_command_added_is_reported_right_after_it(self) -> None:
@@ -2842,7 +2978,7 @@ class PathTraversal(Base):
             self._fetch("/etc/passwd", self.root)
 
     def test_closure_refuses_local_deps_that_point_at_this_machine(self) -> None:
-        self.cli("allow", str(self.root), "@x", REG, "--reason", "r")
+        self.cli("allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca")
         regs = ri.known_registries(self.root, ri.load_lock(self.root))
         self.serve("remote", item("remote", [ui_file("components/r.tsx")], registryDependencies=["./registry/ok.json"]))
         with self.assertRaises(SystemExit):  # a remote item may never name a file on this machine
@@ -2853,7 +2989,7 @@ class PathTraversal(Base):
                 ri.closure("@x/abs", self.root, regs)
 
     def test_item_names_and_snapshot_paths_stay_under_vendor(self) -> None:
-        self.cli("allow", str(self.root), "@x", REG, "--reason", "r")
+        self.cli("allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca")
         regs = ri.known_registries(self.root, ri.load_lock(self.root))
         for spec in ("@x/../../etc/cron", "@x/./a", "@x/a//b", "@x/a\\b"):
             with self.subTest(spec=spec), self.assertRaises(SystemExit):
@@ -3125,7 +3261,7 @@ class Install(Flow):
     is the promise."""
 
     def approve_card(self) -> dict:
-        self.cli("allow", str(self.root), "@x", REG, "--reason", "pdf export")
+        self.cli("allow", str(self.root), "@x", REG, "--reason", "pdf export", "--by", "luca")
         rc, out = self.cli("approve", str(self.root), "@x/pdf/card", "--by", "luca")
         self.assertEqual(rc, 0, out)
         return json.loads((self.root / ri.LOCK).read_text())
@@ -3191,7 +3327,7 @@ class Install(Flow):
         self.assertEqual(calls, [], "the closure is verified, not just the item named")
 
     def test_install_refuses_an_item_nobody_approved(self) -> None:
-        self.cli("allow", str(self.root), "@x", REG, "--reason", "r")
+        self.cli("allow", str(self.root), "@x", REG, "--reason", "r", "--by", "luca")
         calls = self.spy()
         rc, out = self.cli("install", str(self.root), "@x/pdf/utils")
         self.assertEqual(rc, 1)
