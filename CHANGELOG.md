@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the structure check: is the code still easy to change?
+
+Asked by the user, 2027-01-01, after a comparison with [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): `improve-codebase-architecture`.
+
+- **Every three sprints, and in the debt audit, somebody looks at the whole code**, where the work passes most: one rule in several files, parts that only pass things
+  along, features that always touch the same many files. Until now every review saw one change at a time.
+- **It changes no code.** It brings three proposals at most, with numbers and in words for who does not read code. A yes becomes a task for a later planning.
+- **Nothing to do but update.** The recipe is `dev-flow/references/structure-check.md`.
+
 ### Added — the project's glossary: one word for one thing
 
 Asked by the user, 2027-01-01, after a comparison with [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): `domain-modeling`.

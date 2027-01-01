@@ -261,6 +261,7 @@
         "stack-decisions.md",
         "stack-expo-rn.md",
         "stack-monorepo.md",
+        "structure-check.md",
         "telling-the-user.md"
       ],
       "scripts": [
