@@ -112,6 +112,13 @@ monorepo): `references/stack-recipes.md`.
                      "evidence": ".verification/evidence/<timestamp>/", "maintained_at": null, "maintain_outcome": null }
    ```
 
+## A manual still to fill
+
+`scaffold` leaves a template, and a project can carry it for weeks: its instructions then send every agent to a manual that says nothing. **Whoever first
+proves a feature on the running app fills it**, from what they have just done: steps 4 to 7 above for the six sections, the index's baseline and that one
+feature. The files of the other stories stay as they are, until their turn. It goes in a pull request of its own, after the feature's: these are instructions
+that agents follow, so where the door is on the user lets them in. With nobody there, do not touch it: say in the summary that it is still a template.
+
 ## maintain
 
 The app changes; the manual rots. Proposed at `feature_complete` and after material changes. One pass: index

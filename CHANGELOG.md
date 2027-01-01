@@ -9,6 +9,20 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a choice that an issue only proposes is asked before the code, and three smaller frictions
+
+Reported by a project on the first screen of its third sprint, 2027-01-01.
+
+- **A proposal is a question.** An issue can say *Proposta: …* or *da confermare*: the builder decided it, and the issue said that no decision was needed. `plan.py` now lists them when the
+  sprint is planned, for the user to answer with the proposal, and `build.py claim` refuses an issue that still has one. `--proposals "…"` takes it when they are only technical details, and
+  writes on the issue what was chosen. At night the builder stops on one that a user would notice.
+- **`board_check.py unbuilt` accepts a placeholder with the app's own header**, which may keep a state (a language menu). What another route shows too counts only with a form or data in it.
+- **The verification manual that is still a template gets filled** by whoever first proves a feature, in a pull request of its own, and the instruction in `AGENTS.md` says what to do until then.
+- **A newly measured screen no longer counts as a change to the agents' instructions** in `before.py` and the door, when `board-checks.json` gained only numbers, sums and dates. An exemption that
+  comes or changes, a board that moves or anything unknown is still the user's.
+- **For a project**: update. Issues already written with *Proposta* are refused until settled: answer those of the running sprint together. With a door, update the commit of dev-flow in
+  `door.yml`. Run `verify_map.py scaffold <root>` once for the new line in `AGENTS.md`; it overwrites nothing else.
+
 ### Security — registry-intake reads each tool, and installs only what was approved
 
 Reported by a project, 2027-01-01.
