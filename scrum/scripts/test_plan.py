@@ -149,6 +149,21 @@ class Propose(Case):
         meta = json.loads((self.root / ".workflow/meta.json").read_text())
         return plan.propose(flow.Board("o/r", self.hub), self.root, meta, date.fromisoformat(today), "Pay", None, "", "it", **more)
 
+    def test_what_the_issues_need_from_outside_is_named(self) -> None:
+        text = READY + ("\nFrom [the archive](https://data.example.org/foods.zip), https://data.example.org/foods.zip and "
+                        "https://api.example.org/v1/list?x=(a).\nSee https://github.com/o/r/pull/2, https://github.com/o/r2 and http://localhost:3000/a")
+        self.work(3, "priority: P1", "estimate: 1", body=text)
+        self.work(4, "priority: P1", "estimate: 1")
+        self.work(5, "bug", "severity: S2", body="https://evil.example.org/x", who="reader")   # a stranger's: nobody opens it
+        self.work(6, "priority: P1", "estimate: 13", body=READY + "https://late.example.org")  # does not go in
+        code, out = self.run_it("propose")
+        self.assertEqual(code, 0, out)
+        self.assertIn("#3 https://data.example.org/foods.zip https://api.example.org/v1/list?x=(a) https://github.com/o/r2. Read the others", out)
+        self.assertNotIn("evil", out)
+        self.assertNotIn("late.example", out)
+        self.work(3, "priority: P1", "estimate: 1")
+        self.assertIn("no issue names an address", self.run_it("propose")[1])
+
     def test_with_the_work_done_the_next_one_starts_today(self) -> None:
         self.work(3, "estimate: 3")
         self.assertEqual(self.dates("2026-01-02")["state"]["start"], "2026-01-11")
@@ -481,8 +496,10 @@ class PlannedAhead(Case):
 
     def test_with_the_standing_yes_the_planning_is_done_as_it_begins(self) -> None:
         self.hub.files[flow.PLAN_RULE] = {"decided_work": "starts"}
+        self.hub.issues[3]["body"] += "\nhttps://data.example.org/foods.zip"
         code, out = self.run_it("refresh")
         self.assertEqual((code, json.loads(out)["moved_later"][0]["issue"]), (0, "#5"))
+        self.assertEqual(json.loads(out)["to_try"], [{"issue": "#3", "links": ["https://data.example.org/foods.zip"]}])
         self.assertEqual(self.hub.writes, [])
         self.assertEqual(self.run_it("refresh", "--apply")[0], 0)
         self.assertEqual(self.hub.issues[5]["milestone"], 3)

@@ -22,6 +22,15 @@ Asked by fitness game, 2027-01-01. Until now every pull request of `feature-buil
 - git-flow version 36. **For a project**: `gitflow.py setup`, in a pull request with nothing else. Nothing changes until the user gives the permission. A stop of the project's own has to be a stage
   (`plan.py stage`), or the program does not see it.
 
+### Added — what an issue needs from outside is tried at the planning
+
+Reported by a project after its second sprint: an archive's page opened, its file was behind a check against robots, and the issue stopped halfway through the sprint with the one after it.
+
+- **Before the user's yes, the file or the endpoint itself is tried**, from where the agents build, for every issue that goes in. Out of reach: the user is asked then, and the issue
+  stays out until the answer (`scrum/references/planning.md` §What comes from outside). `feature-build` still tries again before it begins.
+- **`plan.py` names the addresses**: `propose` after the proposal, `start` and `refresh` in `to_try`. An address written by somebody outside the project is not named.
+- **For a project**: update. Nothing else to do; the next planning does it.
+
 ### Security — a project on an eve older than 1.34.0 is told at the start of every job
 
 eve's maintainers published five advisories on 2027-01-01, after one on 2026-12-18: two critical (remote code execution), one high, three moderate. Only 1.34.0 closes them all.
