@@ -123,6 +123,10 @@ const nextConfig: NextConfig = {
 export default withEve(nextConfig);
 ```
 
+**On the Postgres world forward only the webhooks**, and only if the agent calls `createWebhook()`:
+`/.well-known/workflow/v1/webhook/:path*` in both `source` and `destination`. Its queued work does not travel over HTTP, and
+the whole prefix would publish `v1/flow` (`eve-security.md`).
+
 And set **`WORKFLOW_LOCAL_BASE_URL` to the public origin** the browser uses (`https://app.example.com`,
 or `http://localhost:3000` locally), so the URLs the world hands out point at Next, which forwards them.
 
@@ -131,10 +135,10 @@ or `http://localhost:3000` locally), so the URLs the world hands out point at Ne
   §Definition of Done).
 - **On Vercel** the agent runs as a Vercel service and the callbacks go through Vercel Workflow; whether
   the rewrite is still needed there was **not** measured. Check it on the first preview deploy.
-- ⚠️ **The rewrite also makes `POST /.well-known/workflow/v1/flow` reachable from outside**, and the
-  self-hosting guide asks you to block that unauthenticated route at the edge (`eve-concepts.md`
-  §Self-hosting). Which callback paths must stay public for your world is not settled here: test, on the
-  deployed app, that an unauthenticated `POST` to `v1/flow` starts nothing, before you call the route safe.
+- ⚠️ **The rewrite also makes `POST /.well-known/workflow/v1/flow` reachable from outside.** On the local world
+  eve refuses a delivery without its key since 0.83.0 (401, measured on 1.34.0); before that it was a critical remote
+  code execution. Test the deployed app: an unauthenticated `POST` there starts nothing (`eve-security.md` §What to do).
+- ⚠️ **`withEve()` itself needs eve ≥ 1.34.0**: before, a crafted path could leave `/eve/v1` and reach other routes of the agent's server.
 
 ## Message discipline (one turn at a time)
 

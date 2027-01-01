@@ -813,6 +813,10 @@ import code from "eve/extensions/code";
 export default code({});            // no GitHub / Vercel auth; add the options when needed
 ```
 
+🔴 **With GitHub credentials, only on eve ≥ 1.34.0**: before, the arguments of `git__gh` could get around the policy and run
+any command in the sandbox, steered by text in an issue or a pull request (`eve-security.md`). Same floor for the GitHub
+channel's automatic checkout.
+
 ⚠️ **GitHub moved out in 0.76.0 → `eve/extensions/git`.** `code({})` no longer contributes `code__gh`,
 `code__pr` or any GitHub instructions. Mount the git extension next to it:
 
