@@ -72,6 +72,8 @@ class Hub:
             return {"published_at": self.release}
         if path == "/pulls":
             return self.prs[(page - 1) * 100:page * 100]
+        if m := re.fullmatch(r"/pulls/(\d+)/files", path):
+            return [{"filename": x} for x in next(p for p in self.prs if p["number"] == int(m[1])).get("files", ["src/a.ts"])]
         if m := re.fullmatch(r"/pulls/(\d+)", path):
             return next(p for p in self.prs if p["number"] == int(m[1]))
         if m := re.fullmatch(r"/issues/comments/(\d+)", path):
@@ -191,6 +193,19 @@ class Flow(unittest.TestCase):
         self.hub.prs = [pr(10, "Refs #1", branch="docs/1-requirements"), pr(11, "Refs #2", branch="docs/2-screens", state="open"),
                         pr(12, "Closes #3", branch="docs/3-guide"), pr(13, "Refs #2")]
         self.assertEqual([(m["issue"], m["to"], m["pr"]) for m in self.check()["moves"]], [("#2", "in_progress", 13), ("#3", "done", 12)])
+
+    def test_a_part_that_changes_only_documents_says_nothing_from_any_branch(self) -> None:
+        """2027-01-01 (Officina3D): a cloud session works on `claude/…`, and its requirements put in progress what nobody had begun."""
+        papers = {"files": ["docs/wireframes/a.md", ".workflow/tasks.md"]}
+        for n in (1, 2, 3, 4):
+            self.hub.issue(n)
+        self.hub.prs = [{**pr(10, "Refs #1", branch="claude/x"), **papers}, {**pr(11, "Refs #2", branch="claude/y", state="open"), **papers},
+                        {**pr(12, "Refs #3", branch="claude/z"), "files": ["docs/a.md", "src/a.ts"]},
+                        {**pr(13, "Refs #4", branch="claude/w", state="open"), **papers}, pr(14, "Refs #4")]
+        self.assertEqual([(m["issue"], m["to"], m["pr"]) for m in self.check()["moves"]], [("#3", "in_progress", 12), ("#4", "in_progress", 14)])
+        self.hub.issue(5, "status: in review")   # the case they met: out of review, after a merge that changed only meta.json
+        self.hub.prs = [{**pr(55, "Refs #5", branch="claude/project-thread-x"), "files": [".workflow/meta.json"]}]
+        self.assertEqual(self.check()["moves"], [])
 
     def test_the_label_left_on_an_issue_github_closed_itself_comes_off(self) -> None:
         self.hub.issue(1, "status: in review", "area: catalog", state="closed", reason="completed")

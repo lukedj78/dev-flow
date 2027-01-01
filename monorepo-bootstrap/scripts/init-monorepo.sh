@@ -2,7 +2,7 @@
 # init-monorepo.sh — scaffold the turborepo monorepo root
 #
 # Writes: pnpm-workspace.yaml, turbo.json, root package.json, packages/typescript-config/,
-# .gitignore, .npmrc, README.md, and empty apps/ + packages/ directories.
+# .gitignore, README.md, and empty apps/ + packages/ directories.
 # Then the skeletons of packages/shared, packages/api and (with mobile) packages/design.
 # No tsconfig.base.json at root — see packages/typescript-config/ below (Turborepo's own pattern).
 # Idempotent: re-running detects existing files and skips them.
@@ -252,15 +252,8 @@ EOF
   echo "  ✓ .gitignore"
 fi
 
-# 6. .npmrc — recommended for Expo SDK 54 era peer-dep issues
-if [[ ! -f .npmrc ]]; then
-  cat > .npmrc <<'EOF'
-auto-install-peers=true
-node-linker=isolated
-shamefully-hoist=false
-EOF
-  echo "  ✓ .npmrc"
-fi
+# 6. No .npmrc: pnpm 11 reads only registry, sign-in and network settings there. What the project sets for pnpm goes in
+#    pnpm-workspace.yaml, in camelCase. Peers installed and node_modules isolated are pnpm's own defaults.
 
 # 7. README.md
 if [[ ! -f README.md && $INAPP == 1 ]]; then

@@ -277,6 +277,9 @@ python3 <skills>/module-add/scripts/check_rls.py --url "postgres://app_user:…@
     --psql-cmd "docker exec -i -e PGPASSWORD <container> psql" --root .
 ```
 
+A project whose tenant is not the workspace names its own column and setting: `--tenant organization_id=app.organization`.
+Repeat it when some tables carry one and some the other; a table is judged by the first of the list that it has.
+
 It checks that the role (and every role it inherits) is neither SUPERUSER nor BYPASSRLS; that every
 table the app role can touch either carries `workspace_id` or is in `--allow` (auth tables keyed by
 organization, the migrations journal — say why in the command that CI runs); that every tenant table

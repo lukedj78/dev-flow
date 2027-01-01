@@ -429,6 +429,17 @@ class Choices(unittest.TestCase):
             args[3:5] = wrong if wrong[0] == "--answer" else ["--answer", "confirmed", *wrong]
             self.assertEqual(self.run_(*args).returncode, 1, wrong)
 
+    def test_the_library_is_read_in_the_question_as_a_person_writes_it(self) -> None:
+        """2027-01-01 (Officina3D): only the exact text "ui-sdk" was taken."""
+        import scaffold_config
+        why = lambda ui, q, **more: scaffold_config.refusal({"stack": {"framework": "next", "ui": ui, "instant_navigation": True, **more}}, q)  # noqa: E731
+        own = {"ui_registry": {"namespace": "@ui-agent", "url": "https://x.y/r/{name}.json"}}
+        for ui, q, more in (("ui-sdk", "Next.js con UI SDK", {}), ("ui-sdk", "next, ui-sdk", {}), ("ui-sdk", "Next.js, componenti di ui-agent", own),
+                            ("mui", "Next.js e Material UI", {}), ("base-ui", "Next.js, Base UI", {})):
+            self.assertIsNone(why(ui, q, **more), q)
+        for ui, q, more in (("ui-sdk", "Next.js, confermi?", own), ("ui-sdk", "Next.js, componenti di ui-agent", {}), ("ui-sdk", "Next.js con shadcn", own)):
+            self.assertIn("ui=ui-sdk", why(ui, q, **more), q)
+
     def test_the_configuration_is_asked_after_the_recap_and_does_not_reopen_it(self) -> None:
         self.change(lambda m: m["stack"].update(ui_base="base", instant_navigation=True))
         self.settle()
