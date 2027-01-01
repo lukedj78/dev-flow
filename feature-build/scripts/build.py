@@ -45,6 +45,7 @@ except ImportError as e:
 Refused = flow.Refused
 CONFIG = ".github/feature-build.json"
 DOOR = ".github/door.json"
+PERMISSION = ".github/git-flow/agent-merges.json"   # the user's, for what is built with nobody there. git-flow judges it, and its limits
 AT_ONCE, ROUNDS = 1, 2   # one issue at a time; two corrections after the first reading
 WAITING = 3              # finished pull requests that may wait for their merge before no new work begins
 TOTAL = 5                # with the bugs fixed that night, which come first (`night_total`)
@@ -122,13 +123,13 @@ def held(board: flow.Board, issue: dict, said: list) -> dict | None:
     for c, s in said:
         if s.get("kind") == "claim" and (not claim or s.get("after", 0) >= claim["id"]):   # of two written together the first holds
             claim = {"issue": issue["number"], "id": c["id"], "since": c["created_at"], "token": s.get("token"),
-                     "finished": None, "merged": False, "files": set(s.get("files") or [])}
+                     "finished": None, "after_stage": None, "merged": False, "files": set(s.get("files") or [])}
         elif s.get("kind") in ("stopped", "dropped"):
             claim = None
         elif s.get("kind") == "files" and claim:
             claim["files"] |= set(s.get("files") or [])
         elif s.get("kind") == "finished" and claim:
-            claim["finished"], sha = s.get("pr"), s.get("sha")
+            claim["finished"], claim["after_stage"], sha = s.get("pr"), s.get("after_stage"), s.get("sha")
         elif s.get("kind") == "again" and claim:
             claim["finished"] = None
     if claim and claim["finished"]:   # true of that commit only, and until somebody closes or merges it
@@ -466,6 +467,15 @@ def checks(board: flow.Board, p: int, sha: str, here: bool = False) -> tuple[lis
     return red, running, green
 
 
+def waits_at(board: flow.Board, issue: dict) -> int | None:
+    """The stage without a yes that this work is past. Of an issue in no sprint nobody can say on which side it is: any stage that waits holds it."""
+    sprint = (issue.get("milestone") or {}).get("number")
+    if sprint is None:
+        return next((s["number"] for s in flow.stages(board) if s["answer"] != "yes"), None)
+    s = flow.stage_before(board, sprint)
+    return s["number"] if s else None
+
+
 def ready(board: flow.Board, p: int, root: Path | None = None) -> str:
     pr = board.call("GET", f"/pulls/{p}")
     if pr["state"] != "open":
@@ -507,9 +517,11 @@ def ready(board: flow.Board, p: int, root: Path | None = None) -> str:
         raise Refused(f"pull request {p} is not finished: " + "; ".join(left)
                       + (". It is not a draft, and the door merges it as soon as its checks pass: make it a draft again now "
                          f"(`gh pr ready {p} --undo`, or the tool you have)" if door and not pr.get("draft") and len(left) > checked else ""))
-    if mine["finished"] != p:
-        say(board, n, {"kind": "finished", "pr": p, "sha": sha}, f"#{p} is finished and waits for its merge: the next issue can begin.")
     issue = board.call("GET", f"/issues/{n}")
+    stage = waits_at(board, issue)
+    if mine["finished"] != p or mine["after_stage"] != stage:
+        say(board, n, {"kind": "finished", "pr": p, "sha": sha, **({"after_stage": stage} if stage else {})},
+            f"#{p} is finished and waits for its merge: the next issue can begin.")
     if board.state(issue) == "in_progress":
         board.move(issue, "in_review")   # a draft was work in progress until now
     if door and pr.get("draft"):
@@ -517,6 +529,13 @@ def ready(board: flow.Board, p: int, root: Path | None = None) -> str:
                 "Do not merge it, take the next issue")
     if door:
         return f"finished. The door judges and merges pull request {p}: do not merge it, take the next issue"
+    if git_flow and git_flow.get("merges", "agent") == "agent" and flow.at_default(board, PERMISSION):
+        if not stage:
+            return (f"finished. The user gave their permission for what is built with nobody there ({PERMISSION}): merge pull request {p} with "
+                    f"`python3 .github/git-flow/gitflow.py merge --repo {board.repo} --pr {p} --by-permission`. It looks at the limits of the permission itself. When it refuses "
+                    "for one of them, the user merges it: give them the link and the reason, and take the next issue")
+        return (f"finished. The user merges pull request {p}: #{n} is held by the stage #{stage}, which has no yes, and their permission does not pass it. "
+                "Give them the link and one line on what it does. Do not merge it, and do not wait: take the next issue")
     # two rules that look like one: git-flow's is for work done with the user there
     why = " git-flow lets an agent merge (`\"merges\": \"agent\"`), but not this: nobody was there while it was built." if (
         git_flow and git_flow.get("merges", "agent") == "agent") else ""

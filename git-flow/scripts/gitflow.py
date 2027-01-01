@@ -14,10 +14,13 @@
     publish           after a release or hotfix is merged: its tag and its GitHub release (run by the workflow, on GitHub)
     release-page      the same by hand: one link with tag, title and description filled in, for a person to press Publish
     ready             may this pull request be merged, and by whom? The only stop left where GitHub cannot enforce the
-                      rules. --yes "<the user's words>" when it needs them, --harmless "<why>" when only a name did
+                      rules. --yes "<the user's words>" when it needs them, --harmless "<why>" when only a name did.
+                      --by-permission for what `feature-build` built, where the user gave their permission once for all (`permission`)
     merge             the same check, and the merge itself, in one command: how an agent merges. A refusal here cannot get lost on
                       the way, in a pipe or in somebody's reading, because nothing else has to be run after it.
                       Where the project has `checks_here`, both run the project's checks themselves, on a clean copy in a closed environment: it takes minutes
+    permission <root> write down, or take away, the user's permission to merge what `feature-build` built with nobody there. It counts only once
+                      the user has merged it: no agent can
     try               only the project's own checks (`checks_here`), on a clean copy: for the skills that judge the rest themselves. Not a yes to a merge
     verify            read the settings and the rulesets back from GitHub and say whether the flow is really enforced
 
@@ -66,6 +69,8 @@ DEFAULTS = {
 PROJECT_DIR = ".github/git-flow"
 SCRIPT = f"{PROJECT_DIR}/gitflow.py"
 CONFIG = f"{PROJECT_DIR}/config.json"
+PERMISSION = f"{PROJECT_DIR}/agent-merges.json"   # the user's words, in a folder where only the user merges a change
+SUSPENDED = "chore/user-merges-again"   # while this branch exists the permission does not count: taking it away does not wait for a merge
 WORKFLOW = ".github/workflows/git-flow.yml"
 SECURITY = "security-review"  # what `app-security` writes on the pull request, for the commit it reviewed or judged not to need it
 REVIEW = ".github/security-review.json"
@@ -73,7 +78,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 35
+VERSION = 36
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1292,6 +1297,195 @@ def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tup
     return must, look
 
 
+# --- what was built with nobody there, and the user's permission to merge it --------------------------------
+
+CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)", re.I)
+BUILD_MARK = re.compile(r"\A<!-- feature-build (\{.*?\}) -->")   # feature-build/scripts/build.py
+# whatever the permission says, these are the user's: what judges a pull request, what agents obey, what the product is
+MANUAL = re.compile(r"^\.claude/skills/verify-[\w-]+/features/[^/]+\.md$")   # how a feature is tried: every new one writes its page
+CONTROLS = re.compile(
+    r"^\.(github|husky|githooks|circleci)/|(^|/)(CODEOWNERS|Makefile|\.gitlab-ci\.yml|pytest\.ini|tox\.ini|pyproject\.toml|ruff\.toml|\.npmrc|pnpm-workspace\.yaml)$|"
+    r"(^|/)tsconfig[\w.-]*\.json$|(^|/)\.?(eslint|oxlint|biome|prettier|stylelint|vitest|jest|playwright|cypress|turbo|nx|lefthook|commitlint|lint-?staged|knip|"
+    r"dependency-cruiser|coderabbit|gitleaks|semgrep|codecov)(\.(config|conf|setup|workspace)[\w.-]*|rc[\w.-]*|ignore|\.(jsonc?|ya?ml|toml))$", re.I)
+AGENTS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$|(^|/)\.(claude|agents|codex|cursor|gemini|windsurf)/|(^|/)(\.mcp\.json|\.cursorrules|\.windsurfrules)$", re.I)
+PRODUCT = re.compile(r"^\.workflow/|^docs/wireframes/|(^|/)(PRD|CONTEXT)\.md$", re.I)
+TEST = re.compile(r"(^|/)(tests?|__tests__|e2e|specs?)/|\.(test|spec)\.\w+$|(^|/)test_[^/]+\.py$|_test\.\w+$", re.I)
+OFF = re.compile(r"^\+.*(\b(it|test|describe)\.(skip|only|todo|fixme)\b|\bx(it|describe)\(|@pytest\.mark\.(skip|xfail)|unittest\.skip)", re.M)
+
+
+def pages(path: str) -> list[dict]:
+    out, page = [], 1
+    while True:
+        got = gh(f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}")
+        out += got
+        if len(got) < 100:
+            return out
+        page += 1
+
+
+def writer(repo: str, said: dict, known: dict) -> bool:
+    """Can who wrote this write to the repository? As `can_write` of scrum/scripts/flow.py: the project's own workflow counts."""
+    who, role = (said.get("user") or {}).get("login") or "", said.get("author_association")
+    if who not in known:
+        known[who] = who == "github-actions[bot]" or role == "OWNER" or (role in ("MEMBER", "COLLABORATOR") and gh(
+            f"repos/{repo}/collaborators/{who}/permission")["permission"] in ("admin", "write"))
+    return known[who]
+
+
+def marks(repo: str, number: int) -> list[tuple[dict, dict]]:
+    """(comment, what `feature-build` recorded in it), oldest first, whoever wrote it."""
+    out = []
+    for c in pages(f"repos/{repo}/issues/{number}/comments"):
+        if m := BUILD_MARK.match(c.get("body") or ""):
+            try:
+                state = json.loads(m.group(1))
+            except ValueError:
+                continue
+            if isinstance(state, dict):
+                out.append((c, state))
+    return out
+
+
+def built(repo: str, number: int, pr: dict) -> dict | None:
+    """What `feature-build` wrote about this pull request and the issue it closes; None when it did not build it. Here any author is believed: a comment
+    can only make a merge ask for more."""
+    read = [x for x in marks(repo, number) if x[1].get("kind") == "review"]
+    held = {}
+    for n in sorted({int(x) for x in CLOSES.findall(pr.get("body") or "")}):
+        said = marks(repo, n)
+        last = [s["kind"] for _, s in said if s.get("kind") in ("claim", "stopped", "dropped")][-1:]
+        if last == ["claim"]:
+            held[n] = said
+    return {"read": read, "issues": held} if read or held else None
+
+
+def json_at(repo: str, path: str, ref: str) -> dict | None:
+    """A JSON object on GitHub at that commit or branch; None when it is not there."""
+    try:
+        out = json.loads(base64.b64decode(gh(f"repos/{repo}/contents/{path}?ref={urllib.parse.quote(ref, safe='')}")["content"]))
+    except CannotCheck as e:
+        if "404" in str(e):
+            return None
+        raise
+    if not isinstance(out, dict):
+        raise CannotCheck(f"{path} is not an object")
+    return out
+
+
+def permission(repo: str, cfg: dict) -> tuple[dict | None, str]:
+    """(the user's permission as it is on GitHub, why there is none that counts). Never from this folder, nor from the pull request: a person has to have
+    merged the one that brought it. Only the words, what they answered and the date are in it: a limit written there changes nothing here."""
+    d = cfg["develop"]
+    got = json_at(repo, PERMISSION, d)
+    if got is None:
+        return None, f"no permission of the user is recorded ({PERMISSION} on {d})."
+    words = [got.get(k) for k in ("user_said", "asked", "said_on")]
+    if not all(isinstance(w, str) and w.strip() for w in words) or set(got) - {"user_said", "asked", "said_on"}:
+        return None, f"{PERMISSION} holds the user's words, what they answered and the date, and nothing else: as it is, it counts for nothing."
+    try:
+        late = dt.date.fromisoformat(got["said_on"]) > dt.datetime.now(dt.timezone.utc).date() + dt.timedelta(days=1)   # it is tomorrow already somewhere
+    except ValueError:
+        late = True
+    if late:
+        return None, f"the date in {PERMISSION} is not one on which the user can have said it."
+    try:
+        gh(f"repos/{repo}/git/ref/heads/{SUSPENDED}")
+        return None, f"the user is taking the permission back: the branch {SUSPENDED} exists."
+    except CannotCheck as e:
+        if "404" not in str(e):
+            raise
+    last = gh(f"repos/{repo}/commits?path={PERMISSION}&sha={urllib.parse.quote(d, safe='')}&per_page=1")
+    brought = [p for p in gh(f"repos/{repo}/commits/{last[0]['sha']}/pulls") if p.get("merged_at") and p["base"]["ref"] == d] if last else []
+    by = (gh(f"repos/{repo}/pulls/{brought[0]['number']}").get("merged_by") or {}) if brought else {}
+    if by.get("type") != "User":
+        return None, f"no person merged {PERMISSION} into {d} with a pull request: it is not the user's permission."
+    return got, ""
+
+
+def beyond(repo: str, number: int, cfg: dict, pr: dict, work: dict) -> list[str]:
+    """Why this pull request is outside the user's permission. What `ready` and `users_call` ask is asked all the same, by them."""
+    sha, no, known = pr["head"]["sha"], [], {}
+    if kind(pr["base"]["ref"], cfg) != "develop":
+        return [f"the permission is for {cfg['develop']} only."]
+    # written by the agent, finished, and read by a second one
+    done = [(n, [(c, s) for c, s in said if writer(repo, c, known)]) for n, said in work["issues"].items()]
+    if len(done) != 1:
+        no.append("it has to close one issue, held by `feature-build`.")
+    for n, said in done:
+        since = max((i for i, (_, s) in enumerate(said) if s.get("kind") == "claim"), default=-1)
+        if since < 0:
+            no.append(f"nobody who can write here has taken #{n} with `feature-build`.")
+            continue
+        finished = [s for _, s in said[since:] if s.get("kind") in ("finished", "again")][-1:]
+        if not finished or finished[0].get("kind") != "finished" or (finished[0].get("pr"), finished[0].get("sha")) != (number, sha):
+            no.append(f"`build.py ready {number}` has not said that {sha[:7]} is finished.")
+        elif finished[0].get("after_stage"):
+            no.append(f"#{n} comes after the stage #{finished[0]['after_stage']}, which waits for the user's yes.")
+        if said[since][1].get("past_stage"):
+            no.append(f"#{n} was begun past the stage #{said[since][1]['past_stage']}, which waits for the user's yes.")
+        start = said[since][0].get("created_at") or ""
+        read = [s for c, s in work["read"] if writer(repo, c, known) and (c.get("created_at") or "") >= start]
+        if [s.get("verdict") for s in read if s.get("sha") == sha][-1:] != ["ok"]:
+            no.append(f"no second agent said yes to {sha[:7]}.")
+        if any(s.get("verdict") == "rules" for s in read):
+            no.append("the second agent found a rule of the product that the user did not settle.")
+    mine = {(pr.get("user") or {}).get("login"), "claude"} - {None}
+    commits = pages(f"repos/{repo}/pulls/{number}/commits")
+    if len(commits) != pr.get("commits", len(commits)):
+        raise CannotCheck(f"#{number} has more commits than GitHub lists")
+    if others := sorted({(c.get("author") or {}).get("login") or f"unknown to GitHub ({c['sha'][:7]})" for c in commits} - mine):
+        no.append(f"not all of it was written by the agent: {', '.join(others[:3])}.")
+    if security_said(repo, number, sha) != "success":   # also where the project turned the reading off: the permission asks for it
+        no.append(f"'{SECURITY}' has not said yes to {sha[:7]}: `app-security`'s light review.")
+    # what it changes
+    files = changed(repo, {"number": number, **pr})
+    names = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if n})
+
+    def keep(why: str, hit: list[str]) -> None:
+        if hit:
+            no.append(f"{why} ({', '.join(hit[:3])}{'…' if len(hit) > 3 else ''}).")
+    before = gh(f"repos/{repo}/compare/{urllib.parse.quote(pr['base']['ref'], safe='')}...{sha}")["merge_base_commit"]["sha"]
+    run = [*((json_at(repo, "package.json", before) or {}).get("scripts") or {}).values(), *((cfg.get("checks_here") or {}).get("run") or [])]
+    called = {w.removeprefix("./") for line in run for w in re.split(r"[\s'\"=;&|()]+", str(line))}
+    agents = [n for n in names if AGENTS.search(n) and not MANUAL.match(n)]
+    keep("it changes the checks", [n for n in names if CONTROLS.search(n) or ENFORCEMENT.search(n) or n in called])
+    keep("it changes what agents obey", agents)
+    keep("it changes what the product is meant to do", [n for n in names if PRODUCT.search(n) and not MANUAL.match(n)])
+    keep("it takes tests away or turns them off", [
+        f["filename"] for f in files if TEST.search(f["filename"]) and (f.get("status") == "removed" or OFF.search(f.get("patch") or ""))
+        or TEST.search(f.get("previous_filename") or "") and not TEST.search(f["filename"])])
+
+    def rest(of: dict | None) -> dict:   # the packages it uses are ordinary work; its commands and the settings of its tools are not
+        return {k: v for k, v in (of or {}).items() if k not in ("dependencies", "devDependencies")}
+    keep("it changes the commands or the settings in package.json, which the checks use", [
+        n for n in names if n.rpartition("/")[2] == "package.json" and (old := json_at(repo, n, before)) is not None and rest(old) != rest(json_at(repo, n, sha))])
+    return no
+
+
+def permission_file(root: Path, on: bool, said: str, asked: str, day: str) -> str:
+    """Written here, given by the user's merge: `ready` has no --yes for this folder, and `merge` refuses it to every agent."""
+    if os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
+        raise SystemExit("refused: the user gives this permission or takes it back, and nobody is there now")
+    cfg = load_config(root)
+    if (had := installed_version(root / SCRIPT) if (root / SCRIPT).is_file() else 0) < 36:
+        raise SystemExit(f"refused: the project's {SCRIPT} is version {had}, and the permission is known from 36. Update git-flow first, in a pull request of its own")
+    path = confined(root, PERMISSION)
+    if not on:
+        path.unlink(missing_ok=True)
+        return (f"{PERMISSION} is gone from this folder. Push it on the branch {SUSPENDED}: from that moment the permission does not count, for any agent. "
+                f"Then the pull request into {cfg['develop']}, which the user merges; the branch goes after that")
+    if not said.strip() or not asked.strip():
+        raise SystemExit("--user-said and --asked are missing: the user's own words, and the question or the option they answered")
+    try:
+        if dt.date.fromisoformat(day) > dt.date.today():
+            raise ValueError
+    except ValueError:
+        raise SystemExit(f"--said-on {day}: the day the user said it, YYYY-MM-DD, not after today") from None
+    path.write_text(json.dumps({"user_said": said.strip(), "asked": asked.strip(), "said_on": day}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return (f"{PERMISSION} is written, and counts for nothing yet. Open a pull request into {cfg['develop']} with this file alone: the user reads their words there "
+            "and presses Merge, no agent can")
+
+
 OWN = "it changes the check that judges it"
 ON_GITHUB = (".github/workflows/", ".github/actions/")
 SKIPS = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^[^\S\n]*skip-checks\s*:\s*true", re.I | re.M)   # GitHub's own words for it
@@ -2414,6 +2608,8 @@ def agents_block(cfg: dict) -> str:
 {here}- When it says that the pull request changes the check itself, the user presses Merge on GitHub. Their yes in chat does not
   let an agent do it: give them the link.
 - {"Merge ordinary work into `" + d + "` yourself once it is green, without asking, and say so in one line." if cfg.get("merges", "agent") == "agent" else "Every merge needs the user's yes, in chat."}
+  What `feature-build` built with nobody there waits for the user's yes, one for each pull request, unless `{PERMISSION}` holds their
+  permission: then `merge --by-permission`, and what that refuses is the user's. That file is theirs: never write their words for them.
   Ask first, in chat, when it changes money, personal data or access, the database or a rule of the product, and for
   every release. `merge` stops on what it recognises by name; a product rule only you can recognise. In doubt, ask.
 - Right after the merge, delete the branch: `merge` also prints that command, or why the branch stays. `{m}`, `{d}` and
@@ -2639,7 +2835,18 @@ def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: dict | None, cwd: Pa
     if wrong:
         # first, and alone: asked for a yes to a release, the user would not know that the branch may not go there at all (fitness game, 2026-12-31)
         no, must, look = [*(f"{w} The user's yes does not change this rule." for w in wrong), *no], [], []
-    if (must or look) and os.environ.get("BUG_TRIAGE_UNATTENDED") == "1":
+    away = os.environ.get("BUG_TRIAGE_UNATTENDED") == "1"
+    given = ""
+    work = built(a.repo, a.pr, pr) if not wrong and kind(base, cfg) in ("develop", "release") and not head.startswith("backmerge/") else None
+    if a.by_permission and not a.yes.strip():
+        got, why = permission(a.repo, cfg) if work else (None, "`feature-build` did not build it: run this again without --by-permission.")
+        out = beyond(a.repo, a.pr, cfg, pr, work) if got else [why]
+        no += [x if not got and not work else f"{x} The user merges it: give them the link." for x in out]
+        given = f"merged with the permission the user gave on {got['said_on']}: \"{got['user_said']}\"" if got else ""
+    elif work and not must and (away or not a.yes.strip()):
+        no.append("it was built with nobody there. " + ("It waits for the user." if away else "Ask the user in chat, then add --yes \"<their words>\"")
+                  + f"; where the user gave their permission once for all ({PERMISSION}), --by-permission.")
+    if (must or look) and away:
         # nobody is there to have said it, nor to be told what an agent called harmless
         no += [f"{m} It waits for the user: this run has nobody there." for m in must + look]
     elif not a.yes.strip():
@@ -2647,8 +2854,9 @@ def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: dict | None, cwd: Pa
         if not a.harmless.strip():
             no += [f"{m} Read the diff. If a rule, an amount or somebody's data changes, ask the user and add "
                    "--yes \"<their words>\"; if not, add --harmless \"<why>\"." for m in look]
-    return no, sha, "" if no or not (must or look) else "write in the pull request: " + (
-        f"the user said \"{a.yes.strip()}\"" if a.yes.strip() else f"merged without asking, because {a.harmless.strip()}")
+    said = [f"the user said \"{a.yes.strip()}\""] if a.yes.strip() and (must or look or work) else [
+        *([given] if given else []), *([f"merged without asking, because {a.harmless.strip()}"] if must or look else [])]
+    return no, sha, "" if no or not said else "write in the pull request: " + "; ".join(said)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2686,7 +2894,16 @@ def main(argv: list[str] | None = None) -> int:
         m.add_argument("--repo", required=True, help="owner/name")
         m.add_argument("--pr", required=True, type=int)
         m.add_argument("--yes", default="", metavar="WORDS", help="the user's own words, for this pull request")
+        m.add_argument("--by-permission", action="store_true", help=f"built by `feature-build` with nobody there: by the user's permission, {PERMISSION}")
         m.add_argument("--harmless", default="", metavar="WHY", help="the diff was read: only the name is sensitive, and why")
+    w = sub.add_parser("permission")
+    w.add_argument("root", type=Path)
+    which = w.add_mutually_exclusive_group(required=True)
+    which.add_argument("--on", action="store_true")
+    which.add_argument("--off", action="store_true")
+    w.add_argument("--user-said", default="", help="the user's own words")
+    w.add_argument("--asked", default="", help="the question or the option they answered, as they read it")
+    w.add_argument("--said-on", default=dt.date.today().isoformat(), help="the day they said it, YYYY-MM-DD; today by default")
     y = sub.add_parser("try")
     y.add_argument("--repo", required=True, help="owner/name")
     y.add_argument("--pr", required=True, type=int)
@@ -2712,6 +2929,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"✗ NOT FINISHED: the files are written, {len(left)} thing{'s' if len(left) > 1 else ''} above still missing. Do it now, before any other work, "
                   "then run this again" if left else "✓ the files are written, the default branch and the security reading are ready")
             return 1 if left else 0
+        if a.cmd == "permission":
+            print(f"• {permission_file(a.root, a.on, a.user_said, a.asked, a.said_on)}")
+            return 0
         if a.cmd == "enforceable":
             try:
                 code, said = 0, f"✓ {enforceable(a.repo)}"
@@ -2816,7 +3036,8 @@ def main(argv: list[str] | None = None) -> int:
                         print(f"the comment with the checks was not written: {e}", file=sys.stderr)
                 return report([], f"#{a.pr} is merged into {base} as {done[:9]}")
             print(after)
-            said = "".join(f" --{k} {shlex.quote(v)}" for k, v in (("yes", a.yes.strip()), ("harmless", a.harmless.strip())) if v)
+            said = "".join(f" --{k} {shlex.quote(v)}" for k, v in (("yes", a.yes.strip()), ("harmless", a.harmless.strip())) if v) + (
+                " --by-permission" if a.by_permission else "")
             return report([], f"#{a.pr} may be merged, with: python3 {SCRIPT} merge --repo {a.repo} --pr {a.pr}{said}")
         if a.cmd == "protect":
             if not a.apply:

@@ -9,6 +9,19 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the user can let agents merge what was built with nobody there, within limits a program checks
+
+Asked by fitness game, 2027-01-01. Until now every pull request of `feature-build` waited for a yes of its own, also with `"merges": "agent"`. Without the permission that stays so.
+
+- **The permission is the user's merge.** `gitflow.py permission <root> --on` writes their words, the question and the date in `.github/git-flow/agent-merges.json`. It counts once the
+  user has merged that file into `develop`: no agent can, and a limit written there changes nothing.
+- **`gitflow.py merge --by-permission` looks at the limits itself**: built by `feature-build`, every commit by the agent, into `develop`, checks green, the security reading and the second
+  agent's both with a yes on the last commit. The checks, what agents obey, the product's documents, releases and work after a stage without a yes stay with the user.
+- **Taken back at the push**: `permission --off` on the branch `chore/user-merges-again`. While that branch exists the permission does not count.
+- **Without it, `merge` now refuses** what `feature-build` built, unless it has `--yes` with the user's words. It was written in the skills only.
+- git-flow version 36. **For a project**: `gitflow.py setup`, in a pull request with nothing else. Nothing changes until the user gives the permission. A stop of the project's own has to be a stage
+  (`plan.py stage`), or the program does not see it.
+
 ### Security — a project on an eve older than 1.34.0 is told at the start of every job
 
 eve's maintainers published five advisories on 2027-01-01, after one on 2026-12-18: two critical (remote code execution), one high, three moderate. Only 1.34.0 closes them all.

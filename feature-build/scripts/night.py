@@ -323,6 +323,8 @@ def finish(board: flow.Board, p: int) -> str:
     if "out of draft" in said:
         subprocess.run(["gh", "pr", "ready", str(p), "--repo", board.repo], check=True, capture_output=True)
         return f"pull request {p} is finished, and the door judges it"
+    if "--by-permission" in said:   # this run merges nothing
+        return f"pull request {p} is finished: a session merges it with the user's permission, or the user does"
     return f"pull request {p} is finished, and the user merges it"
 
 
