@@ -221,7 +221,8 @@ request of Mini Shop took five (2026-12-31).
    not signed in, a subagent that can only read), that gets that text and nothing from you. The comments of who can write to the project are in it: write the user's choices on the issue. It works without a door too, and without git-flow.
    `--asked <file>` with the request when it is not a GitHub issue (Jira, Linear, `sec:N`); `--base release/X.Y.Z` or `--base main` for a fix that
    goes there.
-3. Look on the code whether each thing they say is so; in doubt, a test tells. For what is true: look for **the same defect in the rest of the change
+3. Look on the code whether each thing they say is so; in doubt, a test tells. What counts is the `verdict` and the `why`. Their `security: true` says only
+   that the words may not be safe to publish, and in doubt they have to say it, also about a rule of a game: on an `ok` it asks for nothing more. For what is true: look for **the same defect in the rest of the change
    and in what uses it**, correct all of it, commit, and have it read once more. Twice is enough: then push, and write on the pull request, in your
    own words, what is still in doubt. A doubt about security that is still open is not pushed and not written there: tell the user in chat.
 4. **One push with everything.** After a refusal, from the door or from a second agent, start again from step 1: never push a correction alone.

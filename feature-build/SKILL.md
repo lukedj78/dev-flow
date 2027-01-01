@@ -59,6 +59,8 @@ feature is done: `scrum/scripts/flow.py <root> check --apply` begins the next on
 `--user-asked`, and names the stage. Tell them; if they still want that issue first, `--past-stage <n>` with what they then said. Never on your own.
 With several agents, one session hands out the numbers, each agent in its own worktree with its own database and port.
 
+0. **Can it be done here?** Read the issue's text first. It needs a download, a device, a key or an address that this machine may not reach: try that one thing now. Out of reach:
+   `stop N --not-begun --waits-for "<what the user does, and where the result goes>"`, without claiming it, and take the next. Never another way around a network block.
 1. **Claim**: `claim N --by <level>:<agent>/<model>/<effort>`, with `--files` when the issue names the ones it will surely change. It moves the
    issue on the board and prints the brief. `go_on_from_branch`: the work is there already, read its last notes first. `risk: high`
    is **deep** work, the rest standard (`dev-flow/references/levels.md`).
@@ -85,7 +87,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
 6. **Second agent**: a new one, by `references/review.md`, given the numbers of the issue and the pull request and **not your explanation**. Prepare its place first:
    its own worktree at the last commit, with the packages installed, its own database and its own port, started once. Browser tests take the port they
    are given (`E2E_PORT`, and the one of the app's agent if it has one); where the project fixes it, one set at a time: wait for yours to end. It records
-   `review P --sha <commit> --verdict ok|no|rules --text-file F`. After a `no`: correct, push, a new reading. **Two corrections at most**;
+   `review P --sha <commit> --verdict ok|no|rules --text-file F`. After a `no`: record it, correct, push, a new reading. One that was not recorded before the
+   correction still is, with the commit it read (an `ok` never), and always before a `stop`: after it the issue is nobody's. **Two corrections at most**;
    the script says when to stop. After `rules`, `stop N` with the question.
    **What it found and did not block is yours to file**: a fault that was there before goes to `bug-triage`; an improvement is a line under *Left out* in the
    pull request, where the user decides whether it becomes an issue. Do not push for it: a new commit needs a new reading.

@@ -106,6 +106,53 @@ class Routes(Project):
         self.assertFalse(ok)
         self.assertIn("that day has come", why)
 
+    def test_a_placeholder_is_not_a_built_screen_until_it_changes(self) -> None:
+        """2026-12-31, fitness game: a placeholder on `/` made two screens of the inventory count as built, and the user was asked about them."""
+        self.meta["tracker"] = {"provider": "github", "project": {"repo": "o/r"}}
+        (self.root / ".workflow/meta.json").write_text(json.dumps(self.meta))
+        app = self.root / "apps/web/app/[locale]/(app)"
+        page, part = app / "app/page.tsx", app / "_components/home.tsx"
+        put = lambda *ids, issue="17": quiet(bc.main, ["unbuilt", str(self.root), "--screens", ",".join(ids), "--issue", issue])  # noqa: E731
+        built = lambda: [i["id"] for i in bc.report(self.root)["built"]]  # noqa: E731
+        part.parent.mkdir()
+        part.write_text("export function Home() { return null }\n")
+        with mock.patch.object(bc, "issue_state", return_value="open"):
+            self.assertEqual(put("C1"), 1)                                     # the page does not say so
+            page.write_text("// placeholder until #17\nimport { Home } from '../_components/home'\nexport default Home\n")
+            part.write_text("export function Home() { const [a] = useState(1); return <form /> }\n")
+            self.assertEqual(put("C1"), 1)                                     # it works already
+            part.write_text("export function Home() { return null }\n")
+            self.assertEqual((put("C1", "D9"), put("C1", issue="soon")), (1, 1))   # D9 has no page: nothing to say
+            self.assertEqual(put("C1"), 0)
+            self.assertEqual(built(), ["D1", "D2"])
+            with mock.patch.object(bc, "screen_status", return_value=(True, "matches its board")):
+                ok, why = gate.verify(self.root, self.meta)
+            self.assertTrue(ok)
+            self.assertIn("2 built screens match their boards\n⬚ C1 /app — not built: a placeholder, #17 builds it", why)
+            part.write_text("export function Home() { return <h1>Built</h1> }\n")   # the page file is the same, what it shows is not
+            self.assertEqual(built(), ["C1", "D1", "D2"])
+            self.assertIn("its page changed", bc.report(self.root)["failing"][0]["why"])
+            self.assertEqual(put("C1"), 0)                                     # still a placeholder
+        for state, still in ((None, True), ("closed", False)):
+            with mock.patch.object(bc, "issue_state", return_value=state):
+                self.assertEqual("C1" not in built(), still, state)
+                self.assertEqual(put("C1"), 1)                                 # closed, or nobody can tell
+        with mock.patch.object(bc, "issue_state", return_value="open"), mock.patch.object(bc, "compared", return_value=(True, "matches its board")):
+            data = bc.load_checks(self.root)
+            data["boards"] = {"C1": {}, "D1": {"desktop": "x"}}
+            bc.save_checks(self.root, data)
+            self.assertEqual(put("D1"), 1)                                     # measured once: it was built
+
+    def test_two_screens_of_one_route_are_built_one_at_a_time(self) -> None:
+        inventory = self.root / "docs/wireframes/screen-inventory.md"
+        inventory.write_text(inventory.read_text() + "| E1 | Dashboard, later | `/app` | owner | R2 | — | — | — |\n")
+        data = {"screens": {"C1": {"desktop": {}}, "E1": {"unbuilt": {"issue": "26", "page": "apps/web/app/[locale]/(app)/app/page.tsx", "seal": "old"}}}}
+        bc.save_checks(self.root, data)
+        for c1, state, held in ((True, "open", True), (True, None, True), (False, "open", False), (True, "closed", False)):
+            with mock.patch.object(bc, "issue_state", return_value=state), \
+                    mock.patch.object(bc, "compared", side_effect=lambda root, sid, entry: (sid == "C1" and c1, "no check")):
+                self.assertEqual([i["id"] for i in bc.report(self.root)["unbuilt"]], ["E1"] if held else [], (c1, state))
+
     def test_not_applicable_without_approved_wireframes(self) -> None:
         self.assertTrue(gate.verify(self.root, {**self.meta, "wireframes": {"skipped": True, "reason": "x"}})[0])
 

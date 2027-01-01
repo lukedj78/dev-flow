@@ -36,7 +36,8 @@ def verify(root: Path, meta: dict) -> tuple[bool, str]:
             lines.append(f"… and {len(r['failing']) - 12} more (board_check.py verify)")
         return False, "\n".join(lines)
     later = [i for i in r["built"] if i["why"].startswith("postponed")]
-    return True, f"{len(r['built']) - len(later)} built screens match their boards" + "".join(f"\n⏳ {i['id']} {i['route']} — {i['why']}" for i in later)
+    return True, f"{len(r['built']) - len(later)} built screens match their boards" + "".join(f"\n⏳ {i['id']} {i['route']} — {i['why']}" for i in later) \
+        + "".join(f"\n⬚ {i['id']} {i['route']} — not built: {i['why']}" for i in r["unbuilt"])
 
 
 def remedy(root: Path) -> str:
@@ -46,5 +47,7 @@ def remedy(root: Path) -> str:
             f"       tuning the primitives until it passes (screenshot-to-page Step 6). A change the user decided, on several pages at once: show them, ask, then\n"
             f"       python3 {script} accept {root} --screens <IDS> --renders <dir> …   (--help). Only the user can waive one:\n"
             f"       python3 {script} waive {root} --screen <ID> --reason \"...\" --user-said \"<their words>\"\n"
+            f"       A route that shows only a placeholder, or another screen: the open issue that builds this one\n"
+            f"       python3 {script} unbuilt {root} --screens <IDS> --issue <N>\n"
             f"       or put the comparison off to a day:\n"
             f"       python3 {script} postpone {root} --screens <IDS> --until <YYYY-MM-DD> --why \"...\" --user-said \"<their words>\"")
