@@ -43,7 +43,8 @@ Group tasks into epics when there are 3+ user stories. With fewer stories, keep 
 
 **A task is a slice, never a layer.** Each one goes through everything it needs, from the data to the screen, with its tests, and when it is merged there is something
 to try. "The tables", then "the server actions", then "the page" is the same work cut the wrong way: nothing can be tried until the last one, and a wrong idea in the
-first is found at the end.
+first is found at the end. **Who tries it is an agent**: its tests, then the criteria on the running app, then the tester. No task waits for the user to try it, and none is written so that it
+must, unless a criterion is one that only a person can judge.
 
 | Cut by layer: no | Cut in slices: yes |
 |---|---|

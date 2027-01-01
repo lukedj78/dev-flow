@@ -302,7 +302,9 @@ Each gap goes one of three ways:
 An answer can open another question: go on until no story has a gap of the second kind. There is no number to reach or to stay under: a small product may have two,
 or none. Say how many are left as you go, the ones that change most of the product first. **The user can stop at any time** ("basta", "decidi tu"): what is left
 takes your recommendation, marked `> Delegated:` if they left it to you, `> Assumed:` if they only stopped. The answers go in the story they
-belong to, as acceptance criteria. Only the MVP's stories are walked: a later version's are, at its planning.
+belong to, as acceptance criteria. **This is the moment for
+questions**: once the building has begun it goes on by itself, and a question that comes up there stops one issue, never the others. So with `scrum.plan_scope: full`
+walk the later versions' stories now too, more briefly: only the gaps that would stop the work. With `first_version` they are walked when they are planned.
 
 With nobody to answer, the walk is done all the same, and each gap follows the rules of §Autonomous runs.
 
