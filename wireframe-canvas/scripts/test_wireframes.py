@@ -168,6 +168,114 @@ class Canvas(Fixture):
         self.assertEqual(self.area("Z", "--first", "Z2")[0], 0)
         self.assertEqual(self.area("Z")[0], 0)
 
+    def library(self) -> None:
+        meta = self.meta()
+        meta["stack"] = {"framework": "next", "ui": "ui-sdk", "ui_registry": {"namespace": "@k", "url": "https://kit.example/r/{name}.json"}}
+        meta["stack_config"]["ui_decision"] = {"ui": "ui-sdk", "registry": "@k", "user_said": "il mio registro"}
+        self.meta_path.write_text(json.dumps(meta))
+        self.list = self.root / "registry.json"
+        item = {"type": "registry:block", "categories": ["shell"]}
+        self.list.write_text(json.dumps({"items": [
+            {**item, "name": "service-page-01", "description": "The service pages: 404, 403, 500 and a phone offline."},
+            {**item, "name": "auth-form-01", "categories": ["forms"], "description": "Sign in and sign up: email and password."},
+            {**item, "name": "button-07", "categories": ["button", "variants"], "description": "A 404 button."},
+            {**item, "name": "chart-pie", "categories": ["charts", "charts-pie"], "description": "404"},
+            {"name": "button", "type": "registry:ui", "description": "404"}]}))
+
+    def test_the_blocks_that_fit_a_screen_are_listed_in_the_users_language(self) -> None:
+        self.library()
+        self.inv.write_text(INVENTORY.replace("| A1 | Home | `/` |", "| A1 | Pagina non trovata | overlay |"))
+        rc, out = run("blocks", str(self.root), "--file", str(self.list))
+        self.assertEqual(rc, 0, out)
+        first, second = out.split("A2 Sign in")
+        self.assertIn("2 blocks", first)   # not the variants, the charts, the single components
+        self.assertTrue("service-page-01" in first and "auth-form-01" not in first, out)
+        self.assertTrue("auth-form-01" in second and "service-page-01" not in second, out)
+        self.assertIn("service-page-01", run("blocks", str(self.root), "--file", str(self.list), "--search", "sei offline")[1])
+
+    def test_an_area_says_which_blocks_it_starts_from(self) -> None:
+        self.library()
+        self.like("library")
+        self.draw("A1", "A2")
+        self.assertIn("nobody looked", self.area("A")[1])
+        run("blocks", str(self.root), "--file", str(self.list))
+        self.assertIn("no `Block` in the inventory for A1, A2", self.area("A")[1])
+        table = INVENTORY.replace("| States |\n|---|---|---|---|---|---|", "| States | Block |\n|---|---|---|---|---|---|---|").replace("| L |\n| A2", "| L | %s |\n| A2")
+        self.inv.write_text((table % "—").replace("| Er |", "| Er | `auth-form-9` |"))
+        out = self.area("A")[1]
+        self.assertIn("for A1:", out)   # a dash with no reason
+        self.assertIn("A2: auth-form-9 is not a block", out)
+        self.inv.write_text((table % "— la home è il visualizzatore").replace("| Er |", "| Er | `auth-form-01` |"))
+        self.assertEqual(self.area("A")[0], 0)
+
+    def test_what_was_reviewed_before_or_cannot_be_read_is_not_refused(self) -> None:
+        self.library()
+        self.like("library")
+        self.draw("A1", "A2")
+        with mock.patch("urllib.request.urlopen", side_effect=OSError("blocked")):
+            rc, out = run("blocks", str(self.root))
+        self.assertEqual(rc, 1)
+        self.assertIn("--file", out)
+        self.assertEqual(self.area("A", "--no-blocks", "la rete di qui non lo raggiunge")[0], 0)
+        meta = self.meta()
+        del meta["wireframes"]["areas"]["A"]["no_blocks"]   # as one reviewed before the blocks were asked for
+        self.meta_path.write_text(json.dumps(meta))
+        self.assertEqual(self.area("A")[0], 0)
+
+    def test_the_list_already_read_serves_when_the_network_does_not(self) -> None:
+        self.library()
+        run("blocks", str(self.root), "--file", str(self.list))
+        with mock.patch("urllib.request.urlopen", side_effect=OSError("blocked")):
+            rc, out = run("blocks", str(self.root))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("did not answer", out)
+
+    def test_screens_on_two_canvases(self) -> None:
+        self.like("library")
+        self.draw("A2")
+        (self.root / wf.CANVAS).rename(self.root / "docs/wireframes/canvas-2.json")
+        self.draw("A1")
+        rc, out = run("canvas", str(self.root))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("canvas-2.json: 3 boards", out)
+        self.area("A")
+        self.assertIn("2 canvases", self.approve()[1])
+        rc, out = self.approve("--canvas-url", "https://claude.ai/artifact/y")
+        self.assertEqual(rc, 0, out)
+        w = self.meta()["wireframes"]
+        self.assertEqual((w["canvas_url"], len(w["canvas_urls"]), w["artboards"]), ("https://claude.ai/artifact/x", 2, 4))
+        self.approve("--replace", "--canvas-url", "https://claude.ai/artifact/y")
+        self.assertEqual(run("approve", str(self.root), "--amend", "--screens", "A1", "--user-said", "ok")[0], 0)
+        self.assertEqual(len(self.meta()["wireframes"]["canvas_urls"]), 2)   # a change does not lose the second
+
+
+class Budget(Fixture):
+    def screens(self, **areas: int) -> None:
+        self.inv.write_text("| ID | Screen | Route | Roles | Stories | States |\n|---|---|---|---|---|---|\n"
+                            + "".join(f"| {a}{i} | S | `/{a}{i}` | user | US-1, US-2, US-3 | L, E |\n" for a, n in areas.items() for i in range(1, n + 1)))
+
+    def test_a_small_product_fits(self) -> None:
+        rc, out = run("coverage", str(self.root))
+        self.assertEqual(rc, 0)
+        self.assertIn("4 boards for the pairs + 2 for the states, one each = 6 files", out)
+        self.assertNotIn("⚠", out)
+
+    def test_two_themes_that_do_not_fit_are_said_before_drawing(self) -> None:
+        self.screens(A=40, B=50, C=28)
+        self.assertIn("one publish takes 256", run("coverage", str(self.root))[1])   # 472: they fit, in more than one publish
+        (self.root / ".workflow/DESIGN.md").write_text("---\ncolors:\n  a: '#fff'\ncolors-dark:\n  a: '#000'\n---\n")
+        rc, out = run("coverage", str(self.root))
+        self.assertEqual(rc, 0)   # a warning: the inventory is complete
+        self.assertIn("in 2 themes = 944 files", out)
+        self.assertIn("3 canvases, whole areas on each: A (320); B (400); C (224)", out)
+        self.assertIn("one screen for each area: 478 files", out)
+        self.assertNotIn("still too many", out)
+        self.assertNotIn("⚠", run("coverage", str(self.root), "--themes", "1")[1])
+
+    def test_an_area_larger_than_a_canvas(self) -> None:
+        self.screens(A=150)
+        self.assertIn("divide it in the inventory", run("coverage", str(self.root))[1])
+
 
 class Coverage(Fixture):
     def test_complete_inventory_passes_and_other_tables_are_ignored(self) -> None:

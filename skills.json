@@ -659,12 +659,13 @@
       ],
       "scripts": [
         "asked.py",
+        "blocks.py",
         "meta_io.py",
         "task_lines.py",
         "test_wireframes.py",
         "wireframes.py"
       ],
-      "skill_md_lines": 227,
+      "skill_md_lines": 243,
       "bundle": "dist/wireframe-canvas.skill"
     },
     {

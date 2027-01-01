@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — the boards are counted, and the library's blocks looked through, before a screen is drawn
+
+- **`wireframes.py coverage` counts the files the canvas will hold** and says when they are more than a Design canvas takes (512), with the ways out to ask the user: more canvases, or the second theme on one screen for each area. 118 screens in two widths and two themes are 472 boards before any state.
+- **The screens can be on more than one canvas**: `canvas-2.json` beside `canvas.json`, one `--canvas-url` for each in `approve`. Only one was read until now.
+- **`wireframes.py blocks` lists the ready-made blocks nearest to each screen**, from the library the user chose (a registry, or shadcn), also when the inventory is in Italian. The inventory gains a `Block` column: the block a screen starts from, or why none fits. `area` refuses an area where nobody said it. Service pages had been composed by hand on a project whose library had them.
+- **For a project**: nothing to run. An area the user has already reviewed is not asked for its blocks; the next ones are, where the library has a list. `coverage` again before drawing says whether the rest fits.
+
 ### Added — the structure check: is the code still easy to change?
 
 Asked by the user, 2027-01-01, after a comparison with [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): `improve-codebase-architecture`.

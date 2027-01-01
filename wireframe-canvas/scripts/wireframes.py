@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """The wireframe step as commands: check the screen inventory, record the user's approval, track the PNGs.
 
-    wireframes.py coverage <root>                      every PRD story maps to >= 1 screen; every row has states
+    wireframes.py coverage <root>                      every PRD story maps to >= 1 screen; every row has states;
+                                                       how many files the canvas will hold, against its limit
+    wireframes.py blocks   <root> [--area B] [--search "404 offline"] [--all] [--file <registry.json>]
+                                                       the library's ready-made blocks that fit each screen, before it is drawn
     wireframes.py argument <root>                      the public area's page argument is complete (or not needed)
     wireframes.py like     <root> --as own|site|library|new [--from <link or file>] --looked "<projects looked at>" --asked … --option … --user-said …
                                                        what the sign-in, error and empty pages start from: the user's answer
@@ -10,7 +13,8 @@
                                                        the user agreed to draw somewhere else
     wireframes.py area     <root> --area B --first B1 --user-said "<their words>"    one screen shown, before the others of its area
     wireframes.py area     <root> --area B --user-said "<their words>"               the whole area, reviewed by the user
-    wireframes.py approve  <root> --canvas-url <url> --user-said "<their words>" [--artboards N]
+                           [--no-blocks "<reason>"]    the list of the library's blocks cannot be read from here
+    wireframes.py approve  <root> --canvas-url <url> [--canvas-url <second canvas>] --user-said "<their words>" [--artboards N]
                            [--no-argument "<reason>"]  public screens need docs/wireframes/page-argument.md
     wireframes.py approve  <root> --amend --screens A2,B1 --user-said "<their words>"
                                                        a change approved after the first approval, which stays recorded;
@@ -43,6 +47,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import asked  # vendored copy of dev-flow/scripts/asked.py, same rule
+import blocks
 import meta_io  # vendored copy of dev-flow/scripts/meta_io.py — lint_skills.py keeps the copies identical
 import task_lines  # vendored copy of scrum/scripts/task_lines.py, same rule
 
@@ -50,6 +55,10 @@ INVENTORY = "docs/wireframes/screen-inventory.md"
 PNG_DIR = "docs/wireframes/png"
 ARGUMENT = "docs/wireframes/page-argument.md"
 CANVAS = "docs/wireframes/canvas.json"   # a copy of the Design canvas's own project/canvas.json: its boards, with title and width
+MORE_CANVASES = "canvas-[0-9]*.json"   # beside it, one for each other canvas, when the screens do not fit one: canvas-2.json
+# The Design type's own limits, and publish_files' (read 2027-01-01). A board is a file; uploads are not, the index and a design system's files are.
+CANVAS_FILES, CANVAS_PAGES, PUBLISH_FILES = 512, 40, 256
+ROOM = 32   # files kept free on a canvas: the index, a design system, the boards a review adds
 LIKE = {"own": "the same pages of another product of theirs", "site": "a page they like", "library": "the component library's block", "new": "nothing: drawn from DESIGN.md"}
 SMALL_AREA = 2   # an area with more screens than this is shown one screen first
 WIDTHS = {"desktop": 1440, "phone": 390}   # or a whole multiple, for a screenshot at a higher density
@@ -61,6 +70,7 @@ PLACEHOLDER = re.compile(r"<[^>]*>|\bTBD\b|\bTODO\b|^\s*(?:\.\.\.|…)\s*$")
 IDEA_LINK = re.compile(r"\b(?:becomes|diventa|diventano|devient|wird|se convierte en|se torna|torna-se)\b|→|->", re.I)
 PUBLIC_ROLE = re.compile(r"\b(?:visitors?|visitatori|visitatore|visiteurs?|besucher)\b", re.I)
 ROLE_COLUMNS = ("roles", "role", "ruoli", "ruolo")
+BLOCK_COLUMNS = ("block", "blocks", "blocco", "blocchi")
 STORY = re.compile(r"\bUS-\d+\b")
 SCREEN_ID = re.compile(r"^[A-Z]{1,3}\d{1,3}[a-z]?$")
 # Words that one language has and the others our users write in do not: "per" is English too, "la" and "un" are French.
@@ -128,7 +138,8 @@ def parse_inventory(text: str) -> list[dict]:
         row = dict(zip(header, c))
         if SCREEN_ID.match(row.get("id", "")):
             roles = next((row[c] for c in ROLE_COLUMNS if c in row), "")
-            rows.append({"id": row["id"], "screen": row.get("screen", ""), "stories": STORY.findall(row.get("stories", "")),
+            block = next((row[c] for c in BLOCK_COLUMNS if c in row), "")
+            rows.append({"id": row["id"], "screen": row.get("screen", ""), "route": row.get("route", ""), "block": block, "stories": STORY.findall(row.get("stories", "")),
                          "states": row.get("states", ""), "roles": roles})
     return rows
 
@@ -267,6 +278,103 @@ def wrong_pngs(root: Path, rows: list[dict]) -> list[str]:
     return out
 
 
+def states_of(row: dict) -> int:
+    return len([x for x in re.split(r"[,;/·]+", row["states"]) if re.search(r"\w", x)])
+
+
+def themes(root: Path) -> int:
+    """2 when DESIGN.md declares a second theme (`colors-light` or `colors-dark` beside `colors`)."""
+    path = root / ".workflow" / "DESIGN.md"
+    return 2 if path.is_file() and re.search(r"^colors-(?:light|dark):", path.read_text(encoding="utf-8"), re.M) else 1
+
+
+def budget(rows: list[dict], sets: int) -> list[str]:
+    """How many files the boards are, and what to ask the user when one canvas cannot hold them."""
+    size: dict[str, int] = {}
+    for r in rows:
+        size[area_of(r["id"])] = size.get(area_of(r["id"]), 0) + sets * (len(WIDTHS) + states_of(r))
+    pairs, states, total = len(WIDTHS) * len(rows), sum(states_of(r) for r in rows), sum(size.values())
+    out = [f"the canvas: {pairs} boards for the pairs + {states} for the states, one each" + (f", in {sets} themes" if sets > 1 else "")
+           + f" = {total} files. A Design canvas holds {CANVAS_FILES}"]
+    if total + ROOM <= CANVAS_FILES and len(size) <= CANVAS_PAGES:
+        if total > PUBLISH_FILES:
+            out.append(f"  one publish takes {PUBLISH_FILES} files: send an area at a time")
+        return out
+    canvases: list[tuple[list[str], int]] = []
+    for area, n in size.items():
+        if canvases and canvases[-1][1] + n + ROOM <= CANVAS_FILES and len(canvases[-1][0]) < CANVAS_PAGES:
+            canvases[-1] = ([*canvases[-1][0], area], canvases[-1][1] + n)
+        else:
+            canvases.append(([area], n))
+    out[0] = "⚠ " + out[0]
+    out.append("  they do not fit with room for a change. Ask the user before drawing, not halfway:")
+    out.append(f"  - {len(canvases)} canvases, whole areas on each: " + "; ".join(f"{' '.join(x)} ({n})" for x, n in canvases)
+               + f". Their indexes go in {CANVAS}, canvas-2.json…")
+    if any(n + ROOM > CANVAS_FILES for _, n in canvases):
+        out.append("    an area is too large for one canvas by itself: divide it in the inventory")
+    if sets > 1:
+        one = total // sets + len(WIDTHS) * len(size) * (sets - 1)
+        out.append(f"  - every screen in the first theme, and the second on one screen for each area: {one} files"
+                   + (", still too many for one canvas" if one + ROOM > CANVAS_FILES else ""))
+    return out
+
+
+def library_blocks(root: Path, meta: dict) -> str | None:
+    """Where the chosen library lists its blocks; None when there is nothing to look through."""
+    library = drawn_on(meta)
+    return blocks.source(meta, library) if library else None
+
+
+def block_gaps(root: Path, url: str, rows: list[dict]) -> list[str]:
+    """The screens of which nobody said what ready-made block they start from, or why from none."""
+    kept = blocks.cached(root)
+    if not kept or kept.get("source") != url:
+        return ["nobody looked through the library's blocks: `blocks --area <letters>`"]
+    there, gaps, empty = {b["name"] for b in kept["blocks"]}, [], []
+    for r in rows:
+        names, why = blocks.named(r["block"])
+        if not names and len(why) < 3:
+            empty.append(r["id"])
+        elif wrong := [n for n in names if n not in there]:
+            gaps.append(f"{r['id']}: {', '.join(wrong)} is not a block of the library")
+    if empty:
+        gaps.insert(0, f"no `Block` in the inventory for {', '.join(empty)}: the block it starts from, or `— <why none fits>`")
+    return gaps
+
+
+def cmd_blocks(a: argparse.Namespace) -> int:
+    meta = load(a.root)[1]
+    if drawn_on(meta) is False:
+        return refuse("no one recorded which component library the user chose: dev-flow/scripts/ui_library.py decide.")
+    url = library_blocks(a.root, meta)
+    if not url:
+        print("this project's library has no list of ready-made blocks that can be read: nothing to look through")
+        return 0
+    try:
+        found, where = blocks.read(a.root, url, a.file)
+    except ValueError as e:
+        return refuse(f"the list of blocks cannot be read: {e}. Download {url} and pass it with --file; "
+                      "if that is not possible either, `area --no-blocks \"<why>\"`.")
+    print(f"{len(found)} blocks, {where}")
+
+    def show(b: dict) -> None:
+        print(f"    {b['name']} [{', '.join(b['categories'])}] {b['description'][:170]}")
+    if a.search or a.all:
+        for b in blocks.rank(found, a.search, 15) if a.search else sorted(found, key=lambda b: (b["categories"], b["name"])):
+            show(b)
+        return 0
+    rows = [r for r in coverage(a.root, a.inventory)[0] if not a.area or area_of(r["id"]) == a.area]
+    if not rows:
+        return refuse(f"{a.inventory} has no " + (f"area {a.area}." if a.area else "screens."))
+    for r in rows:
+        print(f"  {r['id']} {r['screen']} {r['route']}" + (f"  → {r['block']}" if r["block"] else ""))
+        for b in blocks.rank(found, f"{r['screen']} {r['route']}"):
+            show(b)
+    print("The words only suggest. Look for the others with --search, or read them all with --all, open the block, then write in the inventory's\n"
+          "`Block` column what each screen starts from, or `— <why none fits>`.")
+    return 0
+
+
 def cmd_coverage(a: argparse.Namespace) -> int:
     rows, problems = coverage(a.root, a.inventory)
     print(f"{len(rows)} screens, {len(prd_stories(a.root))} PRD stories, inventory {a.inventory}")
@@ -274,6 +382,8 @@ def cmd_coverage(a: argparse.Namespace) -> int:
         print(f"  ✗ {p}")
     if not problems:
         print("  ✓ every story maps to at least one screen")
+    if rows:
+        print("\n".join(budget(rows, a.themes or themes(a.root))))
     return 1 if problems else 0
 
 
@@ -297,24 +407,31 @@ def strict(meta: dict) -> bool:
     return "steps" in (meta.get("stack_config") or {})
 
 
+def canvases(root: Path) -> list[Path]:
+    """The index of every canvas: the first, and those beside it when the screens do not fit one."""
+    first = root / CANVAS
+    return [first, *sorted(first.parent.glob(MORE_CANVASES))]
+
+
 def boards(root: Path) -> tuple[dict[str, set[str]], int, str | None]:
     """({screen ID: the variants drawn}, how many boards show a screen, what is wrong with the file)."""
     path = root / CANVAS
     if not path.is_file():
         return {}, 0, (f"{CANVAS} is not there. It is the canvas's own project/canvas.json, which only an artifact of type Design has: "
                        "read it from the canvas and save it as it is. A page or a gallery of pictures has none")
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        found, n = {}, 0
-        if not data["pages"]:
-            raise ValueError
-        for b in data["boards"].values():
-            m = re.match(r"\s*([A-Z]{1,3}\d{1,3}[a-z]?)\b", str(b.get("title") or ""))
-            if m:
-                n += 1
-                found.setdefault(m[1], set()).update(v for v, w in WIDTHS.items() if b.get("w") == w)
-    except (ValueError, KeyError, TypeError, AttributeError):
-        return {}, 0, f"{CANVAS} is not the project/canvas.json of a Design canvas (pages, and boards with a title and a width)"
+    found, n = {}, 0
+    for path in canvases(root):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not data["pages"]:
+                raise ValueError
+            for b in data["boards"].values():
+                m = re.match(r"\s*([A-Z]{1,3}\d{1,3}[a-z]?)\b", str(b.get("title") or ""))
+                if m:
+                    n += 1
+                    found.setdefault(m[1], set()).update(v for v, w in WIDTHS.items() if b.get("w") == w)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return {}, 0, f"{path.relative_to(root)} is not the project/canvas.json of a Design canvas (pages, and boards with a title and a width)"
     return found, n, None
 
 
@@ -388,6 +505,9 @@ def cmd_canvas(a: argparse.Namespace) -> int:
         return 1
     other = ((meta.get("wireframes") or {}).get("canvas") or {}).get("other")
     print(f"  ✓ drawn elsewhere, as the user agreed: {other}" if other else f"  ✓ all {len(rows)} screens are on the Design canvas, 1440 and 390 wide")
+    for path in [] if other else canvases(a.root):
+        n = len(json.loads(path.read_text(encoding="utf-8"))["boards"])
+        print(f"  {'⚠' if n + ROOM > CANVAS_FILES else '·'} {path.relative_to(a.root)}: {n} boards of the {CANVAS_FILES} files a canvas holds")
     return 0
 
 
@@ -405,6 +525,12 @@ def cmd_area(a: argparse.Namespace) -> int:
     if gaps := canvas_gaps(a.root, wf, [first] if first else rows):
         return refuse("the canvas does not hold what the user is said to have reviewed.", gaps)
     entry = dict((wf.get("areas") or {}).get(a.area) or {})
+    if a.no_blocks.strip():
+        entry["no_blocks"] = a.no_blocks.strip()
+    # an area the user has already reviewed is not asked for it: it was drawn before this was
+    elif strict(meta) and not entry.get("user_said") and not entry.get("no_blocks") and (url := library_blocks(a.root, meta)):
+        if gaps := block_gaps(a.root, url, [first] if first else rows):
+            return refuse("nobody said which ready-made blocks these screens start from.", gaps)
     said = {"user_said": a.user_said.strip(), "at": now_iso()}
     if first:
         entry["first"] = {"screen": first["id"], **said}
@@ -473,6 +599,9 @@ def cmd_approve(a: argparse.Namespace) -> int:
         return 1
     if strict(load(a.root)[1]) and not a.amend and (gaps := canvas_gaps(a.root, before, rows) + review_gaps(before, rows)):
         return refuse("the canvas is not ready for the user's yes.", gaps)
+    urls = a.canvas_url or []
+    if not a.amend and len(urls) < len(canvases(a.root)) and not (before.get("canvas") or {}).get("other"):
+        return refuse(f"the screens are on {len(canvases(a.root))} canvases: one --canvas-url for each, in the order of their files.")
     artboards = a.artboards
     if artboards is None and not a.amend and not canvas_gaps(a.root, {}, rows):
         artboards = boards(a.root)[1]   # counted on the canvas, not declared
@@ -515,7 +644,12 @@ def cmd_approve(a: argparse.Namespace) -> int:
               "decide — a default is not a choice.", file=sys.stderr)
         return 1
     wf = {k: v for k, v in (meta.get("wireframes") or {}).items() if k not in ("skipped", "reason")}
-    wf.update({"canvas_url": a.canvas_url or wf.get("canvas_url"), "inventory": a.inventory, "screens": len(rows), "artboards": artboards})
+    if urls:
+        wf["canvas_url"] = urls[0]
+        wf.pop("canvas_urls", None)
+        if len(urls) > 1:
+            wf["canvas_urls"] = urls
+    wf.update({"canvas_url": wf.get("canvas_url"), "inventory": a.inventory, "screens": len(rows), "artboards": artboards})
     if amendment:   # the first approval and its words stay; the screenshots on the issues are from before the change
         wf["amendments"] = [*(wf.get("amendments") or []), amendment]
     else:
@@ -533,7 +667,7 @@ def cmd_approve(a: argparse.Namespace) -> int:
               + (f"; not in the inventory any more: {', '.join(amendment['removed'])}" if amendment.get("removed") else "")
               + f". {len(rows)} screens, {artboards} artboards. Next: the new PNGs, then `comments --update --changed`, then `posted`.")
         return 0
-    print(f"wireframes approved: {len(rows)} screens, {artboards} artboards, {wf['canvas_url']}\n"
+    print(f"wireframes approved: {len(rows)} screens, {artboards} artboards, {' '.join(urls)}\n"
           "Next: bring into tasks.md what the drawings found (`Screens:` under each task); dev-flow/scripts/steps.py ready --for sprints says what is missing.")
     return 0
 
@@ -862,15 +996,22 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="op", required=True)
     specs = {
-        "coverage": cmd_coverage, "argument": cmd_argument, "approve": cmd_approve, "skip": cmd_skip,
+        "coverage": cmd_coverage, "blocks": cmd_blocks, "argument": cmd_argument, "approve": cmd_approve, "skip": cmd_skip,
         "like": cmd_like, "canvas": cmd_canvas, "area": cmd_area, "pngs": cmd_pngs, "targets": cmd_targets, "comments": cmd_comments, "posted": cmd_posted,
     }
     for name, fn in specs.items():
         p = sub.add_parser(name)
         p.add_argument("root", type=Path)
         p.add_argument("--inventory", default=INVENTORY)
+        if name == "coverage":
+            p.add_argument("--themes", type=int, choices=(1, 2), help="how many themes every screen is drawn in; omitted, those of DESIGN.md")
+        if name == "blocks":
+            p.add_argument("--area", default="", help="only the screens of this area")
+            p.add_argument("--search", default="", help="the blocks nearest to these words")
+            p.add_argument("--all", action="store_true", help="every block")
+            p.add_argument("--file", default="", help="the registry's registry.json, already downloaded")
         if name == "approve":
-            p.add_argument("--canvas-url", help="required, except with --amend")
+            p.add_argument("--canvas-url", action="append", help="required, except with --amend; once for each canvas")
             p.add_argument("--amend", action="store_true", help="a change the user approved after the first approval")
             p.add_argument("--replace", action="store_true", help="the user approved the whole canvas again: the approval before it is erased")
             p.add_argument("--screens", metavar="IDS", help="with --amend: the screens changed, added or removed, e.g. A2,B1")
@@ -889,6 +1030,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "area":
             p.add_argument("--area", required=True, help="the letters its IDs begin with, e.g. B")
             p.add_argument("--first", default="", metavar="ID", help="the one screen the user saw before the others")
+            p.add_argument("--no-blocks", default="", metavar="REASON", help="the list of the library's blocks cannot be read from here, and why")
         if name in ("like", "canvas", "area"):
             p.add_argument("--user-said", default="", help="the user's words, quoted")
         if name == "comments":
