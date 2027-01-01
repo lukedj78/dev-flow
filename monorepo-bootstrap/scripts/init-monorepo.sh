@@ -252,8 +252,8 @@ EOF
   echo "  ✓ .gitignore"
 fi
 
-# 6. No .npmrc: pnpm 11 reads only registry, sign-in and network settings there. What the project sets for pnpm goes in
-#    pnpm-workspace.yaml, in camelCase. Peers installed and node_modules isolated are pnpm's own defaults.
+# 6. Nothing for pnpm's own settings: peers installed and node_modules isolated are its defaults. What a project
+#    changes goes in pnpm-workspace.yaml, in camelCase: pnpm 11 reads it only there.
 
 # 7. README.md
 if [[ ! -f README.md && $INAPP == 1 ]]; then

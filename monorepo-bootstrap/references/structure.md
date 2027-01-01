@@ -77,7 +77,7 @@ Every monorepo scaffolded by `monorepo-bootstrap` follows this exact layout. Dev
 │   │
 │   └── eslint-config/             ← shared ESLint flat config, same extends pattern
 │
-├── pnpm-workspace.yaml            ← also pnpm's own settings (camelCase): pnpm 11 ignores them in .npmrc
+├── pnpm-workspace.yaml            ← also pnpm's own settings, in camelCase: pnpm 11 reads them only here
 ├── turbo.json
 ├── package.json                   ← name: @<slug>/root, scripts proxy turbo
 ├── .gitignore
