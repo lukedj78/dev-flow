@@ -27,6 +27,9 @@ A bug is not an idea (`bug-triage`), and neither is something the PRD already ho
    advantages, drawbacks, size (S, M, L). Recommend one. "Not now" is always a possible answer.
 4. **The user chooses.** Write the chosen way as a proposal, like a small idea: rules, what stays out, what you assumed.
 
+Small or large, before the proposal becomes a story walk it as the MVP's were (`../SKILL.md` §The questions the answers open), and ask what a user would notice.
+The limit of five is for choosing the way, not for these.
+
 Then the four questions, on the proposal. If it is a product of its own, with a market to check, say so and offer
 `founder-intelligence`.
 

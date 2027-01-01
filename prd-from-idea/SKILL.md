@@ -79,7 +79,7 @@ Read `.workflow/meta.json`. If absent, ask the user whether to initialize the pr
 
 ### Step 3 — Interview the user (the high-leverage questions)
 
-For `PROJECT.md`, ask **the questions below, in this order**, and add none of your own. Skip any the user already answered in their initial paste.
+For `PROJECT.md`, ask **the questions below, in this order**. Add no subject of your own; an answer that leaves something open gets its follow-up (§The questions the answers open). Skip any the user already answered in their initial paste.
 
 🔴 **Questions 1–5 are about the problem, and nothing displaces them.** Measured on a real run
 (2026-11-17): the interview opened with *"who is the agent that will use the panel, and where does it
@@ -273,6 +273,41 @@ For `PRD.md`, after `PROJECT.md` is in place, ask:
    the story that signs up: what is asked, and what happens to somebody younger. `open` goes in §Open questions. Accounts made only by the company for its staff:
    `skip`, with that reason. On an autonomous run: `open`, as `Assumed:`.
 
+#### The questions the answers open
+
+The list above is the same for every product, and what is missing is usually in what makes this one different. Left alone, it comes out while the code is being
+written, as a stopped issue (`feature-build`) or as a rule that somebody chose without saying so. So it is looked for here.
+
+**During the interview**, an answer that is vague, has two readings, or contradicts an earlier one gets a follow-up at once, before the next question: "solo i
+clienti registrati: anche per guardare, o solo per comprare?". Ask a question only when what it rests on is settled.
+
+**After the last question, before drafting**, walk each MVP story from start to end, with a concrete case ("Anna books the 10 o'clock, then Marco opens the same
+page"), and look for what nobody has said:
+
+- who may do it, and who may see the result;
+- what happens when it is refused, fails half way, is done twice, or two people do it at once;
+- the limits and the amounts: how many, how long, how much, and what happens past them;
+- what is kept, what can be undone, what disappears with what it belongs to;
+- the first time, when there is nothing yet;
+- one word used for two things, or two words for the same one.
+
+Each gap goes one of three ways:
+
+| The gap | Then |
+|---|---|
+| A **fact** you can find: the code, the brief, a provider's documentation | look it up. Never ask it |
+| A **choice that a user of the product would notice** | ask it, with your recommendation and its reason. Closed answers: `AskUserQuestion`, one question per choice |
+| A detail nobody would notice | yours. If it is written in the PRD, `> Assumed:` |
+
+An answer can open another question: go on until no story has a gap of the second kind. There is no number to reach or to stay under: a small product may have two,
+or none. Say how many are left as you go, the ones that change most of the product first. **The user can stop at any time** ("basta", "decidi tu"): what is left
+takes your recommendation, marked `> Delegated:` if they left it to you, `> Assumed:` if they only stopped. The answers go in the story they
+belong to, as acceptance criteria. **This is the moment for
+questions**: once the building has begun it goes on by itself, and a question that comes up there stops one issue, never the others. So with `scrum.plan_scope: full`
+walk the later versions' stories now too, more briefly: only the gaps that would stop the work. With `first_version` they are walked when they are planned.
+
+With nobody to answer, the walk is done all the same, and each gap follows the rules of §Autonomous runs.
+
 **Record every answer as it comes, and read them all back.** Each of these is on the list of `dev-flow/scripts/choices.py`: `record` it with the
 question and the options as shown, or `skip` it with the reason when the project does not need it. Before handing off, `choices.py list` must name
 nothing missing that belongs to this interview; what comes later (`velocity`, `services`, `ui`) may wait. The user's yes on the whole recap comes before the
@@ -287,7 +322,7 @@ An answer that a sentence of theirs gives outright is recorded with `choices.py 
 When no one can answer — a background or `claude -p` session, a batch rebuild from a brief, or the user said "don't ask, go end-to-end" (the detection rule is `dev-flow` §Autonomous runs: when in doubt, it is interactive) — do not stall on the interview and do not invent:
 
 1. Answer each question **from the brief**: the pasted idea, the converted document under `.workflow/_source/`, a transcript. Prefer the source's own words; cite the section, page or timestamp that decided it.
-2. Where the brief is silent, take the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → **no default**: write `needs a human: component library` (the gate refuses the wireframe approval and the scaffold without the user's choice); Q8 → `"tanstack-form"`; Q9 → `null`; 8c → `free`; 8d → the code by email; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
+2. Where the brief is silent, a gap in a story takes your recommendation, as `Assumed:`; a question of the list takes the **contract default**: Q6 → the product type's stack bundle in `dev-flow` §Stack decisions; Q7 → **no default**: write `needs a human: component library` (the gate refuses the wireframe approval and the scaffold without the user's choice); Q8 → `"tanstack-form"`; Q9 → `null`; 8c → `free`; 8d → the code by email; locales `["en", "it"]`. Where there is no default — audience, problem, wedge, success criteria — write `<TBD — needs user input>` exactly as the constraint below says, never a plausible guess.
 3. Record every derived or defaulted answer in **`PRD.md` §Open questions** as `Assumed: <answer> — because <source | contract default>`, and in the `history` entry as `inputs.assumptions`. That list *is* the interview, deferred: the user reviews it instead of answering live. The same answers go in `choices.py record … --assumed`, then `confirm --assumed`.
 4. **No measurement without an explicit request.** If the brief does not ask to measure usage, leave `## Measurement` out and `stack.analytics` unset; do not record it as an open question.
 5. **Never derive the topology shape** when Q9 is `eve` (single app / monorepo / agent-only): write `needs a human: shape`, draft everything in the PRD that does not depend on it, and hand off.

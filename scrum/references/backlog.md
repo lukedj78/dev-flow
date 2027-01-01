@@ -32,7 +32,7 @@ date in the PRD. It moves down when its reason is gone. Without such a reason le
 13 points or more does not fit a sprint. Split **only what this sprint or the next would take**: farther ahead the split
 would be redone.
 
-1. Parts that each leave something working and testable, at most 8 points. Never one part per layer.
+1. Parts that each leave something working and testable, at most 8 points. Never one part per layer (`prd-to-tasks` §Step 2).
 2. Each acceptance criterion of the original goes to one part, and none is lost or added. A new criterion is new scope
    (`prd-from-idea/references/scope-check.md`).
 3. In `tasks.md` the parts are new tasks under the original, each with the sub-bullet `Part of: <original title>`. The
