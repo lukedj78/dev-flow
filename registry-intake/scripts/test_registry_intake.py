@@ -622,6 +622,10 @@ class NobodyIsAllowedWithoutAYes(Base):
         project(self.root)
         quiet(ri.main, ["setup", str(self.root)])
         with self.assertRaises(SystemExit):
+            quiet(ri.main, ["caps", str(self.root), "--reason", "r"])
+        self.assertEqual(self.cli("caps", str(self.root), "--reason", "r", "--by", "luca")[0], 0)
+        self.assertEqual(ri.load_lock(self.root)["cap_changes"][-1]["by"], "luca")
+        with self.assertRaises(SystemExit):
             quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r"])
 
     def test_the_user_is_asked_about_the_address_and_about_live(self) -> None:
@@ -2904,6 +2908,25 @@ class FormatterExclusion(Base):
         self.write("biome.json", json.dumps({"formatter": {"enabled": True}}))
         self.setup_twice()
         self.assertEqual(self.biome()["files"]["includes"], ["**", "!vendor/registry"])
+
+    def test_the_list_of_an_extended_biome_file_is_added_to_and_not_replaced(self) -> None:
+        """Biome takes the nearest list whole: one added to a biome.json that only extends a base undid the base's exclusions."""
+        self.package(**{"@biomejs/biome": "2.5.15"})
+        root = {"extends": ["./packages/config/biome.base.json"]}
+        for before in (root, {**root, "files": {"includes": ["**", "!vendor/registry"]}}):   # new, and as the first version left it
+            self.write("biome.json", json.dumps(before))
+            self.write("packages/config/biome.base.json", json.dumps({"files": {"includes": ["**", "!**/dist"]}}))
+            self.setup_twice()
+            self.assertEqual(self.biome(), root)
+            self.assertEqual(json.loads((self.root / "packages/config/biome.base.json").read_text())["files"]["includes"], ["**", "!**/dist", "!vendor/registry"])
+        self.write("biome.json", json.dumps({**root, "files": {"includes": ["src/**"]}}))   # a list of its own counts alone
+        self.setup_twice()
+        self.assertEqual(self.biome()["files"]["includes"], ["src/**", "!vendor/registry"])
+        for base in ("@org/biome", "./gone.json"):   # what can't be read is said, and nothing is written
+            self.write("biome.json", json.dumps({"extends": [base]}))
+            out = self.setup_twice()
+            self.assertEqual(self.biome(), {"extends": [base]})
+            self.assertIn("the file that biome.json extends: add", out)
 
     def test_biome_1_uses_ignore(self) -> None:
         self.package(**{"@biomejs/biome": "1.9.4"})

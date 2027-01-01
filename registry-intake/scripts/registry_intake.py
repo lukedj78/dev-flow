@@ -17,7 +17,7 @@ serves *today*. This script puts four barriers in front of that:
     registry_intake.py approve <root> <item> --by NAME [--accept CODE=reason ...] [--note ...]
     registry_intake.py install <root> <item> [-- shadcn args]  install the approved snapshot
     registry_intake.py check   <root>                          gate / CI; exit 0 or 1
-    registry_intake.py caps    <root> --reason ...             accept a raised design-lint cap
+    registry_intake.py caps    <root> --reason ... --by NAME   accept a raised design-lint cap
     registry_intake.py hook                                    Claude Code PreToolUse hook (stdin JSON)
     registry_intake.py hook-post                               Claude Code PostToolUse hook on Bash (stdin JSON)
 
@@ -1213,7 +1213,7 @@ def check(root: Path) -> tuple[bool, list[str]]:
         base = (lock.get("design_lint_caps") or {}).get(unit)
         if base is not None and cap > base:
             problems.append(f"{unit}: lint --max-warnings rose {base} → {cap}; fix the new warnings, or record why "
-                            "with `registry_intake.py caps <root> --reason ...`")
+                            "with `registry_intake.py caps <root> --reason ... --by <who agreed>`")
     if not hook_installed(root):
         problems.append(f".claude/settings.json has no registry-intake PreToolUse hook running {HOOK_COPY}")
     elif not post_hook_installed(root):
@@ -1232,7 +1232,7 @@ def cmd_caps(args) -> int:
         print(f"no {LOCK}", file=sys.stderr)
         return 1
     caps = lint_caps(root)
-    lock.setdefault("cap_changes", []).append({"at": now(), "from": lock.get("design_lint_caps") or {}, "to": caps, "reason": args.reason})
+    lock.setdefault("cap_changes", []).append({"at": now(), "from": lock.get("design_lint_caps") or {}, "to": caps, "reason": args.reason, "by": args.by})
     lock["design_lint_caps"] = caps
     save_lock(root, lock)
     print(f"design-lint caps recorded: {caps}")
@@ -3546,6 +3546,34 @@ def cmd_setup(args) -> int:
 # A snapshot is evidence: `check` compares its sha256 with the one recorded at approval. A formatter run
 # over the whole tree rewrites it with the same data and different bytes, and the snapshot then reads as
 # edited (fit-coach, 2026-10-17: `biome format --write .` folded two arrays onto one line).
+class BaseConfig(ValueError):
+    """The list of files is in a configuration that is extended and can't be written here."""
+
+
+def biome_list(root: Path, conf: Path, data: dict, depth: int = 0) -> tuple[Path, dict]:
+    """(the configuration that holds the list of files, its content). Biome does not join the lists of a file and of the one it extends: the nearest one
+    replaces the other whole (tried on 2.6.12). So a list added to a biome.json that only extends a base would undo the base's own exclusions."""
+    bases = data.get("extends") or []
+    files = data.get("files") or {}
+    ours = files.get("includes") == ["**", f"!{VENDOR}"] and len(files) == 1   # what this function's first version added by mistake
+    if not bases or ("includes" in files or "ignore" in files) and not ours:
+        return conf, data
+    for base in reversed([bases] if isinstance(bases, str) else bases):   # the last one wins
+        path = conf.parent / base
+        try:
+            if not base.startswith(".") or depth > 5:
+                raise ValueError(base)   # a package, or the root from a nested one
+            where, content = biome_list(root, path, json.loads(path.read_text()), depth + 1)
+        except (ValueError, OSError) as e:
+            raise BaseConfig(str(e)) from e
+        if {"includes", "ignore"} & set(content.get("files") or {}):
+            if ours:
+                del data["files"]
+                confined(root, conf).write_text(json.dumps(data, indent=2) + "\n")
+            return where, content
+    return conf, data
+
+
 def exclude_from_formatters(root: Path) -> tuple[list[str], list[str]]:
     try:
         pkg = json.loads((root / "package.json").read_text())
@@ -3564,10 +3592,12 @@ def exclude_from_formatters(root: Path) -> tuple[list[str], list[str]]:
         if not conf.exists():
             continue
         try:
-            data = json.loads(conf.read_text())
-        except ValueError:   # comments in a .jsonc: rewriting it would drop them
-            manual.append(f'{name}: add "!{VENDOR}" to files.includes (Biome 2) or "{VENDOR}" to files.ignore (Biome 1) by hand')
+            conf, data = biome_list(root, conf, json.loads(conf.read_text()))
+        except (ValueError, OSError) as e:   # comments in a .jsonc: rewriting it would drop them; or a base that is not a plain file here
+            where = f"the file that {name} extends" if isinstance(e, BaseConfig) else name
+            manual.append(f'{where}: add "!{VENDOR}" to files.includes (Biome 2) or "{VENDOR}" to files.ignore (Biome 1) by hand')
             continue
+        name = os.path.relpath(conf, root)
         files = data.setdefault("files", {})
         v1 = "ignore" in files or str(deps.get("@biomejs/biome", "")).lstrip("^~=v").startswith("1.")
         key, entry = ("ignore", VENDOR) if v1 and "includes" not in files else ("includes", f"!{VENDOR}")
@@ -4751,6 +4781,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("check"); s.add_argument("root", type=Path)
     s = sub.add_parser("caps"); s.add_argument("root", type=Path); s.add_argument("--reason", required=True)
+    s.add_argument("--by", required=True, help="the person who agreed to the higher limit — not the agent")
     sub.add_parser("hook")
     sub.add_parser("hook-post")
     # What follows `--` goes to shadcn untouched. Split it off before argparse: on Python 3.9 — macOS's own, the

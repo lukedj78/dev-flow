@@ -57,7 +57,7 @@ python3 $S install <root> @pdfcn/takumi/card [--cwd packages/ui] -- --yes
 python3 $S review  <root> @pdfcn/takumi/card                # later: shows the upstream diff against the snapshot
 python3 $S check   <root>                                   # gate / CI
 python3 $S sweep   <root> --source "Watermelon UI" --source Watermelon --domain watermelonui.com   # after a hand PORT
-python3 $S caps    <root> --reason "..."                    # record a deliberately raised lint cap
+python3 $S caps    <root> --reason "..." --by <name>        # record a deliberately raised lint cap
 ```
 
 `<item>` is `@ns/name`, a registry-item URL, or a local `.json`. **Bare names are shadcn's own registry
@@ -92,7 +92,7 @@ sessions out of three (`references/why.md`).
    user is deciding on.
 5. `install`, then the gates the imported code must pass: typecheck, the **capped** design lint,
    `eve build` when `agent/` changed, tests. Raising `--max-warnings` to make room fails `check` — fix
-   the warnings, or record why with `caps --reason`.
+   the warnings, or record why with `caps --reason "…" --by <who agreed>`.
 6. Updating = `review` again (it prints the diff against the snapshot) → `approve` → `install`.
 
 ## What the review checks

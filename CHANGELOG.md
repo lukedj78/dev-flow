@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — smaller defects of registry-intake, reported by a project, 2027-01-01
+
+- **`setup` no longer undoes the exclusions of a shared Biome configuration.** A `biome.json` that only extends a base got a list of its own, and Biome lets the nearest list replace the
+  other whole. The exclusion now goes in the file that holds the list; run `setup` again and a list added before is moved there.
+- **`caps` records who agreed** to a higher lint limit: `--by` is required.
+- **The installed registry hook is compared and not read** by the security reading, like git-flow's script: byte for byte the newest one on dev-flow's main branch.
+
 ### Security — a registry is allowed only by a person, and the gate that checks it is harder to lose
 
 Reported by a project, 2027-01-01. In `registry-intake`:

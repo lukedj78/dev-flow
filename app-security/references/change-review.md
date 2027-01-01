@@ -34,7 +34,7 @@ half of that when they do not fit. `start` then writes `change-1.md`, `change-2.
 each has answered. The lines keep their numbers and every reader can open the files. Nobody has to cut the work by hand. A long change costs as many readers
 as its parts: with more than ten, tell the user how many before they start, and propose splitting the pull request.
 
-**git-flow's own script is compared, not read.** `.github/git-flow/gitflow.py` is a copy of dev-flow's. `start` fetches dev-flow's main branch from GitHub and, when the file is byte
+**The scripts that dev-flow installs are compared, not read.** `.github/git-flow/gitflow.py` and `.claude/hooks/registry_intake.py` are copies of dev-flow's. `start` fetches dev-flow's main branch from GitHub and, when the file is byte
 for byte the newest one there, or one that came after the project's own, says so and leaves it out of the reading. Never compared with what the pull request or the project holds. An older
 one, one that differs by a letter, or GitHub out of reach: it is read like any other file, in parts.
 
