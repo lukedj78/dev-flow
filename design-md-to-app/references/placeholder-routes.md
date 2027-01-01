@@ -43,4 +43,7 @@ Generate a single `<PlaceholderPage>` component that all stubs use, so:
 - **Not a substitute for `screenshot-to-page`.** When the user has a screenshot for `/clienti`, `screenshot-to-page` replaces the stub with the real page.
 - **Not for "every imaginable route".** Only for items declared in nav. A page like `/admin/users/new` is too deep — it's a feature task, not a top-level nav stub.
 
+**With approved wireframes, say that they are stubs**: a route with a page counts as a built screen, and its comparison with the board is asked for. Write "placeholder" in each stub (the
+component's name is enough) and, once the issues exist, `dev-flow/scripts/board_check.py unbuilt <root> --screens <IDS> --issue <N>`.
+
 After writing stubs: rerun `pnpm run build` to confirm everything still compiles.

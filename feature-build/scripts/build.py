@@ -8,6 +8,7 @@
     build.py <root> review 40 --sha C --verdict ok|no|rules --text-file F    the second agent's reading of commit C
     build.py <root> ready 40                              is the pull request finished, and who merges it; then its place is free
     build.py <root> stop 12 --waits-for "…" [--branch B]  it needs the user: blocked, with the question; the place is free
+    build.py <root> stop 12 --not-begun --waits-for "…"   the same before `claim`: it needs something this machine cannot reach
     build.py <root> drop 12 --text "…" [--branch B]       given back: another agent goes on from that branch
     build.py <root> setup [--on] [--at-once 1] [--a-night 3] [--night-total 5] --user-said "…"    writes .github/feature-build.json
 
@@ -338,6 +339,15 @@ def mine_now(board: flow.Board, n: int) -> dict:
     return c
 
 
+def not_begun(board: flow.Board, n: int) -> None:
+    """Nobody is on it, so it can be stopped without taking it first: no place, no issue of the night, no claim that says it was being built."""
+    issue = board.call("GET", f"/issues/{n}")
+    if issue["state"] != "open" or issue.get("pull_request") or flow.in_testing(issue):
+        raise Refused(f"#{n} is not an issue to build")
+    if held(board, issue, records(board, n)) or board.state(issue) != "todo":
+        raise Refused(f"#{n} is being worked on: only who has it stops it, without --not-begun")
+
+
 def add_files(board: flow.Board, n: int, files: list) -> str:
     c = mine_now(board, n)
     if why := clash(set(files), at_work(board), n):
@@ -365,26 +375,29 @@ def review(board: flow.Board, meta: dict, p: int, sha: str, verdict: str, text: 
         raise Refused(f"pull request {p} is not open")
     if not re.fullmatch(r"[0-9a-f]{40}", sha):   # a few characters can be made to match by another commit
         raise Refused("--sha wants the whole commit, 40 characters, as `git rev-parse HEAD` gives it where it was read")
-    if pr["head"]["sha"] != sha:
-        raise Refused(f"the last commit is {pr['head']['sha'][:12]}, not {sha[:12]}: read what changed, then record that one")
+    old = pr["head"]["sha"] != sha
+    if old and (verdict == "ok" or not any(c["sha"] == sha for c in board.pages(f"/pulls/{p}/commits"))):   # a refusal stays true of what was read, a yes does not
+        raise Refused(f"the last commit is {pr['head']['sha'][:12]}, not {sha[:12]}: read what changed, then record that one"
+                      + ("" if verdict == "ok" else ". A `no` or `rules` can be of an older commit, when the pull request has it"))
     if not text.strip():
         raise Refused("say what was checked, or what is wrong and where")
     n = finishes(board, pr)
     since = mine_now(board, n)["since"]
     title = {"ok": "Second agent: yes", "no": "Second agent: to correct", "rules": "Second agent: a rule of the product changes"}[verdict]
-    say(board, p, {"kind": "review", "sha": pr["head"]["sha"], "verdict": verdict, **({"by": by} if by else {})},
-        f"**{title}**\n\n{text.strip()}" + (f"\n\n_{by}_" if by else ""))
+    say(board, p, {"kind": "review", "sha": sha, "verdict": verdict, **({"by": by} if by else {})},
+        f"**{title}**" + (f" (of `{sha[:12]}`, not the last commit)" if old else "") + f"\n\n{text.strip()}" + (f"\n\n_{by}_" if by else ""))
     issue = board.call("GET", f"/issues/{n}")
     if not pr.get("draft") and board.state(issue) == "in_progress":
         board.move(issue, "in_review")   # whoever opened it may have forgotten the board
-    if verdict != "rules":   # then comes `stop`, with the question
+    if verdict != "rules" and not old:   # then comes `stop`, with the question
         tell(board, n, meta, verdict, pr=p)
     if verdict == "ok":
         return "ok: `ready` says what is left"
     if verdict == "rules":
         return f"nobody asked for that rule: `stop {n}` with the question for the user"
     noes = sum(s["verdict"] == "no" for s in readings(board, p, since))
-    return (f"correct it, then a new reading ({noes} of {ROUNDS} corrections)" if noes <= ROUNDS else
+    return (f"recorded on {sha[:12]}: what came after it still wants its reading ({noes} of {ROUNDS} corrections)" if old and noes <= ROUNDS else
+            f"correct it, then a new reading ({noes} of {ROUNDS} corrections)" if noes <= ROUNDS else
             f"corrected {ROUNDS} times and still refused: `stop {n}`, and tell the user what does not come together")
 
 
@@ -545,6 +558,7 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
         c[name].add_argument("--by", help="level:agent/model/effort, as it really ran")
     c["stop"].add_argument("--waits-for", required=True, help="the question for the user, or what is missing and by when")
     c["drop"].add_argument("--text", required=True, help="what is done and the next step")
+    c["stop"].add_argument("--not-begun", action="store_true", help="nobody claimed it: block it with the question, and nothing else")
     for name in ("stop", "drop"):
         c[name].add_argument("--branch")
     c["setup"].add_argument("--on", action="store_true")
@@ -574,6 +588,11 @@ def main(argv: list[str] | None = None, api=flow.gh_api) -> int:
             out = ready(board, a.number, a.root)
         elif a.op == "setup":
             out = setup(a.root, a.on, a.at_once, a.user_said, a.a_night, a.night_total)
+        elif a.op == "stop" and a.not_begun:
+            not_begun(board, a.number)
+            flow.block(board, a.number, a.waits_for, label)
+            tell(board, a.number, meta, decision=a.waits_for)
+            out = f"#{a.number} waits for the user: take the next one"
         else:
             mine_now(board, a.number)
             if a.op == "stop":

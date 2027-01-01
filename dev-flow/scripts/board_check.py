@@ -6,6 +6,7 @@
                           --option accept="<as shown>" --option fix="<as shown>" --user-said "<their words>"
     board_check.py waive  <root> --screen D3 --reason "..." --user-said "<the user's words>"
     board_check.py postpone <root> --screens C1,D3 --until 2027-01-18 --why "before Sprint 3" --user-said "<their words>"
+    board_check.py unbuilt <root> --screens A1 --issue 17      # its route shows a placeholder, or another screen: issue 17 builds it
     board_check.py verify <root> [--json]      # exit 1 when a built screen has no passing check
 
 `record` diffs each render against `docs/wireframes/png/<ID>-desktop.png` / `-phone.png` with
@@ -23,6 +24,11 @@ What this cannot see: whether the pictures were really shown, or whether a secon
 
 `postpone` is a comparison the user wants later: it holds until the day before `--until`, `verify` keeps showing it, and from that
 day the screen is refused again. A sprint is given as the day it starts.
+
+`unbuilt` is for a screen whose route answers and shows something else: a placeholder, or another screen of the same route. It asks nothing of the user,
+because it is a fact and not a choice, and it ends by itself. A placeholder is sealed: the page and what it imports, so its first change makes the
+comparison due. From then on a screen of the same route holds only while another one there matches its board and the issue is open.
+What it cannot see: a screen built and merged on a shared route before its issue is closed.
 
 Why (measured 2026-12-19 on cpq-platform): twelve routes were built and merged with CI green, and none had
 been compared with its approved board — the screenshot-to-page loop that does it is a step in one skill, and
@@ -176,6 +182,66 @@ def today() -> str:
     return datetime.now(timezone.utc).date().isoformat()
 
 
+IMPORTED = re.compile(r"""(?:\bfrom|\bimport|\bimport\s*\()\s*['"](\.{1,2}/[^'"]*|@/[^'"]*)['"]""")
+WORKS = re.compile(r"<(?:form|input|textarea|select|video|canvas|table)\b|\buse(?:State|Reducer|ActionState|Form|Query|Mutation|SWR)\b|\bfetch\(|['\"]use server['\"]", re.I)
+
+
+def route_code(root: Path, page: str) -> list[Path]:
+    """The page and all it imports from the project, except the primitives in `components/ui`: what has to change for the route to show something else."""
+    first = (root / page).resolve()
+    home = next((d for d in first.parents if (d / "package.json").is_file()), root)
+    found, todo = [], [first]
+    while todo:
+        f = todo.pop()
+        if f in found:
+            continue
+        found.append(f)
+        for name in IMPORTED.findall(f.read_text(encoding="utf-8", errors="replace")):
+            if name.startswith("@/components/ui/"):
+                continue
+            for base in ([home / name[2:], home / "src" / name[2:]] if name.startswith("@/") else [f.parent / name]):
+                hit = next((c for c in (base, *(base.parent / (base.name + x) for x in (".tsx", ".ts", ".jsx", ".js")), *(base / f"index{x}" for x in (".tsx", ".ts", ".jsx", ".js")))
+                            if c.is_file() and c.suffix in (".tsx", ".ts", ".jsx", ".js")), None)
+                if hit:
+                    todo.append(hit.resolve())
+                    break
+    return found
+
+
+def seal(root: Path, page: str) -> str:
+    return hashlib.sha256("\n".join(sorted(sha256(f) for f in route_code(root, page))).encode()).hexdigest()
+
+
+def issue_state(root: Path, issue: str) -> str | None:
+    """`open` or `closed`, on GitHub. None when it cannot be read: another tracker, no network, no login."""
+    tracker = read_meta(root).get("tracker") or {}
+    repo = str((tracker.get("project") or {}).get("repo") or "")
+    if tracker.get("provider") != "github" or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or not issue.isdigit():
+        return None
+    try:
+        r = subprocess.run(["gh", "api", f"repos/{repo}/issues/{issue}"], capture_output=True, text=True, timeout=15)
+        got = json.loads(r.stdout) if r.returncode == 0 else {}
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return None if got.get("pull_request") else got.get("state")
+
+
+def not_built(root: Path, page: str, entry: dict | None, beside: list[str], state: str | None) -> tuple[bool, str]:
+    """(is it still unbuilt, why) for a screen recorded with `unbuilt`. `beside`: the other screens of the route that match their boards."""
+    kept = (entry or {}).get("unbuilt")
+    if not kept:
+        return False, ""
+    name = f"#{kept['issue']}" if str(kept["issue"]).isdigit() else kept["issue"]
+    if state == "closed":
+        return False, f"{name}, which builds it, is closed"
+    unread = "" if state else f" ({name} was not read: nobody knows here if it is closed)"
+    if kept.get("seal") and kept.get("page") == page and kept["seal"] == seal(root, page):
+        return True, f"a placeholder, {name} builds it{unread}"
+    if beside and (state or str(kept["issue"]).isdigit()):
+        return True, f"the route shows {', '.join(beside)}, {name} builds this one{unread}"
+    return False, f"its page changed since it was recorded as not built ({name}). Still a placeholder: `unbuilt` again"
+
+
 def screen_status(root: Path, sid: str, entry: dict | None) -> tuple[bool, str]:
     ok, why = compared(root, sid, entry)
     if ok or not (later := (entry or {}).get("postponed")):
@@ -289,17 +355,31 @@ def report(root: Path) -> dict:
     rows = inventory_rows(root, inventory)
     routes = app_routes(root)
     checks = load_checks(root)["screens"]
-    built, failing = [], []
+    built, failing, unbuilt = [], [], []
+    match = {r["id"]: compared(root, r["id"], checks.get(r["id"]))[0] and not checks[r["id"]].get("waived") for r in rows}
+    states: dict[str, str | None] = {}
     for r in rows:
         page = routes.get(norm_route(r["route"]))
         if not page:
             continue
-        ok, why = screen_status(root, r["id"], checks.get(r["id"]))
+        entry, still = checks.get(r["id"]), ""
+        if kept := (entry or {}).get("unbuilt"):
+            issue = str(kept["issue"])
+            if issue not in states:
+                states[issue] = issue_state(root, issue)
+            beside = [x["id"] for x in rows if x["id"] != r["id"] and match[x["id"]] and norm_route(x["route"]) == norm_route(r["route"])]
+            holds, still = not_built(root, page, entry, beside, states[issue])
+            if holds:
+                unbuilt.append({"id": r["id"], "route": r["route"], "page": page, "why": still})
+                continue
+        ok, why = screen_status(root, r["id"], entry)
+        if still and not ok:
+            why = f"{why}: {still}"
         item = {"id": r["id"], "route": r["route"], "page": page, "ok": ok, "why": why}
         built.append(item)
         if not ok:
             failing.append(item)
-    return {"inventory": inventory, "screens": len(rows), "built": built, "failing": failing}
+    return {"inventory": inventory, "screens": len(rows), "built": built, "failing": failing, "unbuilt": unbuilt}
 
 
 def cmd_record(a: argparse.Namespace) -> int:
@@ -390,6 +470,48 @@ def cmd_postpone(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_unbuilt(a: argparse.Namespace) -> int:
+    root, screens, problems = a.root, list(dict.fromkeys(x for x in re.split(r"[\s,]+", a.screens) if x)), []
+    issue = a.issue.strip().lstrip("#")
+    rows = {r["id"]: r["route"] for r in inventory_rows(root, str((read_meta(root).get("wireframes") or {}).get("inventory") or INVENTORY))}
+    routes, data, found = app_routes(root), load_checks(root), {}
+    state = issue_state(root, issue)
+    if not re.fullmatch(r"\d+|[A-Z][A-Z0-9_]*-\d+", issue):
+        problems.append(f"--issue {a.issue!r}: the issue that builds these screens, as 17 or ENG-12")
+    elif (read_meta(root).get("tracker") or {}).get("provider") == "github" and state != "open":
+        problems.append(f"#{issue} is closed: what it builds is due" if state == "closed" else f"#{issue} could not be read on GitHub: it has to be an open issue of this project")
+    if not screens:
+        problems.append("--screens is empty")
+    for sid in screens:
+        page = routes.get(norm_route(rows[sid])) if sid in rows else None
+        if not page:
+            problems.append(f"{sid}: " + ("its route has no page yet, so nothing asks for it" if sid in rows else "not in the inventory"))
+            continue
+        entry = data["screens"].get(sid) or {}
+        if data.get("boards", {}).get(sid) or any(entry.get(v) for v in VARIANTS):
+            problems.append(f"{sid}: it was compared with its board already, so it was built")
+            continue
+        beside = [x for x, route in rows.items() if x != sid and norm_route(route) == norm_route(rows[sid])
+                  and compared(root, x, data["screens"].get(x))[0] and not data["screens"][x].get("waived")]
+        if beside and state:
+            found[sid] = {"page": page}
+            continue
+        if "placeholder" not in (root / page).read_text(encoding="utf-8", errors="replace").lower():
+            problems.append(f"{sid}: {page} does not say that it is a placeholder, and no other screen of that route matches its board")
+        elif real := [f for f in route_code(root, page) if WORKS.search(f.read_text(encoding="utf-8", errors="replace"))]:
+            problems.append(f"{sid}: a placeholder has no form, data or state, and there is some in {', '.join(str(f.name) for f in real[:3])}")
+        else:
+            found[sid] = {"page": page, "seal": seal(root, page)}
+    if problems:
+        print("\n".join(["Refused, nothing changed:", *(f"  ✗ {p}" for p in problems)]), file=sys.stderr)
+        return 1
+    for sid, kept in found.items():
+        data["screens"].setdefault(sid, {})["unbuilt"] = {"issue": issue, **kept, "recorded_at": now_iso()}
+    save_checks(root, data)
+    print(f"{', '.join(screens)}: not built yet, {'#' if issue.isdigit() else ''}{issue} builds it. The comparison is due when it does")
+    return 0
+
+
 def cmd_verify(a: argparse.Namespace) -> int:
     r = report(a.root)
     if a.json:
@@ -398,6 +520,8 @@ def cmd_verify(a: argparse.Namespace) -> int:
         print(f"{len(r['built'])} built screens of {r['screens']} in {r['inventory']}")
         for item in r["built"]:
             print(f"  {'⏳' if item['ok'] and item['why'].startswith('postponed') else '✓' if item['ok'] else '✗'} {item['id']} {item['route']} ({item['page']}): {item['why']}")
+        for item in r["unbuilt"]:
+            print(f"  ⬚ {item['id']} {item['route']} ({item['page']}): {item['why']}")
     return 1 if r["failing"] else 0
 
 
@@ -433,6 +557,11 @@ def main(argv: list[str] | None = None) -> int:
     l.add_argument("--asked", default="", metavar="QUESTION", help="the question, when their words are only a yes")
     l.add_argument("--user-said", required=True)
     l.set_defaults(func=cmd_postpone)
+    u = sub.add_parser("unbuilt")
+    u.add_argument("root", type=Path)
+    u.add_argument("--screens", required=True, metavar="IDS")
+    u.add_argument("--issue", required=True, metavar="N", help="the open issue that builds them")
+    u.set_defaults(func=cmd_unbuilt)
     v = sub.add_parser("verify")
     v.add_argument("root", type=Path)
     v.add_argument("--json", action="store_true")
