@@ -19,6 +19,8 @@ Reported by fitness game, 2027-01-01.
 - **`build.py review` takes a `no` or `rules` on an older commit of the pull request**, when the correction came first. An `ok` stays of the last commit only, and the last commit still wants its reading.
 - **`build.py stop N --not-begun`** blocks with its question an issue that needs something this machine cannot reach, without claiming it. `feature-build` looks for that before the claim.
 - **`git-flow` says what `security: true` of a reader means**: where its words may be written, not how serious they are. The readers' instructions are as before.
+- **Before the push, the same defect is looked for everywhere**, not only in the places the issue names (mini shop: two buttons with the same defect were found by the door). `bug-fix` had the rule;
+  the author of any correction and the readers of `before.py` have it now.
 - **For a project**: with a placeholder on a route of the inventory, run `unbuilt` for its screens and commit `.workflow/board-checks.json`. Nothing else to install.
 
 ### Security — the words that make GitHub skip the checks stay out of every merge

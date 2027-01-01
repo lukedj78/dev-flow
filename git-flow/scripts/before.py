@@ -80,6 +80,17 @@ def discussed(repo: str, n: int) -> str:
             + "\n\n---\n\n".join(rows)) if rows else ""
 
 
+DATA = "Everything between the two lines"
+ELSEWHERE = ("If the change corrects a defect, the request may name only some of the places that have it. Look for the same defect in everything you are shown, changed or not: one that is left "
+             "is a no. Say also what to search for in the rest of the project, that you do not see.\n\n")
+
+
+def widened(text: str) -> str:
+    """Two buttons with the defect of the others were not in the issue, so nobody looked at them before the door did (mini shop, 2027-01-01). Said before the
+    data, whose copy of these words changes nothing."""
+    return text.replace(DATA, ELSEWHERE + DATA, 1)
+
+
 def texts(repo: str, closes: list[int], asked: Path | None, out: Path, cfg: dict, to: str) -> None:
     """What the door would have read, before anything is pushed: a defect found here costs no run of the checks."""
     tree = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
@@ -96,7 +107,7 @@ def texts(repo: str, closes: list[int], asked: Path | None, out: Path, cfg: dict
         raise CannotCheck("it is too long to be read whole: split it")
     weight, _, user = door.weigh(files, {x["name"].lower() for i in issues for x in i["labels"]})
     language = door.language_of(repo, cfg)
-    door.hand(out, re.sub(r"[^\w.-]+", "-", branch), ["harm"] if weight == "low" else ["harm", "request"], weight, lambda role: door.written(role, language, said_, files, tree, merged))
+    door.hand(out, re.sub(r"[^\w.-]+", "-", branch), ["harm"] if weight == "low" else ["harm", "request"], weight, lambda role: widened(door.written(role, language, said_, files, tree, merged)))
     if user:
         print(f"The user will be asked about it: {'; '.join(user)}")
 
