@@ -29,10 +29,11 @@ permissions:
 
 jobs:
   gate:
-    # an edit of the title or of the text changes nothing that is judged here: no machine starts. GitHub takes a skipped check for a green one, so that job
-    # has a name that nobody requires, and the last real answer stays. GitHub shows the name of a skipped job as it is written here: long, and harmless
-    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base)
-    name: git-flow (${{ github.event.action == 'edited' && !github.event.changes.base && 'only its text' || startsWith(github.base_ref, 'release/') && 'release' || startsWith(github.base_ref, 'support/') && 'support' || github.base_ref }})
+    # an edit of the title or of the text changes nothing that is judged here. Where machines are paid for, in a private repository, none starts. GitHub takes
+    # a skipped check for a green one, so that job has a name that nobody requires: long, as it is written here. In a public one, where they are free, it runs
+    # again: where a rule requires this check, GitHub was seen to wait for it when the last run on the commit was a skipped one, green as the one before was
+    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base || !github.event.repository.private)
+    name: git-flow (${{ github.event.action == 'edited' && !github.event.changes.base && github.event.repository.private && 'only its text' || startsWith(github.base_ref, 'release/') && 'release' || startsWith(github.base_ref, 'support/') && 'support' || github.base_ref }})
     runs-on: ubuntu-slim   # it reads and compares: a third of the price of the usual machine
     timeout-minutes: 5
     steps:

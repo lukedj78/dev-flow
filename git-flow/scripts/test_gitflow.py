@@ -1188,12 +1188,22 @@ class Server(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertEqual(writes, [])
 
+    def test_a_green_check_that_github_waits_for_is_told(self) -> None:
+        def run(name: str, suite: int, app: int = gf.ACTIONS_APP_ID) -> dict:
+            return {"name": name, "app": {"id": app}, "check_suite": {"id": suite}}
+        real, text, pr = "git-flow (develop)", "git-flow (${{ ((github.event.action == 'edited') && 'only its text') || github.base_ref }})", {"mergeable_state": "blocked"}
+        said = gf.text_last(pr, [run(real, 1), run(text, 2)], real)
+        self.assertIn("a draft, then ready again", said)
+        for state, runs in (("clean", [run(real, 1), run(text, 2)]), ("blocked", [run(real, 3), run(text, 2)]), ("blocked", [run(real, 1)]), ("blocked", [run(text, 2)]),
+                            ("blocked", [run(real, 1), run(text, 2), run(real, 3)]), ("blocked", [run(real, 1), run(text, 2, app=1)])):
+            self.assertIsNone(gf.text_last({"mergeable_state": state}, runs, real))
+
     def test_the_check_names_match_the_workflow(self) -> None:
         flow = (Path(__file__).resolve().parent.parent / "assets" / "git-flow.yml").read_text()
         self.assertIn("name: git-flow (${{", flow)
         # what is skipped must not carry a required name: GitHub would take it for a green one
-        self.assertIn("if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base)\n", flow)
-        self.assertIn("name: git-flow (${{ github.event.action == 'edited' && !github.event.changes.base && 'only its text' || startsWith(", flow)
+        self.assertIn("if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base || !github.event.repository.private)\n", flow)
+        self.assertIn("name: git-flow (${{ github.event.action == 'edited' && !github.event.changes.base && github.event.repository.private && 'only its text' || startsWith(", flow)
         self.assertIn("\n  pull_request:", flow)
         self.assertNotIn("\n  pull_request_target:", flow)  # GitHub blocks it by default on public repositories
         self.assertIn("ref: ${{ github.event.repository.default_branch }}", flow)  # the rules are never the branch's own
@@ -1868,7 +1878,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (32, "89f280db1d21fa4f"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (33, "4e1ca3fbd63f117f"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

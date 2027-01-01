@@ -73,7 +73,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 32
+VERSION = 33
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1322,6 +1322,20 @@ def not_green(repo: str, name: str, run: dict | None, sha: str) -> str:
     return f"'{name}' is {'missing' if run is None else run.get('conclusion') or run.get('status')} on {sha[:7]}."
 
 
+def text_last(pr: dict, runs: list[dict], name: str) -> str | None:
+    """The check is green and GitHub waits for it all the same: seen when the workflow's last run on the commit was for an edit of the text, and skipped."""
+    def newest(rows: list[dict]) -> int:
+        return max((int((r.get("check_suite") or {}).get("id") or 0) for r in rows), default=0)
+    ours = [r for r in runs if (r.get("app") or {}).get("id") == ACTIONS_APP_ID]
+    real = [r for r in ours if r["name"] == name]
+    if pr.get("mergeable_state") != "blocked" or not real or newest([r for r in ours if "'only its text'" in r["name"]]) <= newest(real):
+        return None
+    return f"'{name}' is green, and GitHub waits for it: its last run was for an edit of the text, and was skipped. {DRAFT}"
+
+
+DRAFT = "Make the pull request a draft, then ready again: the check runs, nothing else does"
+
+
 def asleep(repo: str) -> str | None:
     """The same, when the last run of any workflow that ended here is one that GitHub never started."""
     try:
@@ -1418,6 +1432,8 @@ def ready(repo: str, number: int, cfg: dict, pr: dict | None = None, here: dict 
             continue
         if got is None or got.get("conclusion") != "success":
             no.append(not_green(repo, name, got, sha))
+    if not no and (waits := text_last(pr, runs["check_runs"], must[0])):   # GitHub would refuse the merge, and not say why
+        no.append(waits)
     # into develop a stacked pull request arrives by itself, when the one below is merged: its checks stay good
     if k != "develop" and (old := of_another_branch(repo, number, sha, last)):
         no.append(f"{', '.join(repr(x) for x in old)} ran before this pull request was pointed at {base}: they answer for another branch, and a re-run would "
