@@ -207,6 +207,16 @@ class Judge(Door):
             hub.runs = runs
             self.assertEqual(self.judge(hub)["next"], want, runs)
 
+    def test_a_green_check_that_github_waits_for_is_said_and_not_merged(self):
+        hub = Hub(language="it")
+        hub.pr["mergeable_state"] = "blocked"
+        text = "git-flow (${{ 'only its text' || github.base_ref }})"
+        hub.runs = [run("ci"), {**run("git-flow (develop)", n=2), "check_suite": {"id": 5}}, {**run(text, "skipped", 3), "check_suite": {"id": 6}}]
+        self.assertEqual(self.decide(hub, {"harm": OK}), "fix")
+        self.assertIn("Rimetti la PR in bozza", hub.sent[0][2]["body"])
+        hub.pr["mergeable_state"] = "clean"
+        self.assertEqual(self.decide(hub, {"harm": OK}), "merge")
+
     def test_a_project_with_no_check_is_not_let_in(self):
         with self.on(Hub()):
             self.assertEqual(door.judge("O/N", 12, dict(gf.DEFAULTS))["next"], "fix")

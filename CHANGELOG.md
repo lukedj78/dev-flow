@@ -23,6 +23,22 @@ Reported by fitness game, 2027-01-01.
   the author of any correction and the readers of `before.py` have it now.
 - **For a project**: with a placeholder on a route of the inventory, run `unbuilt` for its screens and commit `.workflow/board-checks.json`. Nothing else to install.
 
+### Fixed — a file that moves no longer fails the light security review
+
+Reported by Dieta, 2027-01-01.
+
+- **`change_review.py` took the old place of a moved file for one that nobody had read**, and the review ended with "only part of the change was read". The reader gets the file under its new name, with the lines taken away.
+- `gitflow.py`: with `checks_here`, the list of the places that were refused is copied before it is printed, as a connection can still add to it.
+- Nothing to do but update dev-flow's skills.
+
+### Fixed — an edit of a pull request's text could leave it blocked with every check green
+
+Reported by mini shop, 2027-01-01. Where a rule requires git-flow's check, GitHub waited for it when the last run on the commit was the one skipped for an edit of the text.
+
+- **On a public repository git-flow's check runs again after an edit of the text**: machines are free there. On a private one it is still skipped, and no minute is spent.
+- **`gitflow.py ready`, `merge` and the door say so where it can still happen** (an older workflow, or a private repository on a paid plan), and how to get out: a draft, then ready again.
+- **For a public project**: `gitflow.py setup` (version 33). It changes the check, so the user merges it. The others when convenient.
+
 ### Security — the closed environment has no way to the kernel's own keys
 
 Read by mini shop, 2026-12-31, on version 30.

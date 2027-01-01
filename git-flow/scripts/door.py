@@ -274,6 +274,8 @@ def checks(repo: str, pr: dict, cfg: dict) -> tuple[list[str], list[str]]:
             running.append(f"{name} gave no answer ({r['conclusion']}): it has to run again")
         elif r["conclusion"] != "success" and (name in must or r["conclusion"] not in ("neutral", "skipped")):
             red.append(f"{name}: {r['conclusion']}")
+    if not red and not running and (waits := gf.text_last(pr, got["check_runs"], must[0])):
+        red.append(waits)
     for s in gf.statuses(gh, repo, pr["number"], sha):
         if s["state"] != "success":
             (running if s["state"] == "pending" else red).append(f"{s['context']}: {s['state']}")
@@ -861,6 +863,8 @@ ITALIAN = {
     r"^(.+) fails on (.+): that comes first": r"\1 fallisce su \2: prima si sistema quello",
     r"the project names no check that tests its code": "il progetto non indica nessun controllo che provi il codice",
     r"reading was not enough to tell: a test, or a try on the running app, has to show it": "leggere non è bastato per capirlo: lo deve mostrare un test, o una prova sull'app",
+    r"^'(.+?)' is green, and GitHub waits for it: its last run was for an edit of the text, and was skipped\. .*":
+        r"«\1» è verde, ma GitHub lo aspetta ancora: l'ultima esecuzione era per una modifica del testo, ed è stata saltata. Rimetti la PR in bozza e poi di nuovo pronta: riparte solo quel controllo",
     r"reading was not enough to tell, twice": "leggere non è bastato per capirlo, due volte",
     r"^reading was not enough to tell$": "leggere non è bastato per capirlo",
     r"^no answer from who reads for: ": "non ha risposto chi legge per ", r"It is asked again in the next run": "Si riprova al prossimo giro",
