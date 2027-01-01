@@ -166,7 +166,27 @@ class Canvas(Fixture):
         self.assertIn("one before the others", self.area("Z")[1])
         self.assertIn("no screen Z9", self.area("Z", "--first", "Z9")[1])
         self.assertEqual(self.area("Z", "--first", "Z2")[0], 0)
+        self.assertIn("the user saw Z2", self.area("Z", "--together", "falle tutte di seguito stanotte")[1])
         self.assertEqual(self.area("Z")[0], 0)
+
+    def test_all_the_screens_at_once_only_with_the_words_the_user_asked_it_with(self) -> None:
+        self.inv.write_text(INVENTORY + "\n## Z — Access\n\n| ID | Screen | Route | Roles | Stories | States |\n|---|---|---|---|---|---|\n"
+                            + "".join(f"| Z{i} | S | `/z{i}` | user | US-1 | — |\n" for i in (1, 2, 3)))
+        self.draw("Z1", "Z2")
+        self.like("library")
+        asked_for = ("--together", "disegna tutte le schermate di seguito stanotte")
+        self.assertIn("must quote", self.area("Z", "--together", " … ")[1])
+        self.assertIn("the same words", self.area("Z", "--together", "Va bene così.")[1])   # the yes to the result is not the request
+        self.assertIn("no screen came first", self.area("Z", "--first", "Z1", *asked_for)[1])
+        self.assertIn("Z3", self.area("Z", *asked_for)[1])   # still every screen on the canvas
+        self.assertNotIn("areas", self.meta()["wireframes"])
+        self.draw("Z1", "Z2", "Z3")
+        self.assertIn("--together", self.area("Z")[1])
+        self.assertEqual(self.area("Z", *asked_for)[0], 0)
+        entry = self.meta()["wireframes"]["areas"]["Z"]
+        self.assertEqual((entry["together"]["user_said"], entry["user_said"], entry["screens"]), (asked_for[1], "va bene così", ["Z1", "Z2", "Z3"]))
+        self.assertNotIn("first", entry)   # nobody saw one before the others, and the record does not say so
+        self.assertEqual(self.area("Z")[0], 0)   # reviewed again after a change: the request is already there
 
     def library(self) -> None:
         meta = self.meta()

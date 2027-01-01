@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — an area drawn all at once, because the user asked for it, can be recorded as it went
+
+Reported by a project, 2027-01-01.
+
+- **`wireframes.py area --together "<words>"`**, beside `--user-said`: the user had asked to have all the screens drawn at once and reviewed them together. Until now an area of more
+  than two screens could only be recorded by saying that one screen had been seen before the others, which was not true.
+- **It does not open a way around the first screen.** It wants the words of the request, which cannot be the same as the yes to the result, and it is refused where a screen did come first.
+- **For a project**: update, then record the areas that were waiting.
+
 ### Fixed — five snags from closing a sprint
 
 Reported by fitness game, 2027-01-01, at the end of its second sprint.
