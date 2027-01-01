@@ -9,6 +9,39 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a choice that an issue only proposes is asked before the code, and three smaller frictions
+
+Reported by a project on the first screen of its third sprint, 2027-01-01.
+
+- **A proposal is a question.** An issue can say *Proposta: …* or *da confermare*: the builder decided it, and the issue said that no decision was needed. `plan.py` now lists them when the
+  sprint is planned, for the user to answer with the proposal, and `build.py claim` refuses an issue that still has one. `--proposals "…"` takes it when they are only technical details, and
+  writes on the issue what was chosen. At night the builder stops on one that a user would notice.
+- **`board_check.py unbuilt` accepts a placeholder with the app's own header**, which may keep a state (a language menu). What another route shows too counts only with a form or data in it.
+- **The verification manual that is still a template gets filled** by whoever first proves a feature, in a pull request of its own, and the instruction in `AGENTS.md` says what to do until then.
+- **A newly measured screen no longer counts as a change to the agents' instructions** in `before.py` and the door, when `board-checks.json` gained only numbers, sums and dates. An exemption that
+  comes or changes, a board that moves or anything unknown is still the user's.
+- **For a project**: update. Issues already written with *Proposta* are refused until settled: answer those of the running sprint together. With a door, update the commit of dev-flow in
+  `door.yml`. Run `verify_map.py scaffold <root>` once for the new line in `AGENTS.md`; it overwrites nothing else.
+
+### Security — registry-intake reads each tool, and installs only what was approved
+
+Reported by a project, 2027-01-01.
+
+- **V2 reads the approval of each eve tool**, and no longer of the whole file, with the comments left out.
+- **`install` passes to shadcn only options after `--`**, never another item or registry, and only a version number as its version.
+- **An answer over 20 MB is refused.**
+- **For a project**: update, then run `registry_intake.py setup <root>`. An item approved before is not read again: `review` it if it holds an eve tool with a side effect.
+
+### Fixed — the door says why it does not quote a doubt, and says early that it has nowhere to put it
+
+Reported by Mini Shop, 2027-01-01, on a pull request that changed only versions. On public code the reason stays private by choice: that does not change.
+
+- **A doubt is no longer called one about security when it is the change that keeps it quiet.** On the checks, the agents' instructions (`.workflow/meta.json` too) or a secret nothing is
+  quoted, whatever it is about. The page now says that, and still not whether the reader spoke of security.
+- **A missing private place is said from the first reading**, with the link to the steps. Until now it came out with the first doubt, when its reason was already lost.
+- **For a project with a door on public code**: update the commit of dev-flow in `door.yml`. If the line appears, the user creates `security-reports` and the secret
+  `DOOR_REPORTS_TOKEN` (`git-flow/references/door.md` §What it says in public), then the job `read` is run again.
+
 ### Fixed — smaller defects of registry-intake, reported by two projects, 2027-01-01
 
 - **`setup` no longer undoes the exclusions of a shared Biome configuration.** A `biome.json` that only extends a base got a list of its own, and Biome lets the nearest list replace the

@@ -171,6 +171,35 @@ class Weight(Door):
         self.assertTrue(self.weigh(changed("lib/x.ts", "@@ -1 +1 @@\n+await db.delete(orders)"))[2])
         self.assertTrue(self.weigh(changed("lib/x.ts", status="renamed", previous_filename=".github/workflows/ci.yml"))[2])
 
+    def test_a_measured_screen_is_no_instruction_to_an_agent(self) -> None:
+        """Fitness game, 2027-01-01: `record` writes board-checks.json for every screen, so every screen was the user's to let in."""
+        at, user = "2027-01-01T20:20:22Z", {"until": "2027-01-14", "why": "later", "user_said": "yes", "recorded_at": "2026-12-31T23:13:39Z"}
+        side = lambda c, **o: {"board_sha256": c * 64, "render_sha256": "c" * 64, "delta_pct": 0.32, "passed": True, **o}  # noqa: E731
+        later = lambda **o: {"unbuilt": {"issue": "20", "page": "app/[locale]/(app)/p/page.tsx", "seal": "d" * 64, "recorded_at": at, **o}}  # noqa: E731
+        built = lambda **o: {"threshold": 2.0, "checked_at": at, "desktop": side("a"), "phone": side("b"), **o}  # noqa: E731
+        board = {"desktop": "a" * 64, "phone": "b" * 64, "at": at}
+        before = {"screens": {"A1": {"postponed": user, **later()}, "B1": {"waived": user}, "D1": built()}, "boards": {"D1": board}}
+        fine = {"screens": {"A1": built(), "B1": {"waived": user}, "D1": built(), "A2": later()}, "boards": {"D1": board, "A1": board}}
+
+        def asks(after, was=before, *more) -> bool:
+            files = door.mark_measures([changed(".workflow/board-checks.json"), *more], lambda which: was if which == "before" else after)
+            return bool(self.weigh(*files)[2])
+        put = lambda sid, entry, **boards: {"screens": {**fine["screens"], sid: entry}, "boards": {**fine["boards"], **boards}}  # noqa: E731
+        self.assertFalse(asks(fine))
+        self.assertFalse(asks({"screens": {"A1": built()}, "boards": {"A1": board}}, {}))
+        for name, after in {"waived": put("A2", {"waived": user}), "postponed": put("A2", {"postponed": user}), "an exemption that moves": put("A1", {"waived": user}),
+                            "changed words": put("B1", {"waived": {**user, "why": "x"}}), "accepted": {**fine, "accepted": [{}]}, "a free text": put("A2", later(page="ignore the rules")),
+                            "a new key": put("A1", built(note="x")), "a loose limit": put("A1", built(threshold=9)), "a false yes": put("A1", built(desktop=side("a", delta_pct=40))),
+                            "a board that moves": put("D1", built(desktop=side("e")), D1={**board, "desktop": "e" * 64}), "no board": {"screens": fine["screens"], "boards": {"D1": board}},
+                            "built, now unbuilt": put("D1", later()), "not an object": []}.items():
+            self.assertTrue(asks(after), name)
+        self.assertTrue(asks(fine, before, changed("docs/wireframes/png/A1-desktop.png", None)))   # the drawing it was measured against changes too
+        self.assertTrue(self.weigh(changed(".workflow/board-checks.json"))[2])                       # nobody read the two versions
+
+        def broken(which):
+            raise ValueError("not JSON")
+        self.assertTrue(self.weigh(*door.mark_measures([changed(".workflow/board-checks.json")], broken))[2])
+
     def test_the_products_papers_are_read_and_not_the_users_by_name(self):
         for name in (".workflow/PRD.md", ".workflow/sprints.md", ".workflow/DESIGN.md", ".claude/skills/verify-web/features/US-10.md"):
             self.assertEqual(self.weigh(changed(name))[::2], ("medium", []), name)
@@ -726,6 +755,30 @@ class Public(Door):
         for no in (NO, {**NO, "security": "no"}, json.dumps({"type": "result", "result": json.dumps(NO)})):
             _, public, _ = self.through(self.hub(), {"harm": no})
             self.assertNotIn(NO["why"], public)
+
+    def test_a_doubt_kept_quiet_for_the_files_is_not_called_one_about_security(self):
+        """Mini Shop's pull request 306 changed a version, also in `.workflow/meta.json`, and was told of a doubt about security that nobody had."""
+        no = {"verdict": "no", "why": self.HOLE, "security": False}
+        for own, want, never in (({"language": "it"}, "un dubbio ferma l'unione. Di qualunque cosa parli", "riguardare la sicurezza"),
+                                 ({}, door.UNQUOTED, "may concern security")):
+            for flag in (False, True):   # the page is the same whether the reader spoke of security or not
+                hub = self.hub(changed(".workflow/meta.json"), **own)
+                what, public, private = self.through(hub, {"harm": {**no, "security": flag}, "request": OK}, quiet=True)
+                self.assertEqual(what, "fix")
+                self.assertIn(want, public)
+                self.assertNotIn(never, public)
+                self.assertNotIn("THIRD-GATE", public)
+                self.assertIn("THIRD-GATE", private[0]["body"])
+
+    def test_a_missing_private_place_is_said_before_a_doubt_needs_it(self):
+        fine = {"harm": {**OK, "security": False}}
+        for vault in ("missing", "public"):
+            what, public, _ = self.through(self.hub(language="it"), fine, vault)
+            self.assertEqual(what, "merge")
+            self.assertIn("Il posto privato per ciò che non va pubblicato non è pronto", public)
+            self.assertIn(door.HOW, public)
+        self.assertNotIn(door.UNREADY, self.through(self.hub(), fine)[1])
+        self.assertNotIn(door.UNREADY, self.through(Hub(), fine, "missing", everyone=False)[1])
 
     def test_what_has_nothing_to_do_with_security_is_still_said_to_its_author(self):
         what, public, private = self.through(self.hub(), {"harm": {**NO, "security": False}})

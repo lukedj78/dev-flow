@@ -185,6 +185,8 @@ def today() -> str:
 IMPORTED = re.compile(r"""(?:\bfrom|\bimport|\bimport\s*\()\s*['"](\.{1,2}/[^'"]*|@/[^'"]*)['"]""")
 WORKS = re.compile(r"<(?:form|input|textarea|select|video|canvas|table)\b|\buse(?:State|Reducer|ActionState|Form|Query|Mutation|SWR)\b|\bfetch\(|['\"]use server['\"]", re.I)
 
+FILLED = re.compile(r"<(?:form|textarea|video|canvas|table)\b|\buse(?:ActionState|Form|Query|Mutation|SWR)\b|\bfetch\(|['\"]use server['\"]", re.I)   # never only a frame
+
 
 def route_code(root: Path, page: str) -> list[Path]:
     """The page and all it imports from the project, except the primitives in `components/ui`: what has to change for the route to show something else."""
@@ -470,6 +472,13 @@ def cmd_postpone(a: argparse.Namespace) -> int:
     return 0
 
 
+def works(root: Path, page: str, routes: dict[str, str]) -> list[Path]:
+    """The files that make a route more than a placeholder. What another route shows too is the app's frame, and a header may keep a state of its own (its
+    language menu): it counts only with a form or data in it."""
+    others = {f for p in set(routes.values()) - {page} for f in route_code(root, p)}
+    return [f for f in route_code(root, page) if (FILLED if f in others else WORKS).search(f.read_text(encoding="utf-8", errors="replace"))]
+
+
 def cmd_unbuilt(a: argparse.Namespace) -> int:
     root, screens, problems = a.root, list(dict.fromkeys(x for x in re.split(r"[\s,]+", a.screens) if x)), []
     issue = a.issue.strip().lstrip("#")
@@ -498,8 +507,8 @@ def cmd_unbuilt(a: argparse.Namespace) -> int:
             continue
         if "placeholder" not in (root / page).read_text(encoding="utf-8", errors="replace").lower():
             problems.append(f"{sid}: {page} does not say that it is a placeholder, and no other screen of that route matches its board")
-        elif real := [f for f in route_code(root, page) if WORKS.search(f.read_text(encoding="utf-8", errors="replace"))]:
-            problems.append(f"{sid}: a placeholder has no form, data or state, and there is some in {', '.join(str(f.name) for f in real[:3])}")
+        elif real := works(root, page, routes):
+            problems.append(f"{sid}: a placeholder has no form, data or state of its own, and there is some in {', '.join(str(f.name) for f in real[:3])}")
         else:
             found[sid] = {"page": page, "seal": seal(root, page)}
     if problems:

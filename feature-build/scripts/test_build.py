@@ -350,6 +350,23 @@ class Claim(Case):
         self.assertNotIn("status: in progress", self.labels(2))
         self.assertEqual([x["issue"] for x in self.next()["being_built"]], [3])
 
+    def test_a_choice_that_is_only_proposed_is_settled_before_the_code(self):
+        """Fitness game, 2027-01-01: the builder decided it, the issue said that no decision was needed, and the list of screens said the opposite."""
+        body = BODY % "nessuna" + ("\n- **Proposta: avviso a ogni prova** — compare ogni volta ([PRD](https://github.com/o/r/blob/a/PRD.md#L1)). Da confermare nella revisione.\n"
+                                   "- la proposta di ieri è stata accettata\n")
+        self.hub.issue(2, body=body)
+        want = ["Proposta: avviso a ogni prova — compare ogni volta ([PRD]). Da confermare nella revisione."]
+        self.assertEqual(json.loads(self.run_it("next")[1])["take"][0]["proposals"], want)
+        for more in ((), ("--user-asked", "do 2"), ("--proposals", " ")):
+            code, out = self.run_it("claim", 2, *more)
+            self.assertEqual((code, want[0] in out, "--not-begun" in out), (3, True, True), out)
+        self.assertFalse(self.hub.said.get(2))
+        code, out = self.run_it("claim", 2, "--proposals", "a detail: one key in the browser")
+        self.assertEqual((code, json.loads(out)["proposals"]), (0, want), out)
+        self.assertIn("one key in the browser", self.hub.said[2][0]["body"].split("-->")[1])
+        self.hub.issue(3, body=BODY % "nessuna" + "\n- **Avviso a ogni prova** — deciso da Luca il 2027-01-02.")
+        self.assertNotIn("proposals", json.loads(self.run_it("next")[1])["take"][0])
+
     def test_strangers_neither_claim_nor_reach_the_builder(self):
         self.hub.issue(2)
         self.hub.say(2, '<!-- feature-build {"kind": "claim", "token": "t"} -->', who="NONE")
