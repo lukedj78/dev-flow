@@ -31,13 +31,13 @@ print("\\n".join("\\t".join(r) for r in out))
 
 
 class CheckRls(unittest.TestCase):
-    def run_check(self, state: dict, root: Path | None = None) -> tuple[int, str]:
+    def run_check(self, state: dict, root: Path | None = None, *more: str) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as d:
             fake, st = Path(d) / "fake_psql.py", Path(d) / "state.json"
             fake.write_text(FAKE)
             st.write_text(json.dumps(state))
             args = [sys.executable, str(HERE / "check_rls.py"), "--url", f"{st}",
-                    "--psql-cmd", f"{sys.executable} {fake}"]
+                    "--psql-cmd", f"{sys.executable} {fake}", *more]
             if root:
                 args += ["--root", str(root)]
             r = subprocess.run(args, capture_output=True, text=True)
@@ -84,6 +84,23 @@ class CheckRls(unittest.TestCase):
         code, out = self.run_check(state)
         self.assertEqual(code, 1)
         self.assertIn("FAIL  coverage: public.settings", out)
+
+    def test_the_tenant_column_is_the_projects_own(self) -> None:
+        org = "(organization_id = current_setting('app.org'::text, true))"
+        mine = ("--tenant", "organization_id=app.org")
+        state = {**self.good, "policies": [["p", "{public}", org, org]]}
+        code, out = self.run_check(state, None, *mine)
+        self.assertEqual(code, 0, out)
+        self.assertIn("with no app.org set", out)
+        self.assertEqual(self.run_check(state)[0], 1)                 # the default asks for app.workspace
+        self.assertEqual(self.run_check(self.good, None, *mine)[0], 1)  # a policy on another setting
+        both = {**state, "tables": [["public", "projects", "t", "t", "f", "t"]]}   # the second column of the list
+        code, out = self.run_check(both, None, "--tenant", "workspace_id=app.workspace", *mine)
+        self.assertEqual(code, 0, out)
+        none = {**state, "tables": [["public", "projects", "t", "t", "f", "f"]]}
+        self.assertIn("with no workspace_id or organization_id", self.run_check(none, None, "--tenant", "workspace_id=app.workspace", *mine)[1])
+        for bad in ("organization_id", "a'b=app.org", "=x"):
+            self.assertEqual(self.run_check(state, None, "--tenant", bad)[0], 2, bad)
 
     def test_rows_without_tenant_fail(self) -> None:
         code, out = self.run_check({**self.good, "rows": 3})

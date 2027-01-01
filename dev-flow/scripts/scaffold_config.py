@@ -15,11 +15,13 @@ The record keeps the values (`given`): when one changes before the app exists, t
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import meta_io  # noqa: E402
+import ui_library  # noqa: E402
 import ui_library_gate  # noqa: E402
 
 CHOICE = "scaffold"
@@ -58,12 +60,27 @@ def undecided(meta: dict) -> list:
     return [k for k, v in config(meta).items() if v is None]
 
 
+def plain(text: str) -> str:
+    return " ".join(re.sub(r"[\W_]+", " ", text.lower()).split())
+
+
+def registry(meta: dict) -> str | None:
+    """The user's own registry, `@ui-agent`: the library they know, where `ui-sdk` is only what it runs on."""
+    return ((meta.get("stack") or {}).get("ui_registry") or {}).get("namespace")
+
+
+def reads(meta: dict, key: str, value: str, question: str) -> bool:
+    """Is this value in the question? As a person writes it: `UI SDK`, `Material UI`, the name of their registry."""
+    if key == "ui" and (own := registry(meta)) and re.search(rf"\b{re.escape(plain(own))}\b", plain(question)):
+        return True
+    return plain(value) in plain(question) or key == "ui" and value in ui_library.SIGNALS and bool(ui_library.SIGNALS[value].search(question))
+
+
 def refusal(meta: dict, question: str) -> str | None:
     """Why this question cannot stand for a yes on the configuration."""
     if missing := undecided(meta):
         return f"{', '.join(missing)}: still to decide. Ask, write it in stack, then show the configuration"
-    text = question.lower()
-    absent = [f"{k}={v}" for k, v in config(meta).items() if isinstance(v, str) and k != "ui_theme" and v != "none" and v.lower() not in text]
+    absent = [f"{k}={v}" for k, v in config(meta).items() if isinstance(v, str) and k != "ui_theme" and v != "none" and not reads(meta, k, v, question)]
     return f"the question does not show {', '.join(absent)}: the user confirms what they read. Show every value" if absent else None
 
 
@@ -101,7 +118,8 @@ def main(argv: list | None = None) -> int:
         print("no web app in this project: nothing to confirm")
         return 0
     for key, (label, value) in rows(meta).items():
-        print(f"  {label}: {shown(value)}    [stack.{key}]")
+        own = f" (your registry {registry(meta)})" if key == "ui" and registry(meta) else ""
+        print(f"  {label}: {shown(value)}{own}    [stack.{key}]")
     why = problem(meta)
     print(f"✗ {why}\n{remedy(root)}" if why else "✓ confirmed: create the app")
     return 1 if why else 0

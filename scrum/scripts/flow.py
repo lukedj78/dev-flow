@@ -12,7 +12,8 @@
 `check` works for every tracker, because the work is always on GitHub. A pull request names its issue with
 `Closes #12` (GitHub), or with the key in the branch, the title or after a closing word (`LUC-12`, `SHOP-12`).
 Open means in review, draft in progress, merged done (in testing first, where the project has a tester), closed unmerged back to todo. `Refs` / `Part of` marks a part:
-its merge does not finish the issue; from a `docs/` branch it says nothing of the state, as the requirements come before the work. On GitHub `--apply` makes the moves; on Linear and Jira the list is printed and
+its merge does not finish the issue; from a `docs/` branch, or when it changes only documents (`docs/`, `.workflow/`), it says nothing of the state, as the
+requirements come before the work. On GitHub `--apply` makes the moves; on Linear and Jira the list is printed and
 the agent makes them with the tracker's tools (references/flow.md). An issue somebody reopened is reported, never
 closed again. On GitHub `check` also takes the label off a blocked issue once everything it waits for is closed as
 done, and names in `status_to_write` the issues whose comment is older than the last push. A sprint planned ahead begins only after its
@@ -60,6 +61,7 @@ CANCELLED = "<!-- dev-flow:cancelled -->"   # in the description of a milestone 
 SPRINT = re.compile(r"sprint\b", re.I)   # a dated milestone can stand for something else, a launch for one
 TRIED = re.compile(r"\A<!-- bug-triage (\{.*?\}) -->")   # what the tester saw: qa-testing/scripts/rounds.py
 BY_ITSELF = timedelta(minutes=5)   # an issue closed this soon after the merge was closed by GitHub, not by a person
+PAPERS = ("docs/", ".workflow/")   # requirements, screens, plan: what is written before the work
 PR_PAGES = 3   # the 300 pull requests updated last
 BLOCK = re.compile(r"<!-- BEGIN:scrum-flow -->.*?<!-- END:scrum-flow -->\n?", re.S)
 
@@ -124,8 +126,9 @@ def named(pr: dict, provider: str, prefixes: set[str]) -> dict[str, bool]:
     return found
 
 
-def expected(prs: list[dict], provider: str, prefixes: set[str], bases: set[str]) -> dict[str, dict]:
-    """Each issue's state as its pull requests tell it: an open one wins over a merged one, that over a closed one."""
+def expected(prs: list[dict], provider: str, prefixes: set[str], bases: set[str], skip: frozenset | set = frozenset()) -> dict[str, dict]:
+    """Each issue's state as its pull requests tell it: an open one wins over a merged one, that over a closed one.
+    `skip`: the parts that change only documents, which tell nothing (`told_by_the_work`)."""
     rank = {"todo": 0, "in_progress": 1, "done": 2, "draft": 3, "in_review": 4}
     out: dict[str, dict] = {}
     for pr in prs:
@@ -133,7 +136,7 @@ def expected(prs: list[dict], provider: str, prefixes: set[str], bases: set[str]
         if not merged and pr.get("author_association") not in TRUSTED:
             continue
         for key, finishes in named(pr, provider, prefixes).items():
-            if not finishes and pr["head"]["ref"].startswith("docs/"):
+            if not finishes and (pr["head"]["ref"].startswith("docs/") or pr["number"] in skip):
                 continue   # the requirements and the screens of work that nobody has begun
             if pr["state"] == "open":
                 state = "draft" if pr.get("draft") else "in_review"
@@ -147,11 +150,28 @@ def expected(prs: list[dict], provider: str, prefixes: set[str], bases: set[str]
             # a release only carries what was merged before: it says something of an issue no other one names
             order = (rank[state], not pr["head"]["ref"].startswith("release/"), pr.get("merged_at") or "")
             if key not in out or order > out[key]["order"]:
-                out[key] = {"order": order, "state": state, "pr": pr["number"], "base": pr["base"]["ref"], "head": pr["head"]["ref"], "merged_at": pr.get("merged_at")}
+                out[key] = {"order": order, "state": state, "pr": pr["number"], "base": pr["base"]["ref"], "head": pr["head"]["ref"], "merged_at": pr.get("merged_at"), "part": not finishes}
     for e in out.values():
         del e["order"]
         e["state"] = "in_progress" if e["state"] == "draft" else e["state"]
     return out
+
+
+def told_by_the_work(board: Board, prs: list[dict], provider: str, prefixes: set[str], bases: set[str]) -> dict[str, dict]:
+    """`expected`, without the parts that change only documents. A cloud session works on a branch of its own name (`claude/…`), so `docs/` in the
+    branch is not enough to know them. Only the part that would decide is read, not each one: every answer is a call to GitHub."""
+    read: dict[int, bool] = {}
+    while True:
+        want = expected(prs, provider, prefixes, bases, {n for n, papers in read.items() if papers})
+        new = {e["pr"] for e in want.values() if e["part"]} - set(read)
+        if not new:
+            break
+        for n in new:
+            names = [x for f in board.pages(f"/pulls/{n}/files") for x in (f["filename"], f.get("previous_filename")) if x]
+            read[n] = bool(names) and all(x.startswith(PAPERS) for x in names)
+    for e in want.values():
+        del e["part"]
+    return want
 
 
 class Board:
@@ -599,7 +619,7 @@ def check(board: Board, provider: str, prefixes: set[str], apply: bool, today: s
           found: dict | None = None, words: str = "en", work=None, refresh=None) -> dict:
     default = board.call("GET", "")["default_branch"]
     prs = board.pages("/pulls?state=all&sort=updated&direction=desc", PR_PAGES)
-    want = expected(prs, provider, prefixes, WORK_BASES | {default})
+    want = told_by_the_work(board, prs, provider, prefixes, WORK_BASES | {default})
     if provider != "github":
         return {"apply_with_the_tracker_tools": True, "needs_an_agent": True,
                 "expected": [{"issue": k, **v} for k, v in sorted(want.items())]}
