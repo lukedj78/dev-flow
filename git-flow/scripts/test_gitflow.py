@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import socket
 import ssl
 import subprocess
@@ -1365,10 +1366,29 @@ class Permission(unittest.TestCase):
         self.files = [{"filename": n} for n in ("package.json", "src/jest-ball.ts", "src/turbo.ts", "src/squat.test.ts", ".claude/skills/verify-app/features/US-1-squat.md")]
         self.assertEqual(self.ask("--by-permission")[0], 0, self.ask("--by-permission")[1])
 
+    def test_the_measures_of_a_screen_do_not_stop_it_and_an_exemption_does(self) -> None:
+        def body(path: str) -> str:
+            text = (Path(gf.__file__).resolve().parents[2] / path).read_text(encoding="utf-8")
+            return "\n".join(re.findall(r"^(?:BOARD_CHECKS, BOARDS|SHAPES) = .*$", text, re.M)) + re.search(r"^def measured\(.*?^    return True$", text, re.M | re.S).group()
+        self.assertEqual(body("git-flow/scripts/gitflow.py"), body("bug-fix/scripts/outcome.py"))
+        side = {"board_sha256": "a" * 64, "render_sha256": "c" * 64, "delta_pct": 0.3, "passed": True}
+        at = "2027-01-01T20:20:22Z"
+        built = {"threshold": 2.0, "checked_at": at, "desktop": side, "phone": side}
+        board = {"desktop": "a" * 64, "phone": "a" * 64, "at": at}
+        self.files = [{"filename": "src/squat.ts"}, {"filename": gf.BOARD_CHECKS, "status": "modified"}]
+        key = (gf.BOARD_CHECKS, self.sha)
+        self.at = {key: {"screens": {"A1": built}, "boards": {"A1": board}}}
+        self.assertEqual(self.ask("--by-permission")[0], 0, self.ask("--by-permission")[1])
+        self.at[key] = {"screens": {"A1": {"waived": {"why": "x"}}}, "boards": {}}
+        self.refused("the product")
+        del self.at[key]
+        self.refused("the product")
+
     def test_only_what_the_agent_wrote_finished_and_had_read(self) -> None:
         issue, read = self.issue, self.read
         for word, now in {"has not said that": {"issue": issue[:1]}, "has not said  that": {"issue": [*issue, self.mark("again", pr=3)]},
                           "is finished": {"issue": [issue[0], self.mark("finished", pr=3, sha="b" * 40)]},
+                          "only proposed": {"issue": [self.mark("claim", proposals="a detail"), issue[1]]},
                           "after the stage #66": {"issue": [issue[0], self.mark("finished", pr=3, sha=self.sha, after_stage=66)]},
                           "past the stage #66": {"issue": [self.mark("claim", past_stage=66), issue[1]]},
                           "nobody who can write here": {"issue": [self.mark("claim", role="NONE", who="x"), issue[1]]},
@@ -2083,7 +2103,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (36, "9b5f067f3de20b7f"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (37, "bb82409086fd89ae"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
