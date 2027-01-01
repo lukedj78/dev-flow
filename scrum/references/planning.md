@@ -37,7 +37,7 @@ velocity measured already holds the usual share of them; many serious ones at on
    version and no stage is between them.
 4. **The rest of the plan follows** (§The rest of the plan), and the proposal says how: which issues move to which sprint, a sprint added or no longer
    needed, a version or a stage that moves.
-5. **The risk read again** by a second agent, on everything that goes in (`scrum-model.md` §Risk).
+5. **The risk read again** by a second agent, on everything that goes in (`scrum-model.md` §Risk), and **what comes from outside tried** (§What comes from outside).
 6. **The goal** in a few words, and the sprint's **test book** from the criteria (`qa-testing` §Draft).
 7. **The yes**: the user's to the proposal, or their standing yes (below). Then the forecast, made again (`sprint-end.md` §The forecast).
 
@@ -51,6 +51,27 @@ days are filled, and say it in the report; a day that would move (`was` is not n
 
 **A sprint planned ahead does not begin before its planning**: `flow.py check --apply` begins it only after the user's yes to its proposal, or with
 their standing yes, and `close-sprint` refuses to begin it before. It never begins past a stage that waits (§Stages).
+
+### What comes from outside
+
+An issue may need something the project does not hold: a file to download, a public archive, an API, an account, a key. **Try it before the user's yes**, for everything that
+goes in, what `--add` brings too: found out while building, it stops that issue and those after it for an answer that could have been asked now (seen 2026-12: the archive's page
+opened, and the file was behind a check against robots).
+
+1. **Which ones**: `propose` ends with the addresses these issues name, `start` and `refresh` give them in `to_try`. Read the others too: "the public list of foods" has no address
+   and needs one. Find it now.
+2. **Try the thing itself, not its page**: the first bytes of the file, one real read from the endpoint. Only reads, and no key in the chat. An answer of 200 is not enough:
+   a check against robots, a sign-in and an error page answer 200 too. Look at what came back.
+   `curl -sSL -m 30 -r 0-2047 -o <tmp>/probe -w '%{http_code} %{content_type}\n' '<address>'`, then `file <tmp>/probe`: a page where an archive was expected is a no.
+3. **From where it will be built.** The user's computer, a cloud session and the night's job have different networks. You cannot try from there: say so in the notes, and
+   `feature-build` tries it again before it begins.
+4. **Reached**: one line in the notes, with the address, what came back and from where.
+5. **Not reached: ask the user now**, in the proposal's message: what is needed and for which issue, what happened, and your recommendation (they download it and say where it goes,
+   another source, the host allowed in the agents' network, the issue later). Never another way around a block. Until they answer the issue does not go in:
+   `feature-build/scripts/build.py <root> stop N --not-begun --waits-for "<the question>"`, or without that skill `flow.py <root> block N --waits-for "…"` and
+   `flow.py <root> say N --decision "…"`. Then propose again: it stays out with its reason, and so does what comes after it. With the answer the two labels go, and it can go in.
+
+**With the standing yes, or with nobody there**, the same: the sprint may have begun already, so it is done at once, before its first issue, and the question is the report's first line.
 
 ## The rest of the plan
 
@@ -145,7 +166,8 @@ for the old stop, the same command again with `--free 41 42`. It never frees one
    measured issues it also says how long the work should take (`scrum-model.md` §Real times). **With a sprint planned ahead** it is that sprint, its
    name and milestone: its issues first, then the room as in §The planning of a sprint, step 3. Its issues that do not fit say where they move.
 3. **Read it as the user would.** Does it make one thing somebody can use? Is an issue left out only because it has no criteria or no estimate,
-   when the PRD already has them? With the user there, write them and propose again. Unattended, a line in the notes.
+   when the PRD already has them? With the user there, write them and propose again. Unattended, a line in the notes. Then try what the issues need
+   from outside (§What comes from outside): the command names the addresses.
 4. The goal: what a user gets from this sprint, in a few words, never a list. The notes, five lines at most: what is at high risk and why, what is
    carried over for the second time, the changes of step 1, the one question that needs them.
 5. **Room left** (`propose` says how much): the ideas, below.
@@ -189,6 +211,6 @@ Then the building: `feature-build` works alone only where the user turned it on.
 
 ## Linear and Jira
 
-No script: the same steps with the tracker's tools (`linear.md`, `jira.md`), the proposal in the chat, or, in an unattended run, in one issue
+No script: the same steps with the tracker's tools (`linear.md`, `jira.md`), what comes from outside tried too, the proposal in the chat, or, in an unattended run, in one issue
 labelled `sprint plan`. The next cycle or sprint gets its issues only after the yes, also when they were planned there at Setup. A stage is the same
 issue with the label `stage`, and the agent does not start the cycle or sprint after it before the user's yes.
