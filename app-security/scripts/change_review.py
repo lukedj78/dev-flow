@@ -92,7 +92,8 @@ REGISTRY = re.compile(r"https://registry\.(?:npmjs\.org|yarnpkg\.com)/((?:@[\w.-
 QUICK_BYTES = 80_000   # about one read of an agent's tool. Above, it goes to the review, which knows how to say what it left out
 PART_BYTES, PIECE_BYTES = 150_000, 20_000   # a part stays under what Cloudflare's packet holds whole (160,000); a longer file is cut in pieces of this size
 DEV_FLOW = "https://github.com/lukedj78/dev-flow"   # only its main branch counts, as for git-flow's `merge`
-OURS = {".github/git-flow/gitflow.py": "git-flow/scripts/gitflow.py"}   # what its `setup` copies as it is: the workflow is filled in, so it is read
+OURS = {".github/git-flow/gitflow.py": "git-flow/scripts/gitflow.py",   # what a `setup` of its skills copies as it is: the workflow is filled in, so it is read
+        ".claude/hooks/registry_intake.py": "registry-intake/scripts/registry_intake.py"}
 LINE = 1500   # and a longer line would be cut by the same tool
 QUICK = """You sort changes for a security reviewer. Below the line `{marker}` there is one change to a program. Answer one question:
 does the reviewer have to look at it? You do not prove a hole: you read this file once, to its last line, and answer.
