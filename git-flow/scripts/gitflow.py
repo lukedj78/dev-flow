@@ -78,7 +78,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 36
+VERSION = 37
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1313,6 +1313,56 @@ TEST = re.compile(r"(^|/)(tests?|__tests__|e2e|specs?)/|\.(test|spec)\.\w+$|(^|/
 OFF = re.compile(r"^\+.*(\b(it|test|describe)\.(skip|only|todo|fixme)\b|\bx(it|describe)\(|@pytest\.mark\.(skip|xfail)|unittest\.skip)", re.M)
 
 
+# bug-fix/scripts/outcome.py, word for word, because this file stands alone in a project: a test keeps the two equal
+BOARD_CHECKS, BOARDS = ".workflow/board-checks.json", "docs/wireframes/png/"
+SHAPES = {"sha": r"[0-9a-f]{64}", "at": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "issue": r"\d{1,9}|[A-Z][A-Z0-9_]*-\d{1,9}", "page": r"[\w./()\[\]@-]{1,200}"}
+
+
+def measured(before, after, files: list) -> bool:
+    """Is a change to board-checks.json only what `board_check.py record` and `unbuilt` write for a screen: numbers, sums of files, dates? That file lies with
+    the agents' instructions and holds none, and every screen that is built changes it. What the user decided (`waived`, `postponed`, `accepted`) may go when the
+    screen is compared, and never come or change here; a board never moves. Anything this does not know is a no, and the user looks as before.
+    The caller reads the two versions: a difference shows a few lines, and the screen that an exemption belongs to can be outside them."""
+    def fits(x, shape: str) -> bool:
+        return isinstance(x, str) and bool(re.fullmatch(SHAPES[shape], x, re.ASCII))
+
+    def side(x) -> bool:
+        return (isinstance(x, dict) and set(x) == {"board_sha256", "render_sha256", "delta_pct", "passed"} and fits(x["board_sha256"], "sha") and fits(x["render_sha256"], "sha")
+                and type(x["delta_pct"]) in (int, float) and 0 <= x["delta_pct"] <= 100 and type(x["passed"]) is bool)
+
+    def compared(x: dict) -> bool:
+        return (set(x) == {"threshold", "checked_at", "desktop", "phone"} and type(x["threshold"]) in (int, float) and 0 <= x["threshold"] <= 2 and fits(x["checked_at"], "at")
+                and all(side(x[v]) and (not x[v]["passed"] or x[v]["delta_pct"] <= x["threshold"] + 0.01) for v in ("desktop", "phone")))
+
+    def later(x) -> bool:
+        return (isinstance(x, dict) and set(x) - {"seal"} == {"issue", "page", "recorded_at"} and fits(x["issue"], "issue") and fits(x["page"], "page")
+                and fits(x["recorded_at"], "at") and fits(x.get("seal", "0" * 64), "sha"))
+
+    parts = [x.get(k, {}) if isinstance(x, dict) else None for x in (before, after) for k in ("screens", "boards")]
+    if not all(isinstance(p, dict) and all(isinstance(e, dict) for e in p.values()) for p in parts) or any(f["filename"].startswith(BOARDS) for f in files):
+        return False
+    was, had, now, have = parts
+    if {k: v for k, v in before.items() if k not in ("screens", "boards")} != {k: v for k, v in after.items() if k not in ("screens", "boards")}:
+        return False
+    for sid in {*was, *now, *had, *have}:
+        old, new, board = was.get(sid, {}), now.get(sid, {}), have.get(sid)
+        if not re.fullmatch(r"[A-Z]{1,3}\d{1,3}[a-z]?", sid, re.ASCII):
+            return False
+        if new != old:
+            rest = {k: v for k, v in new.items() if k not in ("postponed", "waived", "unbuilt")}
+            if any(k in new and new[k] != old.get(k) for k in ("postponed", "waived")) or rest and not compared(rest):
+                return False
+            if "unbuilt" in new and new["unbuilt"] != old.get("unbuilt") and (not later(new["unbuilt"]) or sid in had or "desktop" in old):
+                return False
+        known = had.get(sid) or ({v: old[v].get("board_sha256") for v in ("desktop", "phone")} if all(isinstance(old.get(v), dict) for v in ("desktop", "phone")) else None)
+        if board != had.get(sid) and not (board and set(board) == {"desktop", "phone", "at"} and fits(board["at"], "at") and all(
+                fits(board[v], "sha") and board[v] == (new.get(v) or {}).get("board_sha256") and (not known or known.get(v) == board[v]) for v in ("desktop", "phone"))):
+            return False
+        if "desktop" in new and new != old and not board:
+            return False
+    return True
+
+
 def pages(path: str) -> list[dict]:
     out, page = [], 1
     while True:
@@ -1421,6 +1471,8 @@ def beyond(repo: str, number: int, cfg: dict, pr: dict, work: dict) -> list[str]
             no.append(f"`build.py ready {number}` has not said that {sha[:7]} is finished.")
         elif finished[0].get("after_stage"):
             no.append(f"#{n} comes after the stage #{finished[0]['after_stage']}, which waits for the user's yes.")
+        if said[since][1].get("proposals"):
+            no.append(f"#{n} held choices that were only proposed, and whoever built it settled them.")
         if said[since][1].get("past_stage"):
             no.append(f"#{n} was begun past the stage #{said[since][1]['past_stage']}, which waits for the user's yes.")
         start = said[since][0].get("created_at") or ""
@@ -1450,7 +1502,10 @@ def beyond(repo: str, number: int, cfg: dict, pr: dict, work: dict) -> list[str]
     agents = [n for n in names if AGENTS.search(n) and not MANUAL.match(n)]
     keep("it changes the checks", [n for n in names if CONTROLS.search(n) or ENFORCEMENT.search(n) or n in called])
     keep("it changes what agents obey", agents)
-    keep("it changes what the product is meant to do", [n for n in names if PRODUCT.search(n) and not MANUAL.match(n)])
+    # every screen that is built writes its measures there: only those, and no exemption
+    numbers = BOARD_CHECKS in names and not any(f["filename"] == BOARD_CHECKS and f.get("status") not in ("added", "modified") or f.get("previous_filename") == BOARD_CHECKS
+                                                for f in files) and measured(json_at(repo, BOARD_CHECKS, before) or {}, json_at(repo, BOARD_CHECKS, sha), files)
+    keep("it changes what the product is meant to do", [n for n in names if PRODUCT.search(n) and not (n == BOARD_CHECKS and numbers)])
     keep("it takes tests away or turns them off", [
         f["filename"] for f in files if TEST.search(f["filename"]) and (f.get("status") == "removed" or OFF.search(f.get("patch") or ""))
         or TEST.search(f.get("previous_filename") or "") and not TEST.search(f["filename"])])
