@@ -290,6 +290,9 @@ def known_registries(root: Path, lock: dict | None) -> dict[str, str]:
     return reg
 
 
+MAX_ANSWER = 20_000_000   # bytes
+
+
 def fetch_https(source: str, accept: str = "*/*") -> bytes:
     """What the URL serves, over https at every step. urllib would follow a redirect by itself, also to plain http, where anyone on the
     way can change the answer: it is told not to, and each address is looked at here."""
@@ -306,7 +309,10 @@ def fetch_https(source: str, accept: str = "*/*") -> bytes:
         req = urllib.request.Request(url, headers={"User-Agent": "registry-intake", "Accept": accept})
         try:
             with opener.open(req, timeout=30) as r:  # noqa: S310 — the URL is the thing under review
-                return r.read()
+                body = r.read(MAX_ANSWER + 1)
+                if len(body) > MAX_ANSWER:
+                    raise SystemExit(f"{source}: more than {MAX_ANSWER // 1_000_000} MB, which no registry item or skill is — refusing")
+                return body
         except urllib.error.HTTPError as e:
             if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
                 url = urllib.parse.urljoin(url, e.headers["Location"])
@@ -412,23 +418,22 @@ def eve_tool_keys(root: Path) -> tuple[str, list[str]]:
     return EVE_TOOL_KEYS_FALLBACK
 
 
-def object_keys(src: str, call: str) -> list[list[str]]:
-    """Top-level keys of every `call({ ... })` object literal. A small scanner, not a parser:
-    it tracks strings, template literals, comments and bracket depth, which is enough for
-    authored eve definitions."""
+def without_comments(src: str) -> str:
+    """The code alone: a comment that names a key must not count as the key. Strings are kept as they are."""
+    return re.sub(r"""('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|//[^\n]*|/\*.*?(?:\*/|\Z)""",
+                  lambda m: m.group(1) or " ", src, flags=re.S)
+
+
+def object_values(src: str, call: str) -> list[dict[str, str]]:
+    """{top-level key: its value as text} of every `call({ ... })` object literal. A small scanner, not a parser:
+    it tracks strings, template literals and bracket depth, which is enough for authored eve definitions."""
+    src = without_comments(src)
     results = []
-    for m in re.finditer(rf"\b{re.escape(call)}\s*\(\s*\{{", src):
-        i, depth, keys = m.end(), 1, []
-        expect_key = True
+    for m in re.finditer(rf"\b{re.escape(call)}\s*(?:<[^()]*>)?\s*\(\s*\{{", src):
+        i, depth, values = m.end(), 1, {}
+        key, start, expect_key = None, i, True
         while i < len(src) and depth:
             c = src[i]
-            if src.startswith("//", i):
-                i = src.find("\n", i) if src.find("\n", i) != -1 else len(src)
-                continue
-            if src.startswith("/*", i):
-                j = src.find("*/", i + 2)
-                i = len(src) if j == -1 else j + 2
-                continue
             if c in "'\"`":
                 j = i + 1
                 while j < len(src) and src[j] != c:
@@ -441,17 +446,33 @@ def object_keys(src: str, call: str) -> list[list[str]]:
             elif c in "}])":
                 depth -= 1
             elif c == "," and depth == 1:
-                expect_key = True
+                if key:
+                    values[key] = src[start:i].strip()
+                key, expect_key = None, True
             elif depth == 1 and expect_key and (c.isalpha() or c in "_$"):
                 km = re.match(r"(?:async\s+)?([A-Za-z_$][\w$]*)\s*(\??:|\()", src[i:])
                 if km:
-                    keys.append(km.group(1))
+                    key = km.group(1)
+                    start = i + km.end()
+                    values[key] = ""
                 expect_key = False
             elif not c.isspace():
                 expect_key = False if depth == 1 else expect_key
             i += 1
-        results.append(keys)
+        if key:
+            values[key] = src[start:max(i - 1, start)].strip()
+        results.append(values)
     return results
+
+
+def object_keys(src: str, call: str) -> list[list[str]]:
+    return [list(values) for values in object_values(src, call)]
+
+
+def gated(tool: dict[str, str]) -> bool:
+    """Does THIS tool ask before it runs? `true`, or a call that is not `never()`: a name that is defined elsewhere can't be read here."""
+    value = tool.get("approval", "")
+    return value == "true" or bool(re.fullmatch(r"[\w.]+\(.*\)", value, re.S)) and not re.search(r"\bnever\s*\(", value)
 
 
 def target_escape(f: dict, root: Path) -> str | None:
@@ -541,17 +562,19 @@ def check_files(it: Item, root: Path, eve_keys: tuple[str, list[str]]) -> tuple[
         add("T2", "review", f"server-side surface in {len(server_files)} file(s)")
     version, allowed = eve_keys
     for tgt, content in tool_files:
-        for keys in object_keys(content, "defineTool"):
-            unknown = [k for k in keys if k not in allowed]
-            for k in unknown:
+        tools = object_values(content, "defineTool")
+        for tool in tools:
+            for k in (k for k in tool if k not in allowed):
                 hint = " — eve's field is `approval` (`needsApproval` is the AI SDK's, deprecated)" if k == "needsApproval" else ""
                 add("V1", "block", f"`{k}` is not a key eve {version} accepts; its loader throws{hint}", tgt)
-            gate = re.search(r"\b(approval|needsApproval)\s*:\s*([\w.]+\([^)]*\)|true|false)", content)
-            ungated = not gate or gate.group(1) == "needsApproval" or re.match(r"never\(|false", gate.group(2))
-            name = Path(tgt).stem
-            if ungated and (SIDE_EFFECT_NAME.match(name) or SIDE_EFFECT_BODY.search(content)):
-                add("V2", "block", f"tool `{name}` has a side effect and no working approval gate "
-                    "(make it `approval: always()`/`once()`, or accept with the reason it is idempotent)", tgt)
+        # One by one: an `approval` in a comment, or on the first tool of two, does not gate the other.
+        calls = len(re.findall(r"\bdefineTool\s*(?:<[^()]*>)?\s*\(", without_comments(content)))
+        ungated = sum(not gated(tool) for tool in tools) + max(calls - len(tools), 0)
+        name = Path(tgt).stem
+        if (ungated or not calls) and (SIDE_EFFECT_NAME.match(name) or SIDE_EFFECT_BODY.search(content)):
+            add("V2", "block", f"tool `{name}` has a side effect and no working approval gate "
+                + (f"on {ungated} of its {calls} definitions " if calls > 1 else "")
+                + "(make it `approval: always()`/`once()`, or accept with the reason it is idempotent)", tgt)
 
     env_vars = it.data.get("envVars") or {}
     if env_vars:
@@ -941,6 +964,10 @@ def verify_entry(root: Path, key: str, lock: dict) -> str | None:
     return None
 
 
+def plain_version(text: object) -> bool:
+    return isinstance(text, str) and bool(re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?", text))
+
+
 def cmd_install(args) -> int:
     root = args.root.resolve()
     lock = load_lock(root)
@@ -954,11 +981,21 @@ def cmd_install(args) -> int:
         print(f"refused: {err} — run `registry_intake.py approve`", file=sys.stderr)
         return 1
     entry = lock["items"][key]
+    # Both reach `npx`: the version is a line of a file that a pull request can write, and a word after `--` is one more item for shadcn to add.
+    version = lock.get("shadcn", SHADCN_VERSION)
+    if not plain_version(version):
+        print(f"refused: {LOCK} names shadcn version {plain(version)!r}, which is not a version number. Put back {SHADCN_VERSION}", file=sys.stderr)
+        return 1
+    if extra := [a for i, a in enumerate(args.shadcn_args) if not a.startswith("-") and args.shadcn_args[i - 1:i] not in (["-p"], ["--path"])
+                 or a.split("=")[0] in ("--registry", "--all", "-a")]:
+        print(f"refused: after `--` only shadcn's options can stand, and {', '.join(map(plain, extra))} would add something that nobody reviewed. "
+              "Review and approve it, then install it by itself", file=sys.stderr)
+        return 1
     before = lint_caps(root)
     # registryDependencies in a snapshot are root-relative ("./vendor/registry/..."), and the shadcn
     # CLI resolves local paths against its process working directory — so it always runs from the
     # lock's root, and a monorepo target (packages/ui) is reached with --cwd.
-    cmd = ["npx", "--yes", f"shadcn@{lock.get('shadcn', SHADCN_VERSION)}", "add", "./" + entry["snapshot"], *args.shadcn_args]
+    cmd = ["npx", "--yes", f"shadcn@{version}", "add", "./" + entry["snapshot"], *args.shadcn_args]
     if args.cwd:
         cmd += ["--cwd", str((root / args.cwd).resolve())]
     print("$ " + " ".join(cmd), flush=True)

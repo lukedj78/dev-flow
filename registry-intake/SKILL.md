@@ -118,7 +118,7 @@ code, or any T1 finding. High tier always needs a human, even with no findings.
 | R1 | block | the closure reaches a registry that is not allowlisted |
 | R2 · R3 | info · block | no registry-item `$schema` · unknown item type |
 | V1 | block | eve tool key the **installed** eve's loader rejects (read from `node_modules/eve`; fallback: eve 0.55.0) |
-| V2 | block | eve tool with a side effect (name or body) and no working `approval` |
+| V2 | block | eve tool with a side effect (name or body) and no working `approval` of its own: each tool of a file is read by itself |
 | V3 · V4 · V5 · V6 | review | global credential · one shared store · US-shaped PII regexes · a whole standalone agent |
 
 These are **heuristics over source text, not a sandbox and not a proof**. They exist to stop the
