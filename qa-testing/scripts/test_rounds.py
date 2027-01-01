@@ -63,6 +63,18 @@ class Finished(unittest.TestCase):
         with self.assertRaisesRegex(tr.Refused, "tried already"):
             self.tried(n)
 
+    def test_what_was_closed_before_the_test_book_is_done(self):
+        self.closed(hours=30)
+        n = self.closed(hours=2)
+        self.hub.book = [at(NOW - timedelta(hours=1)), at(NOW - timedelta(hours=24))]   # the newest first: its first day counts
+        self.assertEqual(self.waiting(), [n])
+        self.assertIn("; 1 wait", r.times(self.t, self.since))
+
+    def test_a_question_to_the_user_is_not_work_to_try(self):
+        for label in r.PLANS:
+            self.closed(labels=[label])
+        self.assertEqual(self.waiting(), [])
+
     def test_what_worked_once_can_fail_on_a_later_build(self):
         n = self.closed()
         self.tried(n)

@@ -25,6 +25,7 @@ class Hub:
     def __init__(self, private=False, labels=("bug", "question")):
         self.private, self.labels, self.vault, self.issues, self.comments, self.writes = private, list(labels), None, {}, {}, []
         self.released: str | None = None
+        self.book: list = []   # the days of the commits that touched the test book
         self.main: set | None = set()   # the commits the published branch has
 
     def add(self, title="t", labels=(), **kw):
@@ -69,6 +70,8 @@ class Hub:
             if self.released:
                 return {"tag_name": "v9.0.0", "published_at": self.released}
             raise RuntimeError("gh api: HTTP 404")
+        if rest == "commits":   # of the test book
+            return [{"commit": {"committer": {"date": x}}} for x in self.book]
         if rest.startswith("commits/"):
             return {"sha": rest.split("/")[1]}
         if rest == "":

@@ -88,6 +88,14 @@ Screenshots go where the manual's *Evidence* section says. **A problem that can 
 (`--shot "as it is=<file>" --only-test-data`), and refuses a new report with neither a picture nor `--no-picture "<why>"`. **The issue still says in words what it shows**, exact texts and numbers included: whoever
 fixes it searches words. A path on your machine is no use to anyone else, and the same goes for `--evidence` on a result.
 
+**A bug, or something you noticed?** When neither the book, nor the issue, nor `PRD.md` says what to expect:
+
+- **A bug, filed**: an error, something lost, a wrong number, a step that cannot be finished, a text that says what is not so, or the app doing the same thing another way
+  elsewhere. Say which of these it is, as where your *Expected* comes from.
+- **Something you noticed, not filed**: it works, and you would have expected it otherwise. What you saw, where, and the question it raises, one line each, in your answer
+  to whoever started you, under *Noticed*. They put it to the user: what the product does is theirs to say.
+- **In doubt**: file it, with "only my reading" as where it comes from. The triage asks.
+
 **A security problem** goes on no issue others can read, and nothing about it in the results: `bug-triage` §Security. With no
 private channel, tell only whoever started you, and add `--private 1` when you record the exploration, so that it is not lost. If it is a case of the book that
 failed, its `--issue` is `private`. Say it to whoever started you: on public code that results file is itself a hint, and is not
@@ -127,11 +135,11 @@ book.py explored 1.2.0 --areas "cart and back button, checkout on a small phone"
 ```
 
 Here the book gives no expected result. Say in the issue where yours comes from: a requirement, the app's own behaviour
-elsewhere, or only your reading, and then the triage settles it.
+elsewhere, or only your reading, and then the triage settles it. Whether it is a bug at all: *Filing what fails*, above.
 
 `--not-done "<why>"` when there was no time, as in a hotfix with production down: it stays visible.
 
 ## At the end
 
-`book.py ready 1.2.0`, relayed as it is, then the issues filed. Whoever started you commits the
+`book.py ready 1.2.0`, relayed as it is, then the issues filed, then what you *Noticed*. Whoever started you commits the
 results file. Stop only what you started, and remove the test data you left in the app.
