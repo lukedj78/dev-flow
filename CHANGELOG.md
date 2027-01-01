@@ -14,6 +14,7 @@ What a bump means here:
 - **`setup` no longer undoes the exclusions of a shared Biome configuration.** A `biome.json` that only extends a base got a list of its own, and Biome lets the nearest list replace the
   other whole. The exclusion now goes in the file that holds the list; run `setup` again and a list added before is moved there.
 - **`caps` records who agreed** to a higher lint limit: `--by` is required.
+- **What `setup` and `check` print from a project's files stays on its own line**: new lines and control characters in a name or an address are replaced.
 - **The question shows what the command records.** The name, the address and "live" come from the parser that runs the command, and no longer from its text. What the shell still
   replaces, or what can't be read, is said as such. Options are accepted by their whole name only, and `--by` wants a name.
 - **`setup` exits `1` also for a registry that an earlier version allowed without asking**, until `allow` or `deny` answers it.

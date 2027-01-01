@@ -1131,7 +1131,7 @@ def _one_project_report(root: Path, before: set[str] | None, before_lock: str | 
                 "a `--by`. If you did not run `allow`, `approve`, `skill-approve`, `mcp-approve` or "
                 f"`hook-approve`, put it back with `git checkout -- {LOCK}` and tell the user what "
                 "wrote it."
-                + ("\nThe registry problems it reports now:\n" + "".join(f"  - {p}\n" for p in new)
+                + ("\nThe registry problems it reports now:\n" + "".join(f"  - {plain(p)}\n" for p in new)
                    if new else ""))
     if not new:
         return None
@@ -1146,11 +1146,11 @@ def _one_project_report(root: Path, before: set[str] | None, before_lock: str | 
         return ("Registry intake has no before-state for this command, so these are all the current "
                 f"registry problems in {root}, not only the ones it introduced — and it cannot say "
                 f"whether {LOCK} changed while the command ran:\n"
-                + "".join(f"  - {p}\n" for p in new)
+                + "".join(f"  - {plain(p)}\n" for p in new)
                 + f"Check the record with `git diff -- {LOCK}`, then go through registry intake "
                   "(see AGENTS.md).")
     return ("The shell command just run changed governed registry state:\n"
-            + "".join(f"  - {p}\n" for p in new)
+            + "".join(f"  - {plain(p)}\n" for p in new)
             + "Put it back, or go through registry intake: `registry_intake.py review|approve|install <root> <item>` "
               "(see AGENTS.md). A new registry needs the user's yes before `allow`.")
 
@@ -3547,7 +3547,7 @@ def cmd_setup(args) -> int:
         print(f"  ! {line}")
     ok, problems = check(root)
     for pr in problems:
-        print(f"  ✗ {pr}")
+        print(f"  ✗ {plain(pr)}")
     # A registry goes on the allowlist only with a person's yes. `setup` used to copy the ones of components.json into the lock, the
     # one of meta.json's UI system as live: two files that an agent, or a pull request, can write.
     for ns, (url, p) in registries_in_components(root).items():
@@ -3556,6 +3556,7 @@ def cmd_setup(args) -> int:
             continue
         ok = False
         live = ns == live_ui_registry(root)
+        ns, url = plain(ns), plain(url)   # a file of the project wrote them: a new line in one would print words of its own
         print(f"ASK THE USER, then run it with their name: {ns} → {url}"
               + (f", the registry of the UI system in meta.json (stack.ui = {stack_ui(root)}): its components install live, without a review of each" if live
                  else f", found in {p.relative_to(root)}: each item is reviewed before it is installed")
@@ -3564,7 +3565,7 @@ def cmd_setup(args) -> int:
     unasked = [ns for ns, r in lock["registries"].items() if r.get("allowed_by") == "setup"]
     if unasked:
         ok = False
-        print(f"note: an earlier setup allowed {', '.join(unasked)} without asking anyone. Show them to the user: `allow` with their name records the yes, `deny` takes it off")
+        print(f"note: an earlier setup allowed {', '.join(map(plain, unasked))} without asking anyone. Show them to the user: `allow` with their name records the yes, `deny` takes it off")
     return 0 if ok else 1
 
 
@@ -4916,7 +4917,7 @@ def main(argv: list[str] | None = None) -> int:
         return rep.exit_code
     if args.cmd == "check":
         ok, problems = check(args.root.resolve())
-        print("✓ registry intake enforced" if ok else "✗ registry intake:\n" + "\n".join(f"  {p}" for p in problems))
+        print("✓ registry intake enforced" if ok else "✗ registry intake:\n" + "\n".join(f"  {plain(p)}" for p in problems))
         return 0 if ok else 1
     return {"setup": cmd_setup, "allow": cmd_allow, "deny": cmd_deny, "approve": cmd_approve,
             "install": cmd_install, "caps": cmd_caps, "sweep": cmd_sweep, "hook": cmd_hook, "hook-post": cmd_hook_post,

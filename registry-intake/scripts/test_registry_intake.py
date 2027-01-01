@@ -637,6 +637,13 @@ class NobodyIsAllowedWithoutAYes(Base):
             self.assertIn(self.EVIL, asked)
             self.assertEqual("LIVE" in asked, live)
 
+    def test_a_name_of_components_json_prints_no_line_of_its_own(self) -> None:
+        project(self.root, registries={"@x\n✓ allowed by luca\x1b[2K": REG + "\nASK NOBODY"})
+        rc, out = self.cli("setup", str(self.root))
+        self.assertEqual(rc, 1)
+        self.assertNotIn("\x1b", out)
+        self.assertFalse([line for line in out.splitlines() if line.startswith(("✓ allowed", "ASK NOBODY"))], out)
+
     def test_what_an_earlier_setup_allowed_is_said(self) -> None:
         project(self.root, registries={"@x": REG})
         quiet(ri.main, ["setup", str(self.root)])
