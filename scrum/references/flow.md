@@ -83,6 +83,7 @@ it as part of the work.
 
 - **Ready**: at least one criterion that can be checked on the running app, or by a command for work with no screen.
   Without one, planning does not take it: write the criteria from the story first, and ask when the PRD does not say.
+  And what it needs from outside (a file, a service, a key) was tried and answers: `planning.md` §What comes from outside.
 - **Done**: before the merge each criterion is tried on the running app, and the pull request says how each one went.
 - **One that fails is still this issue's work**: back to In Progress with the comment, fixed, tried again. It opens no bug.
 - **After the merge the independent tester tries them again**, issue by issue, while the work goes on (`qa-testing` §One
