@@ -1136,7 +1136,7 @@ class Server(unittest.TestCase):
             for yes in ("", "sì"):
                 pr = {"number": 3, "base": {"ref": base}, "head": {"ref": head, "sha": "a" * 40}}
                 with mock.patch.object(gf, "ready", lambda *_: ([], "a" * 40)), mock.patch.object(gf, "users_call", lambda *_: (["that is a release."], [])):
-                    no, _, asked = gf.judge(argparse.Namespace(repo="o/r", pr=3, yes=yes, harmless=""), CFG, pr, False)
+                    no, _, asked = gf.judge(argparse.Namespace(repo="o/r", pr=3, yes=yes, harmless="", by_permission=False), CFG, pr, False)
                 self.assertEqual((len(no), asked), (1, ""))
                 self.assertIn(word, no[0])
 
@@ -1230,6 +1230,193 @@ ROOM = unittest.skipUnless(has_room(), "this machine cannot make a closed room: 
 
 
 @ROOM
+class Permission(unittest.TestCase):
+    """What `feature-build` built with nobody there: the user's yes for each one, or their permission given once for all (fitness game, 2027-01-01)."""
+
+    def setUp(self) -> None:
+        p = mock.patch.object(gf, "gate_here", lambda *_: ([], ""))
+        p.start()
+        self.addCleanup(p.stop)
+        self.sha = "a" * 40
+        self.given = {"user_said": "Sì, chiedilo a DevFlow", "asked": "Gli agenti uniscono da soli?", "said_on": "2026-12-31"}
+        self.files, self.at = [{"filename": "src/squat.ts", "status": "modified"}], {}
+        self.issue = [self.mark("claim"), self.mark("finished", pr=3, sha=self.sha)]
+        self.read = [self.mark("review", sha=self.sha, verdict="ok")]
+        self.security, self.suspended, self.by, self.authors, self.pr = "success", False, "User", ["luca", "claude"], {}
+
+    @staticmethod
+    def mark(kind: str, at: str = "2027-01-01T10:00:00Z", role: str = "OWNER", who: str = "luca", **more: object) -> dict:
+        return {"body": f"<!-- feature-build {json.dumps({'kind': kind, **more})} -->\nx", "author_association": role, "user": {"login": who}, "created_at": at}
+
+    def gh(self, path: str, method: str = "GET", body: dict | None = None):
+        tail = path[len("repos/o/r"):]
+        if tail.startswith("/issues/3/comments"):
+            return [*self.read, *([Server.reviewed(self.security)] if self.security else [])]
+        if tail.startswith("/issues/12/comments"):
+            return self.issue
+        if tail.startswith("/contents/"):
+            name, _, ref = tail[10:].partition("?ref=")
+            got = self.given if name == gf.PERMISSION and ref == "develop" else self.at.get((name, ref))
+            if got is None:
+                raise gf.CannotCheck("HTTP 404")
+            return {"content": base64.b64encode(json.dumps(got).encode()).decode()}
+        if tail.startswith("/git/ref/heads/"):
+            if self.suspended:
+                return {}
+            raise gf.CannotCheck("HTTP 404")
+        if tail.startswith("/commits?path="):
+            return [{"sha": "d" * 40}]
+        if tail == f"/commits/{'d' * 40}/pulls":
+            return [{"number": 9, "merged_at": "x", "base": {"ref": "develop"}}] if self.by else []
+        if tail == "/pulls/9":
+            return {"merged_by": {"type": self.by}}
+        if "/files?" in tail:
+            return self.files
+        if tail.startswith("/pulls/3/commits"):
+            return [{"sha": "e" * 40, "author": {"login": x} if x else None} for x in self.authors]
+        if tail.startswith("/compare/"):
+            return {"merge_base_commit": {"sha": "base"}}
+        if tail == "/pulls/3":
+            return {"state": "open", "body": "Closes #12", "user": {"login": "luca"}, "base": {"ref": "develop"},
+                    "head": {"sha": self.sha, "ref": "feature/12-squat", "repo": {"full_name": "o/r"}}, **self.pr}
+        if "/check-runs?" in tail:
+            return {"total_count": 2, "check_runs": [{"id": i, "name": n, "conclusion": "success", "app": {"id": gf.ACTIONS_APP_ID}}
+                                                     for i, n in enumerate(("git-flow (develop)", "ci"))]}
+        if "/status?" in tail:
+            return {"statuses": []}
+        if "/events?" in tail:
+            return []
+        raise AssertionError(path)
+
+    def ask(self, *args: str, **cfg: object) -> tuple[int, str]:
+        out = io.StringIO()
+        with mock.patch.object(gf, "gh", self.gh), mock.patch.object(gf, "load_config", lambda _: {**CFG, **cfg}), \
+                mock.patch.object(gf, "after_merge", lambda *_: "-"), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            return gf.main(["ready", "--repo", "o/r", "--pr", "3", *args]), out.getvalue()
+
+    def refused(self, word: str, *args: str, **cfg: object) -> None:
+        code, said = self.ask("--by-permission", *args, **cfg)
+        self.assertEqual(code, 1, said)
+        self.assertIn(word, said)
+
+    def test_without_the_permission_each_one_waits_for_a_yes(self) -> None:
+        self.given = None
+        for what in ("as built", "never read", "never finished"):
+            with self.subTest(what):
+                code, said = self.ask()
+                self.assertEqual((code, "nobody there" in said), (1, True), said)
+                self.assertEqual(self.ask("--yes", "sì")[0], 0)
+                self.assertIn("the user said", self.ask("--yes", "sì")[1])
+                self.refused("no permission of the user is recorded")
+            if what == "as built":
+                self.read = []
+            else:
+                self.issue = self.issue[:1]
+        self.issue.append(self.mark("dropped"))   # somebody did it by hand, with the user
+        self.assertEqual(self.ask()[0], 0)
+        self.refused("did not build it")
+
+    def test_with_it_an_agent_merges_also_with_nobody_there(self) -> None:
+        self.assertEqual(self.ask()[0], 1)   # never by accident
+        for env in ({}, {"BUG_TRIAGE_UNATTENDED": "1"}):
+            with mock.patch.dict(gf.os.environ, env):
+                code, said = self.ask("--by-permission")
+                self.assertEqual(code, 0, said)
+                for words in ("Sì, chiedilo a DevFlow", "2026-12-31", "merge --repo o/r --pr 3 --by-permission"):
+                    self.assertIn(words, said)
+                self.files = [{"filename": "db/migrations/1.sql"}]
+                self.refused("it changes the database")
+                self.files = [{"filename": "lib/auth.ts"}]
+                self.refused("personal data or access")
+                self.assertEqual(self.ask("--by-permission", "--harmless", "a colour")[0], 1 if env else 0)
+                self.files = [{"filename": "src/squat.ts"}]
+        self.refused("approves every merge", merges="user")
+
+    def test_only_the_users_own_words_count(self) -> None:
+        good = self.given
+        for bad in ({}, {**good, "user_said": " "}, {**good, "also": ["main"]}, {**good, "said_on": "ieri"}, {**good, "said_on": "2999-01-01"}, {**good, "asked": 3}):
+            with self.subTest(bad):
+                self.given = bad
+                self.assertEqual(self.ask("--by-permission")[0], 1)
+        self.given = good
+        for self.by in ("Bot", ""):
+            self.refused("no person merged")
+        self.by, self.suspended = "User", True
+        self.refused("taking the permission back")
+
+    def test_what_stays_with_the_user_stays_with_them(self) -> None:
+        self.at = {("package.json", "base"): {"scripts": {"check": "node tools/check.mjs --all"}, "dependencies": {}},
+                   ("package.json", self.sha): {"scripts": {"check": "node tools/check.mjs --all"}, "dependencies": {"x": "1"}},
+                   ("apps/web/package.json", "base"): {"scripts": {"test": "vitest run"}}, ("apps/web/package.json", self.sha): {"scripts": {"test": "true"}}}
+        for name, word in ((".github/workflows/ci.yml", "the checks"), ("vitest.config.ts", "the checks"), ("apps/web/.eslintrc.json", "the checks"),
+                           ("tools/check.mjs", "the checks"), ("tsconfig.base.json", "the checks"), ("AGENTS.md", "agents obey"), ("apps/web/CLAUDE.md", "agents obey"),
+                           (".claude/skills/x/SKILL.md", "agents obey"), (".claude/skills/verify-app/SKILL.md", "agents obey"), (".cursor/rules/a.mdc", "agents obey"),
+                           (".workflow/PRD.md", "the product"), ("docs/wireframes/a.png", "the product"), ("apps/web/package.json", "the commands"),
+                           (gf.PERMISSION, "the user reads it and merges it")):
+            with self.subTest(name):
+                self.files = [{"filename": "src/squat.ts"}, {"filename": name}]
+                self.refused(word)
+                self.files = [{"filename": "src/old.txt", "previous_filename": name}]
+                self.assertEqual(self.ask("--by-permission")[0], 1)
+        for f in ({"filename": "src/squat.test.ts", "status": "removed"}, {"filename": "e2e/a.ts", "patch": "@@\n+  test.skip('x', () => {"},
+                  {"filename": "src/old.ts", "previous_filename": "src/squat.test.ts"}):
+            self.files = [f]
+            self.refused("takes tests away")
+        self.files = [{"filename": n} for n in ("package.json", "src/jest-ball.ts", "src/turbo.ts", "src/squat.test.ts", ".claude/skills/verify-app/features/US-1-squat.md")]
+        self.assertEqual(self.ask("--by-permission")[0], 0, self.ask("--by-permission")[1])
+
+    def test_only_what_the_agent_wrote_finished_and_had_read(self) -> None:
+        issue, read = self.issue, self.read
+        for word, now in {"has not said that": {"issue": issue[:1]}, "has not said  that": {"issue": [*issue, self.mark("again", pr=3)]},
+                          "is finished": {"issue": [issue[0], self.mark("finished", pr=3, sha="b" * 40)]},
+                          "after the stage #66": {"issue": [issue[0], self.mark("finished", pr=3, sha=self.sha, after_stage=66)]},
+                          "past the stage #66": {"issue": [self.mark("claim", past_stage=66), issue[1]]},
+                          "nobody who can write here": {"issue": [self.mark("claim", role="NONE", who="x"), issue[1]]},
+                          "no second agent": {"read": [*read, self.mark("review", sha=self.sha, verdict="no")]},
+                          "no second  agent": {"read": [self.mark("review", sha="b" * 40, verdict="ok")]},
+                          "no  second agent": {"read": [self.mark("review", sha=self.sha, verdict="ok", role="NONE", who="x")]},
+                          "no second agent ": {"read": [self.mark("review", sha=self.sha, verdict="ok", at="2026-12-30T00:00:00Z")]},
+                          "a rule of the product": {"read": [self.mark("review", sha="b" * 40, verdict="rules"), *read]},
+                          "not all of it": {"authors": ["luca", "anna"]}, "unknown to GitHub": {"authors": [None]},
+                          "has not said yes": {"security": None}, "close one issue": {"pr": {"body": ""}}}.items():
+            with self.subTest(word, now=now):
+                was = {k: getattr(self, k) for k in now}
+                self.__dict__.update(now)
+                self.refused(" ".join(word.split()))
+                self.__dict__.update(was)
+        self.read = [self.mark("review", sha="b" * 40, verdict="rules", at="2026-12-30T00:00:00Z"), *read]   # answered, then taken again
+        self.assertEqual(self.ask("--by-permission")[0], 0)
+        self.pr = {"base": {"ref": "release/1.0.0"}, "head": {"sha": self.sha, "ref": "fix/a", "repo": {"full_name": "o/r"}}}
+        self.refused("for develop only")
+
+    def test_it_is_written_with_their_words_and_taken_away(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root, out = Path(d), io.StringIO()
+
+            def run(*args: str) -> int:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                    return gf.main(["permission", d, *args])
+            (root / gf.CONFIG).parent.mkdir(parents=True)
+            (root / gf.CONFIG).write_text("{}")
+            (root / gf.SCRIPT).write_text("VERSION = 35\n")
+            words = ("--on", "--user-said", "sì", "--asked", "uniscono da soli?")
+            with self.assertRaisesRegex(SystemExit, "Update git-flow first"):
+                run(*words)
+            (root / gf.SCRIPT).write_text("VERSION = 36\n")
+            for bad in (("--on",), ("--on", "--user-said", "sì"), (*words, "--said-on", "2999-01-01"), (*words, "--said-on", "ieri")):
+                with self.assertRaises(SystemExit):
+                    run(*bad)
+            with mock.patch.dict(gf.os.environ, {"BUG_TRIAGE_UNATTENDED": "1"}), self.assertRaisesRegex(SystemExit, "nobody is there"):
+                run(*words)
+            self.assertFalse((root / gf.PERMISSION).exists())
+            self.assertEqual(run(*words, "--said-on", "2026-12-31"), 0)
+            self.assertEqual(json.loads((root / gf.PERMISSION).read_text()), {"user_said": "sì", "asked": "uniscono da soli?", "said_on": "2026-12-31"})
+            self.assertTrue(gf.ENFORCEMENT.search(gf.PERMISSION))   # so no agent merges it
+            self.assertEqual(run("--off"), 0)
+            self.assertFalse((root / gf.PERMISSION).exists())
+            self.assertIn(gf.SUSPENDED, out.getvalue())
+
+
 class ChecksHere(Repo):
     """`checks_here`: `merge` runs the project's checks itself, where GitHub may start none. Real git, GitHub in memory."""
 
@@ -1814,8 +2001,8 @@ class Update(Repo):
     def test_merge_asks_the_comparison_and_says_what_it_found(self) -> None:
         for found, left in (("only brings", []), (gf.CannotCheck("it differs"), [f"{gf.OWN} (x): the user. Not an update that an agent may merge: it differs."])):
             with self.subTest(left=left), mock.patch.object(gf, "ready", lambda *_: ([f"{gf.OWN} (x): the user."], "a")), mock.patch.object(gf, "users_call", lambda *_: ([], [])), \
-                    mock.patch.object(gf, "gate_here", lambda *_: ([], "")), mock.patch.object(gf, "only_an_update", side_effect=[found]), contextlib.redirect_stdout(io.StringIO()):
-                got = gf.judge(argparse.Namespace(repo="o/r", pr=3, yes="", harmless=""), CFG, {"base": {"ref": "develop"}, "head": {"ref": "chore/x"}}, False, self.r)
+                    mock.patch.object(gf, "gate_here", lambda *_: ([], "")), mock.patch.object(gf, "only_an_update", side_effect=[found]), mock.patch.object(gf, "built", lambda *_: None), contextlib.redirect_stdout(io.StringIO()):
+                got = gf.judge(argparse.Namespace(repo="o/r", pr=3, yes="", harmless="", by_permission=False), CFG, {"base": {"ref": "develop"}, "head": {"ref": "chore/x"}}, False, self.r)
                 self.assertEqual(got[0], left)
 
 
@@ -1896,7 +2083,7 @@ class Setup(Repo):
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (35, "e133c1d6114802e0"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (36, "9b5f067f3de20b7f"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:

@@ -542,6 +542,24 @@ class Finished(Case):
                     code, out = self.run_it("ready", 40)
                 self.assertEqual((code, "nobody was there" in out, "The user" in out), (0, told, True), out)
 
+    def test_with_the_users_permission_the_agent_is_told_how_to_merge_it(self):
+        self.read(40, "ok")
+        self.hub.file(build.PERMISSION, {"user_said": "sì", "asked": "?", "said_on": "2026-12-31"})
+        for config, agent in (({"merges": "agent"}, True), ({"develop": "develop"}, True), ({"merges": "user"}, False)):
+            self.hub.file(".github/git-flow/config.json", config)
+            code, out = self.run_it("ready", 40)
+            self.assertEqual((code, "--by-permission" in out), (0, agent), out)
+        self.hub.file(".github/git-flow/config.json", {"merges": "agent"})
+        self.hub.issue(66, labels=("stage",), sprint=None, body='<!-- dev-flow:stage {"after": 1} -->')
+        finished = lambda: [s for _, s in build.records(build.flow.Board("o/r", self.hub), 2) if s["kind"] == "finished"]
+        self.assertEqual(len(finished()), 1)
+        for sprint, held in ((1, False), (2, True), (None, True)):   # the stage comes after sprint 1
+            self.hub.issues[2]["milestone"] = {"number": sprint} if sprint else None
+            code, out = self.run_it("ready", 40)
+            self.assertEqual((code, "--by-permission" in out, "stage #66" in out), (0, not held, held), out)
+            self.assertEqual(finished()[-1].get("after_stage"), 66 if held else None)
+        self.assertEqual(len(finished()), 2)   # said again only when it changes
+
     def test_a_project_without_git_flows_copy_is_never_a_yes(self):
         self.assertIn("is not there", build.tried(self.root, "o/r", 40, "a" * 40))
 

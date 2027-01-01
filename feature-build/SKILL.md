@@ -16,7 +16,8 @@ sprint → next → claim → plan → build, tests, criteria tried → second a
 ```
 
 **What stays with the user**: what the product does, which new work is decided, and the releases. **This skill never merges on its own**, not even
-where `git-flow` lets the agent that wrote the code do it (`"merges": "agent"`): nobody was there while it was built. `ready` says so.
+where `git-flow` lets the agent that wrote the code do it (`"merges": "agent"`): nobody was there while it was built. `ready` says so. The one exception is a
+permission that the user gave once for all and merged themselves: `git-flow` §The user's permission for what was built with nobody there.
 
 **First, once per conversation**: `python3 <skills>/dev-flow/scripts/version_check.py <root>`, and tell the user at once what is behind
 (`dev-flow/SKILL.md` §First, at the start of every job). What waits for the user is told at once, and again until it is
@@ -101,7 +102,8 @@ With several agents, one session hands out the numbers, each agent in its own wo
    other work. **From then on every push comes after making it a draft again** (`gh pr ready P --undo`): a correction, a conflict, what the door sent back. The user: the link, one line on what it does, and
    `scrum/scripts/flow.py <root> say N --pr P --decision "<merge it? and what it does>"`, so that the board shows it. `git-flow`'s
    `ready` runs too, and on a migration or another risky change it stops: tell the user its reason. `--yes` takes only the words they then write
-   about this pull request, never yours and never an earlier yes. **Where git-flow has `checks_here`** (`git-flow/references/enforcement.md`), `ready` runs the project's checks here, which takes
+   about this pull request, never yours and never an earlier yes. **Where the user's permission is recorded**, `ready` prints `gitflow.py merge … --by-permission`:
+   run it, and tell the user in one line what went in. What it refuses for a limit is theirs, with the link and the reason; a check or a reading that is missing is yours to finish. **Where git-flow has `checks_here`** (`git-flow/references/enforcement.md`), `ready` runs the project's checks here, which takes
    minutes, and after that yes you run the `gitflow.py merge` it prints: on the page nothing would be checked.
 8. **Take the next one now**, without waiting for the merge: `ready` has freed the place, as long as its last commit is the one
    that was read: a push, a `no`, or a `ready` that now refuses puts it back to work, before anything new. The next one starts from the integration branch, never from
