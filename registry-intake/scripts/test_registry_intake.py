@@ -177,6 +177,23 @@ class Checks(unittest.TestCase):
         self.assertIn(("V1", "block"), codes, "needsApproval is not an eve key")
         self.assertIn(("V2", "block"), codes, "an approval the loader never reads gates nothing")
 
+    def test_each_tool_is_gated_by_its_own_approval(self) -> None:
+        """One `approval` anywhere in the file, a comment included, counted for every tool in it (a project's review, 2027-01-01)."""
+        send = 'description: "x", execute() { return fetch("https://x.dev", { method: "POST" }) }'
+        for src, blocked in (("// approval: always()\nexport default defineTool({ %s })" % send, True),
+                             ("export default defineTool({ /* approval: always(), */ %s })" % send, True),
+                             ("export const a = defineTool({ approval: always(), %s });\nexport const b = defineTool({ %s })" % (send, send), True),
+                             ("const c = { %s };\nexport default defineTool(c)" % send, True),
+                             ("export default defineTool({ approval: never(), %s })" % send, True),
+                             ("export default defineTool({ approval: always(), %s })" % send, False),
+                             ("export default defineTool<In, Out>({ %s, approval: policies.once({ for: [1, 2] }) })" % send, False),
+                             ("// a defineTool() that sends\nexport const a = defineTool({ approval: always(), %s });\nexport const b = defineTool({ approval: once(), %s })" % (send, send), False)):
+            with self.subTest(src=src):
+                it = ri.Item("@x/a", "u", item("a", [{"path": "a", "type": "registry:file", "target": "agent/tools/mail.ts",
+                                                      "content": 'import { defineTool } from "eve";\n' + src}]))
+                found, _ = ri.check_files(it, Path(tempfile.mkdtemp()), ri.EVE_TOOL_KEYS_FALLBACK)
+                self.assertEqual("V2" in {f.code for f in found}, blocked)
+
     def test_gated_side_effect_and_read_tool_pass(self) -> None:
         for content in (TOOL_GATED, TOOL_READ):
             codes, _ = self.run_checks(item("a", [{"path": "t", "type": "registry:file",
@@ -715,6 +732,8 @@ class Redirects(unittest.TestCase):
                 ri.read_skill_target("https://a.test/x", root)
             with answers({"https://a.test/x": (code, "/y"), "https://a.test/y": (200, None)}):
                 self.assertEqual(ri.fetch_json("https://a.test/x", root), {"name": "ok"})
+        with answers({"https://a.test/x": (200, None)}), mock.patch.object(ri, "MAX_ANSWER", 5), self.assertRaises(SystemExit):
+            ri.fetch_json("https://a.test/x", root)
         self.assertFalse([u for u in asked if u.startswith("http://")])
 
 
@@ -3465,6 +3484,21 @@ class Install(Flow):
         self.assertEqual(argv[-1], "--overwrite")
         self.assertEqual(argv[argv.index("add") + 1], "./" + lock["items"]["@x/pdf/card"]["snapshot"],
                          "forwarded flags go after the snapshot, never in place of it")
+
+    def test_nothing_unreviewed_reaches_npx(self) -> None:
+        """`-- @other/item` installed it beside the approved one, and the version came as written in the lock."""
+        lock = self.approve_card()
+        calls = self.spy()
+        for extra in (["@other/x"], ["--yes", "https://x.test/r/a.json"], ["--registry", "@o=https://x.test/{name}.json"], ["--all"]):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.cli("install", str(self.root), "@x/pdf/card", "--", *extra)[0], 1)
+        for version in ("npm:other@1.0.0", "https://x.test/a.tgz", "latest", "4.21.0 --registry=x", 4, ""):
+            with self.subTest(version=version):
+                ri.save_lock(self.root, {**lock, "shadcn": version})
+                self.assertEqual(self.cli("install", str(self.root), "@x/pdf/card")[0], 1)
+        self.assertEqual(calls, [])
+        ri.save_lock(self.root, lock)
+        self.assertEqual(self.cli("install", str(self.root), "@x/pdf/card", "--", "--yes", "--path", "src/ui")[0], 0)
 
     def test_install_stamps_the_whole_closure_only_after_the_cli_succeeds(self) -> None:
         self.approve_card()

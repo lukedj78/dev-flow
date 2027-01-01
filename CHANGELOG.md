@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security — registry-intake reads each tool, and installs only what was approved
+
+Reported by a project, 2027-01-01.
+
+- **V2 reads the approval of each eve tool**, and no longer of the whole file, with the comments left out.
+- **`install` passes to shadcn only options after `--`**, never another item or registry, and only a version number as its version.
+- **An answer over 20 MB is refused.**
+- **For a project**: update, then run `registry_intake.py setup <root>`. An item approved before is not read again: `review` it if it holds an eve tool with a side effect.
+
 ### Fixed — smaller defects of registry-intake, reported by two projects, 2027-01-01
 
 - **`setup` no longer undoes the exclusions of a shared Biome configuration.** A `biome.json` that only extends a base got a list of its own, and Biome lets the nearest list replace the
