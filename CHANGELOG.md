@@ -17,6 +17,20 @@ Reported by fitness game, 2027-01-01.
 - A `"use server"` inside a comment no longer counts as one in the debt report.
 - Nothing to do but update dev-flow's skills, and git-flow (version 34) when convenient.
 
+### Fixed — a placeholder is not a built screen, and three other frictions of the build
+
+Reported by fitness game, 2027-01-01.
+
+- **`board_check.py unbuilt --screens A1 --issue 17`.** Every route with a `page.tsx` counted as a built screen: a placeholder on `/` made two screens due, and the user was asked about them. Now the
+  agent says which open issue builds them. It is no way around the comparison: a page that works, or was measured once, is refused; the placeholder is sealed with what it imports, so its first change makes the
+  comparison due; on a route with several screens the others wait only while one of them matches its board; a closed issue ends it.
+- **`build.py review` takes a `no` or `rules` on an older commit of the pull request**, when the correction came first. An `ok` stays of the last commit only, and the last commit still wants its reading.
+- **`build.py stop N --not-begun`** blocks with its question an issue that needs something this machine cannot reach, without claiming it. `feature-build` looks for that before the claim.
+- **`git-flow` says what `security: true` of a reader means**: where its words may be written, not how serious they are. The readers' instructions are as before.
+- **Before the push, the same defect is looked for everywhere**, not only in the places the issue names (mini shop: two buttons with the same defect were found by the door). `bug-fix` had the rule;
+  the author of any correction and the readers of `before.py` have it now.
+- **For a project**: with a placeholder on a route of the inventory, run `unbuilt` for its screens and commit `.workflow/board-checks.json`. Nothing else to install.
+
 ### Fixed — a file that moves no longer fails the light security review
 
 Reported by Dieta, 2027-01-01.

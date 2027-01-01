@@ -214,14 +214,15 @@ have to remember it: `dev-flow/scripts/version_check.py` compares the two copies
 Each push of code pays for a run of the checks and, where there is a door, for its readers. A defect found after it costs another whole round: a pull
 request of Mini Shop took five (2026-12-31).
 
-1. Commit without pushing. Run the project's own checks here first: types, lint, tests. Where the project has `checks_here`, `merge` runs them all again on
+1. A correction: search the whole code for the same defect, not only the places the issue names; correct those with the same cause, file the others. Then commit without pushing. Run the project's own checks here first: types, lint, tests. Where the project has `checks_here`, `merge` runs them all again on
    a clean copy: here the quick ones and the tests of what changed are enough. The reading is needed there too, those checks do not replace it.
 2. From the branch: `python3 <skills>/git-flow/scripts/before.py --repo <owner/name> --closes <issue> --out <folder outside the project>`. It
    writes the texts the door's readers would get, on today's `develop`, and says how to have them read: a fresh agent for each (where `claude -p` is
    not signed in, a subagent that can only read), that gets that text and nothing from you. The comments of who can write to the project are in it: write the user's choices on the issue. It works without a door too, and without git-flow.
    `--asked <file>` with the request when it is not a GitHub issue (Jira, Linear, `sec:N`); `--base release/X.Y.Z` or `--base main` for a fix that
    goes there.
-3. Look on the code whether each thing they say is so; in doubt, a test tells. For what is true: look for **the same defect in the rest of the change
+3. Look on the code whether each thing they say is so; in doubt, a test tells. What counts is the `verdict` and the `why`. Their `security: true` says only
+   that the words may not be safe to publish, and in doubt they have to say it, also about a rule of a game: on an `ok` it asks for nothing more. For what is true: look for **the same defect in the rest of the change
    and in what uses it**, correct all of it, commit, and have it read once more. Twice is enough: then push, and write on the pull request, in your
    own words, what is still in doubt. A doubt about security that is still open is not pushed and not written there: tell the user in chat.
 4. **One push with everything.** After a refusal, from the door or from a second agent, start again from step 1: never push a correction alone.

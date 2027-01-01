@@ -380,7 +380,7 @@ an artifact — is **`references/scripts.md`**.
 - `scripts/scaffold_config.py <root>` — the configuration a web app is created with: shown to the user, confirmed by them, right before the app exists.
 - `scripts/ui_library.py <decide|check|signals> <root>` — the component library the user chose, with their words.
 - `scripts/git_flow.py <decide|protections|repo|unavailable|check> <root>` — git-flow or free, and who turns the protections on: the user's choice before the scaffold. `repo --apply` sets the GitHub repository up for that choice, at creation or later.
-- `scripts/board_check.py <record|accept|waive|verify> <root>` — page = board: each built screen against its approved artboard; `accept` moves the boards after a change the user decided on several pages.
+- `scripts/board_check.py <record|accept|waive|postpone|unbuilt|verify> <root>` — page = board: each built screen against its approved artboard; `unbuilt` says that a route shows only a placeholder; `accept` moves the boards after a change the user decided on several pages.
 - `scripts/inventory.py <scan|record>` — the inventory step as a command.
 - `scripts/research.py <status|repos|reddit|thread|hn|post|read|papers>` — the outside half of the inventory.
 - `scripts/check_drift.py <root>` — which recorded artifacts are fresh, drifted, stale upstream or missing.

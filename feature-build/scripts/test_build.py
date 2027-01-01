@@ -78,6 +78,8 @@ class Hub:
         if m := re.fullmatch(r"/issues/comments/(\d+)", url):
             next(c for x in self.said.values() for c in x if c["id"] == int(m.group(1)))["body"] = body["body"]
             return None
+        if m := re.fullmatch(r"/pulls/(\d+)/commits", url):
+            return [{"sha": x} for x in ("c" * 40, self.pulls[int(m.group(1))]["head"]["sha"])]
         if m := re.fullmatch(r"/pulls/(\d+)", url):
             return self.pulls[int(m.group(1))]
         if url == "/issues" and "state=all" in path:
@@ -392,6 +394,18 @@ class Claim(Case):
         self.assertEqual(json.loads(out)["go_on_from_branch"], "feature/2-x")
         self.assertEqual(self.run_it("stop", 3, "--waits-for", "x")[0], 3)
 
+    def test_what_this_machine_cannot_reach_is_stopped_without_taking_it(self):
+        """Fitness game, 2027-01-01: an issue needs a download that the environment's network refuses, and the issue says to ask the user."""
+        for n in (2, 3):
+            self.hub.issue(n)
+        self.assertEqual(self.run_it("stop", 2, "--not-begun", "--waits-for", "can you download the archive?")[0], 0)
+        self.assertIn("blocked", self.labels(2))
+        self.assertFalse(any('"kind": "claim"' in c["body"] for c in self.hub.said[2]))
+        self.assertEqual([x["issue"] for x in self.next()["take"]], [3])
+        self.run_it("claim", 3)
+        self.assertEqual(self.run_it("stop", 3, "--not-begun", "--waits-for", "x")[0], 3)   # somebody has it
+        self.assertNotIn("blocked", self.labels(3))
+
 
 class Finished(Case):
     def setUp(self):
@@ -436,6 +450,18 @@ class Finished(Case):
         self.hub.pull(40, 2, draft=True)
         self.hub.file(build.DOOR, {"mode": "watch"})   # with the door that only looks, a draft is not finished
         self.assertEqual(self.run_it("ready", 40)[0], 3)
+
+    def test_a_no_on_a_commit_corrected_since_is_still_written_down(self):
+        """Fitness game, 2027-01-01: the correction was pushed, the pull request stopped on a question, and the no could not be recorded."""
+        old = "c" * 40
+        self.assertEqual(self.read(40, "ok", sha=old)[0], 3)               # a yes is of the last commit only
+        self.assertEqual(self.read(40, "no", sha="d" * 40)[0], 3)          # not a commit of this pull request
+        code, out = self.read(40, "no", sha=old)
+        self.assertEqual((code, "still wants its reading (1 of 2 corrections)" in out), (0, True), out)
+        self.assertIn("not the last commit", self.hub.said[40][-1]["body"])
+        self.assertIn("no second agent has read the last commit", self.run_it("ready", 40)[1])
+        self.assertEqual(self.read(40, "ok")[0], 0)
+        self.assertEqual(self.run_it("ready", 40)[0], 0)                   # the yes on the last commit is not undone
 
     def test_the_label_follows_the_work(self):
         self.assertIn("status: in progress", self.labels(2))
