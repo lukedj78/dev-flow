@@ -9,6 +9,20 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — smaller defects of registry-intake, reported by two projects, 2027-01-01
+
+- **`setup` no longer undoes the exclusions of a shared Biome configuration.** A `biome.json` that only extends a base got a list of its own, and Biome lets the nearest list replace the
+  other whole. The exclusion now goes in the file that holds the list; run `setup` again and a list added before is moved there.
+- **`caps` records who agreed** to a higher lint limit: `--by` is required.
+- **What `setup` and `check` print from a project's files stays on its own line**: new lines and control characters in a name or an address are replaced.
+- **The question shows what the command records.** The name, the address and "live" come from the parser that runs the command, and no longer from its text. What the shell still
+  replaces, or what can't be read, is said as such. Options are accepted by their whole name only, and `--by` wants a name.
+- **`setup` exits `1` also for a registry that an earlier version allowed without asking**, until `allow` or `deny` answers it.
+- **When a shell command leaves the project's settings without this check, it is said right after it**, whatever the command was.
+- **H9 on design-md-to-app's own guard says what to do**: run `check` with the installed skill's script, or install the guard again.
+- **For a project**: update, run `registry_intake.py setup <root>` once, and answer what it asks.
+- **The installed registry hook is compared and not read** by the security reading, like git-flow's script: byte for byte the newest one on dev-flow's main branch.
+
 ### Added — what an issue needs from outside is tried at the planning
 
 Reported by a project after its second sprint: an archive's page opened, its file was behind a check against robots, and the issue stopped halfway through the sprint with the one after it.
@@ -32,7 +46,7 @@ eve's maintainers published five advisories on 2027-01-01, after one on 2026-12-
 
 ### Fixed — four small things a project met
 
-Reported by Officina3D, 2027-01-01. None of them stopped it.
+Reported by a project, 2027-01-01. None of them stopped it.
 
 - **The tenant check takes the project's own column**: `module-add`'s `check_rls.py --tenant organization_id=app.organization`, repeated when some tables carry one column
   and some another. Until now it knew only `workspace_id` and `app.workspace`, which stay the default.
@@ -54,7 +68,7 @@ Reported by a project, 2027-01-01. In `registry-intake`:
 - **The hook blocks also when its script and its lock are both gone** from a project that still wires it. A session opened on the wrong folder works as before.
 - **A shell command that deletes or rewrites the hook or the settings that run it is asked first.** Only for those three files, and only for verbs that write.
 - **For a project**: update, then run `registry_intake.py setup <root>` once: the script and its command line changed. It names the registries that an earlier `setup` allowed without asking;
-  they keep working, and `allow` with a name records the yes. Nothing else to do.
+  they keep working, and `allow` with a name records the yes.
 
 ### Fixed — a long file is read for security to its last line
 

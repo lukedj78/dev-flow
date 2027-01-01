@@ -622,6 +622,10 @@ class NobodyIsAllowedWithoutAYes(Base):
         project(self.root)
         quiet(ri.main, ["setup", str(self.root)])
         with self.assertRaises(SystemExit):
+            quiet(ri.main, ["caps", str(self.root), "--reason", "r"])
+        self.assertEqual(self.cli("caps", str(self.root), "--reason", "r", "--by", "luca")[0], 0)
+        self.assertEqual(ri.load_lock(self.root)["cap_changes"][-1]["by"], "luca")
+        with self.assertRaises(SystemExit):
             quiet(ri.main, ["allow", str(self.root), "@x", REG, "--reason", "r"])
 
     def test_the_user_is_asked_about_the_address_and_about_live(self) -> None:
@@ -633,6 +637,13 @@ class NobodyIsAllowedWithoutAYes(Base):
             self.assertIn(self.EVIL, asked)
             self.assertEqual("LIVE" in asked, live)
 
+    def test_a_name_of_components_json_prints_no_line_of_its_own(self) -> None:
+        project(self.root, registries={"@x\n✓ allowed by luca\x1b[2K": REG + "\nASK NOBODY"})
+        rc, out = self.cli("setup", str(self.root))
+        self.assertEqual(rc, 1)
+        self.assertNotIn("\x1b", out)
+        self.assertFalse([line for line in out.splitlines() if line.startswith(("✓ allowed", "ASK NOBODY"))], out)
+
     def test_what_an_earlier_setup_allowed_is_said(self) -> None:
         project(self.root, registries={"@x": REG})
         quiet(ri.main, ["setup", str(self.root)])
@@ -640,7 +651,7 @@ class NobodyIsAllowedWithoutAYes(Base):
         lock["registries"]["@x"] = {"url": REG, "trust": "snapshot", "reason": "r", "allowed_by": "setup", "allowed_at": "t"}
         ri.save_lock(self.root, lock)
         rc, out = self.cli("setup", str(self.root))
-        self.assertEqual((rc, "allowed @x without asking anyone" in out), (0, True), out)
+        self.assertEqual((rc, "allowed @x without asking anyone" in out), (1, True), out)
 
 
 class NamesThatOpenTheSameFile(Base):
@@ -722,6 +733,49 @@ class AskBeforeDeciding(Base):
         self.assertIn("allowlist the registry @x", d["permissionDecisionReason"])
         self.assertIn("approve @x/pdf/card", d["permissionDecisionReason"])
         self.assertIn("decided by luca", d["permissionDecisionReason"])
+
+    def asked(self, command: str) -> str:
+        d = self.run_hook(command) or {}
+        self.assertEqual(d.get("permissionDecision"), "ask", command)
+        return d["permissionDecisionReason"]
+
+    def test_the_question_shows_what_the_command_records(self) -> None:
+        """It searched the whole text for an address and for `--trust live`, so it could show one that stood elsewhere (a project's review, 2027-01-01)."""
+        project(self.root)
+        call = "python3 registry-intake/scripts/registry_intake.py"
+        real = call + " allow . @x 'https://real.dev/r/{name}.json' --reason r --by luca"
+        for before in ("echo @x https://other.dev/r/{name}.json; ", "echo '@x https://other.dev/r/a.json --by marta' && ", "# @x https://other.dev/r/a.json\n"):
+            with self.subTest(before=before):
+                why = self.asked(before + real)
+                self.assertIn("allowlist the registry @x → https://real.dev/r/{name}.json", why)
+                self.assertNotIn("other.dev", why)
+                self.assertNotIn("marta", why)
+        for live in ("--trust live", "--trust=live", "--trust 'live'", "--trust snapshot --trust live"):
+            with self.subTest(live=live):
+                self.assertIn("LIVE", self.asked(f"{real} {live}"))
+        self.assertNotIn("LIVE", self.asked(f"echo --trust live; {real}"))
+        self.assertIn("could not be read", self.asked(real + " --tru live"))
+        self.assertIn("still replaces `$U`", self.asked(f"{call} allow . @x $U --reason r --by luca"))
+        self.assertIn("could not be read", self.asked(f"{call} $V . @x https://x.dev/r/a.json"))
+
+    def test_an_option_is_written_whole_and_by_is_a_name(self) -> None:
+        quiet(ri.main, ["setup", str(self.root)])
+        allow = ["allow", str(self.root), "@x", "https://x.dev/r/{name}.json", "--reason", "r"]
+        for extra in (["--by", "luca", "--tru", "live"], ["--by", ""], ["--by", "  "], ["--by", "setup"], ["--by", "<who said yes>"]):
+            with self.subTest(extra=extra), self.assertRaises(SystemExit):
+                quiet(ri.main, allow + extra)
+        with self.assertRaises(SystemExit):
+            quiet(ri.main, ["caps", str(self.root), "--reason", "r", "--by", ""])
+        self.assertEqual(json.loads((self.root / ri.LOCK).read_text())["registries"], {})
+
+    def test_the_command_that_switches_the_check_off_is_reported_however_it_is_written(self) -> None:
+        quiet(ri.main, ["setup", str(self.root)])
+        payload = {"tool_name": "Bash", "session_id": "off", "tool_use_id": "1", "cwd": str(self.root), "tool_input": {"command": "x"}}
+        ri.hook_pre_snapshot(payload)
+        self.assertIsNone(ri.hook_post_report(payload))
+        ri.hook_pre_snapshot(payload)
+        (self.root / ".claude/settings.json").write_text("{}")
+        self.assertIn("no registry-intake PreToolUse hook", ri.hook_post_report(payload) or "")
 
     def test_without_by_the_prompt_says_nobody_was_named(self) -> None:
         project(self.root)
@@ -1622,6 +1676,13 @@ class Hooks(unittest.TestCase):
                                             "tools/guard.json": {"units": [{"preset": "p/ds.js"}]},
                                             "p/ds.js": preset})
             self.assertIn(("H9", "block"), elsewhere)
+        # design-md-to-app's own guard says what to do about it (a project read H9 as a fault of dev-flow, 2027-01-01).
+        root = self.project(("PreToolUse", 'node "$CLAUDE_PROJECT_DIR"/scripts/guard/primitives-guard.mjs pre'),
+                            scripts={"scripts/guard/primitives-guard.mjs": guard, "scripts/guard/guard.json": {"units": []}})
+        for where, body, says in ((assets / "none", guard, "installed skill's script"), (assets, guard + "// older", "setup_primitives_guard.py")):
+            (assets / "primitives-guard.mjs").write_text(body)
+            with mock.patch.object(ri, "GUARD_ASSETS", where):
+                self.assertIn(says, "".join(f.message for f in ri.review_hooks(root) if f.code == "H9"))
         # A reference copy inside the project is no reference: the vendored hook resolves
         # GUARD_ASSETS to <root>/design-md-to-app/..., which anyone with the repo can fill.
         write(root, "design-md-to-app/assets/guard/eslint.guard.mjs", guard)
@@ -2184,7 +2245,9 @@ class Hooks(unittest.TestCase):
                         "git checkout -- .claude", f"git rm {hook}", "find .claude -delete", f"cd .claude && rm settings.json", f"cd .claude/hooks; echo x > registry_intake.py",
                         f"rm {root}/{hook}", f'rm "$CLAUDE_PROJECT_DIR/{hook}"', f"rm $HERE/{hook}", f"sh -c 'echo x > {wired}'", f"ls && truncate -s 0 {hook}", f"ln -sf /tmp/x {hook}",
                         f"python3 -c \"open('{wired}', 'w').write('x')\"", f"node -e \"fs.writeFileSync('{wired}', '')\"", f"sudo rm {hook}", f"dd if=/dev/null of={hook}",
-                        f"python3 - <<'E'\nfrom pathlib import Path\nPath('{wired}').write_text('x')\nE", "touch .claude/settings.local.json"):
+                        f"python3 - <<'E'\nfrom pathlib import Path\nPath('{wired}').write_text('x')\nE", "touch .claude/settings.local.json",
+                        "rm .cl''aude/settings.json", "rm .cla\\ude/settings.json", f"git -c core.pager=cat checkout HEAD -- {wired}", f"git -C . --no-pager rm {hook}",
+                        "find . -delete", "find . -type f -exec rm {} +", "find . -name 'settings*.json' -delete", "find . -path './.claude/*' -delete", "find -name '*.py' -delete"):
             with self.subTest(asks=command):
                 self.assertIsNotNone(ask(command))
         self.assertIsNotNone(ask("rm settings.json", root / ".claude"))
@@ -2192,7 +2255,8 @@ class Hooks(unittest.TestCase):
                         f"grep -n hook {hook} > /tmp/out.txt", f"git diff {wired}", f"git add {wired} {hook} && git commit -m 'update {hook}'", f"git restore --staged {wired}",
                         f"cp {wired} /tmp/backup.json", f"sed -n 1,20p {hook}", f"python3 {hook} setup .", f"python3 {hook} check . > /tmp/out", "rm -rf .next dist", "rm settings.json",
                         "cp -r src/. dist/", "mv a.ts b.ts", "git checkout -b feature", "git checkout -- src/app.ts", f"diff {hook} ../x/registry_intake.py", "echo done > .env.example",
-                        "cat > .claude/commands/x.md <<'E'\nrun it\nE", "rm .claude/worktrees/*/x", "find . -name '*.ts' -delete", "rm ~/.claude/settings.json.bak",
+                        "cat > .claude/commands/x.md <<'E'\nrun it\nE", "rm .claude/worktrees/*/x", "find . -name '*.ts' -delete", "find . -name node_modules -prune -exec rm -rf {} +", "find . -name '*.map' -o -name '*.log' -delete",
+                        "find src -delete", "find . -name settings.json", "git -c user.name=x commit -m 'checkout .claude/settings.json'", "rm ~/.claude/settings.json.bak",
                         f"python3 -c \"import json; print(json.load(open('{wired}')))\"", "mkdir -p .claude/skills && cp -r ../skills/x .claude/skills/", "chmod +x scripts/run.sh",
                         "python3 ~/.claude/skills/registry-intake/scripts/registry_intake.py setup ."):
             with self.subTest(silent=command):
@@ -2690,8 +2754,7 @@ class Hooks(unittest.TestCase):
         self.assertNotIn("innocuo.sh", ask, "not the one it runs in")
         self.assertIn("NOT the directory this command runs in", ask)
         # `--only` is read from the parsed arguments, not matched out of the text.
-        targets, where, _caveat = ri.approve_targets(
-            f"python3 ri.py hook-approve {there} --by luca --only nothing-matches", Path(there))
+        targets, where, _caveat = ri.approve_targets(there, "nothing-matches", Path(there))
         self.assertEqual(targets, [])
         self.assertEqual(where, there.resolve())
 
@@ -2904,6 +2967,25 @@ class FormatterExclusion(Base):
         self.write("biome.json", json.dumps({"formatter": {"enabled": True}}))
         self.setup_twice()
         self.assertEqual(self.biome()["files"]["includes"], ["**", "!vendor/registry"])
+
+    def test_the_list_of_an_extended_biome_file_is_added_to_and_not_replaced(self) -> None:
+        """Biome takes the nearest list whole: one added to a biome.json that only extends a base undid the base's exclusions."""
+        self.package(**{"@biomejs/biome": "2.5.15"})
+        root = {"extends": ["./packages/config/biome.base.json"]}
+        for before in (root, {**root, "files": {"includes": ["**", "!vendor/registry"]}}):   # new, and as the first version left it
+            self.write("biome.json", json.dumps(before))
+            self.write("packages/config/biome.base.json", json.dumps({"files": {"includes": ["**", "!**/dist"]}}))
+            self.setup_twice()
+            self.assertEqual(self.biome(), root)
+            self.assertEqual(json.loads((self.root / "packages/config/biome.base.json").read_text())["files"]["includes"], ["**", "!**/dist", "!vendor/registry"])
+        self.write("biome.json", json.dumps({**root, "files": {"includes": ["src/**"]}}))   # a list of its own counts alone
+        self.setup_twice()
+        self.assertEqual(self.biome()["files"]["includes"], ["src/**", "!vendor/registry"])
+        for base in ("@org/biome", "./gone.json"):   # what can't be read is said, and nothing is written
+            self.write("biome.json", json.dumps({"extends": [base]}))
+            out = self.setup_twice()
+            self.assertEqual(self.biome(), {"extends": [base]})
+            self.assertIn("the file that biome.json extends: add", out)
 
     def test_biome_1_uses_ignore(self) -> None:
         self.package(**{"@biomejs/biome": "1.9.4"})
