@@ -9,6 +9,13 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — two limits of the permission to merge what was built with nobody there
+
+- **The measures of a screen do not stop a merge.** Every screen that is built writes them in `.workflow/board-checks.json`, so every one waited for the user. Only measures: an exemption, a board that
+  moves or anything unknown still does. It is the same comparison the door makes.
+- **A choice that the issue only proposed**, settled by who built it (`build.py claim --proposals`), leaves the pull request to the user.
+- git-flow version 37. **For a project**: `gitflow.py setup`, in a pull request with nothing else.
+
 ### Added — the user can let agents merge what was built with nobody there, within limits a program checks
 
 Asked by fitness game, 2027-01-01. Until now every pull request of `feature-build` waited for a yes of its own, also with `"merges": "agent"`. Without the permission that stays so.

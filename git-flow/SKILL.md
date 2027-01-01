@@ -278,11 +278,12 @@ From then on `build.py ready` prints `gitflow.py merge … --by-permission`, whi
 | what `feature-build` built, every commit by the agent, for one issue | the checks: workflows, hooks, settings of the test and lint tools, the scripts they call, a test taken away or turned off |
 | into `develop` | a release, and anything into `main` |
 | finished for `build.py ready`, with every check green | what agents obey: `AGENTS.md`, `CLAUDE.md`, skills, `.claude/` |
-| read by `app-security`, with a yes on the last commit | the product: `.workflow/`, `docs/wireframes/`, a rule that the second agent found |
+| read by `app-security`, with a yes on the last commit | the product: `.workflow/`, `docs/wireframes/`, a rule that the second agent found, a choice that the issue only proposed |
 | read by a second agent, with a yes on the last commit | work after a stage that has no yes (`scrum/references/planning.md` §Stages) |
 
 Money, personal data, access and the database stop as in the table above. The file holds the words, the question and the date: a limit written there changes nothing, and the file with
-anything else in it counts for nothing. The pages on how to try a feature (`.claude/skills/verify-*/features/`) do not stop a merge: every new feature writes one.
+anything else in it counts for nothing. Two things that every new feature writes do not stop a merge: the pages on how to try it (`.claude/skills/verify-*/features/`), and the measures of its screens in
+`.workflow/board-checks.json`, when they are only measures and no exemption.
 **What no name shows is still yours to recognise**: a rule of the product in an ordinary file goes to the user.
 
 **A stop that the project decided** is a stage, or the program does not see it: `scrum/scripts/plan.py <root> stage --after <milestone> --question "…"`.
