@@ -9,4 +9,4 @@ to hand over.
 What does not change: the confirmation gate of Step 4, primitives before custom components, the folders, the
 showcase, the design lint of Step 4.10, and registry intake in the same step.
 
-See `registry-intake`. With `stack.ui = "coss"`, `@coss` is recorded as the live UI registry.
+See `registry-intake`. With `stack.ui = "coss"`, `setup` prints the `allow … --trust live` for `@coss`: run it after the user's yes, before the first `add @coss/…`.

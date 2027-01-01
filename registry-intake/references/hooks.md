@@ -145,8 +145,9 @@ and tested.)
 - **Writes are gated too** (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`). Denied: `registry-lock.json`, the vendored
   script, and the file where `hook-post` keeps its before-state. Asked: `.claude/settings.json`, and a shell command that
   names the lock.
-- **Not caught before it runs, by the user's decision of 2026-10-20**: a shell `rm` or rewrite of the hook script or of
-  `.claude/settings.json`. The control there is `check`.
+- **Asked since 2027-01-01, by the user's choice** (declined on 2026-10-20): a shell command that deletes or writes over the hook script,
+  `.claude/settings.json` or `settings.local.json`, or a folder that holds them. It wants a verb that writes: reading them, working in
+  `.claude/worktrees/` and our own commands stay silent. A script already on disk can still do it: `check` is the control.
 - `hook-post` also reports a lock that changed or was deleted, however the command spelled the path.
 - `hook-approve` pins every file it can read, **outside the project too**, and where each path resolves. An approval that
   could pin nothing stays in the report at `review`, for good: tell the user so when asking.
@@ -173,7 +174,7 @@ refused by `check` (H9/H12). Keep the standard form; open sessions on the projec
 fix is in `HOOK_GUARD` in `scripts/registry_intake.py`). The guard cannot live in the script, because python never runs it —
 so the *command* tests for its own file first. It tells two cases apart, because the first attempt
 answered the same way to both and was a fail-open: `registry-lock.json` present and the script gone
-means something removed the gate, and exits **2**; no lock either means this is not an intake
+means something removed the gate, and exits **2**, and so does a folder whose own settings still wire the hook when both are gone; none of the three means this is not an intake
 project, and exits **1** — an error that leaves the session working. The fix landed in `021e82c`:
 a project vendored before it needs the new script and `setup` run once, since the command string
 changed.

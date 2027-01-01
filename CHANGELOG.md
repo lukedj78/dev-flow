@@ -9,6 +9,19 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Security — a registry is allowed only by a person, and the gate that checks it is harder to lose
+
+Reported by a project, 2027-01-01. In `registry-intake`:
+
+- **`setup` allows no registry by itself.** It copied those of `components.json` into the allowlist, the UI system's own as live. Now it prints the question and the `allow` command for each,
+  and the phase gate waits for the yes. `allow` wants the person's name, and the prompt shows the address and says when a registry is live.
+- **A target is judged by the file that macOS and Windows would open**, whatever its spelling, and through the project's own links.
+- **Every redirect is followed over https only**, for registries and for skills.
+- **The hook blocks also when its script and its lock are both gone** from a project that still wires it. A session opened on the wrong folder works as before.
+- **A shell command that deletes or rewrites the hook or the settings that run it is asked first.** Only for those three files, and only for verbs that write.
+- **For a project**: update, then run `registry_intake.py setup <root>` once: the script and its command line changed. It names the registries that an earlier `setup` allowed without asking;
+  they keep working, and `allow` with a name records the yes. Nothing else to do.
+
 ### Fixed — a long file is read for security to its last line
 
 Reported by a project, 2027-01-01: the pull request that installs git-flow could never pass its own security reading.

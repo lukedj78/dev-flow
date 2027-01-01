@@ -186,6 +186,9 @@ Right after it, set up registry intake at the repo root — the lock covers `app
 python3 registry-intake/scripts/registry_intake.py setup <project-root>
 ```
 
+It allows no registry by itself. For each one in a `components.json` it prints the question and the `allow` command: ask the user, run it
+with their name, then `check`.
+
 If any verify fails, do NOT bump phase. Report and stop.
 
 ### Step 9 — Update meta.json + commit
