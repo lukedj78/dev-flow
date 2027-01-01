@@ -868,7 +868,7 @@ def checks(t: tr.Tracker, sha: str) -> list:
         page += 1
 
 
-MUTES = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^\s*skip-checks\s*:\s*true", re.I | re.M)   # what makes GitHub skip the checks
+MUTES = re.compile(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^[^\S\n]*skip-checks\s*:\s*true", re.I | re.M)   # what makes GitHub skip the checks
 
 
 def spoken(p: Pull, method: str) -> dict:

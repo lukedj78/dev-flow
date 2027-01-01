@@ -593,6 +593,15 @@ HEADINGS = ["# Debt audit", "## Before the next release", "## With the features 
             "## Tests", "## Not checked", "## Kept on purpose", "## Since the last audit"]
 
 
+class Directive(unittest.TestCase):
+    def test_a_line_of_slashes_is_read_at_once(self) -> None:
+        began = time.monotonic()
+        self.assertIsNone(dt.USE_SERVER.match("/" * 70 + "\nx"))
+        self.assertLess(time.monotonic() - began, .5)
+        self.assertTrue(dt.USE_SERVER.match("/" * 70 + "\n/* a */ // b\n'use server'"))
+        self.assertIsNone(dt.USE_SERVER.match("// 'use server'\nx"))
+
+
 class Collect(Tmp):
     """The sibling scanners are fakes in a tmp SKILLS_ROOT; only app-security is installed."""
 

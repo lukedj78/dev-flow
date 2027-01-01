@@ -65,7 +65,7 @@ DOES = {
         r"['\"]base64['\"]|\bfromCharCode\(|\bimport\(\s*(?!['\"])|\brequire\(\s*(?!['\"])", re.I),
     "takes into the app code that is kept with the tests": re.compile(
         r"(?:\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`][^'\"`\n]*(?:(?:^|/)(?:__tests__|tests?|e2e|spec|evals)/|[._-](?:test|spec|eval)(?:\.\w+)?(?:[?#][^'\"`\n]*)?['\"`])|"
-        r"^\s*(?:from|import)\s+(?:[\w.]+\.)?(?:tests?|spec|evals|e2e|test_\w+|\w+_test)\b", re.I | re.M),
+        r"^[^\S\n]*(?:from|import)\s+(?:[\w.]+\.)?(?:tests?|spec|evals|e2e|test_\w+|\w+_test)\b", re.I | re.M),
     "reads a secret": re.compile(r"process\.env(?!\.(NODE_ENV|CI)\b)|import\.meta\.env(?!\.(DEV|PROD|MODE)\b)|\bimport\.meta(?!\.\w)|\benviron\b|\bgetenv\(|"
         r"(\bfrom|\bimport|\brequire\(|\bimport\()\s*['\"`](node:)?process['\"`]|[=(]\s*((globalThis|global)\s*\.\s*)?process\s*([;),]|\?|\[|$)|\bprocess\s*(\[|\?\.)|"
         r"\bglobalThis\b(?!\s*\.\s*(?!process\b)\w)|\bglobal\s*(\[|\.\s*process\b)|\bDeno\.env|\bBun\.env|\.ssh/|/proc/self", re.I | re.M),
@@ -298,7 +298,7 @@ def changed(root: Path) -> list:
     return out
 
 
-CLOSES = re.compile(r"\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(\s*:?\s*)(?=\[?(?:[\w.-]+/[\w.-]+)?#\d|\[?(?:GH|[A-Z][A-Z0-9_]*)-\d|\[?https?://)", re.I)
+CLOSES = re.compile(r"\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(\s*(?::\s*)?)(?=\[?(?:[\w.-]+/[\w.-]+)?#\d|\[?(?:GH|[A-Z][A-Z0-9_]*)-\d|\[?https?://)", re.I)
 
 ISSUE = r"\1 the issue "
 

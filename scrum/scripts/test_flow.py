@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -633,6 +634,17 @@ class Flow(unittest.TestCase):
         self.run_cli("install")
         self.assertEqual(path.read_text(encoding="utf-8").count("<!-- BEGIN:scrum-flow -->"), 1)
         self.assertIn("Issues on Jira", path.read_text(encoding="utf-8"))
+
+
+class LongText(unittest.TestCase):
+    def test_a_long_text_is_read_at_once(self) -> None:
+        import ready
+        began = time.monotonic()
+        text = "\n" * 65_536
+        self.assertFalse(flow.WAITS.search(text) or ready.has_criteria(f"## Acceptance criteria\n{text}"))
+        self.assertLess(time.monotonic() - began, 3)
+        self.assertEqual(flow.WAITS.findall("\n\n > **waits for**: Ada"), ["Ada"])
+        self.assertTrue(ready.has_criteria("## Acceptance criteria\n\n  - [ ] it opens"))
 
 
 if __name__ == "__main__":
