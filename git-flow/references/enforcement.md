@@ -137,6 +137,10 @@ threw the exit code away, and the user had said yes in chat. What holds now, and
 | GitHub, agents on the user's own account | **none on who merges**: for GitHub the agent and the user are one person. No required check, review, environment or ruleset can let one in and keep the other out. A rule that stops the agent stops the user too |
 | GitHub, agents on **their own** account or App, without admin rights | **real**, where GitHub enforces rules (§Which plan): with `approvals` ≥ 1 and `--owners` naming the user, GitHub refuses the merge until the user has approved on GitHub |
 
+The user's permission for what was built with nobody there (`SKILL.md`) is one of these files, so the same table says what it is worth: no agent can merge it with `merge`, and `merge` counts it only
+when a pull request brought it into `develop` and a person's account merged that one. What `feature-build` and `app-security` wrote on a pull request are comments: an agent with the user's account can write a
+reading that nobody made.
+
 So with one shared account this is protection against mistakes, not against an agent that sets out to get past it. Only the last row is a wall.
 
 ## GitHub starts no check at all
@@ -225,7 +229,7 @@ with `develop`, so the scripts are there.
 ## Fields worth knowing
 
 - `config.json`: `main`, `develop`, `tag_prefix`, `topic_prefixes`, `stabilise_prefixes`, `approvals`,
-  `required_checks`, `stale_days`, `protections`, `publish`, `merges`, `checks_here` (only by hand). The gate reads it from the default branch. A second `setup` keeps it as it is and adds only the keys it lacks:
+  `required_checks`, `stale_days`, `protections`, `publish`, `merges`, `checks_here` (only by hand). `agent-merges.json`, beside it, is the user's permission for what was built with nobody there (`SKILL.md`). The gate reads it from the default branch. A second `setup` keeps it as it is and adds only the keys it lacks:
   change it in a pull request, then `protect --apply` runs again (by the user when it loosens something). Only `protections` follows the
   latest recorded answer.
 - `main`, `release/*` and `support/*` need the branch up to date with its base; `develop` does not, or every merge
