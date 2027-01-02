@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — a note added above an existing function was taken for a hidden call
+
+Reported by mini shop, 2027-01-02 (its pull request 321, `components/shop/action.tsx`): the door said "it hides what it says behind codes" and left the change to the user.
+
+- **The cause**: `danger()` in `bug-fix/scripts/outcome.py` reads the added lines one after the other. A `/** … */` added above a function that was there already, and an added line further down that begins with a parenthesis, looked like `fetch/* */(url)`.
+- **Now the lines that were there count, in one case only**: the added note stands right above an unchanged statement (`export …`, `const x`, `return x` and the like), with at most blank lines between. Nothing written so can continue a call.
+- **Anything else stays as strict as before**: between the note and the parenthesis there are only blank lines, other notes, half an expression, or lines the difference does not show. Tests hold these ways of cutting a hidden call in two. The other searches still read the added lines together.
+- **For a project with a door**: write `.github/workflows/door.yml` again with `door.py workflow` and the new commit of dev-flow in `--pin`. The version of git-flow does not change: no `setup`.
+
 ### Fixed — registry-intake blocked git-flow's own hook
 
 Reported by mini shop, 2027-01-02: with git-flow 39, `registry_intake.py check` and `setup` exited 1 (H9, `gitflow.py: compile()`) in every project that has git-flow's hook.

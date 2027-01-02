@@ -96,9 +96,29 @@ def plainly(text: str, python: bool) -> str:
 
 
 ESCAPED = re.compile(r"\\u(?:00|\{0*)(?:4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])|(?:\\(?:x|u00)[2-7][0-9a-f]){3}|\*/[ \n?.]*\(", re.I)   # nobody writes a plain letter so, or a note before a parenthesis
+STARTS = re.compile(r"\s*(?:export|import|const|let|var|function|class|interface|type|enum|abstract|declare|async|return|throw)[ \t]+(?!(?:as|in|instanceof|satisfies)\b)(?:[A-Za-z_$]|\{)")   # no name or call goes on so
 COOKIE = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*(?!utf-?8)[-\w.]+", re.I | re.M)
 ROUTED = re.compile(r"(^|/)(app|pages|routes|api)/", re.I)   # there the framework serves a file whatever its name says
 LONG_LINE = 2_000   # nobody reads it, so nobody can have checked it
+
+
+def parted(patch: str) -> str:
+    """The added lines, for ESCAPED, with a `;` where a note that was added stands right above a statement that was there already: the
+    note belongs to that statement, and not to a parenthesis added further down. Only there. Anything else that was there already (a blank
+    line, a note, half an expression) and any line the difference does not show could lie inside one call, so the lines stay together."""
+    out, last = [], ""   # `last`: the line above, when it was added
+    for x in patch.split("\n"):
+        line = x[1:].removesuffix("\r")
+        if x.startswith("+"):
+            out.append(line)
+            last = line if line.strip() else last
+        elif x.startswith("@@"):
+            last = ""
+        elif x.startswith(" ") and line.strip():
+            if re.match(r"\s*/?\*", last) and last.rstrip().endswith("*/") and STARTS.match(line):
+                out.append(";")
+            last = ""
+    return "\n".join(out)
 
 
 PLACE = re.compile(r"\bprocess\.env\.(?!\w*(?:KEY|CERT|AUTH|COOKIE|SESSION|TOKEN|SECRET|PASS|PWD|PRIVATE|CREDENTIAL))(?:E2E|TEST)_(?:[A-Z0-9_]*_)?(?:FILE|PATH|DIR|PORT)\b(?!\s*\[)")   # in a test, where its own files are. Not `DATABASE_FILE`: that one is the app's
@@ -204,7 +224,8 @@ def danger(files: list) -> list:
             text = COMPARES.sub("compares", text)
         if (read := unicodedata.normalize("NFKC", text)) != text:   # a language reads the second, a browser takes an address from the first
             text = f"{text}\n{read}"
-        if ESCAPED.search(re.sub(r"\s+", " ", text)) or name.lower().endswith(".py") and COOKIE.search(text):
+        seen = parted(patch)
+        if ESCAPED.search(re.sub(r"\s+", " ", f"{seen}\n;\n{unicodedata.normalize('NFKC', seen)}")) or name.lower().endswith(".py") and COOKIE.search(text):
             out.setdefault("hides what it says behind codes", []).append(name)
         text = plainly(PLACE.sub("process.env.CI", text) if TEST.search(name) and not ROUTED.search(name) else text, name.lower().endswith(".py"))
         for what, pattern in DOES.items():
