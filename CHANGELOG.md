@@ -9,6 +9,19 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Changed — `ready` and `merge` leave to the user what agents obey, and ask for a reading of the checks
+
+Reported by fitness game, 2027-01-02: a pull request with only a `CLAUDE.md` (`@AGENTS.md`), and `ready` said that it may be merged. The limits of the permission already knew those files; the ordinary merge did not.
+
+- **One list, `limits` in `gitflow.py`, for both.** With the permission nothing changes: each limit is the user's.
+- **Without it, what agents obey waits for the user's yes**: `AGENTS.md`, `CLAUDE.md`, skills, `.claude/`, `.mcp.json` and the like. `--harmless` does not settle it.
+- **Updates of dev-flow still go in without the user.** An update of git-flow identical to dev-flow's as before. Where only the sections that dev-flow's scripts write changed, the copy of
+  registry-intake, or the manual for trying the app, the agent reads the diff and says so with `--harmless`.
+- **The checks (`ci.yml`, settings of the test and lint tools), a test taken away or turned off, the commands in `package.json`, and the text of `PRD.md`, `PROJECT.md`, `CONTEXT.md`** stop until
+  the agent has read them: `--harmless "<why>"`, or the user's yes. With nobody there they wait.
+- The rest of `.workflow/`, the wireframes and the measures in `board-checks.json` stop nothing in an ordinary merge, as before.
+- git-flow version 39. **For a project**: `gitflow.py setup`, in a pull request with nothing else.
+
 ### Added — dev-flow in a cloud thread, and what does not work there
 
 Asked by a project whose cloud threads had no dev-flow skill, 2027-01-02. Documentation only.
