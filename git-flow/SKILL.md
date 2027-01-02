@@ -241,7 +241,12 @@ it says so in one line. The user's yes to git-flow covers it. A yes is still nee
 | Personal data, sign-in, who may see or do what | the same |
 | The database | `ready` always stops on a migration; a schema or a webhook you read |
 | A rule of the product: what the app does, for whom, within which limits, when nobody asked for that change | **only you**: no name shows it. What the issue or `PRD.md` already asks for was decided |
+| What agents obey: `AGENTS.md`, `CLAUDE.md`, skills, `.claude/`, `.mcp.json` | `ready` always stops. Where only the sections that dev-flow's scripts write changed, the copy of `registry-intake`, or the manual for trying the app, you read it: `--harmless "<which script wrote it>"` |
+| The checks, a test taken away or turned off, the commands in `package.json`; the text of `PRD.md`, `PROJECT.md`, `CONTEXT.md` | `ready` stops on the file names; you read the diff. A check that asks for less, or a rule nobody asked to change, is the user's |
 | A release: anything into `main` or `support/` | `ready` always stops |
+
+These are the same limits as the user's permission below, from one list in the script. The permission leaves each of them to the user; here the agent that read the diff may settle the second row.
+The rest of `.workflow/` and `docs/wireframes/` is the state of the work and stops nothing here.
 
 - `ready` stopped on a name only (a colour on the payment page): `--harmless "<why>"`. The user said yes: `--yes "<their words>"`,
   for this pull request only. `merge` takes the same options and makes the same stops. Write the line it prints in the pull request. In doubt, ask.

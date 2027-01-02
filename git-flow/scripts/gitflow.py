@@ -78,7 +78,7 @@ ACTIONS_APP_ID = 15368  # GitHub Actions: only its checks count, not a status po
 RULESET = "git-flow: "
 # One more each time installed projects should take a change of this file or of the workflow: dev-flow's show_state.py
 # compares it with the project's copy and proposes the update. test_gitflow.py says when it was forgotten.
-VERSION = 38
+VERSION = 39
 # On every plan, private repositories included. The same values are in dev-flow/scripts/git_flow.py, for the day the
 # repository is created and this file is not in it yet.
 SETTINGS = {"delete_branch_on_merge": True, "allow_merge_commit": True, "allow_squash_merge": False,
@@ -1264,9 +1264,13 @@ def changed(repo: str, pr: dict) -> list[dict]:
     return files
 
 
-def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tuple[list[str], list[str]]:
+def some(names: list[str]) -> str:
+    return f"{', '.join(names[:3])}{'…' if len(names) > 3 else ''}"
+
+
+def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None, by_permission: bool = False) -> tuple[list[str], list[str]]:
     """(what only the user can say yes to, what an agent may settle by reading the diff). It sees names, not meaning:
-    a product rule changed in a plain file is for the agent to recognise."""
+    a product rule changed in a plain file is for the agent to recognise. `by_permission`: `beyond` answers for `limits`, and there none can be settled."""
     pr = {"number": number, **(pr or gh(f"repos/{repo}/pulls/{number}"))}
     base, head = pr["base"]["ref"], pr["head"]
     k, must, look = kind(base, cfg), [], []
@@ -1282,14 +1286,27 @@ def users_call(repo: str, number: int, cfg: dict, pr: dict | None = None) -> tup
         return [], []  # already approved with its release
     if cfg.get("merges", "agent") != "agent":
         must.append(f"{CONFIG} says that the user approves every merge.")
-    names = sorted({n for f in changed(repo, pr) for n in (f["filename"], f.get("previous_filename") or "") if n})
+    files = changed(repo, pr)
+    names = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if n})
     moved = [n for n in names if MIGRATION.search(n)]
     if moved:
         must.append(f"it changes the database ({', '.join(moved[:3])}).")
     for what, pattern in SENSITIVE.items():
         hit = [n for n in names if n not in moved and pattern.search(n)]
         if hit:
-            look.append(f"it may touch {what} ({', '.join(hit[:3])}{'…' if len(hit) > 3 else ''}).")
+            look.append(f"it may touch {what} ({some(hit)}).")
+    # with a file of the enforcement in it, `ready` leaves the whole of it to the user, or it is an update identical to dev-flow's
+    if not by_permission and not any(ENFORCEMENT.search(n) for n in names):
+        # the measures of the screens stop nothing here: not read, so that a file nobody can read does not stop it either
+        found, before = limits(repo, cfg, pr, [f for f in files if f["filename"] != BOARD_CHECKS], strict=False)
+        obeyed = found.pop(OBEY)
+        ours = [n for n in obeyed if from_dev_flow(repo, n, before, head["sha"])]
+        if theirs := [n for n in obeyed if n not in ours]:
+            must.append(f"{OBEY} ({some(theirs)}).")
+        if ours:
+            look.append(f"it changes only dev-flow's sections for the agents, its copy of a script, or the manual for trying the app ({some(ours)}): harmless only if it is what dev-flow's script writes, or how the app is tried.")
+        found[MEANT] = [n for n in found[MEANT] if PAPER_OF_RULES.search(n)]   # the rest of `.workflow/` is the state of the work: nearly every pull request writes it
+        look += [f"{why} ({some(hit)})." for why, hit in found.items() if hit]
     runs = gh(f"repos/{repo}/commits/{head['sha']}/check-runs?per_page=100")["check_runs"]
     if not any(r.get("conclusion") == "success" and (r.get("app") or {}).get("id") == ACTIONS_APP_ID
                and not r["name"].startswith("git-flow") for r in runs):
@@ -1308,6 +1325,12 @@ CONTROLS = re.compile(
     r"(^|/)tsconfig[\w.-]*\.json$|(^|/)\.?(eslint|oxlint|biome|prettier|stylelint|vitest|jest|playwright|cypress|turbo|nx|lefthook|commitlint|lint-?staged|knip|"
     r"dependency-cruiser|coderabbit|gitleaks|semgrep|codecov)(\.(config|conf|setup|workspace)[\w.-]*|rc[\w.-]*|ignore|\.(jsonc?|ya?ml|toml))$", re.I)
 AGENTS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$|(^|/)\.(claude|agents|codex|cursor|gemini|windsurf)/|(^|/)(\.mcp\.json|\.cursorrules|\.windsurfrules)$", re.I)
+# what a second run of dev-flow's scripts writes again: their marked sections in the agents' file, the copy of registry-intake, the manual for trying the app
+SECTIONS = re.compile(r"<!-- BEGIN:(git-flow|scrum-flow|registry-intake|design-system-lint|primitives-first) -->.*?<!-- END:\1 -->|"
+                      r"<!-- (app-verification):start -->.*?<!-- \2:end -->", re.S)
+COPIED = re.compile(r"^\.claude/(hooks/registry_intake\.py$|skills/verify-[\w-]+/)")
+PAPER_OF_RULES = re.compile(r"(^|/)(PRD|PROJECT|CONTEXT)\.md$", re.I)
+OBEY, MEANT = "it changes what agents obey", "it changes what the product is meant to do"
 PRODUCT = re.compile(r"^\.workflow/|^docs/wireframes/|(^|/)(PRD|CONTEXT)\.md$", re.I)
 TEST = re.compile(r"(^|/)(tests?|__tests__|e2e|specs?)/|\.(test|spec)\.\w+$|(^|/)test_[^/]+\.py$|_test\.\w+$", re.I)
 OFF = re.compile(r"^\+.*(\b(it|test|describe)\.(skip|only|todo|fixme)\b|\bx(it|describe)\(|@pytest\.mark\.(skip|xfail)|unittest\.skip)", re.M)
@@ -1409,20 +1432,34 @@ def built(repo: str, number: int, pr: dict) -> dict | None:
     return {"read": read, "issues": held} if read or held else None
 
 
-def json_at(repo: str, path: str, ref: str) -> dict | None:
-    """A JSON object on GitHub at that commit or branch, each name in it once; None when it is not there."""
-    def once(pairs: list) -> dict:
-        if len(dict(pairs)) != len(pairs):
-            raise ValueError("a name is there twice")
-        return dict(pairs)
+def text_at(repo: str, path: str, ref: str) -> str | None:
+    """A file on GitHub at that commit or branch; None when it is not there."""
     try:
-        out = json.loads(base64.b64decode(gh(f"repos/{repo}/contents/{path}?ref={urllib.parse.quote(ref, safe='')}")["content"]), object_pairs_hook=once)
-    except (ValueError, RecursionError) as e:
-        raise CannotCheck(f"{path} cannot be read: {e}") from e
+        got = gh(f"repos/{repo}/contents/{urllib.parse.quote(path)}?ref={urllib.parse.quote(ref, safe='')}")
     except CannotCheck as e:
         if "404" in str(e):
             return None
         raise
+    if not isinstance(got, dict) or not isinstance(got.get("content"), str) or got.get("encoding") == "none":   # a folder, a link to another repository, or too big
+        raise CannotCheck(f"{path} cannot be read: GitHub does not give its text")
+    try:
+        return base64.b64decode(got["content"]).decode()
+    except ValueError as e:
+        raise CannotCheck(f"{path} cannot be read: {e}") from e
+
+
+def json_at(repo: str, path: str, ref: str, strict: bool = True) -> dict | None:
+    """A JSON object on GitHub at that commit or branch, each name in it once (`strict`); None when it is not there."""
+    def once(pairs: list) -> dict:
+        if strict and len(dict(pairs)) != len(pairs):
+            raise ValueError("a name is there twice")
+        return dict(pairs)
+    if (text := text_at(repo, path, ref)) is None:
+        return None
+    try:
+        out = json.loads(text, object_pairs_hook=once)
+    except (ValueError, RecursionError) as e:
+        raise CannotCheck(f"{path} cannot be read: {e}") from e
     if not isinstance(out, dict):
         raise CannotCheck(f"{path} is not an object")
     return out
@@ -1456,6 +1493,45 @@ def permission(repo: str, cfg: dict) -> tuple[dict | None, str]:
     if by.get("type") != "User":
         return None, f"no person merged {PERMISSION} into {d} with a pull request: it is not the user's permission."
     return got, ""
+
+
+def limits(repo: str, cfg: dict, pr: dict, files: list[dict], strict: bool = True) -> tuple[dict[str, list[str]], str]:
+    """(what it changes that is not ordinary work, and in which files; the commit it starts from). One list for every merge: with the user's permission each of these
+    is theirs (`beyond`); without it `users_call` says which ones are, and which an agent settles by reading. Not `strict`: a name written twice in package.json,
+    which npm accepts, does not stop every ordinary merge."""
+    sha = pr["head"]["sha"]
+    names = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if n})
+    before = gh(f"repos/{repo}/compare/{urllib.parse.quote(pr['base']['ref'], safe='')}...{sha}")["merge_base_commit"]["sha"]
+    run = [*((json_at(repo, "package.json", before, strict) or {}).get("scripts") or {}).values(), *((cfg.get("checks_here") or {}).get("run") or [])]
+    called = {w.removeprefix("./") for line in run for w in re.split(r"[\s'\"=;&|()]+", str(line))}
+    # every screen that is built writes its measures there: only those, and no exemption
+    numbers = BOARD_CHECKS in names and not any(f["filename"] == BOARD_CHECKS and f.get("status") not in ("added", "modified") or f.get("previous_filename") == BOARD_CHECKS
+                                                for f in files) and measured(json_at(repo, BOARD_CHECKS, before) or {}, json_at(repo, BOARD_CHECKS, sha), files)
+
+    def rest(of: dict | None) -> dict:   # the packages it uses are ordinary work; its commands and the settings of its tools are not
+        return {k: v for k, v in (of or {}).items() if k not in ("dependencies", "devDependencies")}
+    return {
+        "it changes the checks": [n for n in names if CONTROLS.search(n) or ENFORCEMENT.search(n) or n in called],
+        OBEY: [n for n in names if AGENTS.search(n) and not MANUAL.match(n)],
+        MEANT: [n for n in names if PRODUCT.search(n) and not (n == BOARD_CHECKS and numbers)],
+        "it takes tests away or turns them off": [
+            f["filename"] for f in files if TEST.search(f["filename"]) and (f.get("status") == "removed" or OFF.search(f.get("patch") or ""))
+            or TEST.search(f.get("previous_filename") or "") and not TEST.search(f["filename"])],
+        "it changes the commands or the settings in package.json, which the checks use": [
+            n for n in names if n.rpartition("/")[2] == "package.json" and (old := json_at(repo, n, before, strict)) is not None and rest(old) != rest(json_at(repo, n, sha, strict))],
+    }, before
+
+
+def from_dev_flow(repo: str, name: str, before: str, sha: str) -> bool:
+    """Is a change to what agents obey only in what dev-flow's scripts write there? It sees the place, not the words: whoever reads the diff answers for them."""
+    if COPIED.match(name):
+        return True
+    if not OBEYED.search(name):
+        return False
+    was, now = (text_at(repo, name, c) for c in (before, sha))
+    if now is None or {m.groups() for m in SECTIONS.finditer(was or "")} - {m.groups() for m in SECTIONS.finditer(now)}:   # taken away, or one of the sections is
+        return False
+    return SECTIONS.sub("", was or "").split() == SECTIONS.sub("", now).split()
 
 
 def beyond(repo: str, number: int, cfg: dict, pr: dict, work: dict) -> list[str]:
@@ -1495,32 +1571,8 @@ def beyond(repo: str, number: int, cfg: dict, pr: dict, work: dict) -> list[str]
         no.append(f"not all of it was written by the agent: {', '.join(others[:3])}.")
     if security_said(repo, number, sha) != "success":   # also where the project turned the reading off: the permission asks for it
         no.append(f"'{SECURITY}' has not said yes to {sha[:7]}: `app-security`'s light review.")
-    # what it changes
-    files = changed(repo, {"number": number, **pr})
-    names = sorted({n for f in files for n in (f["filename"], f.get("previous_filename") or "") if n})
-
-    def keep(why: str, hit: list[str]) -> None:
-        if hit:
-            no.append(f"{why} ({', '.join(hit[:3])}{'…' if len(hit) > 3 else ''}).")
-    before = gh(f"repos/{repo}/compare/{urllib.parse.quote(pr['base']['ref'], safe='')}...{sha}")["merge_base_commit"]["sha"]
-    run = [*((json_at(repo, "package.json", before) or {}).get("scripts") or {}).values(), *((cfg.get("checks_here") or {}).get("run") or [])]
-    called = {w.removeprefix("./") for line in run for w in re.split(r"[\s'\"=;&|()]+", str(line))}
-    agents = [n for n in names if AGENTS.search(n) and not MANUAL.match(n)]
-    keep("it changes the checks", [n for n in names if CONTROLS.search(n) or ENFORCEMENT.search(n) or n in called])
-    keep("it changes what agents obey", agents)
-    # every screen that is built writes its measures there: only those, and no exemption
-    numbers = BOARD_CHECKS in names and not any(f["filename"] == BOARD_CHECKS and f.get("status") not in ("added", "modified") or f.get("previous_filename") == BOARD_CHECKS
-                                                for f in files) and measured(json_at(repo, BOARD_CHECKS, before) or {}, json_at(repo, BOARD_CHECKS, sha), files)
-    keep("it changes what the product is meant to do", [n for n in names if PRODUCT.search(n) and not (n == BOARD_CHECKS and numbers)])
-    keep("it takes tests away or turns them off", [
-        f["filename"] for f in files if TEST.search(f["filename"]) and (f.get("status") == "removed" or OFF.search(f.get("patch") or ""))
-        or TEST.search(f.get("previous_filename") or "") and not TEST.search(f["filename"])])
-
-    def rest(of: dict | None) -> dict:   # the packages it uses are ordinary work; its commands and the settings of its tools are not
-        return {k: v for k, v in (of or {}).items() if k not in ("dependencies", "devDependencies")}
-    keep("it changes the commands or the settings in package.json, which the checks use", [
-        n for n in names if n.rpartition("/")[2] == "package.json" and (old := json_at(repo, n, before)) is not None and rest(old) != rest(json_at(repo, n, sha))])
-    return no
+    found, _ = limits(repo, cfg, pr, changed(repo, {"number": number, **pr}))
+    return no + [f"{why} ({some(hit)})." for why, hit in found.items() if hit]
 
 
 def permission_file(root: Path, on: bool, said: str, asked: str, day: str) -> str:
@@ -2671,8 +2723,8 @@ def agents_block(cfg: dict) -> str:
 - {"Merge ordinary work into `" + d + "` yourself once it is green, without asking, and say so in one line." if cfg.get("merges", "agent") == "agent" else "Every merge needs the user's yes, in chat."}
   What `feature-build` built with nobody there waits for the user's yes, one for each pull request, unless `{PERMISSION}` holds their
   permission: then `merge --by-permission`, and what that refuses is the user's. That file is theirs: never write their words for them.
-  Ask first, in chat, when it changes money, personal data or access, the database or a rule of the product, and for
-  every release. `merge` stops on what it recognises by name; a product rule only you can recognise. In doubt, ask.
+  Ask first, in chat, when it changes money, personal data or access, the database, a rule of the product or what agents
+  obey (this file, `CLAUDE.md`, skills), and for every release. `merge` stops on what it recognises by name; a product rule only you can recognise. In doubt, ask.
 - Right after the merge, delete the branch: `merge` also prints that command, or why the branch stays. `{m}`, `{d}` and
   `support/*` are never deleted; `release/*` and `hotfix/*` only once tagged and back-merged; a branch another open
   pull request is based on only after that one points elsewhere.
@@ -2883,7 +2935,7 @@ def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: dict | None, cwd: Pa
             no = [x for x in no if not x.startswith(OWN)]
         except CannotCheck as e:
             no = [f"{x} Not an update that an agent may merge: {e}." if x.startswith(OWN) else x for x in no]
-    must, look = users_call(a.repo, a.pr, cfg, pr)
+    must, look = users_call(a.repo, a.pr, cfg, pr, a.by_permission and not a.yes.strip())
     if here or any(NEVER in x for x in no):   # run here; or the user's yes would not help
         must = [m for m in must if m != UNTESTED]
     base, head = pr["base"]["ref"], pr["head"].get("ref") or ""
@@ -2913,7 +2965,7 @@ def judge(a: argparse.Namespace, cfg: dict, pr: dict, here: dict | None, cwd: Pa
     elif not a.yes.strip():
         no += [f"{m} Ask the user in chat, then add --yes \"<their words>\"." for m in must]
         if not a.harmless.strip():
-            no += [f"{m} Read the diff. If a rule, an amount or somebody's data changes, ask the user and add "
+            no += [f"{m} Read the diff. If a rule, an amount or somebody's data changes, or a check asks for less, ask the user and add "
                    "--yes \"<their words>\"; if not, add --harmless \"<why>\"." for m in look]
     said = [f"the user said \"{a.yes.strip()}\""] if a.yes.strip() and (must or look or work) else [
         *([given] if given else []), *([f"merged without asking, because {a.harmless.strip()}"] if must or look else [])]
