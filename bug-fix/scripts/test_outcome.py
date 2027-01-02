@@ -415,6 +415,32 @@ class Danger(unittest.TestCase):
     def test_taking_a_line_away_is_not_adding_it(self):
         self.assertEqual(outcome.danger([{"filename": "a.ts", "status": "modified", "patch": "@@\n-await db.delete(orders)"}]), [])
 
+    def hides(self, *patch, name="components/shop/action.tsx"):
+        return "behind codes" in " ".join(outcome.danger([{"filename": name, "status": "modified", "patch": "\n".join(patch)}]))
+
+    def test_a_note_above_a_statement_that_was_there_is_not_before_a_parenthesis_further_down(self):
+        note = ("+/**", "+ * What the button shows when it breaks.", "+ */")
+        for there in ("export function BrokenAction() {", "async function save() {", "const a = 1", "return total", "import { a } from './a'"):
+            for between in ([], [" "], ["+"], ["-old"]):
+                with self.subTest(there, between=between):
+                    self.assertFalse(self.hides("@@ -1,9 +1,13 @@", *note, *between, f" {there}", "   const [a] = useActionState(", "+    () => notice,", "     null,"))
+                    self.assertFalse(self.hides("@@ -1,3 +1,6 @@", *note, *between, f" {there}", "@@ -40,3 +43,4 @@ x", "   useActionState(", "+    () => notice,"))
+
+    def test_what_is_hidden_around_lines_that_were_there_is_still_found(self):
+        for between in ([], [" "], [" // a note"], [" /* a note */"], [" /*", " const a = 1", " */"], ["-const a = 1"], [" ", "@@ -40,3 +43,4 @@ const a = 1", " "], [" ?."], [" ("],
+                        [" .call("], [" )("], [" as any)("], [" type"], [" type as any)("], [" // const a = 1"], ["@@ -9 +9 @@", " const a = 1"],
+                        ["+?.", " const a = 1"], [" ?.", " const a = 1"], ["\\ No newline at end of file"]):
+            for before in ("+  fetch/* a */", "+  /* a */"):
+                with self.subTest(between, before=before):
+                    self.assertTrue(self.hides("@@ -1,9 +1,12 @@", "+  const r = await fetch", before, *between, "+  (url)"))
+        for patch in (["+  fetch/* a */", " const a = 1", "+  (url)"], ["+/* a */", " const a = 1", "+x = fetch/* a */", "+(url)"], ["+/* a */", " const a = 1", "+f\\u0065tch(u)"],
+                      ["+/* a */ (url)", " const a = 1"]):
+            with self.subTest(patch):
+                self.assertTrue(self.hides("@@ -1,9 +1,12 @@", *patch))
+
+    def test_a_call_cut_in_two_by_a_statement_is_still_a_call(self):
+        self.assertIn("new address", " ".join(outcome.danger([{"filename": "lib/a.ts", "status": "modified", "patch": "@@\n+fetch\n+/* a */\n const a = 1\n+(url)"}])))
+
 
 if __name__ == "__main__":
     unittest.main()
