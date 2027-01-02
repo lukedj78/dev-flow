@@ -48,7 +48,10 @@ which runs first. `from pkg import helper` reads the same two, since following o
 reached `__init__.py` and stopped one file short of the payload. And a module named at **run time**
 — `importlib.import_module`, `__import__`, `runpy`, a computed `require()` — is **H9 block**: it is
 the same thing H9 already says about a command that computes what it runs, and the alternative to
-reporting it is guessing.
+reporting it is guessing. In Python, `exec`, `eval` and `compile` on anything but a constant block too,
+and so does **`re.compile` on a computed text** (an f-string, a variable): that `re` is still the regular
+expressions cannot be read from the file, since `re = builtins` or `re.compile = compile` makes it the other
+one. In a hook of yours, write the pattern as one plain constant.
 
 Blocking findings fail `check`, and **there is no acceptance path** — not an omission. The first
 version read an `accepted` map from the lock, a key nothing wrote, with no `--by` and outside the
