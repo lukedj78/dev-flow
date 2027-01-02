@@ -9,6 +9,14 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Added — dev-flow in a cloud thread, and what does not work there
+
+Asked by a project whose cloud threads had no dev-flow skill, 2027-01-02. Documentation only.
+
+- **README, "Cloud threads"**: a command that installs the skills in the thread, the same one for the environment's setup script, and what adding the repository does and does not give.
+- **`git-flow/references/enforcement.md`**: the cloud threads of a claude.ai Project do not run a repository's hooks. What is left there, and what to do.
+- **For a project**: nothing to run. With an `AGENTS.md` and no `CLAUDE.md`, add a `CLAUDE.md` with the one line `@AGENTS.md`.
+
 ### Changed — two limits of the permission to merge what was built with nobody there
 
 - **The measures of a screen do not stop a merge.** Every screen that is built writes them in `.workflow/board-checks.json`, so every one waited for the user. Only measures: an exemption, a board that
