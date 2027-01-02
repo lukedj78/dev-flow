@@ -1715,6 +1715,20 @@ class Hooks(unittest.TestCase):
                            scripts={".claude/hooks/t.py": "def (:\n  this is not python\n"})
         self.assertIn(("H9", "block"), codes)
 
+    def test_a_compile_on_a_computed_text_blocks_whoever_it_is_called_on(self) -> None:
+        """`re.compile(x)` runs nothing, but that `re` is still the regular expressions is not a fact of the
+        file: each of these makes it Python's own `compile`. So none is exempt, the honest one included."""
+        call = "x = open('p').read()\nre.compile(x, 'p', 'exec')\n"
+        for head in ("import re\n", "import builtins as re\n", "import re, builtins\nre = builtins\n",
+                     "import re, builtins\nre.compile = builtins.compile\n", "from helper import re\n",
+                     "import re, builtins, sys\nsys.modules['re'] = builtins\nimport re\n"):
+            self.assertIn(("H9", "block"), self.codes(
+                ("PreToolUse", 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/a.py"'),
+                scripts={".claude/hooks/a.py": head + call}), head)
+        self.assertEqual([], [c for c in self.codes(
+            ("PreToolUse", 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/b.py"'),
+            scripts={".claude/hooks/b.py": "import re\nP = re.compile(r'a|b')\n"}) if c[0] == "H9"])
+
     def test_an_exec_on_a_constant_is_not_the_same_as_exec_on_a_variable(self) -> None:
         """`exec("print(1)")` evaluates text nobody can change at run time. Blocking both would put
         an H9 on ordinary code and teach people to skip the finding."""

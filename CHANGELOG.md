@@ -9,6 +9,15 @@ What a bump means here:
 
 ## [Unreleased]
 
+### Fixed — registry-intake blocked git-flow's own hook
+
+Reported by mini shop, 2027-01-02: with git-flow 39, `registry_intake.py check` and `setup` exited 1 (H9, `gitflow.py: compile()`) in every project that has git-flow's hook.
+
+- **`gitflow.py` writes that pattern as a plain constant.** Version 39 built it with an f-string, and registry-intake blocks a hook that compiles a text it cannot read. The pattern itself is the same.
+- **registry-intake's rule is unchanged**: `re.compile` is not exempt, because a file can make `re` something else. A test now holds six ways of doing it.
+- A test runs registry-intake's review on a project just set up with git-flow, so the next one is caught here.
+- git-flow version 40. **For a project**: `gitflow.py setup`, in a pull request with nothing else, then `registry_intake.py check`. Projects still on 38 or older were not blocked: they go straight to 40.
+
 ### Changed — `ready` and `merge` leave to the user what agents obey, and ask for a reading of the checks
 
 Reported by fitness game, 2027-01-02: a pull request with only a `CLAUDE.md` (`@AGENTS.md`), and `ready` said that it may be merged. The limits of the permission already knew those files; the ordinary merge did not.

@@ -2163,10 +2163,19 @@ class Setup(Repo):
         self.assertRaisesRegex(SystemExit, "update the skill first", self.setup_)
         self.assertEqual(script.read_text(), f"VERSION = {gf.VERSION + 1}\n")
 
+    def test_registry_intake_lets_the_hook_through(self) -> None:
+        """Version 39 compiled an f-string: registry-intake's `check` and `setup` exited 1 in every project that has the hook."""
+        self.run_setup()
+        intake = Path(gf.__file__).resolve().parents[2] / "registry-intake/scripts/registry_intake.py"
+        run = subprocess.run([sys.executable, str(intake), "hook-review", str(self.r), "--json"], capture_output=True, text=True)
+        said = json.loads(run.stdout)
+        self.assertEqual(sum("gitflow.py" in h["command"] for h in said["hooks"]), 2, said)
+        self.assertEqual([f["where"] for f in said["findings"] if f["level"] == "block"], [])
+
     def test_a_change_to_the_gate_gets_a_new_version(self) -> None:
         here = Path(gf.__file__).resolve()
         now = hashlib.sha256(here.read_bytes() + (here.parent.parent / "assets/git-flow.yml").read_bytes()).hexdigest()[:16]
-        self.assertEqual((gf.VERSION, now), (39, "906ee137738099b2"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
+        self.assertEqual((gf.VERSION, now), (40, "f1961569a7412cec"), "the gate or its workflow changed: raise VERSION in gitflow.py, so "
                          "that installed projects are offered it, then write the new pair here")
 
     def test_the_recorded_choice_reaches_the_config_and_a_new_answer_replaces_it(self) -> None:
