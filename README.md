@@ -149,6 +149,26 @@ This works with the same `gh auth` you already use to clone private repos.
 
 The `dist/` folder contains packaged `.skill` archives. Drag them into your Claude Code window one at a time — useful when you don't have shell access on the target machine. (`dist/` is regenerated periodically; the newest skills — e.g. `eve-agent` — may ship source-only until repackaged, so prefer `install.sh` for the full set.)
 
+#### Cloud threads (claude.ai Projects, Claude Code on the web)
+
+A cloud container takes nothing from your computer: the skills in your own `~/.claude/skills`, and the plugins you added there, are not in it. Ways to have dev-flow in one:
+
+- **One command, in the thread** (any project, nothing to set up). It installs every skill and leaves `.dev-flow-version` for the currency check. Claude can run it; it lasts as long as the container:
+
+  ```bash
+  D=$(mktemp -d) && git clone -q --depth 1 https://github.com/lukedj78/dev-flow "$D/dev-flow" && "$D/dev-flow/install.sh" --platform claude
+  ```
+
+  If the skills do not show up in that thread's list, they are still on disk: ask Claude to read `~/.claude/skills/dev-flow/SKILL.md` and follow it.
+- **The same command in the environment's [setup script](https://code.claude.com/docs/en/cloud-environments.md#setup-scripts)**, with `|| true` at the end, so that a failed download does not stop the session. It runs before Claude starts, for every thread of every project that uses that environment. The result is cached for about two days, so a thread can start a little behind `main`: the check at the start of every job says so, and how to update.
+- **The repository beside yours**: add `lukedj78/dev-flow` to the project's repositories. It is then cloned in every thread, but its skills are not in `.claude/skills`, so Claude does not list them: the project's instructions have to say to read `dev-flow/dev-flow/SKILL.md`.
+
+Claude's documentation gives one more: a plugin [enabled on your claude.ai account](https://code.claude.com/docs/en/claude-projects.md#get-skills-plugins-connectors-and-tools-into-threads) is loaded in the cloud threads. We have not tried it with this one; use it or the command, not both.
+
+Do not commit a copy of the skills in your project: it goes stale, and nothing says so.
+
+**What a project's thread does not do, with any of them:** it does not run the hooks in a repository's `.claude/settings.json` ([docs](https://code.claude.com/docs/en/claude-projects.md#what-threads-pick-up-from-your-repositories)). The hooks dev-flow sets up (git-flow, registry-intake, the primitives guard) are silent there: see [`enforcement.md`](./git-flow/references/enforcement.md#in-a-cloud-thread-the-hooks-do-not-run). And the same page names `CLAUDE.md` as what a thread loads, not `AGENTS.md`, which is where dev-flow writes the project's rules. If your project has an `AGENTS.md` and no `CLAUDE.md`, add a `CLAUDE.md` with the one line `@AGENTS.md`: it is [the documented import](https://code.claude.com/docs/en/memory.md#share-one-file-with-other-coding-tools), and harmless where `AGENTS.md` is read anyway.
+
 #### Verify
 
 ```bash

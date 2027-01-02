@@ -8,9 +8,21 @@ Only GitHub's rules bind everyone. The local layers save time by refusing early;
 | **The gate** (`.github/workflows/git-flow.yml`, required) | every pull request into a long-lived branch | wrong source, wrong version, unreleased work smuggled into a hotfix or release, a release missing something from `main`, an untagged predecessor |
 | **Audit** (same workflow, daily) | nobody; reports | a missing tag or back-merge, a release tag on a stray commit, several releases open, stale branches |
 | **Publish** (same workflow, after a merge into `main` or `support/`) | nobody; does the last step | a forgotten tag, a tag on the wrong commit. It refuses what did not come from a release or hotfix pull request |
-| **Agent hook** (`.claude/settings.json`) | Claude Code sessions in the repository | the same things before they run, `--no-verify`, `--admin`, API calls and edits that change the rules |
+| **Agent hook** (`.claude/settings.json`) | Claude Code sessions in the repository, **not the cloud threads of a claude.ai Project** ([below](#in-a-cloud-thread-the-hooks-do-not-run)) | the same things before they run, `--no-verify`, `--admin`, API calls and edits that change the rules |
 | **`pre-push`** | clones that enabled it | pushes to a long-lived branch |
 | **Session notice** (`gitflow.py session`, in `.claude/settings.json`) | nobody; tells the user and the agent | a clone where `pre-push` was never turned on, or was turned off, going unnoticed. Claude Code only, and silent on GitHub Actions. It turns nothing on by itself |
+
+## In a cloud thread the hooks do not run
+
+A cloud thread of a claude.ai Project [does not run the hooks](https://code.claude.com/docs/en/claude-projects.md#what-threads-pick-up-from-your-repositories)
+in a repository's `.claude/settings.json`, nor its permission rules; a cloud session with several repositories does not run them either (read 2027-01-02). Nothing says so in the thread. So there:
+
+- **The agent hook refuses nothing**, and the session notice does not speak. The same holds for the hooks of `registry-intake` and of the primitives guard.
+- **`pre-push` is off** in the fresh clone until someone turns it on: `git config core.hooksPath .githooks` at the start
+  (husky does it by itself when the packages are installed).
+- **What still holds**: GitHub's rulesets and the required checks, where the plan enforces them, and the checks that `gitflow.py` makes by itself
+  (`ready`, `merge`). On a free private repository only the second is left, and only for who goes through it: in a thread, merge with `gitflow.py merge` and nothing else.
+- **To have the hooks**, run the thread as a Remote Control session, on the user's computer.
 
 ## Shortcuts considered
 
@@ -45,7 +57,7 @@ From [GitHub's documentation](https://docs.github.com/en/repositories/configurin
 |---|---|---|
 | the gate and the project's CI, red or green on every pull request | not noticing | someone who merges anyway |
 | `gitflow.py merge`, the only way an agent merges: it stops on any red or running check, and the merges that need the user's yes | agents that follow `AGENTS.md` | an agent or a person that merges another way, or that writes a yes nobody gave. It knows files by name: a price rule in `utils.ts` passes |
-| the agent hook and `pre-push` | direct pushes from a clone that has them, merges that do not go through `gitflow.py merge` | another clone, the GitHub website, an agent started outside the project's folder, a script that calls GitHub |
+| the agent hook and `pre-push` | direct pushes from a clone that has them, merges that do not go through `gitflow.py merge` | another clone, the GitHub website, an agent started outside the project's folder, a cloud thread of a claude.ai Project, a script that calls GitHub |
 | the daily audit, red with a mail from GitHub | a direct push, a squash, a forgotten tag or back-merge staying hidden | the mistake itself: it speaks afterwards. A pull request merged while red is not in it |
 
 A repository that becomes private on a free plan
@@ -133,7 +145,7 @@ threw the exit code away, and the user had said yes in chat. What holds now, and
 | | Guarantee |
 |---|---|
 | `gitflow.py merge` | **full, for who uses it**: it checks and merges in one process, on the exact commit. A pipe, a yes in chat or a hurry cannot get such a change through |
-| the agent hook | **good, not full**: Claude Code sessions opened in the project, with the updated hook merged, cannot use `gh pr merge`, the merge API, GraphQL, `curl` or a GitHub tool. It reads the command as the shell would, and what it cannot know before the command runs counts as a merge into this project. It does not see what a program or a saved script does once it has started, another runtime, or a session opened in a folder above: there only a GitHub rule can hold |
+| the agent hook | **good, not full**, and absent in the cloud threads of a claude.ai Project: Claude Code sessions opened in the project, with the updated hook merged, cannot use `gh pr merge`, the merge API, GraphQL, `curl` or a GitHub tool. It reads the command as the shell would, and what it cannot know before the command runs counts as a merge into this project. It does not see what a program or a saved script does once it has started, another runtime, or a session opened in a folder above: there only a GitHub rule can hold |
 | GitHub, agents on the user's own account | **none on who merges**: for GitHub the agent and the user are one person. No required check, review, environment or ruleset can let one in and keep the other out. A rule that stops the agent stops the user too |
 | GitHub, agents on **their own** account or App, without admin rights | **real**, where GitHub enforces rules (§Which plan): with `approvals` ≥ 1 and `--owners` naming the user, GitHub refuses the merge until the user has approved on GitHub |
 
