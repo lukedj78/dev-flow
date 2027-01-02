@@ -1326,7 +1326,8 @@ CONTROLS = re.compile(
     r"dependency-cruiser|coderabbit|gitleaks|semgrep|codecov)(\.(config|conf|setup|workspace)[\w.-]*|rc[\w.-]*|ignore|\.(jsonc?|ya?ml|toml))$", re.I)
 AGENTS = re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI|SKILL)(\.[\w-]+)?\.md$|(^|/)\.(claude|agents|codex|cursor|gemini|windsurf)/|(^|/)(\.mcp\.json|\.cursorrules|\.windsurfrules)$", re.I)
 # what a second run of dev-flow's scripts writes again: their marked sections in the agents' file, the copy of registry-intake, the manual for trying the app
-SECTIONS = re.compile(r"<!-- BEGIN:(git-flow|scrum-flow|registry-intake|design-system-lint|primitives-first) -->.*?<!-- END:\1 -->|"
+WRITTEN_BY_US = "git-flow|scrum-flow|registry-intake|design-system-lint|primitives-first"
+SECTIONS = re.compile(rf"<!-- BEGIN:({WRITTEN_BY_US}) -->.*?<!-- END:\1 -->|"
                       r"<!-- (app-verification):start -->.*?<!-- \2:end -->", re.S)
 COPIED = re.compile(r"^\.claude/(hooks/registry_intake\.py$|skills/verify-[\w-]+/)")
 PAPER_OF_RULES = re.compile(r"(^|/)(PRD|PROJECT|CONTEXT)\.md$", re.I)
